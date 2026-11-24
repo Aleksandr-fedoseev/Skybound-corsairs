@@ -324,6 +324,7 @@ struct MenuView<'w> {
     contract_data: Res<'w, ContractData>,
     contracts: Res<'w, Contracts>,
     board_open: Res<'w, BoardOpen>,
+    yard_pick: Res<'w, crate::ship::ShipyardPick>,
     gear_data: Res<'w, crate::gear::GearData>,
     gear: Res<'w, crate::gear::Gear>,
     page: Res<'w, TilePage>,
@@ -451,6 +452,22 @@ fn build(commands: &mut Commands, view: &MenuView) {
             let open_ship = view.cam.open;
             backdrop(root, assets, &ship_data.scene);
             clouds(root, assets, &ship_data.scene, false);
+            // Верфь — свой экран на небе: корабль и кнопки главной под ней не нужны.
+            if view.open.0.as_deref() == Some(SHIPYARD) {
+                top_bar(root, assets, fonts, profile);
+                crate::ship::shipyard(
+                    root,
+                    assets,
+                    fonts,
+                    ship_data,
+                    ship,
+                    profile,
+                    crate::ship::chapters_done(stages, progress.cleared),
+                    &screen.data.heroes,
+                    view.yard_pick.0,
+                );
+                return;
+            }
             // Корабль раньше верхней полосы: на осмотре он крупный и уходит под неё.
             ship_view(root, assets, fonts, ship_data, ship, view.open.0.as_deref());
             // Передние облака на осмотре гаснут: закрывали бы комнаты.
@@ -458,6 +475,7 @@ fn build(commands: &mut Commands, view: &MenuView) {
             // Кнопки главной на осмотре уезжают за края, «Назад» выезжает.
             slide(root, Vec2::new(0.0, -260.0), false, |r| {
                 contracts_button(r, fonts, view.contracts.claimable(&view.contract_data));
+                shipyard_button(r, fonts);
                 crate::help::corner(r, fonts, "ship", 148.0, 33.0);
                 crate::ladder::button(r, assets, fonts);
             });
@@ -524,16 +542,6 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 crate::ladder::panel(root, assets, fonts, tab, &rows, data.shown);
             } else if view.board_open.0 {
                 crate::contracts::board(root, assets, fonts, &view.contract_data, &view.contracts);
-            } else if view.open.0.as_deref() == Some(SHIPYARD) {
-                crate::ship::shipyard(
-                    root,
-                    assets,
-                    fonts,
-                    ship_data,
-                    ship,
-                    profile,
-                    crate::ship::chapters_done(stages, progress.cleared),
-                );
             } else if let Some(id) = &view.open.0 {
                 let workshop = (id == "workshop")
                     .then(|| ship.workshop_rarity(ship_data))
@@ -717,7 +725,11 @@ fn spawn_sail(
 }
 
 /// Винты за кормой — поверх корпуса: сплющены по ширине (вид сбоку) и крутятся всегда.
-fn propellers(ship: &mut ChildSpawnerCommands, assets: &AssetServer, view: &crate::ship::ShipDef) {
+pub(crate) fn propellers(
+    ship: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    view: &crate::ship::ShipDef,
+) {
     let pct = |v: f32| percent(v / SHIP_ART * 100.0);
     for prop in &view.propellers {
         let [x, y] = prop.at;
@@ -1520,6 +1532,47 @@ fn contracts_button(root: &mut ChildSpawnerCommands, fonts: &Fonts, ready: bool)
     );
 }
 
+/// Кнопка верфи справа на главной, под контрактами.
+fn shipyard_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
+    let mut button = root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(148),
+            right: px(10),
+            width: px(84),
+            height: px(62),
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        crate::style::Skin(crate::style::Look::TabOff),
+    ));
+    button.with_children(|b| {
+        b.spawn(crate::style::heading(fonts, "Верфь", 15.0, PARCHMENT));
+        b.spawn(text(fonts, "корабли", false, 12.0, MUTED));
+    });
+    pressable(&mut button);
+    button.observe(
+        |_: On<PointerClick>,
+         mut opened: ResMut<OpenCompartment>,
+         mut board: ResMut<BoardOpen>,
+         mut rebuild: ResMut<MenuRebuild>,
+         mut pick: ResMut<crate::ship::ShipyardPick>,
+         ship: Res<Ship>,
+         data: Res<ShipData>| {
+            board.0 = false;
+            opened.0 = Some(SHIPYARD.to_string());
+            pick.0 = data
+                .ships
+                .iter()
+                .position(|s| s.id == ship.current(&data).id)
+                .unwrap_or(0);
+            rebuild.0 = true;
+        },
+    );
+}
+
 fn compartments(
     root: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -1720,9 +1773,17 @@ fn shipyard_tile(
         |_: On<PointerClick>,
          mut opened: ResMut<OpenCompartment>,
          mut board: ResMut<BoardOpen>,
-         mut rebuild: ResMut<MenuRebuild>| {
+         mut rebuild: ResMut<MenuRebuild>,
+         mut pick: ResMut<crate::ship::ShipyardPick>,
+         ship: Res<Ship>,
+         data: Res<ShipData>| {
             board.0 = false;
             opened.0 = Some(SHIPYARD.to_string());
+            pick.0 = data
+                .ships
+                .iter()
+                .position(|s| s.id == ship.current(&data).id)
+                .unwrap_or(0);
             rebuild.0 = true;
         },
     );
@@ -2249,6 +2310,12 @@ pub(crate) struct Spoils<'w> {
 }
 
 impl Spoils<'_> {
+    /// Серебро за победу с прибавкой корабля («Золотой сокол» — +20%).
+    pub fn battle_silver(&self, silver: u32) -> u32 {
+        let k = self.ship.current(&self.ship_data).bonus.silver;
+        (silver as f32 * (1.0 + k)).round() as u32
+    }
+
     pub fn give(&mut self, silver: u32, planks: u32, journals: u32) {
         let cap = self.ship.capacity(&self.ship_data);
         let p = &mut self.profile;
@@ -2312,7 +2379,7 @@ pub(crate) fn stage_win(
     let cut = |n: u32| n * percent / 100;
     let r = &data.victory_reward;
     let reward = Reward {
-        silver: cut(r.silver),
+        silver: spoils.battle_silver(cut(r.silver)),
         planks: cut(r.planks),
         journals: cut(r.journals),
     };
@@ -2436,7 +2503,8 @@ fn count_victory(
             deeds.write(Deed("win"));
             if floor == abyss.best + 1 {
                 abyss.best = floor;
-                let r = abyss_data.reward(floor);
+                let mut r = abyss_data.reward(floor);
+                r.silver = spoils.battle_silver(r.silver);
                 spoils.give(r.silver, 0, r.journals);
                 let p = &mut spoils.profile;
                 p.charts += r.charts;
@@ -2467,7 +2535,7 @@ fn count_victory(
             } else {
                 1
             };
-            let (silver, planks) = (fight.silver * k, fight.planks * k);
+            let (silver, planks) = (spoils.battle_silver(fight.silver * k), fight.planks * k);
             spoils.give(silver, planks, fight.journals);
             deeds.write(Deed("win"));
             if fight.kind == FightKind::Convoy {

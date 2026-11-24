@@ -389,7 +389,7 @@ pub fn random_seed() -> u64 {
         .unwrap_or(0)
 }
 
-/// Герой отряда таким, каким он выходит в бой: уровень, звёзды, умения, снаряжение, Каюты.
+/// Герой отряда таким, каким он выходит в бой: уровень, звёзды, умения, снаряжение, Каюты, корабль.
 pub fn member_unit(
     data: &GameData,
     crew: &crate::crew::CrewData,
@@ -403,6 +403,7 @@ pub fn member_unit(
     unit.stats.def += m.gear.def;
     unit.stats.spd += m.gear.spd;
     unit.stats.atk = (unit.stats.atk as f32 * (1.0 + m.atk_bonus)).round() as u32;
+    m.ship_boost.apply(&mut unit.stats);
     unit
 }
 
@@ -486,11 +487,17 @@ pub fn enter(
         _ => roster.team.clone(),
     };
     screen.team = roster.members(&ids);
-    for m in &mut screen.team {
+    // Корабль усиливает героев своих стихий (специализация под отряд).
+    let bonus = &ship.current(&ship_data).bonus;
+    let BattleScreen { team, data, .. } = &mut *screen;
+    for m in team.iter_mut() {
         m.atk_bonus = cabins.0.atk_bonus(&m.id, &ids, &cabins.1);
         m.gear = gear.0.bonus(&m.id, &gear.1);
+        if let Some(hero) = data.hero(&m.id) {
+            m.ship_boost = bonus.boost_for(hero.element);
+        }
     }
-    screen.broadside_power = ship.broadside(&ship_data);
+    screen.broadside_power = (ship.broadside(&ship_data) as f32 * bonus.broadside).round() as u32;
     let next = progress.next_stage(screen.data.stages.len());
     screen.stage = voyage.stage.unwrap_or(next);
     screen.paused = false;

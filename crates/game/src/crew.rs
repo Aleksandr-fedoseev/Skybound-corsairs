@@ -242,6 +242,8 @@ pub struct Member {
     pub atk_bonus: f32,
     /// Прибавка от надетого снаряжения.
     pub gear: battle_core::Stats,
+    /// Прибавка от корабля, если стихия героя — его.
+    pub ship_boost: crate::ship::Boost,
 }
 
 /// Герои на борту и отряд. Стартовый отряд уже в команде, остальных нанимают в Таверне.
@@ -353,6 +355,7 @@ impl Roster {
                     def: 0,
                     spd: 0,
                 },
+                ship_boost: crate::ship::Boost::default(),
             })
             .collect()
     }
