@@ -22,7 +22,8 @@ const ALLY_DECK: Color = Color::srgb(0.47, 0.32, 0.19);
 const ENEMY_DECK: Color = Color::srgb(0.36, 0.22, 0.20);
 const RAIL: Color = Color::srgb(0.30, 0.19, 0.11);
 /// Непрозрачные: полупрозрачные меши рисуются после непрозрачных и легли бы поверх палуб.
-const SHADOW: Color = Color::srgba(0.0, 0.0, 0.0, 0.25);
+const SHADOW: Color = Color::srgba(0.05, 0.03, 0.02, 0.22);
+const SHADOW_CORE: Color = Color::srgba(0.05, 0.03, 0.02, 0.3);
 const SKIN: Color = Color::srgb(0.98, 0.85, 0.72);
 const LEGS: Color = Color::srgb(0.20, 0.22, 0.30);
 const WEAPON: Color = Color::srgb(0.75, 0.78, 0.82);
@@ -64,6 +65,25 @@ pub struct Layout {
     pub ally_slots: Vec<[f32; 2]>,
     pub enemy_slots: Vec<[f32; 2]>,
     pub decks: Vec<Deck>,
+    /// Перспектива общего пола: дальше от камеры (выше) — мельче.
+    #[serde(default)]
+    pub depth: Option<Depth>,
+}
+
+/// Масштаб бойца по высоте на экране: на `far_y` — `far`, на `near_y` — `near`, между — плавно.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Depth {
+    pub far_y: f32,
+    pub far: f32,
+    pub near_y: f32,
+    pub near: f32,
+}
+
+impl Depth {
+    pub fn at(&self, y: f32) -> f32 {
+        let t = ((y - self.near_y) / (self.far_y - self.near_y)).clamp(0.0, 1.0);
+        self.near + (self.far - self.near) * t
+    }
 }
 
 /// Раскладки поля боя из `data/battlefield.json`.
@@ -117,6 +137,9 @@ pub struct StageBackground {
     /// Враги дальше от камеры — мельче.
     #[serde(default)]
     pub enemy_scale: Option<f32>,
+    /// Раскладка под этот фон (например, «абордаж» — все на одной палубе); нет — общая.
+    #[serde(default)]
+    pub layout: Option<String>,
 }
 
 /// Спрайт-лист бойца: строка — клип, столбец — кадр; боец смотрит вправо.
@@ -295,8 +318,23 @@ impl ModelAnim {
     }
 }
 
+/// Фон этого боя: свой у этапа; конвой и блокада — на фоне первого этапа.
+fn stage_background(screen: &BattleScreen) -> Option<&StageBackground> {
+    match screen.custom.as_ref().map(|f| f.kind) {
+        None => screen.field.stage_backgrounds.get(screen.stage_id()),
+        Some(FightKind::Convoy | FightKind::Blockade(_)) => {
+            screen.field.stage_backgrounds.get("1-1")
+        }
+        Some(_) => None,
+    }
+}
+
+/// Раскладка боя: своя у фона этапа (абордаж), иначе выбранная.
 pub fn current_layout(screen: &BattleScreen) -> &Layout {
-    &screen.field.layouts[&screen.layout]
+    stage_background(screen)
+        .and_then(|b| b.layout.as_ref())
+        .and_then(|name| screen.field.layouts.get(name))
+        .unwrap_or(&screen.field.layouts[&screen.layout])
 }
 
 /// Собрать поле боя: фон, палубы, модели на слотах.
@@ -321,13 +359,7 @@ pub fn spawn_field(
 
     // Фон: палуба «Ласточки» над морем облаков или свой фон этапа, во весь экран.
     // Абордаж конвоя и блокада — у имперского корабля (фон 1-1); Бездна и ивенты — своя палуба.
-    let stage_background = match screen.custom.as_ref().map(|f| f.kind) {
-        None => screen.field.stage_backgrounds.get(screen.stage_id()),
-        Some(FightKind::Convoy | FightKind::Blockade(_)) => {
-            screen.field.stage_backgrounds.get("1-1")
-        }
-        Some(_) => None,
-    };
+    let stage_background = stage_background(screen);
     let background = commands
         .spawn((
             Sprite {
@@ -406,7 +438,8 @@ pub fn spawn_field(
             * match unit.side {
                 Side::Enemy => stage_background.and_then(|b| b.enemy_scale).unwrap_or(1.0),
                 Side::Ally => 1.0,
-            };
+            }
+            * layout.depth.map_or(1.0, |d| d.at(y));
         let model = spawn_model(
             commands,
             assets,
@@ -461,12 +494,20 @@ fn spawn_model(
             .id()
     };
 
+    // Тень: мягкий широкий край и плотная середина — боец стоит на полу, а не наклеен.
     let shadow = shape(
         commands,
-        Mesh2d(meshes.add(Ellipse::new(h * 0.3, h * 0.08))),
+        Mesh2d(meshes.add(Ellipse::new(h * 0.36, h * 0.1))),
         MeshMaterial2d(materials.add(SHADOW)),
         Vec3::new(0.0, 0.0, 0.0),
     );
+    let core = shape(
+        commands,
+        Mesh2d(meshes.add(Ellipse::new(h * 0.22, h * 0.055))),
+        MeshMaterial2d(materials.add(SHADOW_CORE)),
+        Vec3::new(0.0, 0.0, 0.005),
+    );
+    commands.entity(shadow).add_child(core);
     let ring_mat = materials.add(Color::NONE);
     let ring = commands
         .spawn((

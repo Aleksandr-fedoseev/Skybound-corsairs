@@ -26,6 +26,14 @@
   "ranged": { "kaya": "bullet", "lira": "bullet", "imperial_gunner": "bullet", "mei": "flask", "sora": "wind", "storm_ray": "spark" },
   "unit_scale": { "storm_leviathan": 1.5, "archive_guardian": 1.4 },
   "layouts": {
+    "boarding": {
+      "name": "Абордаж",
+      "model_height": 125.0,
+      "ally_slots": [[-60.0, -175.0], [-175.0, -140.0], [-110.0, -75.0], [-215.0, -40.0]],
+      "enemy_slots": [[70.0, 15.0], [180.0, 40.0], [115.0, 105.0], [215.0, 125.0], [20.0, 95.0]],
+      "decks": [],
+      "depth": { "far_y": 140.0, "far": 0.78, "near_y": -190.0, "near": 1.08 }
+    },
     "diagonal": {
       "name": "Диагональ",
       "model_height": 120.0,
