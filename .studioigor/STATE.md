@@ -1,7 +1,7 @@
 # studioigor — Skybound Corsairs
 
 PROJECT: Skybound Corsairs
-PHASE: 6 — Mechanics
+PHASE: 4 — Environment
 UPDATED: 2026-11-25
 
 ## Now
