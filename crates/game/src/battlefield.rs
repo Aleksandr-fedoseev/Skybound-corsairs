@@ -95,6 +95,9 @@ pub struct FieldConfig {
     /// плашки палуб не рисуются — бойцы стоят на нарисованном.
     #[serde(default)]
     pub stage_backgrounds: HashMap<String, StageBackground>,
+    /// Фон для боёв вне карты (конвой, Бездна, Арена…): вид боя → id этапа, чей фон взять.
+    #[serde(default)]
+    pub fight_backgrounds: HashMap<String, String>,
     pub default: String,
     /// Во сколько раз крупнее модель (боссы).
     pub unit_scale: HashMap<String, f32>,
@@ -320,13 +323,18 @@ impl ModelAnim {
 
 /// Фон этого боя: свой у этапа; конвой и блокада — на фоне первого этапа.
 fn stage_background(screen: &BattleScreen) -> Option<&StageBackground> {
-    match screen.custom.as_ref().map(|f| f.kind) {
-        None => screen.field.stage_backgrounds.get(screen.stage_id()),
-        Some(FightKind::Convoy | FightKind::Blockade(_)) => {
-            screen.field.stage_backgrounds.get("1-1")
-        }
-        Some(_) => None,
-    }
+    let kind = match screen.custom.as_ref().map(|f| f.kind) {
+        None => return screen.field.stage_backgrounds.get(screen.stage_id()),
+        Some(FightKind::Convoy) => "convoy",
+        Some(FightKind::Abyss(_)) => "abyss",
+        Some(FightKind::Storm) => "storm",
+        Some(FightKind::Regatta(_)) => "regatta",
+        Some(FightKind::Blockade(_)) => "blockade",
+        Some(FightKind::Ruins(..)) => "ruins",
+        Some(FightKind::Arena(_)) => "arena",
+    };
+    let stage = screen.field.fight_backgrounds.get(kind)?;
+    screen.field.stage_backgrounds.get(stage)
 }
 
 /// Раскладка боя: своя у фона этапа (абордаж), иначе выбранная.
