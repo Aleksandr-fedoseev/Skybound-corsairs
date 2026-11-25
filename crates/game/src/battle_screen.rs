@@ -500,6 +500,12 @@ pub fn enter(
     screen.broadside_power = (ship.broadside(&ship_data) as f32 * bonus.broadside).round() as u32;
     let next = progress.next_stage(screen.data.stages.len());
     screen.stage = voyage.stage.unwrap_or(next);
+    // Кадры боя нужного этапа: `SKYBOUND_STAGE=1-7 SKYBOUND_SCREEN=battle …`.
+    if let Ok(id) = std::env::var("SKYBOUND_STAGE")
+        && let Some(i) = screen.data.stages.iter().position(|s| s.id == id)
+    {
+        screen.stage = i;
+    }
     screen.paused = false;
     screen.restart_with_new_seed();
 }
