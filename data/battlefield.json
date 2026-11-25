@@ -24,7 +24,7 @@
   },
   "fight_backgrounds": { "convoy": "2-2", "abyss": "1-9", "storm": "1-5", "regatta": "2-3", "blockade": "1-8", "ruins": "2-boss", "arena": "2-5" },
   "default": "diagonal",
-  "ranged": { "kaya": "bullet", "lira": "bullet", "imperial_gunner": "bullet", "mei": "flask", "sora": "wind", "storm_ray": "spark" },
+  "ranged": { "kaya": "bullet", "lira": "bullet", "imperial_gunner": "bullet", "mei": "flask", "sora": "wind", "storm_ray": "spark", "aeromancer": "wind" },
   "unit_scale": { "storm_leviathan": 1.5, "archive_guardian": 1.4 },
   "layouts": {
     "boarding": {
