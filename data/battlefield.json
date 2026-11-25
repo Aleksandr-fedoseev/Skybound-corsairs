@@ -20,7 +20,17 @@
     "2-7": { "image": "battle/board/2-7.jpg", "layout": "boarding" },
     "2-8": { "image": "battle/board/2-8.jpg", "layout": "boarding" },
     "2-9": { "image": "battle/board/2-9.jpg", "layout": "boarding" },
-    "2-boss": { "image": "battle/board/2-boss.jpg", "layout": "boarding" }
+    "2-boss": { "image": "battle/board/2-boss.jpg", "layout": "boarding" },
+    "3-1": { "image": "battle/board/3-1.jpg", "layout": "boarding" },
+    "3-2": { "image": "battle/board/3-2.jpg", "layout": "boarding" },
+    "3-3": { "image": "battle/board/3-3.jpg", "layout": "boarding" },
+    "3-4": { "image": "battle/board/3-4.jpg", "layout": "boarding" },
+    "3-5": { "image": "battle/board/3-5.jpg", "layout": "boarding" },
+    "3-6": { "image": "battle/board/3-6.jpg", "layout": "boarding" },
+    "3-7": { "image": "battle/board/3-7.jpg", "layout": "boarding" },
+    "3-8": { "image": "battle/board/3-8.jpg", "layout": "boarding" },
+    "3-9": { "image": "battle/board/3-9.jpg", "layout": "boarding" },
+    "3-boss": { "image": "battle/board/3-boss.jpg", "layout": "boarding" }
   },
   "fight_backgrounds": { "convoy": "2-2", "abyss": "1-9", "storm": "1-5", "regatta": "2-3", "blockade": "1-8", "ruins": "2-boss", "arena": "2-5" },
   "default": "diagonal",
