@@ -59,7 +59,6 @@ pub struct MenuData {
 
 #[derive(Deserialize, Clone)]
 pub struct Start {
-    pub captain_level: u32,
     pub silver: u32,
     pub planks: u32,
     pub ether: u32,
@@ -88,7 +87,6 @@ impl MenuData {
 /// Ресурсы капитана. Пока на клиенте; сохраняются в файл (`save.rs`).
 #[derive(Resource, Clone, Serialize, Deserialize)]
 pub struct Profile {
-    pub captain_level: u32,
     pub silver: u32,
     pub planks: u32,
     pub ether: u32,
@@ -130,7 +128,6 @@ fn start_supplies() -> u32 {
 impl Profile {
     pub(crate) fn new(start: &Start) -> Self {
         Self {
-            captain_level: start.captain_level,
             silver: start.silver,
             planks: start.planks,
             ether: start.ether,
@@ -472,7 +469,7 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 back_button(r, fonts)
             });
             // Верхняя полоса поверх всего: кнопки уезжают под неё.
-            top_bar(root, assets, fonts, profile);
+            top_bar(root, assets, fonts);
 
             // Имя корабля над ним.
             root.spawn((
@@ -1364,47 +1361,16 @@ pub(crate) fn spawn_toast(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
     });
 }
 
-/// Полоса ресурсов главной — как на остальных экранах, плюс уровень капитана, вместимость
+/// Полоса ресурсов главной — как на остальных экранах, плюс вместимость
 /// трюма у серебра и «+» у дублонов. Числа обновляет `refresh_values`.
-fn top_bar(
-    root: &mut ChildSpawnerCommands,
-    assets: &AssetServer,
-    fonts: &Fonts,
-    profile: &Profile,
-) {
-    // Пять ресурсов, уровень и шестерёнка — плашки плотнее, чем на других экранах.
+fn top_bar(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts) {
+    // Пять ресурсов и шестерёнка — плашки плотнее, чем на других экранах.
     let mut top = crate::style::bar(root);
     top.entry::<Node>().and_modify(|mut node| {
         node.column_gap = px(5);
         node.padding = UiRect::new(px(8), px(14), px(7), px(7));
     });
     top.with_children(|bar| {
-        let mut avatar = bar.spawn((
-            Node {
-                width: px(44),
-                height: px(44),
-                flex_shrink: 0.0,
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                border: UiRect::all(px(3)),
-                border_radius: BorderRadius::MAX,
-                ..default()
-            },
-            BackgroundColor(Color::srgb(0.16, 0.10, 0.06)),
-            BorderColor::all(BRASS),
-        ));
-        avatar.with_children(|a| {
-            a.spawn(text(fonts, "ур.", false, 10.0, MUTED));
-            a.spawn(crate::style::heading(
-                fonts,
-                profile.captain_level.to_string(),
-                18.0,
-                PARCHMENT,
-            ));
-        });
-        later(&mut avatar, "Профиль капитана появится позже");
-
         for (value, kind, size) in [
             (Value::Silver, "silver", 15.0),
             (Value::Planks, "planks", 15.0),
