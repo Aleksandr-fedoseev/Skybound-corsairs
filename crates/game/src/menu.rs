@@ -1532,13 +1532,13 @@ fn contracts_button(root: &mut ChildSpawnerCommands, fonts: &Fonts, ready: bool)
     );
 }
 
-/// Кнопка верфи справа на главной, под контрактами.
+/// Кнопка верфи слева на главной, под рейтингом.
 fn shipyard_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
     let mut button = root.spawn((
         Node {
             position_type: PositionType::Absolute,
             top: px(148),
-            right: px(10),
+            left: px(10),
             width: px(84),
             height: px(62),
             flex_direction: FlexDirection::Column,
