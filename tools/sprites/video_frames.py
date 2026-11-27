@@ -26,6 +26,7 @@ GREEN_BG = 45     # «цвет фона» пикселя (для зелёног�
 GREEN_EDGE = 12   # у края: с этого значения пиксель начинает становиться прозрачным
 PURE_BG = 40      # расстояние до цвета фона (RGB), ближе которого пиксель — фон где угодно
 ROOM_RIGHT = 400  # запас холста справа от позы, px
+LOOP_MAX = 108    # цикл стойки не длиннее 4,5 с (24 кадра видео в секунду)
 EDGE_FADE = 48    # px у левого и правого края видео, где всё плавно гаснет
 # Фон заготовки (video_ref.py): зелёный; пурпурный — у кого есть зелёное (склянка Мэй).
 BG_COLORS = {"green": (0, 177, 64), "magenta": (200, 0, 200)}
@@ -96,7 +97,7 @@ def touching(seed: np.ndarray, mask: np.ndarray) -> np.ndarray:
         region = grown
 
 
-def key(rgb: np.ndarray, bg_color: str = "green") -> np.ndarray:
+def key(rgb: np.ndarray, bg_color: str = "green", despill_all: bool = False) -> np.ndarray:
     """RGB-кадр на ровном фоне → RGBA без фона."""
     f = rgb.astype(np.float32)
     r, g, b = f[..., 0], f[..., 1], f[..., 2]
@@ -125,6 +126,12 @@ def key(rgb: np.ndarray, bg_color: str = "green") -> np.ndarray:
     h, w = alpha.shape
     ramp = np.clip(np.minimum(np.arange(w), np.arange(w)[::-1]) / EDGE_FADE, 0.0, 1.0)
     alpha = alpha * ramp[None, :]
+    if despill_all:
+        # у бойца нет своего цвета фона — убрать отсвет со всей фигуры (зелёная макушка Борга)
+        if bg_color == "magenta":
+            r, b = np.minimum(r, g), np.minimum(b, g)
+        else:
+            g = np.minimum(g, np.maximum(r, b))
     out = np.dstack([r, g, b, alpha * 255.0])
     out[alpha <= 0.0] = 0.0
     return out.round().astype(np.uint8)
@@ -146,6 +153,7 @@ def main():
     ap.add_argument("--loop", action="store_true", help="конец — где видео возвращается к началу")
     ap.add_argument("--fps", type=float, help="частота показа в игре (для зацикленных клипов)")
     ap.add_argument("--bg", choices=list(BG_COLORS), default="green", help="фон видео (как у video_ref.py)")
+    ap.add_argument("--despill", action="store_true", help="убрать отсвет фона со всей фигуры (если своего зелёного нет)")
     ap.add_argument("--align", help="клип, по позе которого подгонять (видео начато со стойки — idle)")
     ap.add_argument("--flip", action="store_true", help="отразить: генератор развернул бойца (сверить по кадрам с позой)")
     a = ap.parse_args()
@@ -160,15 +168,16 @@ def main():
     if a.flip:
         raw = [np.ascontiguousarray(f[:, ::-1]) for f in raw]
     if a.loop:
-        # кадр после второй секунды, больше всего похожий на первый
+        # кадр между 2-й секундой и LOOP_MAX, больше всего похожий на первый
         small = [np.asarray(Image.fromarray(f).resize((96, 160))).astype(np.float32) for f in raw]
         lo = min(len(raw) - 1, 48)
-        diffs = [np.abs(small[i] - small[0]).mean() for i in range(lo, len(raw))]
+        hi = min(len(raw), LOOP_MAX)
+        diffs = [np.abs(small[i] - small[0]).mean() for i in range(lo, hi)]
         raw = raw[: lo + int(np.argmin(diffs))]
         print(f"цикл: {len(raw)} кадров видео, расхождение {min(diffs):.1f}")
     pick = np.linspace(0, len(raw) - 1, a.frames + (1 if a.loop else 0)).round().astype(int)
     pick = pick[:-1] if a.loop else pick  # последний кадр цикла = первый
-    keyed = [key(raw[i], a.bg) for i in pick]
+    keyed = [key(raw[i], a.bg, a.despill) for i in pick]
 
     # подгонка к нынешней позе: высота и низ-центр рамки первого кадра
     rx0, ry0, rx1, ry1 = bbox(np.asarray(ref)[..., 3])

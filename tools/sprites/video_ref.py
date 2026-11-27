@@ -13,12 +13,10 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from defringe import defringe  # noqa: E402
-from keypose import load, mask_of  # noqa: E402
-from video_frames import BG_COLORS, background  # noqa: E402
+from video_frames import BG_COLORS, background, touching  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 W, H = 900, 1600
@@ -30,16 +28,30 @@ def main():
     ap.add_argument("--bg", choices=list(BG_COLORS), default="green")
     a = ap.parse_args()
     folder = ROOT / "art/2d" / a.unit
-    img = load(folder, "idle")
-    rgba = img.convert("RGBA")
-    alpha = np.asarray(mask_of(img)).copy()
-    rgb = np.asarray(img).astype(np.int16)
-    # просвет фона — ровное почти чистое белое; одежда белая, но с тенями — её не трогаем
-    pure = (rgb.min(axis=2) > 247) & (rgb.max(axis=2) - rgb.min(axis=2) < 6)
-    holes = background(pure)
-    alpha[holes] = 0
-    rgba.putalpha(Image.fromarray(alpha))
-    fig = defringe(rgba)
+    src = next(folder / f"idle.{e}" for e in ("png", "jpeg", "jpg") if (folder / f"idle.{e}").exists())
+    raw = Image.open(src)
+    if raw.mode == "RGBA" and raw.getextrema()[3][0] == 0:
+        # рисунок уже вырезан: своя прозрачность, срезать 1 px края
+        # рисунок уже вырезан, но с белой каймой и белыми просветами (звенья цепи Борга):
+        # светлое бесцветное, связанное с прозрачным, и крупные белые просветы — тоже фон
+        rgba = raw.copy()
+        rgb = np.asarray(raw.convert("RGB")).astype(np.int16)
+        solid = np.asarray(raw.getchannel("A")) > 200
+        white = (rgb.min(axis=2) > 225) & (rgb.max(axis=2) - rgb.min(axis=2) < 16)
+        cut = touching(~solid, white) | background(white & solid)
+        alpha = np.where(solid & ~cut, 255, 0).astype(np.uint8)
+        rgba.putalpha(Image.fromarray(alpha).filter(ImageFilter.MinFilter(5)))
+    else:
+        img = raw.convert("RGB")
+        rgba = img.convert("RGBA")
+        rgb = np.asarray(img).astype(np.int16)
+        # фон — только почти чистый белый (связанный с краем, плюс ровные просветы внутри);
+        # mask_of из keypose.py строже к рисунку: съедает светлые блики у края (лысина Борга),
+        # сквозь них проступит фон, и генератор нарисует зелёные волосы
+        pure = (rgb.min(axis=2) > 244) & (rgb.max(axis=2) - rgb.min(axis=2) < 8)
+        alpha = np.where(background(pure), 0, 255).astype(np.uint8)
+        rgba.putalpha(Image.fromarray(alpha).filter(ImageFilter.MinFilter(3)))
+    fig = rgba
     fig = fig.crop(fig.getbbox())
     s = min(H * 0.78 / fig.height, W * 0.8 / fig.width)
     fig = fig.resize((round(fig.width * s), round(fig.height * s)), Image.Resampling.LANCZOS)
