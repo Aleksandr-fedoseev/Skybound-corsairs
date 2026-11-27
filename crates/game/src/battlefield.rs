@@ -906,7 +906,8 @@ pub fn refresh_overhead(
         } else if screen.shown_charging == Some(*id) {
             Color::srgba(1.0, 0.25, 0.15, 0.45 + 0.5 * fast)
         } else if screen.shown_current == Some(*id) {
-            Color::srgba(1.0, 1.0, 1.0, 0.75)
+            // мягкая тёплая метка: белый овал на палубе бросался в глаза
+            Color::srgba(1.0, 0.85, 0.45, 0.3)
         } else if battle.unit(*id).ultimate_ready() {
             GOLD.with_alpha(0.35 + 0.4 * pulse)
         } else {
