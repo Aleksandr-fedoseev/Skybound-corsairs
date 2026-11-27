@@ -92,10 +92,18 @@ for c in clips:
         m = src / c / "meta.json"
         meta[c]["fps"] = round(json.loads(m.read_text()).get("fps", CLIP_FPS[c]), 1) if m.exists() else CLIP_FPS[c]
     if c == "idle":
-        meta[c]["pingpong"] = True   # отрезок длинного ожидания: туда и обратно, без шва
+        # отрезок длинного ожидания: туда и обратно, без шва; цикл из видео — по кругу (meta.json)
+        m = src / c / "meta.json"
+        meta[c]["pingpong"] = json.loads(m.read_text()).get("pingpong", True) if m.exists() else True
 
 out = ROOT / "crates" / "game" / "assets" / "units" / f"{UNIT}.png"
 out.parent.mkdir(parents=True, exist_ok=True)
+if a.frames:
+    # рисунки вырезаны с белого фона — без светлой каймы по краю
+    import sys
+    sys.path.insert(0, str(ROOT / "tools" / "sprites"))
+    from defringe import defringe
+    sheet = defringe(sheet)
 sheet.save(out, optimize=True)
 
 data_path = ROOT / "data" / "animated.json"
