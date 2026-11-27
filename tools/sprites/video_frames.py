@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Видео бойца на зелёном фоне (Veo/Kling из рисованной позы) → кадры клипа для pack_sheets.py.
+"""Видео бойца на ровном фоне (Veo/Kling из рисованной позы) → кадры клипа для pack_sheets.py.
 
   python3 tools/sprites/video_frames.py art/2d/kaya/video/idle.mp4 art/2d/kaya idle --frames 14 --loop
   python3 tools/sprites/video_frames.py art/2d/kaya/video/attack.mp4 art/2d/kaya attack --frames 8 --end 1.6
@@ -22,9 +22,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-GREEN_BG = 45     # зелёность (g − max(r, b)), с которой пиксель — фон
-GREEN_EDGE = 12   # у края: от этой зелёности пиксель начинает становиться прозрачным
-EDGE_BAND = 3     # ширина края в пикселях, где смягчаем
+GREEN_BG = 45     # «цвет фона» пикселя (для зелёного g − max(r, b)), с которого он — фон
+GREEN_EDGE = 12   # у края: с этого значения пиксель начинает становиться прозрачным
+PURE_BG = 40      # расстояние до цвета фона (RGB), ближе которого пиксель — фон где угодно
+ROOM_RIGHT = 400  # запас холста справа от позы, px
+EDGE_FADE = 48    # px у левого и правого края видео, где всё плавно гаснет
+# Фон заготовки (video_ref.py): зелёный; пурпурный — у кого есть зелёное (склянка Мэй).
+BG_COLORS = {"green": (0, 177, 64), "magenta": (200, 0, 200)}
 
 
 def read_frames(video: Path, start: float, end: float | None) -> list[np.ndarray]:
@@ -77,23 +81,50 @@ def background(mask: np.ndarray) -> np.ndarray:
     return bg
 
 
-def key(rgb: np.ndarray) -> np.ndarray:
-    """RGB-кадр на зелёном → RGBA без фона."""
+def touching(seed: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Часть mask, связанная с seed (рост по 8 соседям, пока растёт), вместе с seed."""
+    region = seed.copy()
+    while True:
+        grown = region.copy()
+        grown[1:] |= region[:-1]
+        grown[:-1] |= region[1:]
+        grown[:, 1:] |= region[:, :-1]
+        grown[:, :-1] |= region[:, 1:]
+        grown = region | (grown & mask)
+        if np.array_equal(grown, region):
+            return region
+        region = grown
+
+
+def key(rgb: np.ndarray, bg_color: str = "green") -> np.ndarray:
+    """RGB-кадр на ровном фоне → RGBA без фона."""
     f = rgb.astype(np.float32)
     r, g, b = f[..., 0], f[..., 1], f[..., 2]
-    greenness = g - np.maximum(r, b)
+    if bg_color == "magenta":
+        greenness = np.minimum(r, b) - g
+    else:
+        greenness = g - np.maximum(r, b)
     bg = background(greenness > GREEN_BG)
+    # точно цвет фона (по краям кадра) — фон и в мелких просветах между пальцами
+    border = np.concatenate([f[0], f[-1], f[:, 0], f[:, -1]])
+    bg_rgb = np.median(border, axis=0)
+    bg |= np.sqrt(((f - bg_rgb) ** 2).sum(axis=2)) < PURE_BG
     alpha = np.where(bg, 0.0, 1.0)
-    # край: полоса у фона — прозрачность по зелёности
-    near = np.zeros_like(bg)
-    for dy in range(-EDGE_BAND, EDGE_BAND + 1):
-        for dx in range(-EDGE_BAND, EDGE_BAND + 1):
-            near |= np.roll(np.roll(bg, dy, 0), dx, 1)
-    band = near & ~bg
+    # Полупрозрачное поверх фона — край, дым, вспышка: всё слегка «фоновое», связанное с фоном.
+    # Замкнутое зелёное внутри фигуры (глаза) с фоном не связано и остаётся как есть.
+    band = touching(bg, greenness > GREEN_EDGE) & ~bg
     soft = 1.0 - np.clip((greenness - GREEN_EDGE) / (GREEN_BG - GREEN_EDGE), 0.0, 1.0)
     alpha = np.where(band, soft, alpha)
-    # без зелёного отсвета у края
-    g = np.where(band, np.minimum(g, np.maximum(r, b) + 6), g)
+    # без отсвета фона у края
+    if bg_color == "magenta":
+        cap = g + 6
+        r, b = np.where(band, np.minimum(r, cap), r), np.where(band, np.minimum(b, cap), b)
+    else:
+        g = np.where(band, np.minimum(g, np.maximum(r, b) + 6), g)
+    # что упёрлось в край видео (вспышка, дым), гаснет плавно, а не обрывается линией
+    h, w = alpha.shape
+    ramp = np.clip(np.minimum(np.arange(w), np.arange(w)[::-1]) / EDGE_FADE, 0.0, 1.0)
+    alpha = alpha * ramp[None, :]
     out = np.dstack([r, g, b, alpha * 255.0])
     out[alpha <= 0.0] = 0.0
     return out.round().astype(np.uint8)
@@ -114,35 +145,45 @@ def main():
     ap.add_argument("--end", type=float, help="секунда конца отрезка")
     ap.add_argument("--loop", action="store_true", help="конец — где видео возвращается к началу")
     ap.add_argument("--fps", type=float, help="частота показа в игре (для зацикленных клипов)")
+    ap.add_argument("--bg", choices=list(BG_COLORS), default="green", help="фон видео (как у video_ref.py)")
+    ap.add_argument("--align", help="клип, по позе которого подгонять (видео начато со стойки — idle)")
+    ap.add_argument("--flip", action="store_true", help="отразить: генератор развернул бойца (сверить по кадрам с позой)")
     a = ap.parse_args()
 
     raw = read_frames(a.video, a.start, a.end)
+    clip_dir = a.folder / "frames" / a.clip
+    backup = a.folder / "frames" / f"{a.clip}_key"
+    align = a.align or a.clip
+    align_key = a.folder / "frames" / f"{align}_key"
+    align_dir = align_key if align_key.exists() else a.folder / "frames" / align
+    ref = Image.open(align_dir / "0000.png").convert("RGBA")
+    if a.flip:
+        raw = [np.ascontiguousarray(f[:, ::-1]) for f in raw]
     if a.loop:
-        # кадр после первой секунды, больше всего похожий на первый
+        # кадр после второй секунды, больше всего похожий на первый
         small = [np.asarray(Image.fromarray(f).resize((96, 160))).astype(np.float32) for f in raw]
-        lo = min(len(raw) - 1, 24)
+        lo = min(len(raw) - 1, 48)
         diffs = [np.abs(small[i] - small[0]).mean() for i in range(lo, len(raw))]
         raw = raw[: lo + int(np.argmin(diffs))]
         print(f"цикл: {len(raw)} кадров видео, расхождение {min(diffs):.1f}")
     pick = np.linspace(0, len(raw) - 1, a.frames + (1 if a.loop else 0)).round().astype(int)
     pick = pick[:-1] if a.loop else pick  # последний кадр цикла = первый
-    keyed = [key(raw[i]) for i in pick]
+    keyed = [key(raw[i], a.bg) for i in pick]
 
     # подгонка к нынешней позе: высота и низ-центр рамки первого кадра
-    clip_dir = a.folder / "frames" / a.clip
-    ref = Image.open(clip_dir / "0000.png").convert("RGBA")
     rx0, ry0, rx1, ry1 = bbox(np.asarray(ref)[..., 3])
     vx0, vy0, vx1, vy1 = bbox(keyed[0][..., 3])
     s = (ry1 - ry0) / (vy1 - vy0)
     dx = (rx0 + rx1) / 2 - (vx0 + vx1) / 2 * s
     dy = ry1 - vy1 * s
 
-    backup = a.folder / "frames" / f"{a.clip}_key"
-    if not backup.exists():
+    if clip_dir.exists() and not backup.exists():
         shutil.copytree(clip_dir, backup)
+    clip_dir.mkdir(parents=True, exist_ok=True)
     for p in clip_dir.glob("*.png"):
         p.unlink()
-    W, H = ref.size
+    # холст шире позы вправо — туда летят вспышки и удары (влево нельзя: сдвинутся координаты)
+    W, H = ref.size[0] + ROOM_RIGHT, ref.size[1]
     for i, f in enumerate(keyed):
         im = Image.fromarray(f, "RGBA")
         im = im.resize((round(im.width * s), round(im.height * s)), Image.Resampling.LANCZOS)
