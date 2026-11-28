@@ -11,7 +11,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use battle_core::{ENERGY_MAX, Side, UnitId};
 use bevy::math::Affine2;
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
+use bevy::sprite::{Anchor, Text2dShadow};
 use serde::Deserialize;
 
 use crate::battle_screen::BattleScreen;
@@ -28,12 +28,11 @@ const SKIN: Color = Color::srgb(0.98, 0.85, 0.72);
 const LEGS: Color = Color::srgb(0.20, 0.22, 0.30);
 const WEAPON: Color = Color::srgb(0.75, 0.78, 0.82);
 const ENEMY_TINT: Color = Color::srgb(0.55, 0.20, 0.22);
-const BAR_BACK: Color = Color::srgba(0.0, 0.0, 0.0, 0.55);
 const HP_ALLY: Color = Color::srgb(0.38, 0.88, 0.45);
 const HP_ENEMY: Color = Color::srgb(0.95, 0.30, 0.28);
 const ENERGY: Color = Color::srgb(0.35, 0.65, 1.0);
 const GOLD: Color = Color::srgb(1.0, 0.85, 0.35);
-const BAR_WIDTH: f32 = 72.0;
+const BAR_WIDTH: f32 = 66.0;
 /// Слои по глубине: фон, затемнение, модели (чем ниже на экране, тем ближе), цифры.
 const Z_BACKGROUND: f32 = 0.0;
 const Z_DECK: f32 = 1.0;
@@ -165,6 +164,9 @@ pub struct AnimatedArt {
     /// Где в кадре ноги и макушка (доли высоты кадра снизу).
     pub foot: f32,
     pub top: f32,
+    /// Центр тела (доля ширины кадра) и макушка (доля высоты снизу) в стойке: туда — полоски.
+    #[serde(default)]
+    pub body: Option<[f32; 2]>,
     /// Рисунок смотрит влево (лист отражается, чтобы боец смотрел на противника).
     #[serde(default)]
     pub faces_left: bool,
@@ -297,8 +299,23 @@ pub struct Overhead(pub UnitId);
 #[derive(Component)]
 pub struct HpBar(pub UnitId);
 
+/// Светлый «след урона» за полоской здоровья: догоняет её с задержкой.
+#[derive(Component)]
+pub struct HpTrail {
+    id: UnitId,
+    shown: f32,
+    hold: f32,
+}
+
 #[derive(Component)]
 pub struct EnergyBar(pub UnitId);
+
+/// Число в полоске: здоровье или энергия.
+#[derive(Component)]
+pub enum BarText {
+    Hp(UnitId),
+    Energy(UnitId),
+}
 
 /// Текущий клип анимации модели. Ожидание (дыхание) идёт всегда, клипы — поверх.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -635,46 +652,81 @@ fn spawn_model(
         .add_children(&rig_children)
         .id();
 
-    // Над головой: имя, здоровье, у героев — энергия. Не качается вместе с ригом.
-    let top = art
-        .as_ref()
-        .map_or(h, |art| (art.top - art.foot) * art.height * h)
-        + 12.0;
-    let bar =
-        |commands: &mut Commands, y: f32, height: f32, color: Color, marker: Option<Entity>| {
-            let back = commands
-                .spawn((
-                    Sprite {
-                        color: BAR_BACK,
-                        custom_size: Some(Vec2::new(BAR_WIDTH + 2.0, height + 2.0)),
-                        ..default()
-                    },
-                    Transform::from_xyz(0.0, y, 0.0),
-                ))
-                .id();
-            let fill = marker.unwrap_or_else(|| commands.spawn_empty().id());
-            commands.entity(fill).insert((
+    // Над головой: здоровье с числом, у героев — энергия. Не качается вместе с ригом.
+    let mirror = facing * if art.as_ref().is_some_and(|a| a.faces_left) { -1.0 } else { 1.0 };
+    let (head_x, head_y) = match &art {
+        Some(art) => {
+            let [cx, top] = art.body.unwrap_or([0.5, art.top]);
+            let size = Vec2::new(art.frame[0] / art.frame[1], 1.0) * art.height * h;
+            ((cx - 0.5) * size.x * mirror, (top - art.foot) * size.y)
+        }
+        None => (0.0, h),
+    };
+    let frame = assets.load("battle/bars/frame.png");
+    let fill = assets.load("battle/bars/fill.png");
+    let sliced = |border: f32| {
+        SpriteImageMode::Sliced(TextureSlicer { border: BorderRect::all(border), ..default() })
+    };
+    // Полоска: рамка, след урона (только у здоровья), заливка, число.
+    let bar = |commands: &mut Commands, y: f32, height: f32, color: Color, fill_marker: Entity, text: BarText, trail: Option<UnitId>| {
+        let mut ids = vec![commands
+            .spawn((
                 Sprite {
-                    color,
-                    custom_size: Some(Vec2::new(BAR_WIDTH, height)),
+                    image: frame.clone(),
+                    custom_size: Some(Vec2::new(BAR_WIDTH + 6.0, height + 6.0)),
+                    image_mode: sliced(7.0),
                     ..default()
                 },
-                Anchor::CENTER_LEFT,
-                Transform::from_xyz(-BAR_WIDTH / 2.0, y, 0.01),
-            ));
-            [back, fill]
+                Transform::from_xyz(head_x, y, 0.0),
+            ))
+            .id()];
+        let fill_sprite = |color: Color| Sprite {
+            image: fill.clone(),
+            color,
+            custom_size: Some(Vec2::new(BAR_WIDTH, height)),
+            image_mode: sliced(5.0),
+            ..default()
         };
+        if let Some(id) = trail {
+            ids.push(
+                commands
+                    .spawn((
+                        fill_sprite(Color::srgb(1.0, 0.93, 0.72)),
+                        Anchor::CENTER_LEFT,
+                        Transform::from_xyz(head_x - BAR_WIDTH / 2.0, y, 0.01),
+                        HpTrail { id, shown: 1.0, hold: 0.0 },
+                    ))
+                    .id(),
+            );
+        }
+        commands.entity(fill_marker).insert((
+            fill_sprite(color),
+            Anchor::CENTER_LEFT,
+            Transform::from_xyz(head_x - BAR_WIDTH / 2.0, y, 0.02),
+        ));
+        ids.push(fill_marker);
+        ids.push(
+            commands
+                .spawn((
+                    Text2d::new(""),
+                    fonts.text(true, (height + 1.0).min(11.0)),
+                    TextColor(Color::WHITE),
+                    Text2dShadow { offset: Vec2::new(1.0, -1.0), color: Color::srgba(0.0, 0.0, 0.0, 0.9) },
+                    TextLayout::justify(Justify::Center),
+                    Transform::from_xyz(head_x, y + 0.5, 0.03),
+                    text,
+                ))
+                .id(),
+        );
+        ids
+    };
+    let top = head_y + 16.0;
     let hp_fill = commands.spawn(HpBar(id)).id();
-    let mut overhead_children = Vec::from(bar(
-        commands,
-        top,
-        7.0,
-        if ally { HP_ALLY } else { HP_ENEMY },
-        Some(hp_fill),
-    ));
+    let mut overhead_children =
+        bar(commands, top, 10.0, if ally { HP_ALLY } else { HP_ENEMY }, hp_fill, BarText::Hp(id), Some(id));
     if unit.def.ultimate.is_some() {
         let energy_fill = commands.spawn(EnergyBar(id)).id();
-        overhead_children.extend(bar(commands, top - 9.0, 4.0, ENERGY, Some(energy_fill)));
+        overhead_children.extend(bar(commands, top - 14.0, 6.0, ENERGY, energy_fill, BarText::Energy(id), None));
     }
     let overhead = commands
         .spawn((
@@ -897,25 +949,58 @@ pub fn animate_models(
     }
 }
 
+type BarQuery<'w, 's> = Query<
+    'w,
+    's,
+    (Option<&'static HpBar>, Option<&'static mut HpTrail>, Option<&'static EnergyBar>, &'static mut Sprite),
+    Or<(With<HpBar>, With<HpTrail>, With<EnergyBar>)>,
+>;
+
 /// Полоски над головой, кольцо под тем, чей ход, и золотое кольцо готовой ульты.
 pub fn refresh_overhead(
     time: Res<Time>,
     screen: Res<BattleScreen>,
-    mut hp: Query<(&HpBar, &mut Transform), Without<EnergyBar>>,
-    mut energy: Query<(&EnergyBar, &mut Transform, &mut Sprite), Without<HpBar>>,
+    mut bars: BarQuery,
+    mut texts: Query<(&BarText, &mut Text2d)>,
     mut overheads: Query<(&Overhead, &mut Visibility)>,
     rings: Query<(&Ring, &MeshMaterial2d<ColorMaterial>)>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
     let battle = &screen.battle;
-    for (HpBar(id), mut transform) in &mut hp {
-        let max = battle.unit(*id).def.stats.max_hp.max(1);
-        transform.scale.x = screen.shown_hp[id.0] as f32 / max as f32;
+    let dt = time.delta_secs();
+    let hp_frac = |id: UnitId| screen.shown_hp[id.0] as f32 / battle.unit(id).def.stats.max_hp.max(1) as f32;
+    for (hp, trail, energy, mut sprite) in &mut bars {
+        let (frac, height) = if let Some(HpBar(id)) = hp {
+            (hp_frac(*id), 10.0)
+        } else if let Some(mut trail) = trail {
+            // След держится полсекунды, потом догоняет; лечение — сразу.
+            let target = hp_frac(trail.id);
+            if target >= trail.shown {
+                trail.shown = target;
+                trail.hold = 0.5;
+            } else if trail.hold > 0.0 {
+                trail.hold -= dt;
+            } else {
+                trail.shown = (trail.shown - 0.8 * dt).max(target);
+            }
+            (trail.shown, 10.0)
+        } else if let Some(EnergyBar(id)) = energy {
+            let unit = battle.unit(*id);
+            sprite.color = if unit.ultimate_ready() { GOLD } else { ENERGY };
+            (unit.energy as f32 / ENERGY_MAX as f32, 6.0)
+        } else {
+            continue;
+        };
+        sprite.custom_size = Some(Vec2::new(BAR_WIDTH * frac.clamp(0.0, 1.0), height));
     }
-    for (EnergyBar(id), mut transform, mut sprite) in &mut energy {
-        let unit = battle.unit(*id);
-        transform.scale.x = unit.energy as f32 / ENERGY_MAX as f32;
-        sprite.color = if unit.ultimate_ready() { GOLD } else { ENERGY };
+    for (text, mut label) in &mut texts {
+        let value = match text {
+            BarText::Hp(id) => screen.shown_hp[id.0].to_string(),
+            BarText::Energy(id) => battle.unit(*id).energy.to_string(),
+        };
+        if label.0 != value {
+            label.0 = value;
+        }
     }
     for (Overhead(id), mut vis) in &mut overheads {
         *vis = if screen.shown_hp[id.0] > 0 {

@@ -106,6 +106,14 @@ if a.frames:
     sheet = defringe(sheet)
 sheet.save(out, optimize=True)
 
+# Центр тела (доля ширины кадра, по средней части фигуры) и макушка (доля высоты снизу) в
+# первом кадре стойки: по ним игра ставит полоски здоровья над бойцом.
+idle_row = meta.get("idle", next(iter(meta.values())))["row"]
+alpha = np.asarray(sheet.crop((0, idle_row * fh, fw, idle_row * fh + fh)))[..., 3]
+ys, xs = np.nonzero(alpha > 40)
+mid = (ys > ys.min() + (ys.max() - ys.min()) * 0.25) & (ys < ys.min() + (ys.max() - ys.min()) * 0.6)
+body = [round(float(np.median(xs[mid])) / fw, 3), round(1 - float(ys.min()) / fh, 3)]
+
 data_path = ROOT / "data" / "animated.json"
 data = json.loads(data_path.read_text()) if data_path.exists() else {}
 # Отметки, поставленные руками (faces_left — рисунок смотрит влево), переживают пересборку.
@@ -120,6 +128,7 @@ data[UNIT] = {
     "height": round(a.height / stature, 3),
     "foot": round(foot, 4),
     "top": round(foot + stature, 4),
+    "body": body,
     "clips": meta,
 }
 lines = ["{"] + [f'  "{k}": {json.dumps(v, ensure_ascii=False)}' + ("," if i < len(data) - 1 else "")
