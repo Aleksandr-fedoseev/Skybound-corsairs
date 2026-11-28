@@ -142,8 +142,14 @@ fn prompt(unit: &str, clip: &str) -> Res<String> {
     let src = std::fs::read_to_string(PROMPTS).map_err(|e| format!("{PROMPTS}: {e}"))?;
     let all: Value = serde_json::from_str(&src).map_err(|e| e.to_string())?;
     let fields = all[unit].as_object().ok_or_else(|| format!("нет бойца {unit} в {PROMPTS}"))?;
-    let tpl = all["_clips"][clip].as_str().ok_or_else(|| format!("нет клипа {clip} в {PROMPTS}"))?;
-    let mut text = format!("{tpl} {}", all["_tail"].as_str().unwrap_or(""));
+    // Свой текст клипа (`<клип>_full`) и хвост (`tail`) — для существ, у которых нет ног и поз.
+    let tpl = fields
+        .get(&format!("{clip}_full"))
+        .or_else(|| all["_clips"].get(clip))
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("нет клипа {clip} в {PROMPTS}"))?;
+    let tail = fields.get("tail").or_else(|| all.get("_tail")).and_then(Value::as_str).unwrap_or("");
+    let mut text = format!("{tpl} {tail}");
     for (k, v) in fields {
         text = text.replace(&format!("{{{k}}}"), v.as_str().unwrap_or(""));
     }

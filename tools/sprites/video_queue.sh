@@ -7,12 +7,12 @@ WAIT_MIN=${1:-15}
 W=target/release/webctl
 
 QUEUE=(
-  borg:idle borg:attack borg:hit
+  storm_ray:idle storm_ray:attack storm_ray:hit
   ren:idle ren:attack ren:hit
   mei:idle mei:attack mei:hit
+  kaya:hit
   imperial_marine:idle imperial_marine:attack imperial_marine:hit
   imperial_gunner:idle imperial_gunner:attack imperial_gunner:hit
-  kaya:hit
   kaya:skill borg:skill ren:skill mei:skill
   kaya:ult borg:ult ren:ult mei:ult
   kaya:death borg:death ren:death mei:death

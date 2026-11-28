@@ -50,6 +50,58 @@ def defringe(img: Image.Image) -> Image.Image:
     return Image.fromarray(out, "RGBA")
 
 
+HOLE_LIGHT = 215   # светлое бесцветное пятно внутри фигуры…
+HOLE_WHITE = 230   # …в среднем почти белое…
+HOLE_RIM = 120     # …в тёмной обводке (звенья цепи) — просвет; блик на металле окружён светлым
+HOLE_MIN_PX = 20   # мелкие пятна не трогаем
+
+
+def white_holes(img: Image.Image) -> Image.Image:
+    """Почти белые бесцветные пятна внутри фигуры (просветы в цепи у Борга) — прозрачные."""
+    rgba = np.asarray(img.convert("RGBA")).copy()
+    rgb = rgba[..., :3].astype(np.int16)
+    lo = rgb.min(axis=2)
+    light = (rgba[..., 3] > 0) & (lo >= HOLE_LIGHT) & (rgb.max(axis=2) - lo < 24)
+    h, w = light.shape
+    seen = np.zeros_like(light)
+    for y0, x0 in zip(*np.nonzero(light)):
+        if seen[y0, x0]:
+            continue
+        stack, pts = [(y0, x0)], []
+        seen[y0, x0] = True
+        while stack:
+            y, x = stack.pop()
+            pts.append((y, x))
+            for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if 0 <= ny < h and 0 <= nx < w and light[ny, nx] and not seen[ny, nx]:
+                    seen[ny, nx] = True
+                    stack.append((ny, nx))
+        ys, xs = np.array(pts).T
+        if len(pts) < HOLE_MIN_PX or lo[ys, xs].mean() < HOLE_WHITE:
+            continue
+        # обводка пятна: кольцо в 2 px вокруг него
+        y_lo, y_hi, x_lo, x_hi = max(ys.min() - 2, 0), ys.max() + 3, max(xs.min() - 2, 0), xs.max() + 3
+        blob = np.zeros((y_hi - y_lo, x_hi - x_lo), np.uint8)
+        blob[ys - y_lo, xs - x_lo] = 255
+        ring = (np.asarray(Image.fromarray(blob).filter(ImageFilter.MaxFilter(5))) > 0) & (blob == 0)
+        if lo[y_lo:y_hi, x_lo:x_hi][ring].mean() <= HOLE_RIM:
+            rgba[ys, xs, 3] = 0
+    return Image.fromarray(rgba, "RGBA")
+
+
+def choke(img: Image.Image, darken: float = 0.7) -> Image.Image:
+    """Край силуэта: поджать на пиксель и затемнить — светлый ореол от фона становится контуром."""
+    rgba = np.asarray(img.convert("RGBA")).astype(np.float32)
+    alpha = Image.fromarray(rgba[..., 3].astype(np.uint8), "L")
+    inner = np.asarray(alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.6))).astype(np.float32)
+    a = np.minimum(rgba[..., 3], inner)
+    # полоса у края — 2 px: темнее, как линия рисунка
+    edge = np.asarray(alpha.filter(ImageFilter.MinFilter(5))) < 128
+    k = np.where(edge & (a > 0), darken, 1.0)[..., None]
+    rgb = rgba[..., :3] * k
+    return Image.fromarray(np.dstack([rgb, a]).round().astype(np.uint8), "RGBA")
+
+
 def main():
     args = sys.argv[1:]
     paths = sorted(UNITS.glob("*.png")) if args == ["--all"] else [Path(p) for p in args]

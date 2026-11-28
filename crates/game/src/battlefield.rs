@@ -167,9 +167,9 @@ pub struct AnimatedArt {
     /// Центр тела (доля ширины кадра) и макушка (доля высоты снизу) в стойке: туда — полоски.
     #[serde(default)]
     pub body: Option<[f32; 2]>,
-    /// Рисунок смотрит влево (лист отражается, чтобы боец смотрел на противника).
+    /// Клипы, нарисованные лицом влево: их отражаем, чтобы боец смотрел на противника.
     #[serde(default)]
-    pub faces_left: bool,
+    pub faces_left: Vec<String>,
     pub clips: HashMap<String, SheetClip>,
 }
 
@@ -190,6 +190,11 @@ pub struct SheetClip {
 
 impl AnimatedArt {
     /// Клип листа для клипа рига: ульта и умение — `skill`, если он есть.
+    /// -1 — клип нарисован лицом влево и отражается; 1 — как есть.
+    fn mirror(&self, clip: Clip) -> f32 {
+        if self.faces_left.iter().any(|c| c == self.clip_name(clip)) { -1.0 } else { 1.0 }
+    }
+
     fn clip(&self, clip: Clip) -> Option<&SheetClip> {
         self.clips.get(self.clip_name(clip))
     }
@@ -264,8 +269,6 @@ pub struct UnitModel {
     pub height: f32,
     /// 1 — смотрит вправо, -1 — влево.
     pub facing: f32,
-    /// -1 — рисунок смотрит влево и отражается; 1 — как есть.
-    pub mirror: f32,
     /// Летает: парит над местом.
     pub hover: bool,
     /// Чем стреляет дальнобойный боец; `None` — ближний бой.
@@ -653,7 +656,7 @@ fn spawn_model(
         .id();
 
     // Над головой: здоровье с числом, у героев — энергия. Не качается вместе с ригом.
-    let mirror = facing * if art.as_ref().is_some_and(|a| a.faces_left) { -1.0 } else { 1.0 };
+    let mirror = facing * art.as_ref().map_or(1.0, |a| a.mirror(Clip::Idle));
     let (head_x, head_y) = match &art {
         Some(art) => {
             let [cx, top] = art.body.unwrap_or([0.5, art.top]);
@@ -745,7 +748,6 @@ fn spawn_model(
             facing,
             shot: screen.field.ranged.get(&unit.def.id).copied(),
             hover: screen.field.hover.contains(&unit.def.id),
-            mirror: if screen.field.animated.get(&unit.def.id).is_some_and(|a| a.faces_left) { -1.0 } else { 1.0 },
         },
         ModelAnim {
             clip: Clip::Idle,
@@ -881,6 +883,7 @@ pub fn animate_models(
         } else {
             anim.clip
         };
+        let mirror = flipbook.map_or(1.0, |book| book.art.mirror(pose));
         if let Some(book) = flipbook
             && let Some(sheet) = book.art.clip(pose)
         {
@@ -928,7 +931,7 @@ pub fn animate_models(
                 rig.translation = Vec3::new(offset.x, offset.y, rig.translation.z);
                 rig.rotation = Quat::from_rotation_z(angle);
                 // Риг смотрит в сторону противника.
-                rig.scale = Vec3::new(scale.x * model.facing * model.mirror, scale.y, 1.0);
+                rig.scale = Vec3::new(scale.x * model.facing * mirror, scale.y, 1.0);
             }
         }
         for (handle, base, textured) in &parts.parts {

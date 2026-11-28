@@ -22,6 +22,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from defringe import choke, white_holes
+
 GREEN_BG = 45     # «цвет фона» пикселя (для зелёного g − max(r, b)), с которого он — фон
 GREEN_EDGE = 12   # у края: с этого значения пиксель начинает становиться прозрачным
 PURE_BG = 40      # расстояние до цвета фона (RGB), ближе которого пиксель — фон где угодно
@@ -155,6 +157,8 @@ def main():
     ap.add_argument("--bg", choices=list(BG_COLORS), default="green", help="фон видео (как у video_ref.py)")
     ap.add_argument("--despill", action="store_true", help="убрать отсвет фона со всей фигуры (если своего зелёного нет)")
     ap.add_argument("--align", help="клип, по позе которого подгонять (видео начато со стойки — idle)")
+    ap.add_argument("--white-holes", action="store_true",
+                    help="почти белые пятна внутри фигуры — прозрачные (белые просветы в цепи); не для белой одежды")
     ap.add_argument("--flip", action="store_true", help="отразить: генератор развернул бойца (сверить по кадрам с позой)")
     a = ap.parse_args()
 
@@ -199,7 +203,9 @@ def main():
         can = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         can.alpha_composite(im, (round(dx), round(dy))) if dx >= 0 and dy >= 0 else can.paste(
             im, (round(dx), round(dy)), im)
-        can.save(clip_dir / f"{i:04d}.png")
+        if a.white_holes:
+            can = white_holes(can)
+        choke(can).save(clip_dir / f"{i:04d}.png")
     meta = {"source": str(a.video)}
     if a.fps:
         meta["fps"] = a.fps
