@@ -54,6 +54,65 @@ pub struct Projectile {
     spin: f32,
 }
 
+/// Рисованный эффект (искры, дуга удара, брызги, молния): появляется рывком, растёт и тает.
+/// Картинки — `assets/fx/vfx/` (Nano Banana Pro в Meshy, вырезаны с чёрного фона).
+#[derive(Component)]
+pub struct Burst {
+    timer: Timer,
+    grow: f32,
+    rise: f32,
+    from: Vec3,
+}
+
+/// Эффект `image` высотой `size` px в точке `at`, повёрнутый на `angle`, на `seconds` с.
+#[allow(clippy::too_many_arguments)]
+fn burst(
+    commands: &mut Commands,
+    assets: &AssetServer,
+    image: &str,
+    at: Vec2,
+    size: f32,
+    angle: f32,
+    flip: bool,
+    seconds: f32,
+    grow: f32,
+    rise: f32,
+) {
+    let from = at.extend(Z_FLOATING - 2.0);
+    commands.spawn((
+        Sprite {
+            image: assets.load(format!("fx/vfx/{image}.png")),
+            custom_size: Some(Vec2::splat(size)),
+            flip_x: flip,
+            ..default()
+        },
+        Transform::from_translation(from).with_rotation(Quat::from_rotation_z(angle)).with_scale(Vec3::splat(0.6)),
+        Burst { timer: once(seconds), grow, rise, from },
+    ));
+}
+
+/// Рисованные эффекты: быстрый рост до полного размера, потом ещё чуть растут и тают.
+pub fn animate_bursts(
+    mut commands: Commands,
+    time: Res<Time>,
+    screen: Res<BattleScreen>,
+    mut bursts: Query<(Entity, &mut Burst, &mut Transform, &mut Sprite)>,
+) {
+    let dt = fx_delta(&time, &screen);
+    for (entity, mut b, mut tf, mut sprite) in &mut bursts {
+        b.timer.tick(dt);
+        let t = b.timer.fraction();
+        let pop = (t / 0.15).min(1.0);
+        tf.scale = Vec3::splat(0.6 + 0.4 * pop + b.grow * t);
+        tf.translation = b.from + Vec3::Y * b.rise * t;
+        let fade = if t < 0.4 { 1.0 } else { 1.0 - (t - 0.4) / 0.6 };
+        sprite.color = Color::WHITE.with_alpha(fade.clamp(0.0, 1.0));
+        if b.timer.is_finished() {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
 /// Короткая вспышка у ствола: гаснет и растёт.
 #[derive(Component)]
 pub struct Flash {
@@ -99,6 +158,7 @@ pub fn spawn_effects(
     mut band_fx: ResMut<BandFx>,
     mut screen_fx: ResMut<ScreenFx>,
     mut hits: Local<usize>,
+    assets: Res<AssetServer>,
 ) {
     let look = &screen.look;
     // Где стоит модель и какого она роста.
@@ -106,7 +166,7 @@ pub fn spawn_effects(
         models
             .iter()
             .find(|(m, _)| m.id == id)
-            .map(|(m, _)| (m.home, m.height))
+            .map(|(m, _)| (m.home, m.body_h))
     };
     // Надпись над головой: цифра урона, лечение или название умения.
     let float = |commands: &mut Commands,
@@ -192,7 +252,7 @@ pub fn spawn_effects(
                 let shooter = models
                     .iter()
                     .find(|(m, _)| m.id == *unit)
-                    .and_then(|(m, _)| m.shot.map(|shot| (shot, m.home, m.height, m.facing)));
+                    .and_then(|(m, _)| m.shot.map(|shot| (shot, m.home, m.body_h, m.facing)));
                 let mut seconds = seconds;
                 // Ближний бой со своим эффектом (spells.rs): клип растягивается на замах — к удару
                 // боец уже у цели и стоит там, пока эффект бьёт.
@@ -208,6 +268,12 @@ pub fn spawn_effects(
                     let aim = target + Vec2::new(0.0, target_h * 0.5);
                     // У умения свой эффект (spells.rs) — общий снаряд не нужен.
                     let own_fx = screen.field.spells.get(&actor.def.id, *kind).is_some();
+                    if !own_fx && shot == Shot::Bullet {
+                        // Вспышка с дымом у ствола, по направлению выстрела.
+                        let d = aim - hand;
+                        let angle = if facing > 0.0 { d.y.atan2(d.x) } else { (-d.y).atan2(-d.x) };
+                        burst(&mut commands, &assets, "muzzle", hand + d.normalize_or_zero() * height * 0.18, height * 0.55, angle, facing < 0.0, 0.35, 0.25, 0.0);
+                    }
                     if !own_fx {
                         spawn_shot(
                             &mut commands,
@@ -304,6 +370,26 @@ pub fn spawn_effects(
                     format!("-{amount}")
                 };
                 *hits += 1;
+                // Рисованные эффекты на цели: искры всегда; дуга — ближний удар, молния — разряд,
+                // брызги — склянка.
+                let center = at + Vec2::new(0.0, height * 0.5);
+                let tilt = (*hits as f32 * 1.7).sin() * 0.5;
+                let k = if *crit { 1.4 } else { 1.0 };
+                burst(&mut commands, &assets, "impact", center, height * 0.75 * k, tilt, false, 0.32, 0.35, 0.0);
+                let shot = source.and_then(|s| models.iter().find(|(m, _)| m.id == s)).map(|(m, _)| m.shot);
+                match shot {
+                    Some(None) => {
+                        let angle = dir.y.atan2(dir.x) - 0.6 + tilt * 0.4;
+                        burst(&mut commands, &assets, "slash", center, height * 1.05 * k, angle, dir.x < 0.0, 0.3, 0.2, 0.0);
+                    }
+                    Some(Some(Shot::Spark)) => {
+                        burst(&mut commands, &assets, "lightning", center + Vec2::Y * height * 0.2, height * 0.9, tilt * 0.3, false, 0.35, 0.15, 0.0);
+                    }
+                    Some(Some(Shot::Flask)) => {
+                        burst(&mut commands, &assets, "splash", at + Vec2::Y * height * 0.3, height * 0.8, 0.0, false, 0.45, 0.25, 0.0);
+                    }
+                    _ => {}
+                }
                 let dx = DAMAGE_JITTER[*hits % DAMAGE_JITTER.len()];
                 float(
                     &mut commands,
@@ -318,6 +404,7 @@ pub fn spawn_effects(
             }
             Event::Healed { target, amount, .. } => {
                 if let Some((at, height)) = place(&models, *target) {
+                    burst(&mut commands, &assets, "heal", at + Vec2::Y * height * 0.45, height * 0.9, 0.0, false, 0.9, 0.15, height * 0.35);
                     let from = head(at, height, 0.0);
                     float(
                         &mut commands,
@@ -396,13 +483,8 @@ fn spawn_shot(
     flight: f32,
 ) {
     let (mesh, color, arc, spin, flash): (Mesh, Color, f32, f32, Option<Color>) = match shot {
-        Shot::Bullet => (
-            Capsule2d::new(2.5, 16.0).into(),
-            Color::srgb(1.0, 0.92, 0.55),
-            0.0,
-            0.0,
-            Some(Color::srgb(1.0, 0.8, 0.3)),
-        ),
+        // Вспышка у ствола — рисованная (burst «muzzle»).
+        Shot::Bullet => (Capsule2d::new(2.5, 16.0).into(), Color::srgb(1.0, 0.92, 0.55), 0.0, 0.0, None),
         Shot::Flask => (
             Circle::new(7.0).into(),
             Color::srgb(0.45, 1.0, 0.5),

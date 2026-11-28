@@ -160,6 +160,7 @@ fn main() {
                 softbody::animate_soft_bodies,
                 fx::animate_floating,
                 fx::animate_projectiles,
+                fx::animate_bursts,
                 spells::animate_spells,
                 spells::animate_blades,
                 spells::animate_whirls,

@@ -271,6 +271,8 @@ pub struct UnitModel {
     pub id: UnitId,
     pub home: Vec2,
     pub height: f32,
+    /// Рост нарисованной фигуры до макушки (px): по нему — эффекты и цифры над бойцом.
+    pub body_h: f32,
     /// 1 — смотрит вправо, -1 — влево.
     pub facing: f32,
     /// Летает: парит над местом.
@@ -753,6 +755,7 @@ fn spawn_model(
             id,
             home,
             height: h,
+            body_h: head_y,
             facing,
             shot: screen.field.ranged.get(&unit.def.id).copied(),
             hover: screen.field.hover.contains(&unit.def.id),
