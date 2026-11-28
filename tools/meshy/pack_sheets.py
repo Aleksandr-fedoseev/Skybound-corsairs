@@ -9,6 +9,7 @@
 """
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +27,7 @@ ap.add_argument("--id", help="id бойца в игре, если папка к�
 ap.add_argument("--frame-h", type=int, default=FRAME_H, help="высота кадра в листе (рисункам — 384)")
 ap.add_argument("--cols", type=int, help="столбцов в листе; длинный клип переносится на следующие строки")
 ap.add_argument("--frames", help="папка с кадрами вместо art/meshy/<имя>/frames (например, art/2d/kaya/frames)")
+ap.add_argument("--white-holes", action="store_true", help="белые просветы внутри рисунков — прозрачные (цепь Борга)")
 a = ap.parse_args()
 UNIT = a.id or a.name
 
@@ -43,9 +45,27 @@ def outlined(im):
     return Image.alpha_composite(line, im)
 
 
-# Рисунки (ключевые позы) уже с линиями — контур только у рендеров 3D.
-draw = outlined if not a.frames else (lambda im: im)
-frames = {c: [draw(Image.open(p).convert("RGBA")) for p in sorted((src / c).glob("*.png"))]
+sys.path.insert(0, str(ROOT / "tools" / "sprites"))
+from defringe import choke, defringe, white_holes  # noqa: E402
+
+
+def from_video(clip: str) -> bool:
+    m = src / clip / "meta.json"
+    return m.exists() and str(json.loads(m.read_text()).get("source", "")).endswith(".mp4")
+
+
+def clean(clip: str, im: Image.Image) -> Image.Image:
+    """Рисунок с белого фона: убрать белую кайму, поджать и затемнить край (кадры из видео уже
+    почищены при нарезке)."""
+    if not a.frames:
+        return outlined(im)  # рендер 3D: свой тёмный контур
+    if from_video(clip):
+        return im
+    im = defringe(im)
+    return choke(white_holes(im) if a.white_holes else im)
+
+
+frames = {c: [clean(c, Image.open(p).convert("RGBA")) for p in sorted((src / c).glob("*.png"))]
           for c in clips}
 
 # Общая рамка по всем кадрам.
@@ -98,12 +118,6 @@ for c in clips:
 
 out = ROOT / "crates" / "game" / "assets" / "units" / f"{UNIT}.png"
 out.parent.mkdir(parents=True, exist_ok=True)
-if a.frames:
-    # рисунки вырезаны с белого фона — без светлой каймы по краю
-    import sys
-    sys.path.insert(0, str(ROOT / "tools" / "sprites"))
-    from defringe import defringe
-    sheet = defringe(sheet)
 sheet.save(out, optimize=True)
 
 # Центр тела (доля ширины кадра, по средней части фигуры) и макушка (доля высоты снизу) в

@@ -6,7 +6,7 @@
 //! (сейчас «диагональ» и «боковая полоса», в тестовой сцене переключаются клавишей V).
 
 use std::collections::HashMap;
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::PI;
 
 use battle_core::{ENERGY_MAX, Side, UnitId};
 use bevy::math::Affine2;
@@ -875,12 +875,19 @@ pub fn animate_models(
                     let sink = ((t - DEATH_RECOIL) / (1.0 - DEATH_RECOIL)).max(0.0);
                     fade = 1.0 - 0.35 * ease_out(sink);
                 } else {
-                    let k = ease_out(t);
-                    angle = model.facing * FRAC_PI_2 * k;
-                    offset = Vec2::new(-model.facing * h * 0.25 * k, 0.0);
-                    fade = 1.0 - 0.7 * k;
+                    // Позы поражения нет: отшатнулся от удара, затем растворяется в дыму —
+                    // оседает и чуть сжимается, летающий падает вниз.
+                    let recoil = (t / DEATH_RECOIL).min(1.0);
+                    let k = ease_out(((t - DEATH_RECOIL) / (1.0 - DEATH_RECOIL)).max(0.0));
+                    let drop = if model.hover { 0.6 } else { 0.08 };
+                    offset = Vec2::new(-model.facing * h * 0.1 * (PI * recoil).sin(), -h * drop * k * k);
+                    angle = if model.hover { -model.facing * 0.5 * k } else { 0.0 };
+                    fade = 1.0 - k;
+                    scale = Vec2::splat(1.0 - 0.15 * k);
                 }
-                scale = Vec2::ONE;
+                if flipbook.is_some_and(|b| b.art.clips.contains_key("death")) {
+                    scale = Vec2::ONE;
+                }
             }
             Clip::Victory => {
                 offset.y = (now * 6.0 + phase).sin().abs() * h * 0.08;
