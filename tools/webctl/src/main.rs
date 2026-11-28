@@ -8,8 +8,10 @@
 //!   webctl fetch <адрес> <файл>      webctl shot <файл.png>
 //!   webctl download <цель> <файл>    # нажать кнопку скачивания и забрать файл
 //!   webctl gemini-video <боец> <клип> # ролик бойца из Gemini → art/2d/<боец>/video/<клип>.mp4
+//!   webctl gemini-image <выход.png> <текст.txt> [образцы…]   # картинка 9:16 в полном размере
+//!   webctl gemini-edit <выход.png> <текст.txt>                # правка последней картинки в том же чате
 //!
-//! <цель> — CSS-селектор или `text:Подпись` (кнопка/ссылка по тексту или aria-label).
+//! <цель> — CSS-селектор или `text:Подпись` (последняя кнопка/ссылка с таким текстом или aria-label).
 //! Работает с первой вкладкой. Ответ — короткая строка: так расходуется минимум контекста.
 
 mod gemini;
@@ -105,15 +107,22 @@ impl Drop for Bidi {
 
 /// Поиск цели: CSS-селектор или `text:…` среди видимых кнопок и ссылок.
 const FIND_JS: &str = r#"(t) => {
-  if (!t.startsWith('text:')) return document.querySelector(t);
-  const want = t.slice(5).trim().toLowerCase();
-  const all = [...document.querySelectorAll('button, a, [role=button], [role=menuitem], [role=option], [role=tab], label')]
-    .filter(e => e.offsetParent !== null && !e.disabled);
   const label = e => ((e.getAttribute('aria-label') || '') + ' ' + e.innerText).trim().toLowerCase();
-  return all.find(e => label(e) === want) || all.find(e => label(e).includes(want))
-    // свои элементы сайта (gem-menu-item и т.п.): самый глубокий видимый с таким текстом
-    || [...document.querySelectorAll('body *')].filter(e => e.offsetParent !== null && label(e) === want).pop()
-    || null;
+  const find = () => {
+    if (!t.startsWith('text:')) return document.querySelector(t);
+    const want = t.slice(5).trim().toLowerCase();
+    const all = [...document.querySelectorAll('button, a, [role=button], [role=menuitem], [role=option], [role=tab], label')]
+      .filter(e => e.offsetParent !== null && !e.disabled);
+    // последнее совпадение: свежий ответ на странице — ниже прежних
+    return all.findLast(e => label(e) === want) || all.findLast(e => label(e).includes(want))
+      // свои элементы сайта (gem-menu-item и т.п.): самый глубокий видимый с таким текстом
+      || [...document.querySelectorAll('body *')].filter(e => e.offsetParent !== null && label(e) === want).pop()
+      || null;
+  };
+  const e = find();
+  // клик мышью возможен только в видимой части окна
+  if (e && !(e instanceof HTMLInputElement && e.type === 'file')) e.scrollIntoView({block: 'center', inline: 'center'});
+  return e;
 }"#;
 
 fn start(args: &[String], remote: bool) -> Res<String> {
@@ -160,6 +169,22 @@ fn type_text(b: &mut Bidi, text: &str) -> Res<()> {
 
 fn click(b: &mut Bidi, target: &str) -> Res<()> {
     let el = b.element(target)?;
+    // Меню и шторки выезжают с анимацией: ждём, пока элемент встанет в видимой части окна.
+    let mut last = Value::Null;
+    for _ in 0..30 {
+        let r = b.cmd(
+            "script.callFunction",
+            json!({"functionDeclaration": "(e) => { const r = e.getBoundingClientRect(); \
+                     return r.top >= 0 && r.bottom <= innerHeight ? Math.round(r.top) + ',' + Math.round(r.left) : 'out' }",
+                   "arguments": [el.clone()], "target": {"context": b.tab}, "awaitPromise": false}),
+        )?;
+        let pos = r["result"]["value"].clone();
+        if pos != "out" && pos == last {
+            break;
+        }
+        last = pos;
+        std::thread::sleep(Duration::from_millis(100));
+    }
     b.actions(json!({"type": "pointer", "id": "mouse", "actions": [
         {"type": "pointerMove", "x": 0, "y": 0, "origin": {"type": "element", "element": el}},
         {"type": "pointerDown", "button": 0},
@@ -258,6 +283,8 @@ fn run(args: &[String]) -> Res<String> {
             wait(&mut b, arg(1)?, secs)
         }
         "gemini-video" => gemini::video(&mut b, arg(1)?, arg(2)?),
+        "gemini-image" => gemini::image(&mut b, arg(1)?, arg(2)?, &args[3..]),
+        "gemini-edit" => gemini::edit(&mut b, arg(1)?, arg(2)?),
         "download" => download(&mut b, arg(1)?, Path::new(arg(2)?)),
         "fetch" => fetch(&mut b, arg(1)?, Path::new(arg(2)?)),
         "shot" => {
