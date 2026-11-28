@@ -20,6 +20,9 @@ _RAIL_11 = [(0, 742), (100, 752), (200, 772), (300, 795), (370, 825), (420, 865)
 FRONT_LINE = {"1-1": _RAIL_11, "1-2": _RAIL_11}  # 1-2 — правка 1-1: корабль и перила те же
 
 
+PAD = 0.03  # → grow 1.06 у слоёв ships и front в battlefield.json
+
+
 def not_magenta(path: Path) -> np.ndarray:
     a = np.asarray(Image.open(path).convert("RGB")).astype(np.int16)
     return ~((a[..., 0] > 180) & (a[..., 1] < 90) & (a[..., 2] > 180))
@@ -49,7 +52,13 @@ def main():
         alpha = Image.fromarray(alpha)
         im = pic.copy()
         im.putalpha(alpha)
-        im.resize((1080, 1920), Image.LANCZOS).save(out / name, optimize=True)
+        im = im.resize((1080, 1920), Image.LANCZOS)
+        # Запас по краям (PAD с каждой стороны) — продолжение крайних пикселей: при качке край
+        # слоя не уходит в кадр. В игре слой растянут на 1 + 2·PAD (grow) — масштаб тот же.
+        px = np.asarray(im)
+        py_, px_ = round(1920 * PAD), round(1080 * PAD)
+        px = np.pad(px, ((py_, py_), (px_, px_), (0, 0)), mode="edge")
+        Image.fromarray(px, "RGBA").save(out / name, optimize=True)
     Image.open(gem / "sky.png").convert("RGB").resize((1080, 1920), Image.LANCZOS).save(out / "sky.jpg", quality=90)
     print(f"{out.relative_to(ROOT)}: sky.jpg, ships.png, front.png")
 
