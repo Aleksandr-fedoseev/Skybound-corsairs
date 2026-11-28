@@ -26,6 +26,7 @@ mod menu;
 mod power;
 mod ruins;
 mod save;
+mod scenery;
 mod settings;
 mod ship;
 mod softbody;
@@ -154,7 +155,8 @@ fn main() {
             ),
             (
                 battlefield::animate_models,
-                battlefield::animate_scene,
+                scenery::animate_scenery,
+                scenery::spawn_birds,
                 softbody::animate_soft_bodies,
                 fx::animate_floating,
                 fx::animate_projectiles,
