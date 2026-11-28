@@ -143,6 +143,50 @@ pub struct StageBackground {
     /// Раскладка под этот фон (например, «абордаж» — все на одной палубе); нет — общая.
     #[serde(default)]
     pub layout: Option<String>,
+    /// Живой фон: слои поверх `image` (небо, корабли, передний план), качаются каждый по-своему.
+    #[serde(default)]
+    pub layers: Vec<BgLayer>,
+    /// Облака, плывущие слева направо (по кругу).
+    #[serde(default)]
+    pub clouds: Vec<Cloud>,
+}
+
+/// Слой живого фона во весь экран.
+#[derive(Clone, Debug, Deserialize)]
+pub struct BgLayer {
+    pub image: String,
+    /// Глубина: бойцы — около 8–12 (ниже на экране — ближе), цифры — 50.
+    pub z: f32,
+    /// Качка: размах (px) и период (с).
+    #[serde(default)]
+    pub bob: [f32; 2],
+    /// Сдвиг фазы качки, с.
+    #[serde(default)]
+    pub phase: f32,
+    /// Слой чуть крупнее экрана, чтобы при качке не открывался край.
+    #[serde(default = "one")]
+    pub grow: f32,
+    /// Бойцы стоят на этом слое и качаются вместе с ним.
+    #[serde(default)]
+    pub carries: bool,
+}
+
+/// Облако: картинка, высота полёта, скорость (px/с), глубина, масштаб, прозрачность, начальный x.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Cloud {
+    pub image: String,
+    pub y: f32,
+    pub speed: f32,
+    pub z: f32,
+    pub scale: f32,
+    #[serde(default = "one")]
+    pub alpha: f32,
+    #[serde(default)]
+    pub x: f32,
+}
+
+fn one() -> f32 {
+    1.0
 }
 
 /// Спрайт-лист бойца: строка — клип, столбец — кадр; боец смотрит вправо.
@@ -159,6 +203,9 @@ pub struct AnimatedArt {
     /// Где в кадре ноги и макушка (доли высоты кадра снизу).
     pub foot: f32,
     pub top: f32,
+    /// Рисунок смотрит влево (лист отражается, чтобы боец смотрел на противника).
+    #[serde(default)]
+    pub faces_left: bool,
     pub clips: HashMap<String, SheetClip>,
 }
 
@@ -244,6 +291,35 @@ pub struct FieldRoot;
 #[derive(Component)]
 pub struct SkyDim;
 
+/// Качка слоя фона вокруг исходного места.
+#[derive(Component, Clone, Copy)]
+pub struct Bob {
+    pub base: Vec3,
+    pub amp: f32,
+    pub period: f32,
+    pub phase: f32,
+}
+
+impl Bob {
+    fn offset(&self, t: f32) -> f32 {
+        if self.period <= 0.0 {
+            return 0.0;
+        }
+        self.amp * (std::f32::consts::TAU * (t + self.phase) / self.period).sin()
+    }
+}
+
+/// Бойцы качаются вместе с палубой: параметры качки слоя с `carries`.
+#[derive(Component)]
+pub struct DeckBob(pub Bob);
+
+/// Облако плывёт вправо и возвращается слева.
+#[derive(Component)]
+pub struct Drift {
+    pub speed: f32,
+    pub width: f32,
+}
+
 /// Корень модели бойца: стоит на слоте, по нему считаются позиции для рывков и цифр.
 #[derive(Component)]
 pub struct UnitModel {
@@ -252,6 +328,8 @@ pub struct UnitModel {
     pub height: f32,
     /// 1 — смотрит вправо, -1 — влево.
     pub facing: f32,
+    /// -1 — рисунок смотрит влево и отражается; 1 — как есть.
+    pub mirror: f32,
     /// Чем стреляет дальнобойный боец; `None` — ближний бой.
     pub shot: Option<Shot>,
 }
@@ -383,6 +461,43 @@ pub fn spawn_field(
         ))
         .id();
     commands.entity(root).add_child(background);
+    // Живой фон: слои с качкой и облака.
+    if let Some(bg) = stage_background {
+        for layer in &bg.layers {
+            let base = Vec3::new(0.0, 0.0, layer.z);
+            let bob = Bob { base, amp: layer.bob[0], period: layer.bob[1], phase: layer.phase };
+            if layer.carries {
+                commands.entity(root).insert(DeckBob(bob));
+            }
+            let id = commands
+                .spawn((
+                    Sprite {
+                        image: assets.load(layer.image.clone()),
+                        custom_size: Some(Vec2::new(crate::WIDTH, crate::HEIGHT) * layer.grow),
+                        ..default()
+                    },
+                    Transform::from_translation(base),
+                    bob,
+                ))
+                .id();
+            commands.entity(root).add_child(id);
+        }
+        for cloud in &bg.clouds {
+            let id = commands
+                .spawn((
+                    Sprite {
+                        image: assets.load(cloud.image.clone()),
+                        color: Color::WHITE.with_alpha(cloud.alpha),
+                        ..default()
+                    },
+                    // Картинки облаков — под экран 1080 px шириной, мир — 540.
+                    Transform::from_xyz(cloud.x, cloud.y, cloud.z).with_scale(Vec3::splat(cloud.scale * 0.5)),
+                    Drift { speed: cloud.speed, width: 0.0 },
+                ))
+                .id();
+            commands.entity(root).add_child(id);
+        }
+    }
     // Палубы кораблей с бортом.
     for deck in &layout.decks {
         let angle = deck.angle.to_radians();
@@ -675,6 +790,7 @@ fn spawn_model(
             height: h,
             facing,
             shot: screen.field.ranged.get(&unit.def.id).copied(),
+            mirror: if screen.field.animated.get(&unit.def.id).is_some_and(|a| a.faces_left) { -1.0 } else { 1.0 },
         },
         ModelAnim {
             clip: Clip::Idle,
@@ -694,6 +810,43 @@ fn spawn_model(
         model.insert(soft);
     }
     model.id()
+}
+
+type LayerQuery<'w, 's> = Query<'w, 's, (&'static Bob, &'static mut Transform), (Without<UnitModel>, Without<Drift>)>;
+type ModelQuery<'w, 's> = Query<'w, 's, (&'static UnitModel, &'static mut Transform), (Without<Bob>, Without<Drift>)>;
+type CloudQuery<'w, 's> =
+    Query<'w, 's, (&'static mut Drift, &'static Sprite, &'static mut Transform), (Without<Bob>, Without<UnitModel>)>;
+
+/// Живой фон: качка слоёв, бойцы на палубе качаются с ней, облака плывут.
+pub fn animate_scene(
+    time: Res<Time>,
+    images: Res<Assets<Image>>,
+    deck: Query<&DeckBob>,
+    mut layers: LayerQuery,
+    mut models: ModelQuery,
+    mut clouds: CloudQuery,
+) {
+    let t = time.elapsed_secs();
+    for (bob, mut tf) in &mut layers {
+        tf.translation = bob.base + Vec3::Y * bob.offset(t);
+    }
+    if let Ok(DeckBob(bob)) = deck.single() {
+        let dy = bob.offset(t);
+        for (model, mut tf) in &mut models {
+            tf.translation.y = model.home.y + dy;
+        }
+    }
+    let half = crate::WIDTH / 2.0;
+    for (mut drift, sprite, mut tf) in &mut clouds {
+        if drift.width == 0.0 {
+            let Some(image) = images.get(&sprite.image) else { continue };
+            drift.width = image.width() as f32 * tf.scale.x;
+        }
+        tf.translation.x += drift.speed * time.delta_secs();
+        if tf.translation.x - drift.width / 2.0 > half {
+            tf.translation.x = -half - drift.width / 2.0;
+        }
+    }
 }
 
 fn ease_out(t: f32) -> f32 {
@@ -849,7 +1002,7 @@ pub fn animate_models(
                 rig.translation = Vec3::new(offset.x, offset.y, rig.translation.z);
                 rig.rotation = Quat::from_rotation_z(angle);
                 // Риг смотрит в сторону противника.
-                rig.scale = Vec3::new(scale.x * model.facing, scale.y, 1.0);
+                rig.scale = Vec3::new(scale.x * model.facing * model.mirror, scale.y, 1.0);
             }
         }
         for (handle, base, textured) in &parts.parts {

@@ -154,6 +154,7 @@ fn main() {
             ),
             (
                 battlefield::animate_models,
+                battlefield::animate_scene,
                 softbody::animate_soft_bodies,
                 fx::animate_floating,
                 fx::animate_projectiles,

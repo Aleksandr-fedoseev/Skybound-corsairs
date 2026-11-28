@@ -1,7 +1,20 @@
 {
   "background": "battle/deck.jpg",
   "stage_backgrounds": {
-    "1-1": { "image": "battle/board/iso-1-1.jpg", "layout": "iso" },
+    "1-1": {
+      "image": "battle/scene/1-1/sky.jpg", "layout": "scene",
+      "layers": [
+        { "image": "battle/scene/1-1/ships.png", "z": 0.5, "bob": [3.0, 5.2], "carries": true },
+        { "image": "battle/scene/1-1/front.png", "z": 30.0, "bob": [4.0, 3.9], "phase": 1.4, "grow": 1.03 }
+      ],
+      "clouds": [
+        { "image": "battle/scene/1-1/cloud2.png", "y": 300.0, "speed": 5.0, "z": 0.2, "scale": 0.55, "alpha": 0.85, "x": -150.0 },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 200.0, "speed": 8.0, "z": 0.2, "scale": 0.6, "alpha": 0.8, "x": 200.0 },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -190.0, "speed": 11.0, "z": 0.2, "scale": 0.8, "x": 180.0 },
+        { "image": "battle/scene/1-1/cloud4.png", "y": -330.0, "speed": 14.0, "z": 0.2, "scale": 1.0, "x": -260.0 },
+        { "image": "battle/scene/1-1/cloud1.png", "y": -270.0, "speed": 24.0, "z": 29.0, "scale": 1.2, "alpha": 0.9, "x": -100.0 }
+      ]
+    },
     "1-2": { "image": "battle/board/1-2.jpg", "layout": "boarding" },
     "1-boss": { "image": "battle/board/1-boss.jpg", "layout": "boarding" },
     "1-3": { "image": "battle/board/1-3.jpg", "layout": "boarding" },
@@ -37,6 +50,14 @@
   "ranged": { "kaya": "bullet", "lira": "bullet", "imperial_gunner": "bullet", "mei": "flask", "sora": "wind", "storm_ray": "spark", "aeromancer": "wind", "deep_eel": "spark", "scavenger": "bullet" },
   "unit_scale": { "storm_leviathan": 1.5, "archive_guardian": 1.4, "mother_of_depths": 1.25 },
   "layouts": {
+    "scene": {
+      "name": "Сцена 3/4",
+      "model_height": 62.0,
+      "ally_slots": [[-35.0, -20.0], [70.0, -85.0], [-130.0, -60.0], [-20.0, -125.0]],
+      "enemy_slots": [[92.0, 84.0], [182.0, 74.0], [30.0, 150.0], [125.0, 150.0], [220.0, 118.0]],
+      "decks": [],
+      "depth": { "far_y": 150.0, "far": 0.92, "near_y": -125.0, "near": 1.0 }
+    },
     "iso": {
       "name": "Абордаж сверху",
       "model_height": 90.0,

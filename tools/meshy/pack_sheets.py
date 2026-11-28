@@ -108,7 +108,10 @@ sheet.save(out, optimize=True)
 
 data_path = ROOT / "data" / "animated.json"
 data = json.loads(data_path.read_text()) if data_path.exists() else {}
+# Отметки, поставленные руками (faces_left — рисунок смотрит влево), переживают пересборку.
+kept = {k: v for k, v in data.get(UNIT, {}).items() if k == "faces_left"}
 data[UNIT] = {
+    **kept,
     "sheet": f"units/{UNIT}.png",
     "frame": [fw, fh],
     "columns": cols,
