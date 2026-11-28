@@ -114,6 +114,9 @@ pub struct FieldConfig {
     /// Дальнобойные бойцы и чем они стреляют; остальные бьют вблизи (рывок к цели).
     #[serde(default)]
     pub ranged: HashMap<String, Shot>,
+    /// Летающие: парят над местом, кренятся и машут крыльями.
+    #[serde(default)]
+    pub hover: Vec<String>,
 }
 
 /// Снаряд дальнобойного бойца.
@@ -261,6 +264,8 @@ pub struct UnitModel {
     pub facing: f32,
     /// -1 — рисунок смотрит влево и отражается; 1 — как есть.
     pub mirror: f32,
+    /// Летает: парит над местом.
+    pub hover: bool,
     /// Чем стреляет дальнобойный боец; `None` — ближний бой.
     pub shot: Option<Shot>,
 }
@@ -687,6 +692,7 @@ fn spawn_model(
             height: h,
             facing,
             shot: screen.field.ranged.get(&unit.def.id).copied(),
+            hover: screen.field.hover.contains(&unit.def.id),
             mirror: if screen.field.animated.get(&unit.def.id).is_some_and(|a| a.faces_left) { -1.0 } else { 1.0 },
         },
         ModelAnim {
@@ -858,6 +864,13 @@ pub fn animate_models(
         }
         anim.flash = (anim.flash - dt.as_secs_f32() / look.flash_time.max(0.01)).max(0.0);
 
+        // Поверх любого действия.
+        if model.hover && anim.clip != Clip::Death {
+            // Парение: медленно вверх-вниз с креном, частые взмахи крыльев.
+            offset.y += h * 0.09 * (2.0 * PI * now / 1.9 + phase * 5.0).sin();
+            angle += 0.07 * (2.0 * PI * now / 2.6 + phase * 3.0).sin();
+            scale.y *= 1.0 + 0.08 * (2.0 * PI * now / 0.55 + phase * 9.0).sin();
+        }
         for child in children.iter() {
             if let Ok(mut rig) = rigs.get_mut(child) {
                 rig.translation = Vec3::new(offset.x, offset.y, rig.translation.z);

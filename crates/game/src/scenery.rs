@@ -18,6 +18,29 @@ pub struct Scenery {
     pub motes: Option<Motes>,
     pub wind: Option<Wind>,
     pub birds: Option<Birds>,
+    pub rain: Option<Rain>,
+    pub lightning: Option<Lightning>,
+}
+
+/// Дождь: капли-черточки падают под углом `angle` (градусы от вертикали, + — влево).
+#[derive(Clone, Debug, Deserialize)]
+pub struct Rain {
+    pub image: String,
+    pub count: u32,
+    pub speed: [f32; 2],
+    pub angle: f32,
+    pub length: [f32; 2],
+    pub alpha: f32,
+    pub z: f32,
+}
+
+/// Молния: вспышка на весь экран раз в `every` с (между), с двойным мерцанием.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Lightning {
+    pub every: [f32; 2],
+    pub color: [f32; 3],
+    pub alpha: f32,
+    pub z: f32,
 }
 
 /// Слой во весь экран. Волны — [размах, период с].
@@ -60,6 +83,13 @@ pub struct Cloud {
     pub alpha: f32,
     #[serde(default)]
     pub x: f32,
+    /// Оттенок (грозовые облака темнее).
+    #[serde(default = "white")]
+    pub tint: [f32; 3],
+}
+
+fn white() -> [f32; 3] {
+    [1.0; 3]
 }
 
 /// Лучи солнца во весь экран, яркость дышит между `alpha[0]` и `alpha[1]`.
@@ -167,6 +197,19 @@ pub struct Streak {
     cfg: Wind,
 }
 
+#[derive(Component)]
+pub struct Drop {
+    vel: Vec2,
+}
+
+/// Вспышка молнии: `wait` — до следующей, `t` — сколько длится текущая.
+#[derive(Component)]
+pub struct Flash {
+    cfg: Lightning,
+    wait: f32,
+    t: f32,
+}
+
 /// Раз в `every` с выпускает стайку; живёт на корне поля.
 #[derive(Component)]
 pub struct BirdSpawner {
@@ -216,7 +259,8 @@ pub fn spawn(commands: &mut Commands, assets: &AssetServer, root: Entity, sc: &S
         commands.entity(root).add_child(id);
     }
     for c in &sc.clouds {
-        let sprite = Sprite { image: assets.load(c.image.clone()), color: Color::WHITE.with_alpha(c.alpha), ..default() };
+        let [r, g, b] = c.tint;
+        let sprite = Sprite { image: assets.load(c.image.clone()), color: Color::srgba(r, g, b, c.alpha), ..default() };
         // Картинки — под экран 1080 px шириной, мир — 540.
         let tf = Transform::from_xyz(c.x, c.y, c.z).with_scale(Vec3::splat(c.scale * 0.5));
         let id = add(commands, (sprite, tf));
@@ -259,6 +303,26 @@ pub fn spawn(commands: &mut Commands, assets: &AssetServer, root: Entity, sc: &S
             commands.entity(root).add_child(id);
         }
     }
+    if let Some(r) = &sc.rain {
+        let dir = Vec2::new(-r.angle.to_radians().sin(), -r.angle.to_radians().cos());
+        for _ in 0..r.count {
+            let at = Vec2::new(between(&mut seed, [-full.x * 0.7, full.x * 0.9]), between(&mut seed, [-full.y / 2.0, full.y / 2.0 + 100.0]));
+            let sprite = Sprite { image: assets.load(r.image.clone()), color: Color::srgba(0.8, 0.85, 1.0, r.alpha), ..default() };
+            // Черта текстуры — вдоль x: поворачиваем по направлению падения.
+            let tf = Transform::from_xyz(at.x, at.y, r.z)
+                .with_rotation(Quat::from_rotation_z(dir.to_angle()))
+                .with_scale(Vec3::new(between(&mut seed, r.length) / 256.0, 0.35, 1.0));
+            let id = add(commands, (sprite, tf));
+            commands.entity(id).insert(Drop { vel: dir * between(&mut seed, r.speed) });
+            commands.entity(root).add_child(id);
+        }
+    }
+    if let Some(l) = &sc.lightning {
+        let sprite = Sprite { color: Color::NONE, custom_size: Some(full * 1.2), ..default() };
+        let id = add(commands, (sprite, Transform::from_xyz(0.0, 0.0, l.z)));
+        commands.entity(id).insert(Flash { cfg: l.clone(), wait: l.every[0] * 0.5, t: -1.0 });
+        commands.entity(root).add_child(id);
+    }
     if let Some(b) = &sc.birds {
         let mut timer = Timer::from_seconds(b.every, TimerMode::Repeating);
         // Первая стайка — вскоре после начала боя.
@@ -272,8 +336,15 @@ type ModelQuery<'w, 's> = Query<'w, 's, (&'static UnitModel, &'static mut Transf
 type FlyQuery<'w, 's> = Query<
     'w,
     's,
-    (Option<&'static Drift>, Option<&'static Mote>, Option<&'static Streak>, &'static mut Sprite, &'static mut Transform),
-    (Without<Sway>, Without<UnitModel>, Without<Bird>, Without<Pulse>),
+    (
+        Option<&'static Drift>,
+        Option<&'static Mote>,
+        Option<&'static Streak>,
+        Option<&'static Drop>,
+        &'static mut Sprite,
+        &'static mut Transform,
+    ),
+    (Without<Sway>, Without<UnitModel>, Without<Bird>, Without<Pulse>, Without<Flash>),
 >;
 
 /// Движение живого фона.
@@ -283,7 +354,7 @@ pub fn animate_scenery(
     mut layers: SwayQuery,
     mut models: ModelQuery,
     mut fly: FlyQuery,
-    mut rays: Query<(&Pulse, &mut Sprite)>,
+    mut lights: Query<(Option<&Pulse>, Option<&mut Flash>, &mut Sprite), Or<(With<Pulse>, With<Flash>)>>,
     mut seed: Local<u64>,
 ) {
     if *seed == 0 {
@@ -305,11 +376,37 @@ pub fn animate_scenery(
             tf.translation.y = at.y;
         }
     }
-    for (pulse, mut sprite) in &mut rays {
-        let k = 0.5 + 0.5 * (TAU * t / pulse.period).sin();
-        sprite.color = Color::WHITE.with_alpha(pulse.alpha[0] + (pulse.alpha[1] - pulse.alpha[0]) * k);
+    for (pulse, flash, mut sprite) in &mut lights {
+        if let Some(pulse) = pulse {
+            let k = 0.5 + 0.5 * (TAU * t / pulse.period).sin();
+            sprite.color = Color::WHITE.with_alpha(pulse.alpha[0] + (pulse.alpha[1] - pulse.alpha[0]) * k);
+        }
+        if let Some(mut f) = flash {
+            if f.t < 0.0 {
+                f.wait -= dt;
+                if f.wait <= 0.0 {
+                    f.t = 0.0;
+                    f.wait = between(&mut seed, f.cfg.every);
+                }
+            } else {
+                f.t += dt;
+                // Двойная вспышка: яркая, провал, слабее, затухание.
+                let k = match f.t {
+                    x if x < 0.06 => 1.0,
+                    x if x < 0.12 => 0.25,
+                    x if x < 0.2 => 0.8,
+                    x if x < 0.6 => 0.8 * (1.0 - (x - 0.2) / 0.4),
+                    _ => {
+                        f.t = -1.0;
+                        0.0
+                    }
+                };
+                let [r, g, b] = f.cfg.color;
+                sprite.color = Color::srgba(r, g, b, f.cfg.alpha * k);
+            }
+        }
     }
-    for (drift, mote, streak, mut sprite, mut tf) in &mut fly {
+    for (drift, mote, streak, drop, mut sprite, mut tf) in &mut fly {
         if let Some(drift) = drift {
             // Картинки облаков не шире CLOUD_PX: уходит целиком — возвращается слева.
             let width = CLOUD_PX * tf.scale.x;
@@ -327,6 +424,12 @@ pub fn animate_scenery(
             }
             let twinkle = 0.35 + 0.65 * (0.5 + 0.5 * (t * 2.3 + m.phase).sin());
             sprite.color = sprite.color.with_alpha(m.alpha * twinkle);
+        } else if let Some(d) = drop {
+            tf.translation += (d.vel * dt).extend(0.0);
+            if tf.translation.y < -crate::HEIGHT / 2.0 - 60.0 || tf.translation.x < -crate::WIDTH {
+                tf.translation.y = crate::HEIGHT / 2.0 + between(&mut seed, [20.0, 120.0]);
+                tf.translation.x = between(&mut seed, [-crate::WIDTH * 0.5, crate::WIDTH * 0.9]);
+            }
         } else if let Some(s) = streak {
             let w = &s.cfg;
             tf.translation.x += between(&mut seed, w.speed) * dt;
