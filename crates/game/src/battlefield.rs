@@ -135,6 +135,10 @@ pub enum Shot {
 /// Фон этапа и, если на нём своя поверхность для врагов, их места и масштаб.
 #[derive(Clone, Debug, Deserialize)]
 pub struct StageBackground {
+    /// Тот же фон, что у этого этапа (вся сцена целиком); остальные поля тогда не нужны.
+    #[serde(default)]
+    pub same_as: Option<String>,
+    #[serde(default)]
     pub image: String,
     /// Места врагов на нарисованной палубе (как `enemy_slots` раскладки); нет — из раскладки.
     #[serde(default)]
@@ -357,8 +361,13 @@ impl ModelAnim {
 
 /// Фон этого боя: свой у этапа; конвой и блокада — на фоне первого этапа.
 fn stage_background(screen: &BattleScreen) -> Option<&StageBackground> {
+    let all = &screen.field.stage_backgrounds;
+    let resolve = |id: &str| {
+        let bg = all.get(id)?;
+        bg.same_as.as_ref().map_or(Some(bg), |other| all.get(other))
+    };
     let kind = match screen.custom.as_ref().map(|f| f.kind) {
-        None => return screen.field.stage_backgrounds.get(screen.stage_id()),
+        None => return resolve(screen.stage_id()),
         Some(FightKind::Convoy) => "convoy",
         Some(FightKind::Abyss(_)) => "abyss",
         Some(FightKind::Storm) => "storm",
@@ -367,8 +376,7 @@ fn stage_background(screen: &BattleScreen) -> Option<&StageBackground> {
         Some(FightKind::Ruins(..)) => "ruins",
         Some(FightKind::Arena(_)) => "arena",
     };
-    let stage = screen.field.fight_backgrounds.get(kind)?;
-    screen.field.stage_backgrounds.get(stage)
+    resolve(screen.field.fight_backgrounds.get(kind)?)
 }
 
 /// Раскладка боя: своя у фона этапа (абордаж), иначе выбранная.
