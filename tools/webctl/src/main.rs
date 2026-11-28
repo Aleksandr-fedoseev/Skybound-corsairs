@@ -119,6 +119,7 @@ const FIND_JS: &str = r#"(t) => {
     return all.findLast(e => label(e) === want) || all.findLast(e => label(e).includes(want))
       // свои элементы сайта (gem-menu-item и т.п.): самый глубокий видимый с таким текстом
       || [...document.querySelectorAll('body *')].filter(e => e.offsetParent !== null && label(e) === want).pop()
+      || [...document.querySelectorAll('body *')].filter(e => e.offsetParent !== null && e.children.length === 0 && label(e).includes(want)).pop()
       || null;
   };
   const e = find();
