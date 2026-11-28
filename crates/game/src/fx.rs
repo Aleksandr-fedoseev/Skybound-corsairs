@@ -215,6 +215,9 @@ pub fn spawn_effects(
                 match kind {
                     // Ульта — событие: полоса через экран, тряска, затемнение неба.
                     AbilityKind::Ultimate => {
+                        if let Some((at, h)) = place(&models, *unit) {
+                            burst(&mut commands, &assets, "ult_burst", at + Vec2::Y * h * 0.5, h * 1.9, 0.0, false, 0.8, 0.5, 0.0);
+                        }
                         set_band(format!("{who} — «{name}»"), BANNER_ULT, look.banner_ult);
                         screen_fx.dim = Some((once(look.dim_time), look.dim_alpha));
                         screen_fx.shake =
@@ -375,7 +378,15 @@ pub fn spawn_effects(
                 let center = at + Vec2::new(0.0, height * 0.5);
                 let tilt = (*hits as f32 * 1.7).sin() * 0.5;
                 let k = if *crit { 1.4 } else { 1.0 };
-                burst(&mut commands, &assets, "impact", center, height * 0.75 * k, tilt, false, 0.32, 0.35, 0.0);
+                if source.is_none() {
+                    // Залп корабля: ядро разрывается огнём.
+                    burst(&mut commands, &assets, "cannon", center, height * 1.1, -0.6, false, 0.5, 0.3, 0.0);
+                } else {
+                    burst(&mut commands, &assets, "impact", center, height * 0.75 * k, tilt, false, 0.32, 0.35, 0.0);
+                }
+                if *crit {
+                    burst(&mut commands, &assets, "crit", center + Vec2::Y * height * 0.15, height * 1.0, tilt, false, 0.4, 0.4, 0.0);
+                }
                 let shot = source.and_then(|s| models.iter().find(|(m, _)| m.id == s)).map(|(m, _)| m.shot);
                 match shot {
                     Some(None) => {
@@ -384,6 +395,9 @@ pub fn spawn_effects(
                     }
                     Some(Some(Shot::Spark)) => {
                         burst(&mut commands, &assets, "lightning", center + Vec2::Y * height * 0.2, height * 0.9, tilt * 0.3, false, 0.35, 0.15, 0.0);
+                    }
+                    Some(Some(Shot::Wind)) => {
+                        burst(&mut commands, &assets, "wind_slash", center, height * 1.0, tilt, dir.x < 0.0, 0.4, 0.25, 0.0);
                     }
                     Some(Some(Shot::Flask)) => {
                         burst(&mut commands, &assets, "splash", at + Vec2::Y * height * 0.3, height * 0.8, 0.0, false, 0.45, 0.25, 0.0);
@@ -439,6 +453,9 @@ pub fn spawn_effects(
                 }
             }
             Event::Defeated { unit } => {
+                if let Some((at, h)) = place(&models, *unit) {
+                    burst(&mut commands, &assets, "smoke", at + Vec2::Y * h * 0.35, h * 1.1, 0.0, false, 1.1, 0.5, h * 0.2);
+                }
                 if let Some((_, mut anim)) = models.iter_mut().find(|(m, _)| m.id == *unit) {
                     anim.play(Clip::Death, look.death_time);
                 }

@@ -10,11 +10,13 @@
 //!   webctl gemini-video <боец> <клип> # ролик бойца из Gemini → art/2d/<боец>/video/<клип>.mp4
 //!   webctl gemini-image <выход.png> <текст.txt> [образцы…]   # картинка 9:16 в полном размере
 //!   webctl gemini-edit <выход.png> <текст.txt>                # правка последней картинки в том же чате
+//!   webctl meshy-image <выход.png> <текст.txt> <формат> [образцы…] # картинка в Meshy (9 кредитов)
 //!
 //! <цель> — CSS-селектор или `text:Подпись` (последняя кнопка/ссылка с таким текстом или aria-label).
 //! Работает с первой вкладкой. Ответ — короткая строка: так расходуется минимум контекста.
 
 mod gemini;
+mod meshy;
 
 use std::io::Write as _;
 use std::net::TcpStream;
@@ -285,6 +287,7 @@ fn run(args: &[String]) -> Res<String> {
         "gemini-video" => gemini::video(&mut b, arg(1)?, arg(2)?),
         "gemini-image" => gemini::image(&mut b, arg(1)?, arg(2)?, &args[3..]),
         "gemini-edit" => gemini::edit(&mut b, arg(1)?, arg(2)?),
+        "meshy-image" => meshy::image(&mut b, arg(1)?, arg(2)?, arg(3)?, &args[4..]),
         "download" => download(&mut b, arg(1)?, Path::new(arg(2)?)),
         "fetch" => fetch(&mut b, arg(1)?, Path::new(arg(2)?)),
         "shot" => {
