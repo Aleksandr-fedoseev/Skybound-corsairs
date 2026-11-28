@@ -347,6 +347,13 @@ type FlyQuery<'w, 's> = Query<
     (Without<Sway>, Without<UnitModel>, Without<Bird>, Without<Pulse>, Without<Flash>),
 >;
 
+type LightQuery<'w, 's> = Query<
+    'w,
+    's,
+    (Option<&'static Pulse>, Option<&'static mut Flash>, &'static mut Sprite),
+    Or<(With<Pulse>, With<Flash>)>,
+>;
+
 /// Движение живого фона.
 pub fn animate_scenery(
     time: Res<Time>,
@@ -354,7 +361,7 @@ pub fn animate_scenery(
     mut layers: SwayQuery,
     mut models: ModelQuery,
     mut fly: FlyQuery,
-    mut lights: Query<(Option<&Pulse>, Option<&mut Flash>, &mut Sprite), Or<(With<Pulse>, With<Flash>)>>,
+    mut lights: LightQuery,
     mut seed: Local<u64>,
 ) {
     if *seed == 0 {
