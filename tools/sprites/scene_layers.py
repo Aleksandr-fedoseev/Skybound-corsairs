@@ -40,7 +40,13 @@ def main():
     front = ships & (np.arange(h)[:, None] > line[None, :])
     ships &= ~front
     for mask, name in [(ships, "ships.png"), (front, "front.png")]:
-        alpha = Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))
+        alpha = np.asarray(Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))).copy()
+        # Размытие гасит прозрачность у края кадра — там при качке просвечивало небо.
+        e = 6
+        alpha[-e:] = np.maximum(alpha[-e:], (mask[-e:] * 255).astype(np.uint8))
+        alpha[:, :e] = np.maximum(alpha[:, :e], (mask[:, :e] * 255).astype(np.uint8))
+        alpha[:, -e:] = np.maximum(alpha[:, -e:], (mask[:, -e:] * 255).astype(np.uint8))
+        alpha = Image.fromarray(alpha)
         im = pic.copy()
         im.putalpha(alpha)
         im.resize((1080, 1920), Image.LANCZOS).save(out / name, optimize=True)

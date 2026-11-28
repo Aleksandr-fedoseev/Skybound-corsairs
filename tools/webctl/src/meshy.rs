@@ -12,7 +12,8 @@ use serde_json::json;
 use crate::{Bidi, Res, click, fetch, wait};
 
 const PAGE: &str = "https://www.meshy.ai/ru/workspace?sidebar=image";
-const RESULT: &str = "[...document.querySelectorAll('img')].filter(i => /api\\.meshy\\.ai\\/misc\\/cdn-images/.test(i.src))";
+// Готовые картинки — выходы задач (/tasks/…/output/); образцы лежат в /uploads/.
+const RESULT: &str = r"[...document.querySelectorAll('img')].filter(i => /api\.meshy\.ai\/misc\/cdn-images\/.*\/tasks\/.*\/output\//.test(i.src))";
 
 pub fn image(b: &mut Bidi, out: &str, prompt_file: &str, aspect: &str, refs: &[String]) -> Res<String> {
     let text = std::fs::read_to_string(prompt_file).map_err(|e| format!("{prompt_file}: {e}"))?;
