@@ -601,17 +601,21 @@ pub fn animate_floating(
     mut commands: Commands,
     time: Res<Time>,
     screen: Res<BattleScreen>,
-    mut texts: Query<(Entity, &mut Floating, &mut Transform, &mut TextColor)>,
+    mut texts: Query<(Entity, &mut Floating, &mut Transform, &mut TextColor, Option<&mut Text2dShadow>)>,
 ) {
     let dt = fx_delta(&time, &screen);
-    for (entity, mut float, mut transform, mut color) in &mut texts {
+    for (entity, mut float, mut transform, mut color, shadow) in &mut texts {
         float.timer.tick(dt);
         let t = float.timer.fraction();
         // Цифра «выстреливает» крупной и быстро садится в обычный размер, затем всплывает.
         let pop = (t / 0.15).min(1.0);
         transform.scale = Vec3::splat(float.pop + (1.0 - float.pop) * pop);
         transform.translation = float.from + Vec3::Y * float.rise * t;
-        color.0 = float.color.with_alpha(1.0 - t.powi(3));
+        let alpha = 1.0 - t.powi(3);
+        color.0 = float.color.with_alpha(alpha);
+        if let Some(mut shadow) = shadow {
+            shadow.color = shadow.color.with_alpha(0.85 * alpha);
+        }
         if float.timer.is_finished() {
             commands.entity(entity).despawn();
         }
@@ -624,7 +628,7 @@ pub fn animate_band(
     screen: Res<BattleScreen>,
     mut fx: ResMut<BandFx>,
     mut band: Query<(&mut BackgroundColor, &mut UiTransform), With<UltBand>>,
-    mut text: Query<&mut TextColor, With<UltBandText>>,
+    mut text: Query<(&mut TextColor, &mut TextShadow), With<UltBandText>>,
 ) {
     let dt = fx_delta(&time, &screen);
     let color = fx.color;
@@ -652,8 +656,10 @@ pub fn animate_band(
         bg.0 = BAND.with_alpha(BAND.alpha() * alpha);
         transform.translation = Val2::px(-BAND_SLIDE * slide, 0.0);
     }
-    for mut text in &mut text {
+    // Тень гаснет вместе с текстом, иначе после полосы на экране остаётся тёмная надпись.
+    for (mut text, mut shadow) in &mut text {
         text.0 = color.with_alpha(alpha);
+        shadow.color = shadow.color.with_alpha(0.7 * alpha);
     }
 }
 
