@@ -69,6 +69,11 @@ fn new_request(b: &mut Bidi, tool: &str, refs: &[PathBuf], text: &str, secs: u64
     }
     click(b, &format!("text:{tool}"))?;
     settle();
+    // Лимит бывает и таким: пункт меню активен, но в режиме инструмента ввод отключён.
+    std::thread::sleep(Duration::from_millis(1200));
+    if b.eval("!!document.querySelector('button[aria-label=\"Upload & tools\"]')?.disabled")? == "true" {
+        return Err(format!("ЛИМИТ: {tool} — ввод отключён, ждём сброса"));
+    }
     let ratio = "document.querySelector('[aria-label^=\"Aspect ratio\"]')";
     wait(b, ratio, 15)?;
     if !b.eval(&format!("{ratio}.ariaLabel"))?.contains("9:16") {
