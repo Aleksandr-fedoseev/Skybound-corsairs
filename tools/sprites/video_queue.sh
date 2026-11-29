@@ -33,6 +33,7 @@ for item in "${QUEUE[@]}"; do
       break
     elif [[ $out == *ОТКАЗ* || $out == *ЛИМИТ* ]]; then
       echo "$(date +%H:%M) ЖДУ $unit $clip — ${out:0:90}"
+      errors=0  # стоп — только на ошибках подряд, без ожидания лимита между ними
     else
       errors=$((errors + 1))
       echo "$(date +%H:%M) ОШИБКА $unit $clip — $out"
