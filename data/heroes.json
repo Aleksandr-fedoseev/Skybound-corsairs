@@ -103,7 +103,7 @@
     "base_stats": { "max_hp": 1050, "atk": 75, "def": 55, "spd": 105 },
     "growth": { "max_hp": 60, "atk": 4, "def": 3, "spd": 0 },
     "basic": {
-      "name": "Скальпель",
+      "name": "Едкая склянка",
       "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
     },
     "skill": {
