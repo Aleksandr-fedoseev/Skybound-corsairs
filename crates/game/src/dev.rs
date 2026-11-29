@@ -5,7 +5,7 @@
 //! `SKYBOUND_RECORD=<папка>` — вместо одного кадра пишет кадры 30 раз в секунду
 //! `SKYBOUND_RECORD_SECONDS` секунд (по умолчанию 8) с момента SKYBOUND_SHOT_AT; видео —
 //! `ffmpeg -framerate 30 -i <папка>/%04d.png …`.
-//! `SKYBOUND_PLAY=mei:hit` — в бою раз в 2 с проигрывать клип у героя (hit, victory) — смотреть
+//! `SKYBOUND_PLAY=mei:hit` — в бою раз в 2 с проигрывать клип у героя (hit, attack, skill, ult, death — раз в 4 с, victory) — смотреть
 //! анимацию, не дожидаясь, пока по нему ударят.
 
 use bevy::prelude::*;
@@ -96,7 +96,9 @@ fn play_clip(
     if time.elapsed_secs() < play.next {
         return;
     }
-    play.next = time.elapsed_secs() + PLAY_EVERY;
+    // Поражение — реже: видно, как она остаётся лежать.
+    let every = if play.clip == "death" { 2.0 * PLAY_EVERY } else { PLAY_EVERY };
+    play.next = time.elapsed_secs() + every;
     for (model, mut anim) in &mut models {
         if screen.battle.unit(model.id).def.id != play.hero {
             continue;
@@ -108,6 +110,17 @@ fn play_clip(
                 anim.flash = 1.0;
             }
             "victory" => anim.play(Clip::Victory, PLAY_EVERY),
+            "attack" | "skill" | "ult" => {
+                // Цель — слева, как враг на поле.
+                let to = model.home + Vec2::new(-300.0 * model.facing, 0.0);
+                let (big, skill) = (play.clip == "ult", play.clip == "skill");
+                anim.play(Clip::Attack { to, big, skill }, screen.look.attack_time);
+            }
+            "death" => {
+                // Смерть повторяется: сначала поднять бойца.
+                anim.clip = Clip::Idle;
+                anim.play(Clip::Death, screen.look.death_time);
+            }
             _ => {}
         }
     }

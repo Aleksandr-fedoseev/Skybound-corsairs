@@ -27,6 +27,8 @@ ap.add_argument("--id", help="id бойца в игре, если папка к�
 ap.add_argument("--frame-h", type=int, default=FRAME_H, help="высота кадра в листе (рисункам — 384)")
 ap.add_argument("--cols", type=int, help="столбцов в листе; длинный клип переносится на следующие строки")
 ap.add_argument("--frames", help="папка с кадрами вместо art/meshy/<имя>/frames (например, art/2d/kaya/frames)")
+ap.add_argument("--pages", action="store_true",
+                help="каждый клип — свой лист units/<id>/<клип>.png: много кадров, плавно")
 ap.add_argument("--white-holes", action="store_true", help="белые просветы внутри рисунков — прозрачные (цепь Борга)")
 a = ap.parse_args()
 UNIT = a.id or a.name
@@ -90,19 +92,42 @@ scale = a.frame_h / crop_h
 fw, fh = round(crop_w * scale), a.frame_h
 cols = max(len(v) for v in frames.values())
 cols = min(cols, a.cols) if a.cols else cols
-# Строка, с которой начинается клип: клип длиннее cols продолжается на следующей.
-starts, rows_used = {}, 0
+
+def tile(im):
+    return im.crop((left, top, right, bottom)).convert("RGBa").resize((fw, fh), Image.Resampling.LANCZOS).convert("RGBA")
+
+
+units_dir = ROOT / "crates" / "game" / "assets" / "units"
+meta, pages = {}, {}
+if a.pages:
+    # Свой лист у каждого клипа: в общий не влезли бы десятки кадров на клип.
+    for old in (units_dir / UNIT).glob("*.png"):
+        old.unlink()
+    for c in clips:
+        n = len(frames[c])
+        cc = min(n, cols)
+        rr = -(-n // cc)
+        page = Image.new("RGBA", (fw * cc, fh * rr), (0, 0, 0, 0))
+        for i, im in enumerate(frames[c]):
+            page.paste(tile(im), ((i % cc) * fw, (i // cc) * fh))
+        pages[c] = page
+        meta[c] = {"row": 0, "frames": n, "sheet": f"units/{UNIT}/{c}.png", "columns": cc, "rows": rr}
+    sheet = pages.get("idle", next(iter(pages.values())))
+    rows_used = meta.get("idle", next(iter(meta.values())))["rows"]
+    cols = meta.get("idle", next(iter(meta.values())))["columns"]
+else:
+    # Строка, с которой начинается клип: клип длиннее cols продолжается на следующей.
+    starts, rows_used = {}, 0
+    for c in clips:
+        starts[c] = rows_used
+        rows_used += -(-len(frames[c]) // cols)
+    sheet = Image.new("RGBA", (fw * cols, fh * rows_used), (0, 0, 0, 0))
+    for c in clips:
+        r = starts[c]
+        for i, im in enumerate(frames[c]):
+            sheet.paste(tile(im), ((i % cols) * fw, (r + i // cols) * fh))
+        meta[c] = {"row": r, "frames": len(frames[c])}
 for c in clips:
-    starts[c] = rows_used
-    rows_used += -(-len(frames[c]) // cols)
-sheet = Image.new("RGBA", (fw * cols, fh * rows_used), (0, 0, 0, 0))
-meta = {}
-for c in clips:
-    r = starts[c]
-    for i, im in enumerate(frames[c]):
-        tile = im.crop((left, top, right, bottom)).convert("RGBa").resize((fw, fh), Image.Resampling.LANCZOS)
-        sheet.paste(tile.convert("RGBA"), ((i % cols) * fw, (r + i // cols) * fh))
-    meta[c] = {"row": r, "frames": len(frames[c])}
     # Порядок показа кадров (painted_frames.py): повтор кадра — задержка.
     m = src / c / "meta.json"
     if m.exists() and "seq" in json.loads(m.read_text()):
@@ -119,13 +144,20 @@ for c in clips:
         m = src / c / "meta.json"
         meta[c]["pingpong"] = json.loads(m.read_text()).get("pingpong", True) if m.exists() else True
 
-out = ROOT / "crates" / "game" / "assets" / "units" / f"{UNIT}.png"
-out.parent.mkdir(parents=True, exist_ok=True)
-sheet.save(out, optimize=True)
+if a.pages:
+    (units_dir / UNIT).mkdir(parents=True, exist_ok=True)
+    for c, page in pages.items():
+        page.save(units_dir / UNIT / f"{c}.png", optimize=True)
+    (units_dir / f"{UNIT}.png").unlink(missing_ok=True)
+    out = units_dir / UNIT / "idle.png"
+else:
+    out = units_dir / f"{UNIT}.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out, optimize=True)
 
 # Центр тела (доля ширины кадра, по средней части фигуры) и макушка (доля высоты снизу) в
 # первом кадре стойки: по ним игра ставит полоски здоровья над бойцом.
-idle_row = meta.get("idle", next(iter(meta.values())))["row"]
+idle_row = 0 if a.pages else meta.get("idle", next(iter(meta.values())))["row"]
 alpha = np.asarray(sheet.crop((0, idle_row * fh, fw, idle_row * fh + fh)))[..., 3]
 ys, xs = np.nonzero(alpha > 40)
 mid = (ys > ys.min() + (ys.max() - ys.min()) * 0.25) & (ys < ys.min() + (ys.max() - ys.min()) * 0.6)
@@ -137,7 +169,7 @@ data = json.loads(data_path.read_text()) if data_path.exists() else {}
 kept = {k: v for k, v in data.get(UNIT, {}).items() if k == "faces_left"}
 data[UNIT] = {
     **kept,
-    "sheet": f"units/{UNIT}.png",
+    "sheet": f"units/{UNIT}/idle.png" if a.pages else f"units/{UNIT}.png",
     "frame": [fw, fh],
     "columns": cols,
     "rows": rows_used,

@@ -194,6 +194,13 @@ pub struct SheetClip {
     /// рига (попадание из видео — отшатнулся и выпрямился); в стойку — после последнего кадра.
     #[serde(default)]
     pub seconds: Option<f32>,
+    /// Свой лист клипа (много кадров — плавно): путь в `assets/` и его сетка; нет — общий лист.
+    #[serde(default)]
+    pub sheet: Option<String>,
+    #[serde(default)]
+    pub columns: Option<u32>,
+    #[serde(default)]
+    pub rows: Option<u32>,
 }
 
 impl AnimatedArt {
@@ -230,13 +237,32 @@ impl AnimatedArt {
         }
     }
 
-    /// Сдвиг UV на кадр `frame` клипа, что начинается со строки `row` (длинный клип
-    /// продолжается на следующих строках).
-    fn uv(&self, row: u32, frame: u32) -> Affine2 {
-        let size = Vec2::new(1.0 / self.columns as f32, 1.0 / self.rows as f32);
+    /// Лист, в котором лежит клип: свой или общий.
+    pub fn sheet_of<'a>(&'a self, clip: &'a SheetClip) -> &'a str {
+        clip.sheet.as_deref().unwrap_or(&self.sheet)
+    }
+
+    /// Все листы бойца: общий и свои у клипов (грузим сразу, чтобы смена клипа не мигала).
+    fn sheets(&self) -> Vec<String> {
+        let mut all = vec![self.sheet.clone()];
+        for clip in self.clips.values() {
+            if let Some(sheet) = &clip.sheet
+                && !all.contains(sheet)
+            {
+                all.push(sheet.clone());
+            }
+        }
+        all
+    }
+
+    /// Сдвиг UV на кадр `frame` клипа (длинный клип продолжается на следующих строках листа).
+    fn uv(&self, clip: &SheetClip, frame: u32) -> Affine2 {
+        let columns = clip.columns.unwrap_or(self.columns).max(1);
+        let rows = clip.rows.unwrap_or(self.rows).max(1);
+        let size = Vec2::new(1.0 / columns as f32, 1.0 / rows as f32);
         let cell = Vec2::new(
-            (frame % self.columns) as f32,
-            (row + frame / self.columns) as f32,
+            (frame % columns) as f32,
+            (clip.row + frame / columns) as f32,
         );
         Affine2::from_scale_angle_translation(size, 0.0, size * cell)
     }
@@ -301,6 +327,8 @@ pub struct ModelParts {
 pub struct Flipbook {
     material: Handle<ColorMaterial>,
     pub art: AnimatedArt,
+    /// Загруженные листы (общий и клипов) по пути.
+    sheets: HashMap<String, Handle<Image>>,
 }
 
 #[derive(Component)]
@@ -626,15 +654,22 @@ fn spawn_model(
         }
         parts.clear();
         let size = Vec2::new(art.frame[0] / art.frame[1], 1.0) * art.height * h;
+        let sheets: HashMap<String, Handle<Image>> = art
+            .sheets()
+            .into_iter()
+            .map(|path| (path.clone(), assets.load(path)))
+            .collect();
+        let first = art.clip(Clip::Idle);
         let material = materials.add(ColorMaterial {
-            texture: Some(assets.load(art.sheet.clone())),
-            uv_transform: art.uv(0, 0),
+            texture: first.map(|c| sheets[art.sheet_of(c)].clone()),
+            uv_transform: first.map_or(Affine2::IDENTITY, |c| art.uv(c, 0)),
             ..default()
         });
         parts.push((material.clone(), Color::WHITE, true));
         flipbook = Some(Flipbook {
             material: material.clone(),
             art: art.clone(),
+            sheets,
         });
         // С мягкими областями — сетка (вершины пружинят), иначе — прямоугольник.
         let mesh = match screen.field.soft.get(&unit.def.id) {
@@ -829,6 +864,10 @@ pub fn animate_models(
         let mut angle = 0.0;
         let mut fade = 1.0;
         let mut glow = 0.0;
+        // Поражение нарисовано роликом (много кадров): без позы удара и оседания рига.
+        let death_film = flipbook
+            .and_then(|b| b.art.clips.get("death"))
+            .is_some_and(|c| c.frames > 1);
 
         match anim.clip {
             Clip::Idle => {}
@@ -876,7 +915,10 @@ pub fn animate_models(
                 angle = -0.15 * model.facing * (PI * t).sin();
             }
             Clip::Death => {
-                if flipbook.is_some_and(|b| b.art.clips.contains_key("death")) {
+                if death_film {
+                    // Поражение — ролик: падение уже в кадрах, риг только чуть бледнеет к концу.
+                    fade = 1.0 - 0.35 * ease_out(t);
+                } else if flipbook.is_some_and(|b| b.art.clips.contains_key("death")) {
                     // Поражение нарисовано: сперва отшатнулась от удара (поза удара), затем
                     // оседает на палубу и остаётся видна, чуть бледнее живых.
                     let recoil = (t / DEATH_RECOIL).min(1.0);
@@ -904,7 +946,7 @@ pub fn animate_models(
         // Кадр спрайт-листа: зацикленные клипы — по часам, остальные — на время клипа рига
         // (смерть замирает на последнем кадре).
         // Начало смерти — поза удара, потом поза поражения.
-        let pose = if anim.clip == Clip::Death && t < DEATH_RECOIL {
+        let pose = if anim.clip == Clip::Death && t < DEATH_RECOIL && !death_film {
             Clip::Hit { dir: Vec2::ZERO }
         } else {
             anim.clip
@@ -932,7 +974,11 @@ pub fn animate_models(
             };
             let frame = sheet.seq.get(step as usize).copied().unwrap_or(step);
             if let Some(mut material) = materials.get_mut(&book.material) {
-                material.uv_transform = book.art.uv(sheet.row, frame);
+                material.uv_transform = book.art.uv(sheet, frame);
+                let texture = book.sheets.get(book.art.sheet_of(sheet));
+                if texture.is_some() && material.texture.as_ref() != texture {
+                    material.texture = texture.cloned();
+                }
             }
             // Покадровый клип уже «дышит» и шатается: риг не сжимаем в покое и почти не наклоняем.
             // Ключевая поза (один рисунок) живёт за счёт рига — её не трогаем.

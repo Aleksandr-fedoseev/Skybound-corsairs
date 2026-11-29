@@ -517,14 +517,11 @@ fn showcase(
     // Герой: кадр победы из спрайт-листа боя, без листа — фигура из интерфейса.
     let (image, rect, aspect) = match art {
         Some(a) => {
-            let row = a
-                .clips
-                .get("victory")
-                .or(a.clips.get("idle"))
-                .map_or(0, |c| c.row);
+            let clip = a.clips.get("victory").or(a.clips.get("idle"));
+            let row = clip.map_or(0, |c| c.row);
             let [w, h] = a.frame;
             (
-                a.sheet.clone(),
+                clip.map_or(a.sheet.as_str(), |c| a.sheet_of(c)).to_string(),
                 Some(Rect::new(0.0, row as f32 * h, w, (row + 1) as f32 * h)),
                 w / h,
             )

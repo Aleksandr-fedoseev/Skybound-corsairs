@@ -58,3 +58,4 @@ EDITOR: none — у Bevy нет редактора, код в репозитор
 - Нет Android SDK/NDK и target aarch64-linux-android — до сборки под телефон.
 - Стандартный шрифт Bevy без кириллицы — только Noto Sans из crates/game/assets/fonts.
 - Исходников рисунков (art/2d, art/references) на этой машине нет — в репозиторий они не попадали. Новые позы героя: `python3 tools/sprites/gemini_hero.py <герой> [позы]` → art/2d/<герой>/, дальше keypose.py и pack_sheets.py. Бесплатный ключ Gemini — дневной лимит на картинки (2026-11-23 кончился, сброс через ~15 ч).
+- Плавные клипы: `pack_sheets.py <боец> ... --pages` — у каждого клипа свой лист `units/<боец>/<клип>.png` (десятки кадров на клип; Мэй так). Другой аккаунт Google в webctl: `GEMINI_USER=<n> webctl gemini-video …` (gemini.google.com/u/<n>; u/2 — Hào Villa, Pro, но без Create video). Войти в аккаунт: закрыть управляемый Firefox, `webctl login`, войти, закрыть, `webctl start`.

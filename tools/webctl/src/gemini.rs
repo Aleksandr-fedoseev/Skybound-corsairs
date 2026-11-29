@@ -54,7 +54,12 @@ fn read_prompt(file: &str) -> Res<String> {
 fn new_request(b: &mut Bidi, tool: &str, refs: &[PathBuf], text: &str, secs: u64) -> Res<()> {
     // Высокая страница: меню формата раскрывается вниз и в маленьком окне уходило за край.
     b.cmd("browsingContext.setViewport", json!({"context": b.tab, "viewport": {"width": 1100, "height": 1500}}))?;
-    b.cmd("browsingContext.navigate", json!({"context": b.tab, "url": "https://gemini.google.com/app", "wait": "complete"}))?;
+    // Второй вошедший аккаунт Google (свои лимиты): GEMINI_USER=1 → gemini.google.com/u/1/app.
+    let url = match std::env::var("GEMINI_USER") {
+        Ok(n) if !n.is_empty() => format!("https://gemini.google.com/u/{n}/app?hl=en"),
+        _ => "https://gemini.google.com/app".to_string(),
+    };
+    b.cmd("browsingContext.navigate", json!({"context": b.tab, "url": url, "wait": "complete"}))?;
     wait(b, "document.querySelector('.ql-editor')", 30)?;
 
     // Инструмент неактивен — значит, исчерпан лимит.
