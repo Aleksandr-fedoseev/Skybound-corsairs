@@ -354,8 +354,9 @@ pub struct ShieldChain {
     broken: bool,
 }
 
-/// Высота колец цепи (доли роста от ног), их ширина (доли роста) и скорость появления.
-const CHAIN_RINGS: [f32; 2] = [0.50, 0.68];
+/// Кольца цепи: высота центра (доля роста от ног) и наклон (рад); ширина (доли роста), скорость
+/// появления.
+const CHAIN_RINGS: [(f32, f32); 2] = [(0.52, 0.45), (0.64, -0.45)];
 const CHAIN_WIDTH: f32 = 0.5;
 const CHAIN_SPEED: f32 = 5.0;
 
@@ -366,24 +367,32 @@ fn shield_chains(commands: &mut Commands, assets: &AssetServer, id: UnitId, art:
     // Картинки — половины одного кольца 1488×874: задняя сверху, передняя снизу.
     let half = Vec2::new(width, width * 437.0 / 1488.0);
     let mut parts = Vec::new();
-    for (k, up) in CHAIN_RINGS.iter().enumerate() {
-        let y = stature * up;
-        // Верхнее кольцо чуть уже — грудь у́же живота не у всех, но так читается обмотка.
-        let s = 1.0 - 0.08 * k as f32;
-        for (image, dy, z) in [("fx/vfx/chain_back.png", half.y * 0.5, -0.01), ("fx/vfx/chain_front.png", -half.y * 0.5, 0.01)] {
-            parts.push(
+    for (up, tilt) in CHAIN_RINGS {
+        // Кольцо наклонено — цепь идёт наискось, как перевязь; два кольца — крест-накрест.
+        let halves: Vec<Entity> = [("fx/vfx/chain_back.png", half.y * 0.5, -0.01), ("fx/vfx/chain_front.png", -half.y * 0.5, 0.01)]
+            .into_iter()
+            .map(|(image, dy, z)| {
                 commands
                     .spawn((
                         Sprite {
                             image: assets.load(image),
-                            custom_size: Some(half * s),
+                            custom_size: Some(half),
                             ..default()
                         },
-                        Transform::from_xyz(0.0, y + dy * s, z),
+                        Transform::from_xyz(0.0, dy, z),
                     ))
-                    .id(),
-            );
-        }
+                    .id()
+            })
+            .collect();
+        parts.push(
+            commands
+                .spawn((
+                    Transform::from_xyz(0.0, stature * up, 0.0).with_rotation(Quat::from_rotation_z(tilt)),
+                    Visibility::default(),
+                ))
+                .add_children(&halves)
+                .id(),
+        );
     }
     commands
         .spawn((
