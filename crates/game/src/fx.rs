@@ -24,6 +24,13 @@ const BAND: Color = Color::srgba(0.03, 0.05, 0.12, 0.7);
 const DAMAGE_JITTER: [f32; 4] = [0.0, 22.0, -22.0, 11.0];
 /// Полоса ульты выезжает слева на столько пикселей.
 const BAND_SLIDE: f32 = 80.0;
+/// Склянка Мэй: размер рисунка, высота дуги (в ростах стрелка) и обороты за полёт.
+const FLASK_SIZE: f32 = 0.3;
+const FLASK_ARC: f32 = 0.45;
+const FLASK_SPIN: f32 = 1.25;
+/// Трассер пули: толщина и длина в ростах стрелка.
+const TRACER_WIDTH: f32 = 0.13;
+const TRACER_LENGTH: f32 = 0.7;
 /// Доля клипа ближнего боя, к которой боец добежал до цели (рывок кончается на 0.35, держится до
 /// 0.5): удар своего эффекта (spells.rs) приходится сюда.
 pub const MELEE_ARRIVE: f32 = 0.42;
@@ -45,6 +52,8 @@ pub struct Floating {
 /// Снаряд дальнобойного бойца: летит от руки к цели за время замаха, к удару долетает.
 #[derive(Component)]
 pub struct Projectile {
+    /// Сколько ещё ждать в руке (с), невидимым: снаряд вылетает на кадре броска.
+    delay: f32,
     timer: Timer,
     from: Vec2,
     to: Vec2,
@@ -77,7 +86,7 @@ fn burst(
     seconds: f32,
     grow: f32,
     rise: f32,
-) {
+) -> Entity {
     let from = at.extend(Z_FLOATING - 2.0);
     commands.spawn((
         Sprite {
@@ -88,18 +97,32 @@ fn burst(
         },
         Transform::from_translation(from).with_rotation(Quat::from_rotation_z(angle)).with_scale(Vec3::splat(0.6)),
         Burst { timer: once(seconds), grow, rise, from },
-    ));
+    ))
+    .id()
 }
+
+/// Эффект ждёт столько секунд невидимым (вспышка ствола — на кадре выстрела в клипе).
+#[derive(Component)]
+pub struct Wait(f32);
 
 /// Рисованные эффекты: быстрый рост до полного размера, потом ещё чуть растут и тают.
 pub fn animate_bursts(
     mut commands: Commands,
     time: Res<Time>,
     screen: Res<BattleScreen>,
-    mut bursts: Query<(Entity, &mut Burst, &mut Transform, &mut Sprite)>,
+    mut bursts: Query<(Entity, &mut Burst, &mut Transform, &mut Sprite, &mut Visibility, Option<&mut Wait>)>,
 ) {
     let dt = fx_delta(&time, &screen);
-    for (entity, mut b, mut tf, mut sprite) in &mut bursts {
+    for (entity, mut b, mut tf, mut sprite, mut visible, wait) in &mut bursts {
+        if let Some(mut wait) = wait {
+            wait.0 -= dt.as_secs_f32();
+            if wait.0 > 0.0 {
+                *visible = Visibility::Hidden;
+                continue;
+            }
+            *visible = Visibility::Inherited;
+            commands.entity(entity).remove::<Wait>();
+        }
         b.timer.tick(dt);
         let t = b.timer.fraction();
         let pop = (t / 0.15).min(1.0);
@@ -259,37 +282,49 @@ pub fn spawn_effects(
                 let mut seconds = seconds;
                 // Ближний бой со своим эффектом (spells.rs): клип растягивается на замах — к удару
                 // боец уже у цели и стоит там, пока эффект бьёт.
-                if shooter.is_none() && screen.field.spells.get(&actor.def.id, *kind).is_some() {
+                let spell = screen.field.spells.get(&actor.def.id, *kind);
+                if shooter.is_none() && spell.is_some_and(|s| s.fx.is_some()) {
                     let arrive = if big { 0.62 } else { MELEE_ARRIVE };
                     seconds = seconds.max(screen.windup(*unit, *kind) / arrive);
                 }
                 if let Some((shot, home, height, facing)) = shooter
                     && let Some((target, target_h)) = focus.and_then(|t| place(&models, t))
                 {
-                    let flight = screen.windup(*unit, *kind).max(0.1);
-                    let hand = home + Vec2::new(facing * height * 0.28, height * 0.55);
+                    // Снаряд покидает руку на кадре броска (release) и долетает к урону (windup).
+                    let release = spell.and_then(|s| s.release).unwrap_or(0.0);
+                    let flight = (screen.windup(*unit, *kind) - release).max(0.1);
+                    let [ahead, up] = spell.and_then(|s| s.hand).unwrap_or([0.28, 0.55]);
+                    let hand = home + Vec2::new(facing * height * ahead, height * up);
                     let aim = target + Vec2::new(0.0, target_h * 0.5);
                     // У умения свой эффект (spells.rs) — общий снаряд не нужен.
-                    let own_fx = screen.field.spells.get(&actor.def.id, *kind).is_some();
+                    let own_fx = spell.is_some_and(|s| s.fx.is_some());
                     if !own_fx && shot == Shot::Bullet {
                         // Вспышка с дымом у ствола, по направлению выстрела.
                         let d = aim - hand;
                         let angle = if facing > 0.0 { d.y.atan2(d.x) } else { (-d.y).atan2(-d.x) };
-                        burst(&mut commands, &assets, "muzzle", hand + d.normalize_or_zero() * height * 0.18, height * 0.55, angle, facing < 0.0, 0.35, 0.25, 0.0);
+                        let flash = burst(&mut commands, &assets, "muzzle", hand + d.normalize_or_zero() * height * 0.18, height * 0.55, angle, facing < 0.0, 0.2, 0.25, 0.0);
+                        if release > 0.0 {
+                            commands.entity(flash).insert((Wait(release), Visibility::Hidden));
+                        }
                     }
                     if !own_fx {
                         spawn_shot(
                             &mut commands,
                             &mut meshes,
                             &mut materials,
-                            shot,
-                            hand,
-                            aim,
-                            flight,
+                            &assets,
+                            ShotPath {
+                                shot,
+                                from: hand,
+                                to: aim,
+                                delay: release,
+                                flight,
+                                height,
+                            },
                         );
                     }
                     // Выстрел виден дольше рывка: клип спрайта не сжимается в мелькание.
-                    seconds = seconds.max(flight + 0.35);
+                    seconds = seconds.max(release + flight + 0.35);
                 }
                 if let Some((_, mut anim)) = models.iter_mut().find(|(m, _)| m.id == *unit) {
                     anim.play(
@@ -490,15 +525,81 @@ pub fn fx_delta(time: &Time, screen: &BattleScreen) -> std::time::Duration {
 }
 
 /// Снаряд и вспышка у ствола. Простые формы — это эффекты, а не персонажи.
+/// Полёт снаряда: откуда, куда, через сколько после начала замаха и сколько летит.
+struct ShotPath {
+    shot: Shot,
+    from: Vec2,
+    to: Vec2,
+    delay: f32,
+    flight: f32,
+    /// Рост стрелка — по нему размер рисованного снаряда.
+    height: f32,
+}
+
 fn spawn_shot(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<ColorMaterial>,
-    shot: Shot,
-    from: Vec2,
-    to: Vec2,
-    flight: f32,
+    assets: &AssetServer,
+    path: ShotPath,
 ) {
+    let ShotPath { shot, from, to, delay, flight, height } = path;
+    let hidden = if delay > 0.0 { Visibility::Hidden } else { Visibility::Inherited };
+    if shot == Shot::Bullet {
+        // Пуля — трассер: белое ядро и тающий золотой хвост, летит носом вперёд.
+        commands.spawn((
+            Projectile {
+                delay,
+                timer: once(flight),
+                from,
+                to,
+                arc: 0.0,
+                spin: 0.0,
+            },
+            Sprite {
+                image: assets.load("fx/vfx/tracer.png"),
+                custom_size: Some(Vec2::new(height * TRACER_WIDTH, height * TRACER_LENGTH)),
+                // Голова картинки вверху; якорь у головы — хвост тянется за пулей.
+                ..default()
+            },
+            bevy::sprite::Anchor(Vec2::new(0.0, 0.4)),
+            Transform::from_xyz(from.x, from.y, Z_FLOATING - 1.0),
+            hidden,
+        ));
+        return;
+    }
+    if shot == Shot::Flask {
+        // Склянка — рисунок из позы броска Мэй, крупно, кувыркается, с зелёным сиянием.
+        let size = height * FLASK_SIZE;
+        commands
+            .spawn((
+                Projectile {
+                    delay,
+                    timer: once(flight),
+                    from,
+                    to,
+                    arc: height * FLASK_ARC,
+                    spin: FLASK_SPIN,
+                },
+                Sprite {
+                    image: assets.load("fx/vfx/flask.png"),
+                    custom_size: Some(Vec2::new(size, size * 111.0 / 135.0)),
+                    ..default()
+                },
+                Transform::from_xyz(from.x, from.y, Z_FLOATING - 1.0),
+                hidden,
+            ))
+            .with_child((
+                Sprite {
+                    image: assets.load("fx/glow.png"),
+                    color: Color::srgba(0.45, 1.0, 0.5, 0.55),
+                    custom_size: Some(Vec2::splat(size * 2.0)),
+                    ..default()
+                },
+                Transform::from_xyz(0.0, 0.0, -0.1),
+            ));
+        return;
+    }
     let (mesh, color, arc, spin, flash): (Mesh, Color, f32, f32, Option<Color>) = match shot {
         // Вспышка у ствола — рисованная (burst «muzzle»).
         Shot::Bullet => (Capsule2d::new(2.5, 16.0).into(), Color::srgb(1.0, 0.92, 0.55), 0.0, 0.0, None),
@@ -526,6 +627,7 @@ fn spawn_shot(
     };
     commands.spawn((
         Projectile {
+            delay,
             timer: once(flight),
             from,
             to,
@@ -535,6 +637,7 @@ fn spawn_shot(
         Mesh2d(meshes.add(mesh)),
         MeshMaterial2d(materials.add(color)),
         Transform::from_xyz(from.x, from.y, Z_FLOATING - 1.0),
+        hidden,
     ));
     if let Some(color) = flash {
         commands.spawn((
@@ -554,7 +657,7 @@ pub fn animate_projectiles(
     mut commands: Commands,
     time: Res<Time>,
     screen: Res<BattleScreen>,
-    mut shots: Query<(Entity, &mut Projectile, &mut Transform), Without<Flash>>,
+    mut shots: Query<(Entity, &mut Projectile, &mut Transform, &mut Visibility), Without<Flash>>,
     mut flashes: Query<(
         Entity,
         &mut Flash,
@@ -564,7 +667,14 @@ pub fn animate_projectiles(
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
     let dt = fx_delta(&time, &screen);
-    for (entity, mut shot, mut transform) in &mut shots {
+    for (entity, mut shot, mut transform, mut visible) in &mut shots {
+        if shot.delay > 0.0 {
+            shot.delay -= dt.as_secs_f32();
+            if shot.delay > 0.0 {
+                continue;
+            }
+            *visible = Visibility::Inherited;
+        }
         shot.timer.tick(dt);
         let t = shot.timer.fraction();
         let at = shot.from.lerp(shot.to, t) + Vec2::Y * shot.arc * 4.0 * t * (1.0 - t);

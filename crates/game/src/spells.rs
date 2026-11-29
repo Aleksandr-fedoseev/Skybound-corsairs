@@ -42,7 +42,15 @@ pub enum SpellFx {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Spell {
-    pub fx: SpellFx,
+    /// Свой эффект; нет — общий снаряд стрелка (склянка, пуля), но со своим замахом и броском.
+    #[serde(default)]
+    pub fx: Option<SpellFx>,
+    /// Когда снаряд покидает руку (с от начала клипа): кадр броска в рисованном клипе.
+    #[serde(default)]
+    pub release: Option<f32>,
+    /// Откуда летит снаряд: вперёд и вверх, в ростах бойца.
+    #[serde(default)]
+    pub hand: Option<[f32; 2]>,
     /// Замах до первого попадания (с); нет — как у прочих умений этого вида.
     #[serde(default)]
     pub windup: Option<f32>,
@@ -383,6 +391,9 @@ pub fn spawn_spells(
         let Some(spell) = screen.field.spells.get(&actor.def.id, *kind) else {
             continue;
         };
+        let Some(fx) = spell.fx else {
+            continue;
+        };
         let Some((home, height, facing)) = place(*unit) else {
             continue;
         };
@@ -395,7 +406,7 @@ pub fn spawn_spells(
         let Some(&(first, first_h)) = hits.first() else {
             continue;
         };
-        match spell.fx {
+        match fx {
             SpellFx::Gust => {
                 let hand = home + Vec2::new(facing * height * 0.3, height * 0.55);
                 let length = height * tune.gust_length;

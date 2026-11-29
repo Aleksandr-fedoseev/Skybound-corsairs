@@ -911,7 +911,12 @@ pub fn animate_models(
                 }
             }
             Clip::Hit { dir } => {
-                offset = dir * look.hit_knockback * (PI * t).sin();
+                // Нарисованное попадание само отшатывается — риг толкает слабее.
+                let drawn = flipbook
+                    .and_then(|b| b.art.clips.get("hit"))
+                    .is_some_and(|c| c.frames > 1);
+                let push = if drawn { look.drawn_hit_knockback } else { 1.0 };
+                offset = dir * look.hit_knockback * push * (PI * t).sin();
                 angle = -0.15 * model.facing * (PI * t).sin();
             }
             Clip::Death => {

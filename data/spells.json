@@ -18,6 +18,12 @@
       "skill": { "fx": "whirlwind", "windup": 0.6, "hit_gap": 0.32 },
       "ultimate": { "fx": "storm", "windup": 1.2, "hit_gap": 0.22 }
     },
+    "kaya": {
+      "basic": { "windup": 0.33, "release": 0.13, "hand": [0.36, 0.78] }
+    },
+    "mei": {
+      "basic": { "windup": 0.7, "release": 0.3, "hand": [0.4, 0.72] }
+    },
     "ren": {
       "basic": { "fx": "thrust", "windup": 0.22 },
       "skill": { "fx": "whirl_slash", "windup": 0.5, "hit_gap": 0.14 },
