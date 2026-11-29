@@ -2,6 +2,11 @@
 //!
 //! `SKYBOUND_SCREENSHOT=shot.png cargo run -p game` — игра сохранит кадр через несколько
 //! секунд (`SKYBOUND_SHOT_AT=<с>` — через столько) и закроется. Так можно проверять экран без ручного запуска (в том числе агенту).
+//! `SKYBOUND_RECORD=<папка>` — вместо одного кадра пишет кадры 30 раз в секунду
+//! `SKYBOUND_RECORD_SECONDS` секунд (по умолчанию 8) с момента SKYBOUND_SHOT_AT; видео —
+//! `ffmpeg -framerate 30 -i <папка>/%04d.png …`.
+//! `SKYBOUND_PLAY=mei:hit` — в бою раз в 2 с проигрывать клип у героя (hit, victory) — смотреть
+//! анимацию, не дожидаясь, пока по нему ударят.
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -21,7 +26,28 @@ pub fn plugin(app: &mut App) {
     #[cfg(feature = "dev")]
     app.add_plugins(bevy_brp_extras::BrpExtrasPlugin)
         .add_systems(Update, (gym_keys.before(crate::view::rebuild), gym_text));
-    if let Ok(path) = std::env::var(SCREENSHOT_VAR) {
+    if let Ok(spec) = std::env::var("SKYBOUND_PLAY")
+        && let Some((hero, clip)) = spec.split_once(':')
+    {
+        app.insert_resource(PlayClip {
+            hero: hero.to_string(),
+            clip: clip.to_string(),
+            next: 1.0,
+        })
+        .add_systems(Update, play_clip.after(crate::battle_screen::play_events));
+    }
+    if let Ok(dir) = std::env::var("SKYBOUND_RECORD") {
+        let _ = std::fs::create_dir_all(&dir);
+        let env = |k: &str, d: f32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+        app.insert_resource(Recording {
+            dir,
+            from: env("SKYBOUND_SHOT_AT", 1.0),
+            seconds: env("SKYBOUND_RECORD_SECONDS", 8.0),
+            elapsed: 0.0,
+            frame: 0,
+        })
+        .add_systems(Update, record);
+    } else if let Ok(path) = std::env::var(SCREENSHOT_VAR) {
         let at = std::env::var("SKYBOUND_SHOT_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(SHOT_AFTER_SECONDS);
         app.insert_resource(AutoScreenshot {
             path,
@@ -47,6 +73,72 @@ fn auto_screenshot(
             .observe(save_to_disk(shot.path.clone()));
     }
     if shot.elapsed >= shot.at + 1.0 {
+        exit.write(AppExit::Success);
+    }
+}
+
+#[derive(Resource)]
+struct PlayClip {
+    hero: String,
+    clip: String,
+    next: f32,
+}
+
+const PLAY_EVERY: f32 = 2.0;
+
+fn play_clip(
+    time: Res<Time>,
+    mut play: ResMut<PlayClip>,
+    screen: Res<crate::battle_screen::BattleScreen>,
+    mut models: Query<(&crate::battlefield::UnitModel, &mut crate::battlefield::ModelAnim)>,
+) {
+    use crate::battlefield::Clip;
+    if time.elapsed_secs() < play.next {
+        return;
+    }
+    play.next = time.elapsed_secs() + PLAY_EVERY;
+    for (model, mut anim) in &mut models {
+        if screen.battle.unit(model.id).def.id != play.hero {
+            continue;
+        }
+        match play.clip.as_str() {
+            "hit" => {
+                // Удар «от врагов»: справа сверху, как на поле.
+                anim.play(Clip::Hit { dir: Vec2::new(-0.8, -0.6) }, screen.look.hit_time);
+                anim.flash = 1.0;
+            }
+            "victory" => anim.play(Clip::Victory, PLAY_EVERY),
+            _ => {}
+        }
+    }
+}
+
+#[derive(Resource)]
+struct Recording {
+    dir: String,
+    from: f32,
+    seconds: f32,
+    elapsed: f32,
+    frame: u32,
+}
+
+const RECORD_FPS: f32 = 30.0;
+
+/// Кадры по часам игры: если кадр игры дольше 1/30 с, следующий снимок берётся сразу.
+fn record(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut rec: ResMut<Recording>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    rec.elapsed += time.delta_secs();
+    let due = ((rec.elapsed - rec.from) * RECORD_FPS) as i64;
+    if due >= rec.frame as i64 && rec.elapsed <= rec.from + rec.seconds {
+        let path = format!("{}/{:04}.png", rec.dir, rec.frame);
+        rec.frame += 1;
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+    }
+    if rec.elapsed >= rec.from + rec.seconds + 1.0 {
         exit.write(AppExit::Success);
     }
 }

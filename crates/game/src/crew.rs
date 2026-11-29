@@ -448,7 +448,7 @@ struct Formation {
 #[derive(Component)]
 struct CrewRoot;
 
-/// Живой герой на карточке и странице: дышит и чуть покачивается (у каждого свой ритм).
+/// Живой герой на карточке и странице: едва заметно дышит (у каждого свой ритм).
 #[derive(Component)]
 struct Alive {
     phase: f32,
@@ -464,17 +464,20 @@ impl Alive {
     }
 }
 
+/// Насколько вытягивается фигура на вдохе (доля роста).
+const BREATH: f32 = 0.004;
+
 fn breathe(time: Res<Time>, mut heroes: Query<(&Alive, &mut UiTransform)>) {
     let t = time.elapsed_secs();
     for (alive, mut transform) in &mut heroes {
         if alive.still {
             continue;
         }
-        let b = (t * 1.7 + alive.phase).sin();
-        let scale = Vec2::new(1.0 - 0.004 * b, 1.0 + 0.012 * b);
+        // Едва заметно: сильнее — и большой портрет «подпрыгивает». Живые стойки — потом из видео.
+        let b = (t * 1.2 + alive.phase).sin();
+        let scale = Vec2::new(1.0 - 0.0015 * b, 1.0 + BREATH * b);
         transform.scale = scale;
         transform.translation = Val2::px(0.0, -(scale.y - 1.0) * alive.height * 0.5);
-        transform.rotation = Rot2::radians(0.008 * (t * 0.6 + alive.phase * 1.3).sin());
     }
 }
 

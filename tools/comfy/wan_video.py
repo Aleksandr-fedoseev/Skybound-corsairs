@@ -31,6 +31,7 @@ HOST = os.environ.get("COMFY_URL", "http://192.168.0.116:8188")
 WORKFLOW = "/api/userdata/workflows%2Fwan22_i2v_api.json"
 # Узлы workflow, которые меняем (см. отчёт с ПК).
 N_IMAGE, N_PROMPT, N_SIZE, N_SEED, N_OUT = "1", "3", "6", "13", "16"
+N_END = "17"  # своя: конечный кадр для WanFirstLastFrameToVideo
 N_HIGH, N_LOW = "13", "14"  # два прохода: high noise — первая половина шагов, low — вторая
 N_UNET_HIGH, N_LORA_HIGH, N_SHIFT_HIGH = "7", "8", "9"
 N_UNET_LOW, N_LORA_LOW, N_SHIFT_LOW = "10", "11", "12"
@@ -88,13 +89,20 @@ def main():
     ap.add_argument("--no-lora", action="store_true",
                     help="без ускоряющей LoRA Lightx2v: лучше слушается подсказки (с --steps 20, --cfg 3.5), в разы дольше")
     ap.add_argument("--cfg", type=float, default=1.0, help="1 — с LoRA; без неё 3–4 (работает и отрицательная подсказка)")
+    ap.add_argument("--end", type=Path, help="конечный кадр: Wan дорисует движение от заготовки к этой позе")
+    ap.add_argument("--start", type=Path, help="начальный кадр вместо art/2d/<боец>/video/ref.png")
     a = ap.parse_args()
 
-    ref = ROOT / "art/2d" / a.unit / "video/ref.png"
+    ref = a.start or ROOT / "art/2d" / a.unit / "video/ref.png"
     out = (a.out or ROOT / "art/2d" / a.unit / "video" / f"{a.clip}.mp4").resolve()
     wf = json.loads(request(HOST + WORKFLOW))
     w, h = (int(v) for v in a.size.split("x"))
     wf[N_IMAGE]["inputs"]["image"] = upload(ref)
+    if a.end:
+        # Первый и последний кадр заданы: тот же узел размеров, но с конечной картинкой.
+        wf[N_END] = {"class_type": "LoadImage", "inputs": {"image": upload(a.end)}}
+        wf[N_SIZE]["class_type"] = "WanFirstLastFrameToVideo"
+        wf[N_SIZE]["inputs"]["end_image"] = [N_END, 0]
     wf[N_PROMPT]["inputs"]["text"] = a.text or prompt(a.unit, a.clip)
     if a.no_lora:
         # LoRA (узлы 8 и 11) выпадают: модели идут прямо в ModelSamplingSD3.

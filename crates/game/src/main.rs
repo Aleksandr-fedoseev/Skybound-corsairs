@@ -89,6 +89,8 @@ fn main() {
     .add_plugins(dev::plugin)
     .insert_state(match std::env::var(SCREEN_VAR).as_deref() {
         Ok("battle") => Screen::Battle,
+        Ok("crew") => Screen::Crew,
+        Ok("tavern") => Screen::Tavern,
         _ => Screen::Menu,
     })
     .init_resource::<view::Fonts>()
