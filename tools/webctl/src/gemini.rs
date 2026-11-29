@@ -52,6 +52,8 @@ fn read_prompt(file: &str) -> Res<String> {
 
 /// Новый чат: инструмент, формат 9:16, образцы, текст, ожидание ответа.
 fn new_request(b: &mut Bidi, tool: &str, refs: &[PathBuf], text: &str, secs: u64) -> Res<()> {
+    // Высокая страница: меню формата раскрывается вниз и в маленьком окне уходило за край.
+    b.cmd("browsingContext.setViewport", json!({"context": b.tab, "viewport": {"width": 1100, "height": 1500}}))?;
     b.cmd("browsingContext.navigate", json!({"context": b.tab, "url": "https://gemini.google.com/app", "wait": "complete"}))?;
     wait(b, "document.querySelector('.ql-editor')", 30)?;
 
@@ -74,25 +76,27 @@ fn new_request(b: &mut Bidi, tool: &str, refs: &[PathBuf], text: &str, secs: u64
     if b.eval("!!document.querySelector('button[aria-label=\"Upload & tools\"]')?.disabled")? == "true" {
         return Err(format!("ЛИМИТ: {tool} — ввод отключён, ждём сброса"));
     }
-    let ratio = "document.querySelector('[aria-label^=\"Aspect ratio\"]')";
+    // Кнопка формата: до выбора — текст «Aspect ratio», после — подпись «Aspect ratio, 9:16».
+    let ratio = "[...document.querySelectorAll('button')].find(e => e.offsetParent && \
+                 ((e.getAttribute('aria-label') || '').startsWith('Aspect ratio') || e.innerText.trim().startsWith('Aspect ratio')))";
+    let is_916 = format!("(({ratio})?.getAttribute('aria-label') || '').includes('9:16')");
     wait(b, ratio, 15)?;
-    if !b.eval(&format!("{ratio}.ariaLabel"))?.contains("9:16") {
-        click(b, "[aria-label^=\"Aspect ratio\"]")?;
-        wait(b, "[...document.querySelectorAll('gem-menu-item, [role=menuitem], [role=menuitemradio]')].some(e => e.innerText.includes('9:16'))", 10)?;
+    if b.eval(&is_916)? != "true" {
+        click(b, "text:Aspect ratio")?;
+        let item = "[...document.querySelectorAll('input-companion-item, gem-menu-item, [role=menuitem], [role=menuitemradio], [role=option]')]";
+        wait(b, &format!("{item}.some(e => e.offsetParent && e.innerText.trim() === '9:16')"), 10)?;
         settle();
         click(b, "text:9:16")?;
         settle();
-        if !b.eval(&format!("{ratio}.ariaLabel"))?.contains("9:16") {
+        if b.eval(&is_916)? != "true" {
             return Err("не переключился формат 9:16".into());
         }
     }
 
-    // Файловые поля есть только при открытом меню; после загрузки меню закрывается.
+    // Образцы — перетаскиванием в поле ввода: поле выбора файла Gemini теперь создаёт только
+    // по пункту «Files», и тот открывает системное окно.
     for (n, r) in refs.iter().enumerate() {
-        open_tools(b)?;
-        let el = b.element("input[type=file][accept^=\"image/\"]")?;
-        let file = std::fs::canonicalize(r).map_err(|e| format!("{}: {e}", r.display()))?;
-        b.cmd("input.setFiles", json!({"context": b.tab, "element": el, "files": [file]}))?;
+        drop_file(b, r)?;
         wait(b, &format!("[...document.querySelectorAll('img')].filter(i => i.src.startsWith('blob:') && i.offsetParent).length >= {}", n + 1), 30)?;
     }
     send_and_wait(b, text, secs)
@@ -124,7 +128,9 @@ fn send_and_wait(b: &mut Bidi, text: &str, secs: u64) -> Res<()> {
 
 /// Меню «Upload & tools»; сразу после загрузки страницы кнопка может ещё не отвечать — повторяем.
 fn open_tools(b: &mut Bidi) -> Res<()> {
-    let open = "!!(document.querySelector('input[type=file]') && document.querySelector('gem-menu-item'))";
+    let open = "!!document.querySelector('gem-menu-item')";
+    // Сразу после загрузки страницы кнопка «+» какое-то время неактивна.
+    wait(b, "(() => { const e = document.querySelector('button[aria-label=\"Upload & tools\"]'); return e && !e.disabled && e.offsetParent ? true : null })()", 20)?;
     for _ in 0..4 {
         if b.eval(open)? != "true" {
             click(b, "text:Upload & tools")?;
@@ -135,6 +141,32 @@ fn open_tools(b: &mut Bidi) -> Res<()> {
         }
     }
     Err("не открылось меню Upload & tools".into())
+}
+
+/// Перетащить файл в поле ввода (dragenter → dragover → drop), как мышью из файлового менеджера.
+fn drop_file(b: &mut Bidi, path: &Path) -> Res<()> {
+    use base64::Engine;
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("ref.png");
+    let mime = if name.ends_with(".jpg") || name.ends_with(".jpeg") { "image/jpeg" } else { "image/png" };
+    let js = "(data, name, mime) => { const bin = atob(data); const u = new Uint8Array(bin.length); \
+              for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); \
+              const dt = new DataTransfer(); dt.items.add(new File([u], name, {type: mime})); \
+              const ed = document.querySelector('.ql-editor'); const r = ed.getBoundingClientRect(); \
+              const o = {dataTransfer: dt, bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10}; \
+              const el = document.elementFromPoint(o.clientX, o.clientY) || ed; \
+              for (const t of ['dragenter', 'dragover', 'drop']) el.dispatchEvent(new DragEvent(t, o)); return true }";
+    let r = b.cmd(
+        "script.callFunction",
+        json!({"functionDeclaration": js,
+               "arguments": [{"type": "string", "value": data}, {"type": "string", "value": name}, {"type": "string", "value": mime}],
+               "target": {"context": b.tab}, "awaitPromise": false}),
+    )?;
+    if r["type"] == "exception" {
+        return Err(format!("перетаскивание {name}: {}", r["exceptionDetails"]["text"]));
+    }
+    Ok(())
 }
 
 /// Меню Gemini раскрываются с анимацией: клик в это время теряется.
