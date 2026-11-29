@@ -40,10 +40,11 @@
     "bg": "magenta",
     "who": "the pink-haired medic girl in white",
     "idle": "the glowing green flask in her raised hand pulses softly, her pink hair and short cape sway gently,",
-    "attack": "she throws the glowing green flask forward in an arc toward the side of the picture she is facing, then a new flask appears in her hand",
-    "skill": "she raises the glowing flask high and it bursts into a soft green healing light with sparkles around her",
-    "ult": "she pulls several glowing flasks from her bag and tosses them up, they burst into a big shower of green healing sparkles",
-    "victory": "she waves cheerfully, winks and raises the glowing flask like a toast, it sparkles softly"
+    "attack": "she winds up and hurls a small flask of bubbling green acid overhand toward the left side of the picture, her throwing arm fully extended after the release, the flask flies out of the frame to the left, then she takes a new flask from her bag",
+    "skill": "she crouches slightly and tosses a long glowing pale-green bandage ribbon that unrolls in a gentle arc toward the left side of the picture, a few soft sparkles around her hands, then straightens up",
+    "ult": "she spreads both arms wide and tilts her head back with eyes closed, a flask bursts above her head and a huge swirling whirlwind of bright green leaves and healing light spirals around her whole body, wind lifts her hair and cape, then the whirlwind fades",
+    "victory": "she waves cheerfully, winks and raises the glowing flask like a toast, it sparkles softly",
+    "death_full": "Animate this exact character for a 2D game defeat sprite. Starting from this pose, the pink-haired medic girl is exhausted and defeated: she staggers, her knees give way and she sinks down to sit on the floor, leaning on one hand, eyes closed, her medical bag slips off her shoulder and falls beside her, spilling a couple of bottles. She stays sitting still at the end."
   },
   "imperial_marine": {
     "bg": "green",

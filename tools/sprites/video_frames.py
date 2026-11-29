@@ -26,6 +26,10 @@ from defringe import choke, white_holes
 
 GREEN_BG = 45     # «цвет фона» пикселя (для зелёного g − max(r, b)), с которого он — фон
 GREEN_EDGE = 12   # у края: с этого значения пиксель начинает становиться прозрачным
+# Пурпурный фон (min(r, b) − g ≈ 185) — у розовых волос и кожи тени доходят до ~140, поэтому
+# пороги выше: иначе в волосах дыры (поза удара Мэй).
+MAGENTA_BG, MAGENTA_EDGE = 150, 100
+MIX_RB, MIX_FROM = 30, 50  # смесь с пурпурным фоном: |r − b| меньше и «пурпурность» больше этого
 PURE_BG = 40      # расстояние до цвета фона (RGB), ближе которого пиксель — фон где угодно
 ROOM_RIGHT = 400  # запас холста справа от позы, px
 LOOP_MIN, LOOP_MAX = 2.0, 4.5  # цикл стойки: шов ищем между этими секундами
@@ -44,6 +48,8 @@ def video_fps(video: Path) -> float:
 
 
 def read_frames(video: Path, start: float, end: float | None) -> list[np.ndarray]:
+    if video.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"):
+        return [np.asarray(Image.open(video).convert("RGB"))]  # одна поза вместо ролика
     with tempfile.TemporaryDirectory() as tmp:
         cmd = ["ffmpeg", "-loglevel", "error", "-ss", str(start), "-i", str(video)]
         if end is not None:
@@ -145,7 +151,8 @@ def key(rgb: np.ndarray, bg_color: str = "green", despill_all: bool = False) -> 
         greenness = np.minimum(r, b) - g
     else:
         greenness = g - np.maximum(r, b)
-    bg = background(greenness > GREEN_BG)
+    t_bg, t_edge = (MAGENTA_BG, MAGENTA_EDGE) if bg_color == "magenta" else (GREEN_BG, GREEN_EDGE)
+    bg = background(greenness > t_bg)
     # точно цвет фона (по краям кадра) — фон и в мелких просветах между пальцами
     border = np.concatenate([f[0], f[-1], f[:, 0], f[:, -1]])
     bg_rgb = np.median(border, axis=0)
@@ -153,9 +160,26 @@ def key(rgb: np.ndarray, bg_color: str = "green", despill_all: bool = False) -> 
     alpha = np.where(bg, 0.0, 1.0)
     # Полупрозрачное поверх фона — край, дым, вспышка: всё слегка «фоновое», связанное с фоном.
     # Замкнутое зелёное внутри фигуры (глаза) с фоном не связано и остаётся как есть.
-    band = touching(bg, greenness > GREEN_EDGE) & ~bg
-    soft = 1.0 - np.clip((greenness - GREEN_EDGE) / (GREEN_BG - GREEN_EDGE), 0.0, 1.0)
+    band = touching(bg, greenness > t_edge) & ~bg
+    soft = 1.0 - np.clip((greenness - t_edge) / (t_bg - t_edge), 0.0, 1.0)
     alpha = np.where(band, soft, alpha)
+    if bg_color == "magenta":
+        # Полупрозрачное поверх пурпурного (вихрь ульты, свечение): смесь с фоном — r ≈ b, и r, b
+        # заметно больше g. У розовых волос r ≫ b, их не трогаем. Смесь получает прозрачность
+        # по доле фона, а цвет — без этой доли.
+        # и в замкнутых просветах между лентами вихря — не только у края
+        mix = (np.abs(r - b) < MIX_RB) & (greenness > MIX_FROM) & ~bg
+        a2 = 1.0 - np.clip((greenness - MIX_FROM) / (t_bg - MIX_FROM), 0.0, 1.0)
+        alpha = np.where(mix, np.minimum(alpha, a2), alpha)
+        keep = np.maximum(alpha, 0.05)
+        for ch, c in ((0, r), (1, g), (2, b)):
+            pure = np.clip((c - (1.0 - alpha) * bg_rgb[ch]) / keep, 0.0, 255.0)
+            if ch == 0:
+                r = np.where(mix, pure, r)
+            elif ch == 1:
+                g = np.where(mix, pure, g)
+            else:
+                b = np.where(mix, pure, b)
     # без отсвета фона у края
     if bg_color == "magenta":
         cap = g + 6
@@ -199,6 +223,8 @@ def main():
                     help="почти белые пятна внутри фигуры — прозрачные (белые просветы в цепи); не для белой одежды")
     ap.add_argument("--white-patches", action="store_true",
                     help="сплошные белые прямоугольники на фоне (брак видео) — убрать")
+    ap.add_argument("--like", type=Path,
+                    help="картинка в той же рамке (заготовка ref.png): масштаб и место — по ней, а не по позе")
     ap.add_argument("--flip",action="store_true", help="отразить: генератор развернул бойца (сверить по кадрам с позой)")
     a = ap.parse_args()
 
@@ -228,7 +254,14 @@ def main():
 
     # подгонка к нынешней позе: высота и низ-центр рамки первого кадра
     rx0, ry0, rx1, ry1 = bbox(np.asarray(ref)[..., 3])
-    vx0, vy0, vx1, vy1 = bbox(keyed[0][..., 3])
+    first = keyed[0]
+    if a.like:
+        # Поза нарисована в той же рамке, что и заготовка: масштаб и сдвиг — по заготовке
+        # (присевшую или сидящую фигуру нельзя тянуть до роста стоящей).
+        h, w = raw[0].shape[:2]
+        like = np.asarray(Image.open(a.like).convert("RGB").resize((w, h), Image.Resampling.LANCZOS))
+        first = key(like, a.bg, a.despill)
+    vx0, vy0, vx1, vy1 = bbox(first[..., 3])
     s = (ry1 - ry0) / (vy1 - vy0)
     dx = (rx0 + rx1) / 2 - (vx0 + vx1) / 2 * s
     dy = ry1 - vy1 * s
