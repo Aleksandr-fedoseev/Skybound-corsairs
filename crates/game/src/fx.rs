@@ -105,12 +105,21 @@ fn burst(
 #[derive(Component)]
 pub struct Wait(f32);
 
+type BurstParts = (
+    Entity,
+    &'static mut Burst,
+    &'static mut Transform,
+    &'static mut Sprite,
+    &'static mut Visibility,
+    Option<&'static mut Wait>,
+);
+
 /// Рисованные эффекты: быстрый рост до полного размера, потом ещё чуть растут и тают.
 pub fn animate_bursts(
     mut commands: Commands,
     time: Res<Time>,
     screen: Res<BattleScreen>,
-    mut bursts: Query<(Entity, &mut Burst, &mut Transform, &mut Sprite, &mut Visibility, Option<&mut Wait>)>,
+    mut bursts: Query<BurstParts>,
 ) {
     let dt = fx_delta(&time, &screen);
     for (entity, mut b, mut tf, mut sprite, mut visible, wait) in &mut bursts {
