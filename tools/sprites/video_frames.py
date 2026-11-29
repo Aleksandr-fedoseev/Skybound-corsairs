@@ -28,10 +28,19 @@ GREEN_BG = 45     # «цвет фона» пикселя (для зелёног�
 GREEN_EDGE = 12   # у края: с этого значения пиксель начинает становиться прозрачным
 PURE_BG = 40      # расстояние до цвета фона (RGB), ближе которого пиксель — фон где угодно
 ROOM_RIGHT = 400  # запас холста справа от позы, px
-LOOP_MAX = 108    # цикл стойки не длиннее 4,5 с (24 кадра видео в секунду)
+LOOP_MIN, LOOP_MAX = 2.0, 4.5  # цикл стойки: шов ищем между этими секундами
 EDGE_FADE = 48    # px у левого и правого края видео, где всё плавно гаснет
 # Фон заготовки (video_ref.py): зелёный; пурпурный — у кого есть зелёное (склянка Мэй).
 BG_COLORS = {"green": (0, 177, 64), "magenta": (200, 0, 200)}
+
+
+def video_fps(video: Path) -> float:
+    """Кадров в секунду (Gemini — 24, Wan — 16)."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                        "stream=r_frame_rate", "-of", "csv=p=0", str(video)],
+                       check=True, capture_output=True, text=True).stdout.strip()
+    num, _, den = r.partition("/")
+    return float(num) / float(den or 1)
 
 
 def read_frames(video: Path, start: float, end: float | None) -> list[np.ndarray]:
@@ -203,10 +212,11 @@ def main():
     if a.flip:
         raw = [np.ascontiguousarray(f[:, ::-1]) for f in raw]
     if a.loop:
-        # кадр между 2-й секундой и LOOP_MAX, больше всего похожий на первый
+        # кадр между LOOP_MIN и LOOP_MAX секундами, больше всего похожий на первый
         small = [np.asarray(Image.fromarray(f).resize((96, 160))).astype(np.float32) for f in raw]
-        lo = min(len(raw) - 1, 48)
-        hi = min(len(raw), LOOP_MAX)
+        fps = video_fps(a.video)
+        lo = min(len(raw) - 1, round(LOOP_MIN * fps))
+        hi = min(len(raw), round(LOOP_MAX * fps))
         diffs = [np.abs(small[i] - small[0]).mean() for i in range(lo, hi)]
         raw = raw[: lo + int(np.argmin(diffs))]
         print(f"цикл: {len(raw)} кадров видео, расхождение {min(diffs):.1f}")

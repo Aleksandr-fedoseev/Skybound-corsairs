@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Очередь роликов бойцов через webctl gemini-video (Firefox: target/release/webctl start).
 #   tools/sprites/video_queue.sh [пауза_при_отказе_мин]  — лог в stdout: ГОТОВ / ЖДУ / ОШИБКА / ВСЁ
+#   VIDEO=wan tools/sprites/video_queue.sh  — Wan 2.2 на ПК с видеокартой (tools/comfy/wan_video.py) вместо Gemini
 # Готовым считается ролик новее заготовки ref.png. Отказ Gemini (нагрузка, лимит) — ждём и повторяем.
 cd "$(dirname "$0")/../.." || exit 1
 WAIT_MIN=${1:-15}
@@ -25,7 +26,12 @@ for item in "${QUEUE[@]}"; do
   dir=art/2d/$unit/video
   [[ $dir/$clip.mp4 -nt $dir/ref.png ]] && continue
   while true; do
-    out=$($W gemini-video "$unit" "$clip" 2>&1 | tail -1)
+    if [[ ${VIDEO:-gemini} == wan ]]; then
+      # 49 кадров (3 с при 16 кадрах/с): на 81 ПК не хватает памяти
+      out=$(python3 tools/comfy/wan_video.py "$unit" "$clip" --length 49 2>&1 | tail -1)
+    else
+      out=$($W gemini-video "$unit" "$clip" 2>&1 | tail -1)
+    fi
     if [[ $out == *.mp4* ]]; then
       echo "$(date +%H:%M) ГОТОВ $unit $clip — $out"
       errors=0
