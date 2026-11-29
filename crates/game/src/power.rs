@@ -1,7 +1,7 @@
 //! Мощь отряда, героя и корабля в игре — формула в `battle_core::power`.
 //!
 //! Герой считается ровно таким, каким выходит в бой (уровень, звёзды, умения, снаряжение,
-//! соседи по Каютам), корабль — по залпу Пушечной палубы. Рекомендуемая мощь боя — мощь
+//! соседи по Каютам, бонус корабля своим стихиям), корабль — по залпу Пушечной палубы. Рекомендуемая мощь боя — мощь
 //! стартового отряда без звёзд и снаряжения на рекомендуемом уровне плюс начальный залп:
 //! так она совпадает с порогом, по которому подобраны уровни этапов (`--example curve`).
 
@@ -58,6 +58,17 @@ impl Power<'_> {
                 .0
                 .atk_bonus(id, &self.roster.team, &self.cabins.1),
             gear: self.gear.0.bonus(id, &self.gear.1),
+            ship_boost: self
+                .screen
+                .data
+                .hero(id)
+                .map_or_else(Default::default, |hero| {
+                    self.ship
+                        .0
+                        .current(&self.ship.1)
+                        .bonus
+                        .boost_for(hero.element)
+                }),
         }
     }
 
@@ -72,7 +83,10 @@ impl Power<'_> {
     }
 
     pub fn ship(&self) -> u32 {
-        battle_core::ship_power(self.ship.0.broadside(&self.ship.1))
+        let bonus = &self.ship.0.current(&self.ship.1).bonus;
+        battle_core::ship_power(
+            (self.ship.0.broadside(&self.ship.1) as f32 * bonus.broadside).round() as u32,
+        )
     }
 
     /// Мощь отряда в бой вместе с кораблём.

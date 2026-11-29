@@ -6,12 +6,12 @@
 //! (сейчас «диагональ» и «боковая полоса», в тестовой сцене переключаются клавишей V).
 
 use std::collections::HashMap;
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::PI;
 
 use battle_core::{ENERGY_MAX, Side, UnitId};
 use bevy::math::Affine2;
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
+use bevy::sprite::{Anchor, Text2dShadow};
 use serde::Deserialize;
 
 use crate::battle_screen::BattleScreen;
@@ -22,17 +22,17 @@ const ALLY_DECK: Color = Color::srgb(0.47, 0.32, 0.19);
 const ENEMY_DECK: Color = Color::srgb(0.36, 0.22, 0.20);
 const RAIL: Color = Color::srgb(0.30, 0.19, 0.11);
 /// Непрозрачные: полупрозрачные меши рисуются после непрозрачных и легли бы поверх палуб.
-const SHADOW: Color = Color::srgba(0.0, 0.0, 0.0, 0.25);
+const SHADOW: Color = Color::srgba(0.05, 0.03, 0.02, 0.22);
+const SHADOW_CORE: Color = Color::srgba(0.05, 0.03, 0.02, 0.3);
 const SKIN: Color = Color::srgb(0.98, 0.85, 0.72);
 const LEGS: Color = Color::srgb(0.20, 0.22, 0.30);
 const WEAPON: Color = Color::srgb(0.75, 0.78, 0.82);
 const ENEMY_TINT: Color = Color::srgb(0.55, 0.20, 0.22);
-const BAR_BACK: Color = Color::srgba(0.0, 0.0, 0.0, 0.55);
 const HP_ALLY: Color = Color::srgb(0.38, 0.88, 0.45);
 const HP_ENEMY: Color = Color::srgb(0.95, 0.30, 0.28);
 const ENERGY: Color = Color::srgb(0.35, 0.65, 1.0);
 const GOLD: Color = Color::srgb(1.0, 0.85, 0.35);
-const BAR_WIDTH: f32 = 72.0;
+const BAR_WIDTH: f32 = 66.0;
 /// Слои по глубине: фон, затемнение, модели (чем ниже на экране, тем ближе), цифры.
 const Z_BACKGROUND: f32 = 0.0;
 const Z_DECK: f32 = 1.0;
@@ -64,6 +64,25 @@ pub struct Layout {
     pub ally_slots: Vec<[f32; 2]>,
     pub enemy_slots: Vec<[f32; 2]>,
     pub decks: Vec<Deck>,
+    /// Перспектива общего пола: дальше от камеры (выше) — мельче.
+    #[serde(default)]
+    pub depth: Option<Depth>,
+}
+
+/// Масштаб бойца по высоте на экране: на `far_y` — `far`, на `near_y` — `near`, между — плавно.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Depth {
+    pub far_y: f32,
+    pub far: f32,
+    pub near_y: f32,
+    pub near: f32,
+}
+
+impl Depth {
+    pub fn at(&self, y: f32) -> f32 {
+        let t = ((y - self.near_y) / (self.far_y - self.near_y)).clamp(0.0, 1.0);
+        self.near + (self.far - self.near) * t
+    }
 }
 
 /// Раскладки поля боя из `data/battlefield.json`.
@@ -75,6 +94,9 @@ pub struct FieldConfig {
     /// плашки палуб не рисуются — бойцы стоят на нарисованном.
     #[serde(default)]
     pub stage_backgrounds: HashMap<String, StageBackground>,
+    /// Фон для боёв вне карты (конвой, Бездна, Арена…): вид боя → id этапа, чей фон взять.
+    #[serde(default)]
+    pub fight_backgrounds: HashMap<String, String>,
     pub default: String,
     /// Во сколько раз крупнее модель (боссы).
     pub unit_scale: HashMap<String, f32>,
@@ -91,6 +113,9 @@ pub struct FieldConfig {
     /// Дальнобойные бойцы и чем они стреляют; остальные бьют вблизи (рывок к цели).
     #[serde(default)]
     pub ranged: HashMap<String, Shot>,
+    /// Летающие: парят над местом, кренятся и машут крыльями.
+    #[serde(default)]
+    pub hover: Vec<String>,
 }
 
 /// Снаряд дальнобойного бойца.
@@ -110,6 +135,10 @@ pub enum Shot {
 /// Фон этапа и, если на нём своя поверхность для врагов, их места и масштаб.
 #[derive(Clone, Debug, Deserialize)]
 pub struct StageBackground {
+    /// Тот же фон, что у этого этапа (вся сцена целиком); остальные поля тогда не нужны.
+    #[serde(default)]
+    pub same_as: Option<String>,
+    #[serde(default)]
     pub image: String,
     /// Места врагов на нарисованной палубе (как `enemy_slots` раскладки); нет — из раскладки.
     #[serde(default)]
@@ -117,6 +146,12 @@ pub struct StageBackground {
     /// Враги дальше от камеры — мельче.
     #[serde(default)]
     pub enemy_scale: Option<f32>,
+    /// Раскладка под этот фон (например, «абордаж» — все на одной палубе); нет — общая.
+    #[serde(default)]
+    pub layout: Option<String>,
+    /// Живой фон: слои с качкой, облака, лучи, ветер, птицы (`scenery.rs`).
+    #[serde(default, flatten)]
+    pub scenery: crate::scenery::Scenery,
 }
 
 /// Спрайт-лист бойца: строка — клип, столбец — кадр; боец смотрит вправо.
@@ -133,6 +168,12 @@ pub struct AnimatedArt {
     /// Где в кадре ноги и макушка (доли высоты кадра снизу).
     pub foot: f32,
     pub top: f32,
+    /// Центр тела (доля ширины кадра) и макушка (доля высоты снизу) в стойке: туда — полоски.
+    #[serde(default)]
+    pub body: Option<[f32; 2]>,
+    /// Клипы, нарисованные лицом влево: их отражаем, чтобы боец смотрел на противника.
+    #[serde(default)]
+    pub faces_left: Vec<String>,
     pub clips: HashMap<String, SheetClip>,
 }
 
@@ -153,6 +194,11 @@ pub struct SheetClip {
 
 impl AnimatedArt {
     /// Клип листа для клипа рига: ульта и умение — `skill`, если он есть.
+    /// -1 — клип нарисован лицом влево и отражается; 1 — как есть.
+    fn mirror(&self, clip: Clip) -> f32 {
+        if self.faces_left.iter().any(|c| c == self.clip_name(clip)) { -1.0 } else { 1.0 }
+    }
+
     fn clip(&self, clip: Clip) -> Option<&SheetClip> {
         self.clips.get(self.clip_name(clip))
     }
@@ -218,14 +264,19 @@ pub struct FieldRoot;
 #[derive(Component)]
 pub struct SkyDim;
 
+
 /// Корень модели бойца: стоит на слоте, по нему считаются позиции для рывков и цифр.
 #[derive(Component)]
 pub struct UnitModel {
     pub id: UnitId,
     pub home: Vec2,
     pub height: f32,
+    /// Рост нарисованной фигуры до макушки (px): по нему — эффекты и цифры над бойцом.
+    pub body_h: f32,
     /// 1 — смотрит вправо, -1 — влево.
     pub facing: f32,
+    /// Летает: парит над местом.
+    pub hover: bool,
     /// Чем стреляет дальнобойный боец; `None` — ближний бой.
     pub shot: Option<Shot>,
 }
@@ -257,8 +308,23 @@ pub struct Overhead(pub UnitId);
 #[derive(Component)]
 pub struct HpBar(pub UnitId);
 
+/// Светлый «след урона» за полоской здоровья: догоняет её с задержкой.
+#[derive(Component)]
+pub struct HpTrail {
+    id: UnitId,
+    shown: f32,
+    hold: f32,
+}
+
 #[derive(Component)]
 pub struct EnergyBar(pub UnitId);
+
+/// Число в полоске: здоровье или энергия.
+#[derive(Component)]
+pub enum BarText {
+    Hp(UnitId),
+    Energy(UnitId),
+}
 
 /// Текущий клип анимации модели. Ожидание (дыхание) идёт всегда, клипы — поверх.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -295,8 +361,32 @@ impl ModelAnim {
     }
 }
 
+/// Фон этого боя: свой у этапа; конвой и блокада — на фоне первого этапа.
+fn stage_background(screen: &BattleScreen) -> Option<&StageBackground> {
+    let all = &screen.field.stage_backgrounds;
+    let resolve = |id: &str| {
+        let bg = all.get(id)?;
+        bg.same_as.as_ref().map_or(Some(bg), |other| all.get(other))
+    };
+    let kind = match screen.custom.as_ref().map(|f| f.kind) {
+        None => return resolve(screen.stage_id()),
+        Some(FightKind::Convoy) => "convoy",
+        Some(FightKind::Abyss(_)) => "abyss",
+        Some(FightKind::Storm) => "storm",
+        Some(FightKind::Regatta(_)) => "regatta",
+        Some(FightKind::Blockade(_)) => "blockade",
+        Some(FightKind::Ruins(..)) => "ruins",
+        Some(FightKind::Arena(_)) => "arena",
+    };
+    resolve(screen.field.fight_backgrounds.get(kind)?)
+}
+
+/// Раскладка боя: своя у фона этапа (абордаж), иначе выбранная.
 pub fn current_layout(screen: &BattleScreen) -> &Layout {
-    &screen.field.layouts[&screen.layout]
+    stage_background(screen)
+        .and_then(|b| b.layout.as_ref())
+        .and_then(|name| screen.field.layouts.get(name))
+        .unwrap_or(&screen.field.layouts[&screen.layout])
 }
 
 /// Собрать поле боя: фон, палубы, модели на слотах.
@@ -321,13 +411,7 @@ pub fn spawn_field(
 
     // Фон: палуба «Ласточки» над морем облаков или свой фон этапа, во весь экран.
     // Абордаж конвоя и блокада — у имперского корабля (фон 1-1); Бездна и ивенты — своя палуба.
-    let stage_background = match screen.custom.as_ref().map(|f| f.kind) {
-        None => screen.field.stage_backgrounds.get(screen.stage_id()),
-        Some(FightKind::Convoy | FightKind::Blockade(_)) => {
-            screen.field.stage_backgrounds.get("1-1")
-        }
-        Some(_) => None,
-    };
+    let stage_background = stage_background(screen);
     let background = commands
         .spawn((
             Sprite {
@@ -343,6 +427,9 @@ pub fn spawn_field(
         ))
         .id();
     commands.entity(root).add_child(background);
+    if let Some(bg) = stage_background {
+        crate::scenery::spawn(commands, assets, root, &bg.scenery);
+    }
     // Палубы кораблей с бортом.
     for deck in &layout.decks {
         let angle = deck.angle.to_radians();
@@ -406,7 +493,8 @@ pub fn spawn_field(
             * match unit.side {
                 Side::Enemy => stage_background.and_then(|b| b.enemy_scale).unwrap_or(1.0),
                 Side::Ally => 1.0,
-            };
+            }
+            * layout.depth.map_or(1.0, |d| d.at(y));
         let model = spawn_model(
             commands,
             assets,
@@ -461,12 +549,20 @@ fn spawn_model(
             .id()
     };
 
+    // Тень: мягкий широкий край и плотная середина — боец стоит на полу, а не наклеен.
     let shadow = shape(
         commands,
-        Mesh2d(meshes.add(Ellipse::new(h * 0.3, h * 0.08))),
+        Mesh2d(meshes.add(Ellipse::new(h * 0.36, h * 0.1))),
         MeshMaterial2d(materials.add(SHADOW)),
         Vec3::new(0.0, 0.0, 0.0),
     );
+    let core = shape(
+        commands,
+        Mesh2d(meshes.add(Ellipse::new(h * 0.22, h * 0.055))),
+        MeshMaterial2d(materials.add(SHADOW_CORE)),
+        Vec3::new(0.0, 0.0, 0.005),
+    );
+    commands.entity(shadow).add_child(core);
     let ring_mat = materials.add(Color::NONE);
     let ring = commands
         .spawn((
@@ -569,46 +665,81 @@ fn spawn_model(
         .add_children(&rig_children)
         .id();
 
-    // Над головой: имя, здоровье, у героев — энергия. Не качается вместе с ригом.
-    let top = art
-        .as_ref()
-        .map_or(h, |art| (art.top - art.foot) * art.height * h)
-        + 12.0;
-    let bar =
-        |commands: &mut Commands, y: f32, height: f32, color: Color, marker: Option<Entity>| {
-            let back = commands
-                .spawn((
-                    Sprite {
-                        color: BAR_BACK,
-                        custom_size: Some(Vec2::new(BAR_WIDTH + 2.0, height + 2.0)),
-                        ..default()
-                    },
-                    Transform::from_xyz(0.0, y, 0.0),
-                ))
-                .id();
-            let fill = marker.unwrap_or_else(|| commands.spawn_empty().id());
-            commands.entity(fill).insert((
+    // Над головой: здоровье с числом, у героев — энергия. Не качается вместе с ригом.
+    let mirror = facing * art.as_ref().map_or(1.0, |a| a.mirror(Clip::Idle));
+    let (head_x, head_y) = match &art {
+        Some(art) => {
+            let [cx, top] = art.body.unwrap_or([0.5, art.top]);
+            let size = Vec2::new(art.frame[0] / art.frame[1], 1.0) * art.height * h;
+            ((cx - 0.5) * size.x * mirror, (top - art.foot) * size.y)
+        }
+        None => (0.0, h),
+    };
+    let frame = assets.load("battle/bars/frame.png");
+    let fill = assets.load("battle/bars/fill.png");
+    let sliced = |border: f32| {
+        SpriteImageMode::Sliced(TextureSlicer { border: BorderRect::all(border), ..default() })
+    };
+    // Полоска: рамка, след урона (только у здоровья), заливка, число.
+    let bar = |commands: &mut Commands, y: f32, height: f32, color: Color, fill_marker: Entity, text: BarText, trail: Option<UnitId>| {
+        let mut ids = vec![commands
+            .spawn((
                 Sprite {
-                    color,
-                    custom_size: Some(Vec2::new(BAR_WIDTH, height)),
+                    image: frame.clone(),
+                    custom_size: Some(Vec2::new(BAR_WIDTH + 6.0, height + 6.0)),
+                    image_mode: sliced(7.0),
                     ..default()
                 },
-                Anchor::CENTER_LEFT,
-                Transform::from_xyz(-BAR_WIDTH / 2.0, y, 0.01),
-            ));
-            [back, fill]
+                Transform::from_xyz(head_x, y, 0.0),
+            ))
+            .id()];
+        let fill_sprite = |color: Color| Sprite {
+            image: fill.clone(),
+            color,
+            custom_size: Some(Vec2::new(BAR_WIDTH, height)),
+            image_mode: sliced(5.0),
+            ..default()
         };
+        if let Some(id) = trail {
+            ids.push(
+                commands
+                    .spawn((
+                        fill_sprite(Color::srgb(1.0, 0.93, 0.72)),
+                        Anchor::CENTER_LEFT,
+                        Transform::from_xyz(head_x - BAR_WIDTH / 2.0, y, 0.01),
+                        HpTrail { id, shown: 1.0, hold: 0.0 },
+                    ))
+                    .id(),
+            );
+        }
+        commands.entity(fill_marker).insert((
+            fill_sprite(color),
+            Anchor::CENTER_LEFT,
+            Transform::from_xyz(head_x - BAR_WIDTH / 2.0, y, 0.02),
+        ));
+        ids.push(fill_marker);
+        ids.push(
+            commands
+                .spawn((
+                    Text2d::new(""),
+                    fonts.text(true, (height + 1.0).min(11.0)),
+                    TextColor(Color::WHITE),
+                    Text2dShadow { offset: Vec2::new(1.0, -1.0), color: Color::srgba(0.0, 0.0, 0.0, 0.9) },
+                    TextLayout::justify(Justify::Center),
+                    Transform::from_xyz(head_x, y + 0.5, 0.03),
+                    text,
+                ))
+                .id(),
+        );
+        ids
+    };
+    let top = head_y + 16.0;
     let hp_fill = commands.spawn(HpBar(id)).id();
-    let mut overhead_children = Vec::from(bar(
-        commands,
-        top,
-        7.0,
-        if ally { HP_ALLY } else { HP_ENEMY },
-        Some(hp_fill),
-    ));
+    let mut overhead_children =
+        bar(commands, top, 10.0, if ally { HP_ALLY } else { HP_ENEMY }, hp_fill, BarText::Hp(id), Some(id));
     if unit.def.ultimate.is_some() {
         let energy_fill = commands.spawn(EnergyBar(id)).id();
-        overhead_children.extend(bar(commands, top - 9.0, 4.0, ENERGY, Some(energy_fill)));
+        overhead_children.extend(bar(commands, top - 14.0, 6.0, ENERGY, energy_fill, BarText::Energy(id), None));
     }
     let overhead = commands
         .spawn((
@@ -624,8 +755,10 @@ fn spawn_model(
             id,
             home,
             height: h,
+            body_h: head_y,
             facing,
             shot: screen.field.ranged.get(&unit.def.id).copied(),
+            hover: screen.field.hover.contains(&unit.def.id),
         },
         ModelAnim {
             clip: Clip::Idle,
@@ -646,6 +779,7 @@ fn spawn_model(
     }
     model.id()
 }
+
 
 fn ease_out(t: f32) -> f32 {
     1.0 - (1.0 - t).powi(3)
@@ -741,16 +875,22 @@ pub fn animate_models(
                     let sink = ((t - DEATH_RECOIL) / (1.0 - DEATH_RECOIL)).max(0.0);
                     fade = 1.0 - 0.35 * ease_out(sink);
                 } else {
-                    let k = ease_out(t);
-                    angle = model.facing * FRAC_PI_2 * k;
-                    offset = Vec2::new(-model.facing * h * 0.25 * k, 0.0);
-                    fade = 1.0 - 0.7 * k;
+                    // Позы поражения нет: отшатнулся от удара, затем растворяется в дыму —
+                    // оседает и чуть сжимается, летающий падает вниз.
+                    let recoil = (t / DEATH_RECOIL).min(1.0);
+                    let k = ease_out(((t - DEATH_RECOIL) / (1.0 - DEATH_RECOIL)).max(0.0));
+                    let drop = if model.hover { 0.6 } else { 0.08 };
+                    offset = Vec2::new(-model.facing * h * 0.1 * (PI * recoil).sin(), -h * drop * k * k);
+                    angle = if model.hover { -model.facing * 0.5 * k } else { 0.0 };
+                    fade = 1.0 - k;
+                    scale = Vec2::splat(1.0 - 0.15 * k);
                 }
-                scale = Vec2::ONE;
+                if flipbook.is_some_and(|b| b.art.clips.contains_key("death")) {
+                    scale = Vec2::ONE;
+                }
             }
-            Clip::Victory => {
-                offset.y = (now * 6.0 + phase).sin().abs() * h * 0.08;
-            }
+            // Победа: своя нарисованная поза и дыхание, без общих прыжков.
+            Clip::Victory => {}
         }
         // Кадр спрайт-листа: зацикленные клипы — по часам, остальные — на время клипа рига
         // (смерть замирает на последнем кадре).
@@ -760,6 +900,7 @@ pub fn animate_models(
         } else {
             anim.clip
         };
+        let mirror = flipbook.map_or(1.0, |book| book.art.mirror(pose));
         if let Some(book) = flipbook
             && let Some(sheet) = book.art.clip(pose)
         {
@@ -795,12 +936,19 @@ pub fn animate_models(
         }
         anim.flash = (anim.flash - dt.as_secs_f32() / look.flash_time.max(0.01)).max(0.0);
 
+        // Поверх любого действия.
+        if model.hover && anim.clip != Clip::Death {
+            // Парение: медленно вверх-вниз с креном, частые взмахи крыльев.
+            offset.y += h * 0.09 * (2.0 * PI * now / 1.9 + phase * 5.0).sin();
+            angle += 0.07 * (2.0 * PI * now / 2.6 + phase * 3.0).sin();
+            scale.y *= 1.0 + 0.08 * (2.0 * PI * now / 0.55 + phase * 9.0).sin();
+        }
         for child in children.iter() {
             if let Ok(mut rig) = rigs.get_mut(child) {
                 rig.translation = Vec3::new(offset.x, offset.y, rig.translation.z);
                 rig.rotation = Quat::from_rotation_z(angle);
                 // Риг смотрит в сторону противника.
-                rig.scale = Vec3::new(scale.x * model.facing, scale.y, 1.0);
+                rig.scale = Vec3::new(scale.x * model.facing * mirror, scale.y, 1.0);
             }
         }
         for (handle, base, textured) in &parts.parts {
@@ -821,25 +969,58 @@ pub fn animate_models(
     }
 }
 
+type BarQuery<'w, 's> = Query<
+    'w,
+    's,
+    (Option<&'static HpBar>, Option<&'static mut HpTrail>, Option<&'static EnergyBar>, &'static mut Sprite),
+    Or<(With<HpBar>, With<HpTrail>, With<EnergyBar>)>,
+>;
+
 /// Полоски над головой, кольцо под тем, чей ход, и золотое кольцо готовой ульты.
 pub fn refresh_overhead(
     time: Res<Time>,
     screen: Res<BattleScreen>,
-    mut hp: Query<(&HpBar, &mut Transform), Without<EnergyBar>>,
-    mut energy: Query<(&EnergyBar, &mut Transform, &mut Sprite), Without<HpBar>>,
+    mut bars: BarQuery,
+    mut texts: Query<(&BarText, &mut Text2d)>,
     mut overheads: Query<(&Overhead, &mut Visibility)>,
     rings: Query<(&Ring, &MeshMaterial2d<ColorMaterial>)>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
     let battle = &screen.battle;
-    for (HpBar(id), mut transform) in &mut hp {
-        let max = battle.unit(*id).def.stats.max_hp.max(1);
-        transform.scale.x = screen.shown_hp[id.0] as f32 / max as f32;
+    let dt = time.delta_secs();
+    let hp_frac = |id: UnitId| screen.shown_hp[id.0] as f32 / battle.unit(id).def.stats.max_hp.max(1) as f32;
+    for (hp, trail, energy, mut sprite) in &mut bars {
+        let (frac, height) = if let Some(HpBar(id)) = hp {
+            (hp_frac(*id), 10.0)
+        } else if let Some(mut trail) = trail {
+            // След держится полсекунды, потом догоняет; лечение — сразу.
+            let target = hp_frac(trail.id);
+            if target >= trail.shown {
+                trail.shown = target;
+                trail.hold = 0.5;
+            } else if trail.hold > 0.0 {
+                trail.hold -= dt;
+            } else {
+                trail.shown = (trail.shown - 0.8 * dt).max(target);
+            }
+            (trail.shown, 10.0)
+        } else if let Some(EnergyBar(id)) = energy {
+            let unit = battle.unit(*id);
+            sprite.color = if unit.ultimate_ready() { GOLD } else { ENERGY };
+            (unit.energy as f32 / ENERGY_MAX as f32, 6.0)
+        } else {
+            continue;
+        };
+        sprite.custom_size = Some(Vec2::new(BAR_WIDTH * frac.clamp(0.0, 1.0), height));
     }
-    for (EnergyBar(id), mut transform, mut sprite) in &mut energy {
-        let unit = battle.unit(*id);
-        transform.scale.x = unit.energy as f32 / ENERGY_MAX as f32;
-        sprite.color = if unit.ultimate_ready() { GOLD } else { ENERGY };
+    for (text, mut label) in &mut texts {
+        let value = match text {
+            BarText::Hp(id) => screen.shown_hp[id.0].to_string(),
+            BarText::Energy(id) => battle.unit(*id).energy.to_string(),
+        };
+        if label.0 != value {
+            label.0 = value;
+        }
     }
     for (Overhead(id), mut vis) in &mut overheads {
         *vis = if screen.shown_hp[id.0] > 0 {
@@ -857,7 +1038,8 @@ pub fn refresh_overhead(
         } else if screen.shown_charging == Some(*id) {
             Color::srgba(1.0, 0.25, 0.15, 0.45 + 0.5 * fast)
         } else if screen.shown_current == Some(*id) {
-            Color::srgba(1.0, 1.0, 1.0, 0.75)
+            // мягкая тёплая метка: белый овал на палубе бросался в глаза
+            Color::srgba(1.0, 0.85, 0.45, 0.3)
         } else if battle.unit(*id).ultimate_ready() {
             GOLD.with_alpha(0.35 + 0.4 * pulse)
         } else {

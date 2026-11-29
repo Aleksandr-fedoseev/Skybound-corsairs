@@ -192,6 +192,8 @@ pub struct BattleScreen {
     pub wait: f32,
     pub speed: u32,
     pub paused: bool,
+    /// Картинки боя ещё грузятся (шторка опущена) — бой не идёт.
+    pub loading: bool,
     /// АВТО: ульты нажимаются сами. Без него ульты — только по тапу игрока.
     pub auto: bool,
     /// Экран надо собрать заново (новый бой с другим составом).
@@ -235,6 +237,7 @@ impl BattleScreen {
             wait: 0.0,
             speed: 1,
             paused: false,
+            loading: false,
             auto: true,
             rebuild: true,
             spell: None,
@@ -389,7 +392,7 @@ pub fn random_seed() -> u64 {
         .unwrap_or(0)
 }
 
-/// Герой отряда таким, каким он выходит в бой: уровень, звёзды, умения, снаряжение, Каюты.
+/// Герой отряда таким, каким он выходит в бой: уровень, звёзды, умения, снаряжение, Каюты, корабль.
 pub fn member_unit(
     data: &GameData,
     crew: &crate::crew::CrewData,
@@ -403,6 +406,7 @@ pub fn member_unit(
     unit.stats.def += m.gear.def;
     unit.stats.spd += m.gear.spd;
     unit.stats.atk = (unit.stats.atk as f32 * (1.0 + m.atk_bonus)).round() as u32;
+    m.ship_boost.apply(&mut unit.stats);
     unit
 }
 
@@ -486,13 +490,25 @@ pub fn enter(
         _ => roster.team.clone(),
     };
     screen.team = roster.members(&ids);
-    for m in &mut screen.team {
+    // Корабль усиливает героев своих стихий (специализация под отряд).
+    let bonus = &ship.current(&ship_data).bonus;
+    let BattleScreen { team, data, .. } = &mut *screen;
+    for m in team.iter_mut() {
         m.atk_bonus = cabins.0.atk_bonus(&m.id, &ids, &cabins.1);
         m.gear = gear.0.bonus(&m.id, &gear.1);
+        if let Some(hero) = data.hero(&m.id) {
+            m.ship_boost = bonus.boost_for(hero.element);
+        }
     }
-    screen.broadside_power = ship.broadside(&ship_data);
+    screen.broadside_power = (ship.broadside(&ship_data) as f32 * bonus.broadside).round() as u32;
     let next = progress.next_stage(screen.data.stages.len());
     screen.stage = voyage.stage.unwrap_or(next);
+    // Кадры боя нужного этапа: `SKYBOUND_STAGE=1-7 SKYBOUND_SCREEN=battle …`.
+    if let Ok(id) = std::env::var("SKYBOUND_STAGE")
+        && let Some(i) = screen.data.stages.iter().position(|s| s.id == id)
+    {
+        screen.stage = i;
+    }
     screen.paused = false;
     screen.restart_with_new_seed();
 }
@@ -510,6 +526,7 @@ pub fn leave(
             With<crate::fx::Projectile>,
             With<crate::fx::Flash>,
             With<crate::spells::SpellRoot>,
+            With<crate::view::Curtain>,
         )>,
     >,
     mut camera: Query<&mut Transform, With<Camera2d>>,
@@ -530,7 +547,7 @@ pub fn play_events(
     mut screen: ResMut<BattleScreen>,
     mut shown: MessageWriter<Shown>,
 ) {
-    if screen.paused || screen.rebuild {
+    if screen.paused || screen.loading || screen.rebuild {
         return;
     }
     screen.wait -= time.delta_secs() * screen.speed as f32;

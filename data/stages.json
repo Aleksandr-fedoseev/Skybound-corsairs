@@ -491,5 +491,257 @@
         "level": 20
       }
     ]
+  },
+  {
+    "id": "3-1",
+    "name": "Сквозь облачное море",
+    "recommended_level": 20,
+    "wind": "mist",
+    "enemies": [
+      {
+        "enemy": "cloud_jelly",
+        "level": 31
+      },
+      {
+        "enemy": "cloud_jelly",
+        "level": 31
+      },
+      {
+        "enemy": "cloud_jelly",
+        "level": 31
+      },
+      {
+        "enemy": "cloud_jelly",
+        "level": 31
+      }
+    ]
+  },
+  {
+    "id": "3-2",
+    "name": "Кладбище кораблей",
+    "recommended_level": 21,
+    "wind": "powder",
+    "enemies": [
+      {
+        "enemy": "scavenger",
+        "level": 32
+      },
+      {
+        "enemy": "cloud_jelly",
+        "level": 32
+      },
+      {
+        "enemy": "scavenger",
+        "level": 32
+      },
+      {
+        "enemy": "scavenger",
+        "level": 32
+      }
+    ]
+  },
+  {
+    "id": "3-3",
+    "name": "Огни внизу",
+    "recommended_level": 22,
+    "wind": "lightning",
+    "enemies": [
+      {
+        "enemy": "cloud_jelly",
+        "level": 38
+      },
+      {
+        "enemy": "deep_eel",
+        "level": 38
+      },
+      {
+        "enemy": "cloud_jelly",
+        "level": 38
+      },
+      {
+        "enemy": "deep_eel",
+        "level": 38
+      }
+    ]
+  },
+  {
+    "id": "3-4",
+    "name": "Утонувший город",
+    "recommended_level": 23,
+    "wind": "steel",
+    "enemies": [
+      {
+        "enemy": "rust_automaton",
+        "level": 35
+      },
+      {
+        "enemy": "scavenger",
+        "level": 35
+      },
+      {
+        "enemy": "rust_automaton",
+        "level": 35
+      },
+      {
+        "enemy": "scavenger",
+        "level": 35
+      }
+    ]
+  },
+  {
+    "id": "3-5",
+    "name": "Рынок подоблачников",
+    "recommended_level": 24,
+    "wind": "powder",
+    "enemies": [
+      {
+        "enemy": "scavenger",
+        "level": 28
+      },
+      {
+        "enemy": "rust_automaton",
+        "level": 28
+      },
+      {
+        "enemy": "scavenger",
+        "level": 28
+      },
+      {
+        "enemy": "rust_automaton",
+        "level": 28
+      },
+      {
+        "enemy": "scavenger",
+        "level": 28
+      }
+    ]
+  },
+  {
+    "id": "3-6",
+    "name": "Сад медуз",
+    "recommended_level": 25,
+    "wind": "mist",
+    "enemies": [
+      {
+        "enemy": "cloud_jelly",
+        "level": 34
+      },
+      {
+        "enemy": "deep_eel",
+        "level": 34
+      },
+      {
+        "enemy": "cloud_jelly",
+        "level": 34
+      },
+      {
+        "enemy": "deep_eel",
+        "level": 34
+      },
+      {
+        "enemy": "cloud_jelly",
+        "level": 34
+      }
+    ]
+  },
+  {
+    "id": "3-7",
+    "name": "Ржавые врата",
+    "recommended_level": 26,
+    "wind": "steel",
+    "enemies": [
+      {
+        "enemy": "rust_automaton",
+        "level": 43
+      },
+      {
+        "enemy": "deep_eel",
+        "level": 43
+      },
+      {
+        "enemy": "rust_automaton",
+        "level": 43
+      },
+      {
+        "enemy": "rust_automaton",
+        "level": 43
+      }
+    ]
+  },
+  {
+    "id": "3-8",
+    "name": "Тень «Неумолимого»",
+    "recommended_level": 27,
+    "wind": "wind",
+    "enemies": [
+      {
+        "enemy": "diver_marine",
+        "level": 34
+      },
+      {
+        "enemy": "imperial_gunner",
+        "level": 34
+      },
+      {
+        "enemy": "aeromancer",
+        "level": 34
+      },
+      {
+        "enemy": "imperial_gunner",
+        "level": 34
+      },
+      {
+        "enemy": "diver_marine",
+        "level": 34
+      }
+    ]
+  },
+  {
+    "id": "3-9",
+    "name": "Подножие маяка",
+    "recommended_level": 28,
+    "wind": "lightning",
+    "enemies": [
+      {
+        "enemy": "deep_eel",
+        "level": 36
+      },
+      {
+        "enemy": "scavenger",
+        "level": 36
+      },
+      {
+        "enemy": "cloud_jelly",
+        "level": 36
+      },
+      {
+        "enemy": "scavenger",
+        "level": 36
+      },
+      {
+        "enemy": "deep_eel",
+        "level": 36
+      }
+    ]
+  },
+  {
+    "id": "3-boss",
+    "name": "Мать глубин",
+    "recommended_level": 29,
+    "wind": "mist",
+    "enemies": [
+      {
+        "enemy": "kraken_tentacle",
+        "level": 25
+      },
+      {
+        "enemy": "mother_of_depths",
+        "level": 25
+      },
+      {
+        "enemy": "kraken_tentacle",
+        "level": 25
+      }
+    ]
   }
 ]

@@ -1,18 +1,18 @@
 //! Инструменты разработки.
 //!
 //! `SKYBOUND_SCREENSHOT=shot.png cargo run -p game` — игра сохранит кадр через несколько
-//! секунд и закроется. Так можно проверять экран без ручного запуска (в том числе агенту).
+//! секунд (`SKYBOUND_SHOT_AT=<с>` — через столько) и закроется. Так можно проверять экран без ручного запуска (в том числе агенту).
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 
 const SCREENSHOT_VAR: &str = "SKYBOUND_SCREENSHOT";
 const SHOT_AFTER_SECONDS: f32 = 4.0;
-const EXIT_AFTER_SECONDS: f32 = 5.0;
 
 #[derive(Resource)]
 struct AutoScreenshot {
     path: String,
+    at: f32,
     elapsed: f32,
     taken: bool,
 }
@@ -22,8 +22,10 @@ pub fn plugin(app: &mut App) {
     app.add_plugins(bevy_brp_extras::BrpExtrasPlugin)
         .add_systems(Update, (gym_keys.before(crate::view::rebuild), gym_text));
     if let Ok(path) = std::env::var(SCREENSHOT_VAR) {
+        let at = std::env::var("SKYBOUND_SHOT_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(SHOT_AFTER_SECONDS);
         app.insert_resource(AutoScreenshot {
             path,
+            at,
             elapsed: 0.0,
             taken: false,
         })
@@ -38,13 +40,13 @@ fn auto_screenshot(
     mut exit: MessageWriter<AppExit>,
 ) {
     shot.elapsed += time.delta_secs();
-    if !shot.taken && shot.elapsed >= SHOT_AFTER_SECONDS {
+    if !shot.taken && shot.elapsed >= shot.at {
         shot.taken = true;
         commands
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(shot.path.clone()));
     }
-    if shot.elapsed >= EXIT_AFTER_SECONDS {
+    if shot.elapsed >= shot.at + 1.0 {
         exit.write(AppExit::Success);
     }
 }

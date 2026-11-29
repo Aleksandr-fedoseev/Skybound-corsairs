@@ -82,6 +82,143 @@ pub struct ShipDef {
     pub propellers: Vec<Propeller>,
     /// Комнаты: отсеки и просто жилые (без отсека — для красоты, не нажимаются).
     pub rooms: Vec<Room>,
+    /// Чем корабль хорош в бою и под какой отряд.
+    #[serde(default)]
+    pub bonus: ShipBonus,
+}
+
+/// Специализация корабля в бою: прибавки героям своих стихий (пусто — всем), залп, серебро.
+#[derive(Deserialize, Clone)]
+pub struct ShipBonus {
+    /// Короткое имя специализации: «Быстрый натиск».
+    pub title: String,
+    #[serde(default)]
+    pub elements: Vec<battle_core::Element>,
+    #[serde(default)]
+    pub boost: Boost,
+    /// Множитель силы залпа.
+    #[serde(default = "one")]
+    pub broadside: f32,
+    /// Прибавка к серебру за победы (доля).
+    #[serde(default)]
+    pub silver: f32,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+impl Default for ShipBonus {
+    fn default() -> Self {
+        Self {
+            title: String::new(),
+            elements: Vec::new(),
+            boost: Boost::default(),
+            broadside: 1.0,
+            silver: 0.0,
+        }
+    }
+}
+
+/// Прибавки к характеристикам (доли: 0.15 — +15%).
+#[derive(Deserialize, Clone, Copy, Default, Debug, PartialEq)]
+pub struct Boost {
+    #[serde(default)]
+    pub hp: f32,
+    #[serde(default)]
+    pub atk: f32,
+    #[serde(default)]
+    pub def: f32,
+    #[serde(default)]
+    pub spd: f32,
+}
+
+impl Boost {
+    /// Характеристики бойца с прибавкой.
+    pub fn apply(&self, stats: &mut battle_core::Stats) {
+        let up = |v: u32, k: f32| (v as f32 * (1.0 + k)).round() as u32;
+        stats.max_hp = up(stats.max_hp, self.hp);
+        stats.atk = up(stats.atk, self.atk);
+        stats.def = up(stats.def, self.def);
+        stats.spd = up(stats.spd, self.spd);
+    }
+}
+
+impl ShipBonus {
+    /// Прибавка герою этой стихии.
+    pub fn boost_for(&self, element: battle_core::Element) -> Boost {
+        if self.elements.is_empty() || self.elements.contains(&element) {
+            self.boost
+        } else {
+            Boost::default()
+        }
+    }
+
+    /// Кому достаётся прибавка: «всем героям» или «ветер и молния».
+    pub fn who(&self) -> String {
+        if self.elements.is_empty() {
+            return "Всем героям".to_string();
+        }
+        let names: Vec<&str> = self
+            .elements
+            .iter()
+            .map(|e| crate::crew::element_label(*e))
+            .collect();
+        let mut line = names.join(" и ");
+        if let Some(first) = line.get(..line.chars().next().map_or(0, char::len_utf8)) {
+            line = first.to_uppercase() + &line[first.len()..];
+        }
+        line
+    }
+
+    /// Что даёт корабль — по строке: «+15% скорости», «залп ×1,5», «+20% серебра за бои».
+    pub fn lines(&self) -> Vec<String> {
+        let pct = |k: f32| (k * 100.0).round() as i32;
+        let b = self.boost;
+        let mut stats: Vec<(i32, &str)> = Vec::new();
+        for (k, name) in [
+            (b.hp, "здоровья"),
+            (b.atk, "атаки"),
+            (b.def, "защиты"),
+            (b.spd, "скорости"),
+        ] {
+            if k != 0.0 {
+                stats.push((pct(k), name));
+            }
+        }
+        let mut lines = Vec::new();
+        // Одинаковые прибавки — одной строкой: «+15% здоровья и защиты».
+        let mut i = 0;
+        while i < stats.len() {
+            let same: Vec<&str> = stats[i..]
+                .iter()
+                .take_while(|(v, _)| *v == stats[i].0)
+                .map(|(_, n)| *n)
+                .collect();
+            let names = if same.len() == 4 {
+                "ко всем характеристикам".to_string()
+            } else {
+                match same.split_last() {
+                    Some((last, rest)) if !rest.is_empty() => {
+                        format!("{} и {last}", rest.join(", "))
+                    }
+                    _ => same.join(""),
+                }
+            };
+            lines.push(format!("+{}% {names}", stats[i].0));
+            i += same.len();
+        }
+        if self.broadside != 1.0 {
+            lines.push(format!(
+                "залп ×{}",
+                format!("{:.1}", self.broadside).replace('.', ",")
+            ));
+        }
+        if self.silver > 0.0 {
+            lines.push(format!("+{}% серебра за бои", pct(self.silver)));
+        }
+        lines
+    }
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -520,9 +657,12 @@ impl Ship {
         self.buy(&next.id);
     }
 
+    /// Сумма действия отсеков. Отсек выше ранга текущего корабля не помещается — не действует.
     fn value(&self, data: &ShipData, pick: impl Fn(&Effect) -> Option<&Vec<u32>>) -> u32 {
+        let rank = self.current(data).rank;
         data.compartments
             .iter()
+            .filter(|c| c.rank <= rank)
             .filter_map(|c| {
                 let values = c.effect.as_ref().and_then(&pick)?;
                 Some(at(values, self.level(&c.id)))
@@ -661,6 +801,7 @@ pub fn plugin(app: &mut App) {
     app.insert_resource(Ship::new(&data))
         .insert_resource(data)
         .init_resource::<OpenCompartment>()
+        .init_resource::<ShipyardPick>()
         .add_systems(Update, (tick_build, income, refresh_timer));
 }
 
@@ -982,7 +1123,13 @@ fn ship_offer(def: &ShipDef, ship: &Ship, chapters: u32) -> Result<(), String> {
     Ok(())
 }
 
-/// Верфь: все корабли, купленные и нет. Тап по чужому — купить, по своему — перейти на борт.
+/// Какой корабль листается на верфи (номер в `ShipData::ships`).
+#[derive(Resource, Default)]
+pub struct ShipyardPick(pub usize);
+
+/// Верфь: экран с каруселью кораблей. Крупный корабль на небе, стрелки и свайп листают; ниже —
+/// чем он хорош в бою, под каких героев, сколько отсеков на базе и кнопка: купить или пересесть.
+#[allow(clippy::too_many_arguments)]
 pub fn shipyard(
     root: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -991,46 +1138,246 @@ pub fn shipyard(
     ship: &Ship,
     profile: &Profile,
     chapters: u32,
+    heroes: &[game_data::HeroDef],
+    pick: usize,
 ) {
     let current = ship.current(data);
+    let count = data.ships.len();
+    let pick = pick % count;
+    let def = &data.ships[pick];
+    let mine = ship.owns(&def.id);
+    let here = def.id == current.id;
+    let offer = ship_offer(def, ship, chapters);
     root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            left: px(10),
-            bottom: px(90),
-            width: px(520),
-            padding: UiRect::axes(px(26), px(26)),
+            top: px(56),
+            left: px(0),
+            width: percent(100),
+            bottom: px(0),
             flex_direction: FlexDirection::Column,
-            row_gap: px(8),
+            align_items: AlignItems::Center,
             ..default()
         },
-        Skin(Skins::Tile),
         GlobalZIndex(10),
     ))
     .with_children(|p| {
+        // Заголовок и крестик.
         p.spawn(Node {
+            width: px(520),
+            margin: UiRect::top(px(8)),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
             ..default()
         })
         .with_children(|row| {
-            row.spawn(heading(fonts, "Верфь", 25.0, BRIGHT));
+            row.spawn(Node {
+                width: px(46),
+                ..default()
+            });
+            row.spawn(heading(fonts, "Верфь", 28.0, BRIGHT));
             close_button(row, fonts);
         });
-        p.spawn(text(
+        // Имя, специализация и точки карусели.
+        p.spawn(heading(
             fonts,
-            format!(
-                "Сейчас «{}»: отсеки до ур. {}. Отсеки и их уровни переезжают на новый корабль.",
-                current.name, current.max_level
-            ),
-            false,
-            13.0,
-            MUTED,
+            format!("«{}»", def.name),
+            32.0,
+            Color::WHITE,
         ));
-        for def in &data.ships {
-            let mine = ship.owns(&def.id);
-            let here = def.id == current.id;
-            let offer = ship_offer(def, ship, chapters);
+        p.spawn(heading(fonts, def.bonus.title.clone(), 17.0, GOLD));
+        p.spawn(Node {
+            column_gap: px(8),
+            margin: UiRect::top(px(6)),
+            ..default()
+        })
+        .with_children(|dots| {
+            for (k, other) in data.ships.iter().enumerate() {
+                let color = if k == pick {
+                    GOLD
+                } else if other.id == current.id {
+                    PARCHMENT
+                } else {
+                    Color::srgba(1.0, 1.0, 1.0, 0.35)
+                };
+                dots.spawn((
+                    Node {
+                        width: px(if k == pick { 12.0 } else { 9.0 }),
+                        height: px(if k == pick { 12.0 } else { 9.0 }),
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    },
+                    BackgroundColor(color),
+                ));
+            }
+        });
+        // Корабль на небе; закрытый — тёмным силуэтом. Свайп влево-вправо листает.
+        let mut stage = p.spawn(Node {
+            width: percent(100),
+            flex_grow: 1.0,
+            ..default()
+        });
+        stage.with_children(|st| {
+            st.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(40),
+                    top: px(-30),
+                    width: px(460),
+                    height: px(460),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|deck| {
+                let tint = if mine || offer.is_ok() {
+                    Color::WHITE
+                } else {
+                    Color::srgba(0.30, 0.30, 0.40, 0.95)
+                };
+                deck.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        width: percent(100),
+                        height: percent(100),
+                        ..default()
+                    },
+                    ImageNode {
+                        color: tint,
+                        ..ImageNode::new(assets.load(def.exterior()))
+                    },
+                    Pickable::IGNORE,
+                ));
+                if tint == Color::WHITE {
+                    crate::menu::propellers(deck, assets, def);
+                }
+            });
+            for (left, step, glyph) in [(true, count - 1, "‹"), (false, 1, "›")] {
+                let mut arrow = st.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: px(170),
+                        left: if left { px(10) } else { auto() },
+                        right: if left { auto() } else { px(10) },
+                        width: px(56),
+                        height: px(64),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    Skin(Skins::Dark),
+                ));
+                arrow.with_child(heading(fonts, glyph, 40.0, PARCHMENT));
+                pressable(&mut arrow);
+                arrow.observe(
+                    move |_: On<PointerClick>,
+                          mut pick: ResMut<ShipyardPick>,
+                          mut rebuild: ResMut<MenuRebuild>| {
+                        pick.0 = (pick.0 + step) % count;
+                        rebuild.0 = true;
+                    },
+                );
+            }
+        });
+        stage.observe(
+            move |drag: On<PointerDragEnd>,
+                  mut pick: ResMut<ShipyardPick>,
+                  mut rebuild: ResMut<MenuRebuild>| {
+                let dx = drag.distance.x;
+                if dx.abs() > 50.0 {
+                    let step = if dx < 0.0 { 1 } else { count - 1 };
+                    pick.0 = (pick.0 + step) % count;
+                    rebuild.0 = true;
+                }
+            },
+        );
+        // Карточка: бой, база, кнопка.
+        p.spawn((
+            Node {
+                width: px(520),
+                margin: UiRect::bottom(px(14)),
+                padding: UiRect::axes(px(24), px(20)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(6),
+                ..default()
+            },
+            Skin(Skins::Tile),
+        ))
+        .with_children(|card| {
+            card.spawn(heading(fonts, "В бою", 18.0, BRIGHT));
+            card.spawn(text(
+                fonts,
+                format!("{}: {}", def.bonus.who(), def.bonus.lines().join(" · ")),
+                true,
+                15.0,
+                GOLD,
+            ));
+            let suits: Vec<&str> = heroes
+                .iter()
+                .filter(|h| def.bonus.elements.contains(&h.element))
+                .map(|h| h.name.as_str())
+                .collect();
+            let suits = if def.bonus.elements.is_empty() {
+                "Подходит любой отряд".to_string()
+            } else if suits.is_empty() {
+                "Подходящих героев пока нет".to_string()
+            } else {
+                format!("Подходит: {}", suits.join(", "))
+            };
+            card.spawn(text(fonts, suits, false, 13.0, PARCHMENT));
+            card.spawn(Node {
+                height: px(6),
+                ..default()
+            });
+            card.spawn(heading(fonts, "На базе", 18.0, BRIGHT));
+            let rooms = |d: &ShipDef| {
+                d.rooms
+                    .iter()
+                    .filter(|r| data.compartment(&r.id).is_some_and(|c| c.rank <= d.rank))
+                    .count() as i32
+            };
+            let (more, cap) = (
+                rooms(def) - rooms(current),
+                def.max_level as i32 - current.max_level as i32,
+            );
+            card.spawn(text(
+                fonts,
+                format!(
+                    "Отсеков: {} · потолок отсеков ур. {}",
+                    rooms(def),
+                    def.max_level
+                ),
+                true,
+                14.0,
+                PARCHMENT,
+            ));
+            if !here && (more != 0 || cap != 0) {
+                let sign = |v: i32| {
+                    if v > 0 {
+                        format!("+{v}")
+                    } else {
+                        v.to_string()
+                    }
+                };
+                card.spawn(text(
+                    fonts,
+                    format!(
+                        "По сравнению с «{}»: отсеков {}, потолок ур. {}",
+                        current.name,
+                        sign(more),
+                        sign(cap)
+                    ),
+                    false,
+                    13.0,
+                    if more >= 0 && cap >= 0 {
+                        INK_GOOD
+                    } else {
+                        LACKING
+                    },
+                ));
+            }
+            card.spawn(text(fonts, def.about.clone(), false, 13.0, MUTED));
+            // Кнопка: на борту / пересесть / купить / когда откроется.
             let affordable = match (&def.price, def.doubloons) {
                 (Some(c), _) => {
                     profile.silver >= c.silver
@@ -1040,126 +1387,78 @@ pub fn shipyard(
                 (None, Some(d)) => profile.doubloons >= d,
                 (None, None) => true,
             };
-            let mut card = p.spawn((
+            let (title, sub, ready) = if here {
+                (
+                    "На борту".to_string(),
+                    "вы на этом корабле".to_string(),
+                    false,
+                )
+            } else if mine {
+                // На корабле меньшего ранга часть построенных отсеков не помещается.
+                let left: Vec<&str> = data
+                    .compartments
+                    .iter()
+                    .filter(|c| c.rank > def.rank && ship.level(&c.id) > 0)
+                    .map(|c| c.name.as_str())
+                    .collect();
+                let sub = if left.is_empty() {
+                    "отсеки переедут с вами".to_string()
+                } else {
+                    format!("не поместятся: {}", left.join(", "))
+                };
+                ("Пересесть".to_string(), sub, true)
+            } else {
+                match &offer {
+                    Err(why) => ("Закрыт".to_string(), why.clone(), false),
+                    Ok(()) => {
+                        let sub = match (&def.price, def.doubloons) {
+                            (Some(c), _) => format!(
+                                "{} серебра · {} досок{}",
+                                c.silver,
+                                c.planks,
+                                if c.ether > 0 {
+                                    format!(" · {} эфира", c.ether)
+                                } else {
+                                    String::new()
+                                }
+                            ),
+                            (None, Some(d)) => format!("{d} дублонов"),
+                            (None, None) => String::new(),
+                        };
+                        ("Купить".to_string(), sub, affordable)
+                    }
+                }
+            };
+            let mut button = card.spawn((
                 Node {
+                    margin: UiRect::top(px(8)),
+                    min_height: px(62),
                     padding: UiRect::axes(px(10), px(6)),
-                    column_gap: px(10),
+                    flex_direction: FlexDirection::Column,
+                    justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
-                    border: UiRect::all(px(if here { 2.0 } else { 1.0 })),
-                    border_radius: BorderRadius::all(px(10)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.16, 0.10, 0.06, 0.92)),
-                BorderColor::all(if here {
-                    GOLD
-                } else {
-                    Color::srgb(0.55, 0.42, 0.22)
-                }),
+                Skin(if ready { Skins::Go } else { Skins::Off }),
             ));
-            card.with_children(|c| {
-                c.spawn((
-                    Node {
-                        width: px(92),
-                        height: px(92),
-                        ..default()
-                    },
-                    ImageNode {
-                        color: if mine || offer.is_ok() {
-                            Color::WHITE
-                        } else {
-                            Color::srgba(0.45, 0.45, 0.5, 0.9)
-                        },
-                        ..ImageNode::new(assets.load(def.exterior()))
-                    },
-                    Pickable::IGNORE,
-                ));
-                c.spawn((
-                    Node {
-                        flex_grow: 1.0,
-                        flex_basis: px(0),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: px(2),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|col| {
-                    col.spawn(heading(fonts, format!("«{}»", def.name), 19.0, BRIGHT));
-                    col.spawn(text(fonts, def.about.clone(), false, 12.0, PARCHMENT));
-                    let rooms = def
-                        .rooms
-                        .iter()
-                        .filter(|r| data.compartment(&r.id).is_some_and(|c| c.rank <= def.rank))
-                        .count();
-                    col.spawn(text(
-                        fonts,
-                        format!("Отсеков: {rooms} · потолок ур. {}", def.max_level),
-                        true,
-                        12.0,
-                        GOLD,
-                    ));
-                });
-                // Справа — что можно сделать: на борту / перейти / цена / когда откроется.
-                let (title, sub, ready) = if here {
-                    ("На борту".to_string(), String::new(), false)
-                } else if mine {
-                    ("На борт".to_string(), "перейти".to_string(), true)
-                } else {
-                    match &offer {
-                        Err(why) => ("Закрыт".to_string(), why.clone(), false),
-                        Ok(()) => {
-                            let sub = match (&def.price, def.doubloons) {
-                                (Some(c), _) => format!(
-                                    "{} серебра · {} досок{}",
-                                    c.silver,
-                                    c.planks,
-                                    if c.ether > 0 {
-                                        format!(" · {} эфира", c.ether)
-                                    } else {
-                                        String::new()
-                                    }
-                                ),
-                                (None, Some(d)) => format!("{d} дублонов"),
-                                (None, None) => String::new(),
-                            };
-                            ("Купить".to_string(), sub, affordable)
-                        }
-                    }
-                };
-                let mut button = c.spawn((
-                    Node {
-                        width: px(124),
-                        min_height: px(56),
-                        padding: UiRect::axes(px(6), px(4)),
-                        flex_direction: FlexDirection::Column,
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        ..default()
-                    },
-                    Skin(if ready { Skins::Go } else { Skins::Off }),
-                ));
-                button.with_children(|b| {
-                    b.spawn(heading(fonts, title, 17.0, Color::WHITE));
-                    if !sub.is_empty() {
-                        b.spawn((
-                            text(fonts, sub, false, 11.0, PARCHMENT),
-                            TextLayout::justify(Justify::Center),
-                        ));
-                    }
-                });
-                if !here {
-                    let action = if mine {
-                        Action::Board(def.id.clone())
-                    } else {
-                        Action::Buy(def.id.clone())
-                    };
-                    pressable(&mut button);
-                    button.observe(move |_: On<PointerClick>, mut commands: Commands| {
-                        commands.run_system_cached_with(act, action.clone());
-                    });
+            button.with_children(|b| {
+                b.spawn(heading(fonts, title, 20.0, Color::WHITE));
+                if !sub.is_empty() {
+                    b.spawn(text(fonts, sub, false, 12.0, PARCHMENT));
                 }
             });
-        }
+            if !here && (mine || offer.is_ok()) {
+                let action = if mine {
+                    Action::Board(def.id.clone())
+                } else {
+                    Action::Buy(def.id.clone())
+                };
+                pressable(&mut button);
+                button.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                    commands.run_system_cached_with(act, action.clone());
+                });
+            }
+        });
     });
 }
 
@@ -1333,6 +1632,38 @@ fn act(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ship_bonus_goes_to_its_elements() {
+        use battle_core::Element;
+        let data = ShipData::bundled();
+        let petrel = &data.ship("petrel").unwrap().bonus;
+        assert!(petrel.boost_for(Element::Wind).spd > 0.0);
+        assert_eq!(petrel.boost_for(Element::Steel), Boost::default());
+        // Универсал — всем.
+        let lastochka = &data.ship("lastochka").unwrap().bonus;
+        assert!(lastochka.boost_for(Element::Mist).atk > 0.0);
+        let mut stats = battle_core::Stats {
+            max_hp: 1000,
+            atk: 100,
+            def: 50,
+            spd: 100,
+        };
+        petrel.boost_for(Element::Lightning).apply(&mut stats);
+        assert_eq!((stats.max_hp, stats.spd), (1000, 115));
+    }
+
+    #[test]
+    fn compartment_off_on_smaller_ship() {
+        let data = ShipData::bundled();
+        let mut ship = Ship::new(&data);
+        ship.buy("petrel");
+        ship.levels.insert("cabins".into(), 2);
+        assert!(ship.cabins(&data) > 0);
+        // Пересели на «Ласточку» — Каюты (ранг 2) не помещаются и не действуют.
+        ship.board("lastochka");
+        assert_eq!(ship.cabins(&data), 0);
+    }
 
     #[test]
     fn compartment_capped_by_ship() {

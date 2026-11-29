@@ -26,6 +26,7 @@ mod menu;
 mod power;
 mod ruins;
 mod save;
+mod scenery;
 mod settings;
 mod ship;
 mod softbody;
@@ -132,13 +133,17 @@ fn main() {
     .init_resource::<fx::BandFx>()
     .init_resource::<fx::ScreenFx>()
     .add_systems(Startup, view::setup)
-    .add_systems(OnEnter(Screen::Battle), battle_screen::enter)
+    .add_systems(
+        OnEnter(Screen::Battle),
+        (battle_screen::enter, view::drop_curtain),
+    )
     .add_systems(OnExit(Screen::Battle), battle_screen::leave)
     .add_systems(
         Update,
         (
             battle_screen::keyboard,
             view::rebuild,
+            view::lift_curtain,
             battle_screen::play_events,
             fx::spawn_effects,
             spells::spawn_spells,
@@ -154,9 +159,12 @@ fn main() {
             ),
             (
                 battlefield::animate_models,
+                scenery::animate_scenery,
+                scenery::spawn_birds,
                 softbody::animate_soft_bodies,
                 fx::animate_floating,
                 fx::animate_projectiles,
+                fx::animate_bursts,
                 spells::animate_spells,
                 spells::animate_blades,
                 spells::animate_whirls,

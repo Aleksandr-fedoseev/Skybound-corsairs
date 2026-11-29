@@ -242,6 +242,8 @@ pub struct Member {
     pub atk_bonus: f32,
     /// Прибавка от надетого снаряжения.
     pub gear: battle_core::Stats,
+    /// Прибавка от корабля, если стихия героя — его.
+    pub ship_boost: crate::ship::Boost,
 }
 
 /// Герои на борту и отряд. Стартовый отряд уже в команде, остальных нанимают в Таверне.
@@ -353,6 +355,7 @@ impl Roster {
                     def: 0,
                     spd: 0,
                 },
+                ship_boost: crate::ship::Boost::default(),
             })
             .collect()
     }
@@ -445,6 +448,36 @@ struct Formation {
 #[derive(Component)]
 struct CrewRoot;
 
+/// Живой герой на карточке и странице: дышит и чуть покачивается (у каждого свой ритм).
+#[derive(Component)]
+struct Alive {
+    phase: f32,
+    /// Высота картинки: дыхание тянет вверх от ног, ноги стоят на месте.
+    height: f32,
+    still: bool,
+}
+
+impl Alive {
+    fn new(id: &str, height: f32, owned: bool) -> Self {
+        let phase = id.bytes().map(f32::from).sum::<f32>() * 0.37;
+        Self { phase, height, still: !owned }
+    }
+}
+
+fn breathe(time: Res<Time>, mut heroes: Query<(&Alive, &mut UiTransform)>) {
+    let t = time.elapsed_secs();
+    for (alive, mut transform) in &mut heroes {
+        if alive.still {
+            continue;
+        }
+        let b = (t * 1.7 + alive.phase).sin();
+        let scale = Vec2::new(1.0 - 0.004 * b, 1.0 + 0.012 * b);
+        transform.scale = scale;
+        transform.translation = Val2::px(0.0, -(scale.y - 1.0) * alive.height * 0.5);
+        transform.rotation = Rot2::radians(0.008 * (t * 0.6 + alive.phase * 1.3).sin());
+    }
+}
+
 pub fn plugin(app: &mut App) {
     app.init_resource::<Selected>()
         .init_resource::<CrewDirty>()
@@ -455,7 +488,10 @@ pub fn plugin(app: &mut App) {
         .add_systems(OnExit(Screen::Crew), |mut f: ResMut<Formation>| {
             *f = Formation::default()
         })
-        .add_systems(Update, rebuild_crew.run_if(in_state(Screen::Crew)));
+        .add_systems(
+            Update,
+            (rebuild_crew, breathe).run_if(in_state(Screen::Crew)),
+        );
 }
 
 pub(crate) fn role_label(role: Role) -> &'static str {
@@ -1302,8 +1338,10 @@ fn hero_tile(
                 justify_content: JustifyContent::Center,
                 overflow: Overflow::clip(),
                 border_radius: BorderRadius::top(px(12)),
+                border: UiRect::bottom(px(3)),
                 ..default()
             },
+            BorderColor::all(glow.with_alpha(if owned { 0.95 } else { 0.35 })),
             BackgroundGradient(vec![
                 RadialGradient::new(
                     UiPosition::CENTER,
@@ -1324,6 +1362,7 @@ fn hero_tile(
                 flex_shrink: 0.0,
                 ..default()
             },
+            Alive::new(&hero.id, 300.0, owned),
             ImageNode {
                 image: assets.load(format!("ui/full_{}.png", hero.id)),
                 color: if owned {
@@ -1536,6 +1575,30 @@ fn details(
         return;
     }
 
+    // Сияние стихии за героем.
+    let glow = crate::view::element_color(hero.element);
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(HERO_TOP + 40.0),
+            left: px(-40),
+            width: px(340),
+            height: px(440),
+            ..default()
+        },
+        BackgroundGradient(vec![
+            RadialGradient::new(
+                UiPosition::CENTER,
+                RadialGradientShape::ClosestSide,
+                vec![
+                    ColorStop::auto(glow.with_alpha(if owned { 0.7 } else { 0.15 })),
+                    ColorStop::auto(glow.with_alpha(0.0)),
+                ],
+            )
+            .into(),
+        ]),
+        Pickable::IGNORE,
+    ));
     // Герой во весь рост слева.
     root.spawn((
         Node {
@@ -1545,6 +1608,7 @@ fn details(
             height: px(474),
             ..default()
         },
+        Alive::new(&hero.id, 474.0, owned),
         ImageNode {
             image: assets.load(format!("ui/full_{}.png", hero.id)),
             color: if owned {

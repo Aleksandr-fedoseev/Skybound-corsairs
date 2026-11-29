@@ -1,0 +1,67 @@
+{
+  "_tail": "The camera is completely static: no zoom, no pan, no cut. Keep the flat solid {bg} background exactly unchanged, no shadows, no new objects, no blood, same painted anime art style and colors. The character stays in place, feet planted.",
+  "_clips": {
+    "idle": "Animate this exact character as a seamless idle loop for a 2D game sprite. {who} stands calmly in place in the same pose: breathes slowly, {idle} blinks once. The last frame returns to the first pose so the clip loops.",
+    "attack": "Animate this exact character for a 2D game attack sprite. Starting from this pose, {attack}, then returns to the starting pose and stays still. The action happens in the first second.",
+    "hit": "Animate this exact character for a 2D game hit-reaction sprite. Starting from this pose, {who} is struck by an invisible heavy blow coming from the side of the picture they are facing (no attacker, no weapon or object flies in, at most a small white impact flash): flinches and recoils BACKWARD away from that side, grimaces in pain, staggers half a step back, does NOT attack or swing anything, then recovers into the starting pose and stays still. The hit happens in the first half second.",
+    "skill": "Animate this exact character for a 2D game special-skill sprite. Starting from this pose, {skill}, then returns to the starting pose and stays still. The action happens in the first second and a half.",
+    "ult": "Animate this exact character for a 2D game ultimate-attack sprite. Starting from this pose, {ult}, then returns to the starting pose and stays still. The action happens in the first two seconds.",
+    "death": "Animate this exact character for a 2D game defeat sprite. Starting from this pose, {who} is knocked out: staggers, drops to the knees and slumps down onto the floor, lying still at the end.",
+    "victory": "Animate this exact character for a 2D game victory sprite. Starting from this pose, {victory}, then holds the triumphant pose."
+  },
+  "kaya": {
+    "bg": "green",
+    "who": "the red-haired gunner girl",
+    "idle": "her short hair and shirt sleeves sway gently in a light breeze, she shifts her weight a tiny bit, holding both flintlock pistols the whole time,",
+    "attack": "she quickly aims the raised pistol forward toward the side of the picture she is facing and fires one shot: bright orange muzzle flash, a small puff of white smoke, strong recoil",
+    "skill": "she fires both flintlock pistols forward one after another in a rapid double shot: two bright muzzle flashes and smoke puffs",
+    "ult": "she spins on the spot and unleashes a rapid barrage of shots forward from both pistols: many bright muzzle flashes, smoke and flying sparks",
+    "victory": "she twirls a pistol around her finger, blows the smoke from its muzzle and grins with a wink"
+  },
+  "borg": {
+    "bg": "green",
+    "who": "the huge armored man",
+    "idle": "his big belly, chest and shoulders rise and fall heavily, the iron hook and the chain in his hands sway slightly, he grins,",
+    "attack": "he swings his big iron hook on its chain in one powerful horizontal arc toward the side of the picture he is facing, his whole body twists into the blow, the chain whips with a short motion trail",
+    "skill": "he throws the hook forward on its long chain toward the side he is facing and yanks it back hard with both hands",
+    "ult": "he whirls the hook on its chain around above his head faster and faster, then slams it down onto the floor in front of him with a shockwave of dust and splinters",
+    "victory": "he raises the hook high over his head and laughs heartily, belly shaking"
+  },
+  "ren": {
+    "bg": "green",
+    "who": "the silver-haired swordsman",
+    "idle": "his long coat tails and his hair sway gently in a light breeze, the two lowered sabers catch a faint glint,",
+    "attack": "he dashes half a step toward the side of the picture he is facing and slashes with both sabers in a fast crossing X strike, the blades leave short white arcs, then he steps back",
+    "skill": "he spins once on the spot with both sabers extended, a ring of white blade trails around him",
+    "ult": "he crouches, then lunges forward in a blinding flurry of many saber slashes leaving white streaks in the air",
+    "victory": "he sheathes one saber with a flourish and brushes his hair back with a calm smile"
+  },
+  "mei": {
+    "bg": "magenta",
+    "who": "the pink-haired medic girl in white",
+    "idle": "the glowing green flask in her raised hand pulses softly, her pink hair and short cape sway gently,",
+    "attack": "she throws the glowing green flask forward in an arc toward the side of the picture she is facing, then a new flask appears in her hand",
+    "skill": "she raises the glowing flask high and it bursts into a soft green healing light with sparkles around her",
+    "ult": "she pulls several glowing flasks from her bag and tosses them up, they burst into a big shower of green healing sparkles",
+    "victory": "she hops happily, waves and winks, holding the flask up"
+  },
+  "imperial_marine": {
+    "bg": "green",
+    "who": "the imperial soldier with a bayonet rifle",
+    "idle": "the blue plume on his helmet sways, he holds the bayonet rifle at the ready,",
+    "attack": "he lunges forward with a quick bayonet thrust toward the side of the picture he is facing and pulls back"
+  },
+  "imperial_gunner": {
+    "bg": "green",
+    "who": "the imperial officer with a rifle",
+    "idle": "the tails of his white coat sway slightly, he holds the rifle at the ready,",
+    "attack": "he raises the rifle to his shoulder, aims toward the side of the picture he is facing and fires one shot: bright muzzle flash, puff of white smoke, recoil, then lowers the rifle"
+  },
+  "storm_ray": {
+    "bg": "green",
+    "tail": "The camera is completely static: no zoom, no pan, no cut. Keep the flat solid {bg} background exactly unchanged, no shadows, no new objects, no other creatures, same painted anime art style and colors. The creature stays in the same place in the picture.",
+    "idle_full": "Animate this exact flying storm manta ray creature as a seamless hovering loop for a 2D game sprite: it hovers in place in the air, its big wings slowly undulate up and down in a smooth wave, its long tail sways, small blue lightning sparks flicker along its body and wing edges. The last frame returns to the first pose so the clip loops.",
+    "attack_full": "Animate this exact flying storm manta ray creature for a 2D game attack sprite: starting from this pose it beats its wings once, lunges forward toward the side of the picture it is facing and lashes its tail, a bright blue lightning bolt crackles forward from its body, then it glides back to the starting pose and stays still. The attack happens in the first second.",
+    "hit_full": "Animate this exact flying storm manta ray creature for a 2D game hit-reaction sprite: it is struck by an invisible heavy blow from the side of the picture it is facing (no attacker, no weapon or object flies in, at most a small white impact flash), it recoils backward, its wings fold and tremble, sparks scatter, then it recovers into the starting hovering pose and stays still. The hit happens in the first half second."
+  }
+}

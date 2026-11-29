@@ -9,6 +9,7 @@
 """
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +27,7 @@ ap.add_argument("--id", help="id бойца в игре, если папка к�
 ap.add_argument("--frame-h", type=int, default=FRAME_H, help="высота кадра в листе (рисункам — 384)")
 ap.add_argument("--cols", type=int, help="столбцов в листе; длинный клип переносится на следующие строки")
 ap.add_argument("--frames", help="папка с кадрами вместо art/meshy/<имя>/frames (например, art/2d/kaya/frames)")
+ap.add_argument("--white-holes", action="store_true", help="белые просветы внутри рисунков — прозрачные (цепь Борга)")
 a = ap.parse_args()
 UNIT = a.id or a.name
 
@@ -43,9 +45,27 @@ def outlined(im):
     return Image.alpha_composite(line, im)
 
 
-# Рисунки (ключевые позы) уже с линиями — контур только у рендеров 3D.
-draw = outlined if not a.frames else (lambda im: im)
-frames = {c: [draw(Image.open(p).convert("RGBA")) for p in sorted((src / c).glob("*.png"))]
+sys.path.insert(0, str(ROOT / "tools" / "sprites"))
+from defringe import choke, defringe, white_holes  # noqa: E402
+
+
+def from_video(clip: str) -> bool:
+    m = src / clip / "meta.json"
+    return m.exists() and str(json.loads(m.read_text()).get("source", "")).endswith(".mp4")
+
+
+def clean(clip: str, im: Image.Image) -> Image.Image:
+    """Рисунок с белого фона: убрать белую кайму, поджать и затемнить край (кадры из видео уже
+    почищены при нарезке)."""
+    if not a.frames:
+        return outlined(im)  # рендер 3D: свой тёмный контур
+    if from_video(clip):
+        return im
+    im = defringe(im)
+    return choke(white_holes(im) if a.white_holes else im)
+
+
+frames = {c: [clean(c, Image.open(p).convert("RGBA")) for p in sorted((src / c).glob("*.png"))]
           for c in clips}
 
 # Общая рамка по всем кадрам.
@@ -92,15 +112,28 @@ for c in clips:
         m = src / c / "meta.json"
         meta[c]["fps"] = round(json.loads(m.read_text()).get("fps", CLIP_FPS[c]), 1) if m.exists() else CLIP_FPS[c]
     if c == "idle":
-        meta[c]["pingpong"] = True   # отрезок длинного ожидания: туда и обратно, без шва
+        # отрезок длинного ожидания: туда и обратно, без шва; цикл из видео — по кругу (meta.json)
+        m = src / c / "meta.json"
+        meta[c]["pingpong"] = json.loads(m.read_text()).get("pingpong", True) if m.exists() else True
 
 out = ROOT / "crates" / "game" / "assets" / "units" / f"{UNIT}.png"
 out.parent.mkdir(parents=True, exist_ok=True)
 sheet.save(out, optimize=True)
 
+# Центр тела (доля ширины кадра, по средней части фигуры) и макушка (доля высоты снизу) в
+# первом кадре стойки: по ним игра ставит полоски здоровья над бойцом.
+idle_row = meta.get("idle", next(iter(meta.values())))["row"]
+alpha = np.asarray(sheet.crop((0, idle_row * fh, fw, idle_row * fh + fh)))[..., 3]
+ys, xs = np.nonzero(alpha > 40)
+mid = (ys > ys.min() + (ys.max() - ys.min()) * 0.25) & (ys < ys.min() + (ys.max() - ys.min()) * 0.6)
+body = [round(float(np.median(xs[mid])) / fw, 3), round(1 - float(ys.min()) / fh, 3)]
+
 data_path = ROOT / "data" / "animated.json"
 data = json.loads(data_path.read_text()) if data_path.exists() else {}
+# Отметки, поставленные руками (faces_left — рисунок смотрит влево), переживают пересборку.
+kept = {k: v for k, v in data.get(UNIT, {}).items() if k == "faces_left"}
 data[UNIT] = {
+    **kept,
     "sheet": f"units/{UNIT}.png",
     "frame": [fw, fh],
     "columns": cols,
@@ -109,6 +142,7 @@ data[UNIT] = {
     "height": round(a.height / stature, 3),
     "foot": round(foot, 4),
     "top": round(foot + stature, 4),
+    "body": body,
     "clips": meta,
 }
 lines = ["{"] + [f'  "{k}": {json.dumps(v, ensure_ascii=False)}' + ("," if i < len(data) - 1 else "")
