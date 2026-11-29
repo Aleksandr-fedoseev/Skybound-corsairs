@@ -190,6 +190,10 @@ pub struct SheetClip {
     /// Порядок показа кадров (повтор — задержка кадра); пусто — подряд.
     #[serde(default)]
     pub seq: Vec<u32>,
+    /// Своя длительность (с): кадры идут столько, сколько нужно рисунку, а не короткий рывок
+    /// рига (попадание из видео — отшатнулся и выпрямился); в стойку — после последнего кадра.
+    #[serde(default)]
+    pub seconds: Option<f32>,
 }
 
 impl AnimatedArt {
@@ -348,6 +352,8 @@ pub enum Clip {
 pub struct ModelAnim {
     pub clip: Clip,
     pub timer: Timer,
+    /// Секунды с начала клипа (для клипов листа со своей длительностью).
+    pub elapsed: f32,
     pub flash: f32,
 }
 
@@ -358,6 +364,7 @@ impl ModelAnim {
         }
         self.clip = clip;
         self.timer = Timer::from_seconds(seconds.max(0.01), TimerMode::Once);
+        self.elapsed = 0.0;
     }
 }
 
@@ -763,6 +770,7 @@ fn spawn_model(
         ModelAnim {
             clip: Clip::Idle,
             timer: Timer::from_seconds(0.01, TimerMode::Once),
+            elapsed: 0.0,
             flash: 0.0,
         },
         ModelParts { parts },
@@ -811,6 +819,7 @@ pub fn animate_models(
     let now = time.elapsed_secs();
     for (model, mut anim, parts, children, flipbook) in &mut models {
         anim.timer.tick(dt);
+        anim.elapsed += dt.as_secs_f32();
         let t = anim.timer.fraction();
         let h = model.height;
         let phase = model.home.x * 0.01;
@@ -916,7 +925,10 @@ pub fn animate_models(
                     if k < n { k } else { 2 * n - 2 - k }
                 }
                 Some(fps) => (now * fps + phase * 7.0) as u32 % n,
-                None => ((t * n as f32) as u32).min(n - 1),
+                None => {
+                    let k = sheet.seconds.map_or(t, |s| anim.elapsed / s.max(0.01));
+                    ((k * n as f32) as u32).min(n - 1)
+                }
             };
             let frame = sheet.seq.get(step as usize).copied().unwrap_or(step);
             if let Some(mut material) = materials.get_mut(&book.material) {
@@ -931,7 +943,14 @@ pub fn animate_models(
                 angle *= 0.3;
             }
         }
-        if anim.timer.is_finished() && matches!(anim.clip, Clip::Attack { .. } | Clip::Hit { .. }) {
+        let own = flipbook
+            .and_then(|b| b.art.clip(anim.clip))
+            .and_then(|c| c.seconds)
+            .unwrap_or(0.0);
+        if anim.timer.is_finished()
+            && anim.elapsed >= own
+            && matches!(anim.clip, Clip::Attack { .. } | Clip::Hit { .. })
+        {
             anim.clip = Clip::Idle;
         }
         anim.flash = (anim.flash - dt.as_secs_f32() / look.flash_time.max(0.01)).max(0.0);

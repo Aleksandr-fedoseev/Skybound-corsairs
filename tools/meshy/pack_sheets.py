@@ -107,6 +107,9 @@ for c in clips:
     m = src / c / "meta.json"
     if m.exists() and "seq" in json.loads(m.read_text()):
         meta[c]["seq"] = json.loads(m.read_text())["seq"]
+    # Своя длительность клипа (попадание из видео — дольше короткого рывка рига).
+    if m.exists() and "seconds" in json.loads(m.read_text()):
+        meta[c]["seconds"] = json.loads(m.read_text())["seconds"]
     if c in CLIP_FPS:
         # Частота из рендера (meta.json), иначе — запасная из CLIP_FPS.
         m = src / c / "meta.json"
