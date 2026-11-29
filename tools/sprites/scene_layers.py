@@ -20,6 +20,9 @@ _RAIL_11 = [(0, 742), (100, 752), (200, 772), (300, 795), (370, 825), (420, 865)
 FRONT_LINE = {"1-1": _RAIL_11, "1-2": _RAIL_11}  # 1-2 — правка 1-1: корабль и перила те же
 
 
+# Низ вражеского корабля (доля высоты): ниже Gemini оставляет в его маске небо с облаками,
+# и оно качалось вместе с кораблями. Там только наш корабль и перила (ours.png).
+ENEMY_BOTTOM = 0.70
 PAD = 0.03  # → grow 1.06 у слоёв ships и front в battlefield.json
 
 
@@ -37,7 +40,9 @@ def main():
     pic = Image.open(src).convert("RGB")
     w, h = pic.size
     k = w / 540
-    ships = not_magenta(gem / "ships.png") | not_magenta(gem / "ours.png")
+    enemy = not_magenta(gem / "ships.png")
+    enemy[round(h * ENEMY_BOTTOM):] = False
+    ships = enemy | not_magenta(gem / "ours.png")
     pts = FRONT_LINE[stage]
     line = np.interp(np.arange(w) / k, [p[0] for p in pts], [p[1] for p in pts]) * k - 8 * k
     front = ships & (np.arange(h)[:, None] > line[None, :])

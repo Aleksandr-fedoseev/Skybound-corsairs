@@ -1044,3 +1044,82 @@ pub fn draw_summary(
         });
     }
 }
+
+/// Шторка на входе в бой: пока грузятся картинки, фон и бойцы появлялись бы по кускам.
+#[derive(Component)]
+pub struct Curtain {
+    /// Сколько секунд опущена.
+    shown: f32,
+    /// Сколько секунд уже поднимается.
+    lifting: Option<f32>,
+}
+
+const CURTAIN_COLOR: Color = Color::srgb(0.03, 0.04, 0.07);
+/// Дольше не ждём: лучше показать недогруженное, чем чёрный экран.
+const CURTAIN_MAX: f32 = 5.0;
+const CURTAIN_FADE: f32 = 0.3;
+
+pub fn drop_curtain(mut commands: Commands, mut screen: ResMut<BattleScreen>) {
+    screen.loading = true;
+    commands.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            ..default()
+        },
+        BackgroundColor(CURTAIN_COLOR),
+        GlobalZIndex(50),
+        Curtain {
+            shown: 0.0,
+            lifting: None,
+        },
+    ));
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn lift_curtain(
+    mut commands: Commands,
+    time: Res<Time>,
+    assets: Res<AssetServer>,
+    mut screen: ResMut<BattleScreen>,
+    mut curtains: Query<(Entity, &mut Curtain, &mut BackgroundColor)>,
+    roots: Query<(), With<ScreenRoot>>,
+    sprites: Query<&Sprite>,
+    nodes: Query<&ImageNode>,
+    meshes: Query<&MeshMaterial2d<ColorMaterial>>,
+    materials: Res<Assets<ColorMaterial>>,
+) {
+    let dt = time.delta_secs();
+    for (entity, mut curtain, mut color) in &mut curtains {
+        curtain.shown += dt;
+        if let Some(t) = curtain.lifting.as_mut() {
+            *t += dt;
+            let k = (*t / CURTAIN_FADE).min(1.0);
+            color.0 = CURTAIN_COLOR.with_alpha(1.0 - k);
+            if k >= 1.0 {
+                commands.entity(entity).despawn();
+            }
+            continue;
+        }
+        let pending = |id: AssetId<Image>| {
+            matches!(
+                assets.get_load_state(id),
+                Some(bevy::asset::LoadState::NotLoaded | bevy::asset::LoadState::Loading)
+            )
+        };
+        let loading = roots.is_empty()
+            || sprites.iter().any(|s| pending(s.image.id()))
+            || nodes.iter().any(|n| pending(n.image.id()))
+            || meshes.iter().any(|m| {
+                materials
+                    .get(&m.0)
+                    .and_then(|m| m.texture.as_ref())
+                    .is_some_and(|t| pending(t.id()))
+            });
+        if !loading || curtain.shown > CURTAIN_MAX {
+            curtain.lifting = Some(0.0);
+            screen.loading = false;
+        }
+    }
+}

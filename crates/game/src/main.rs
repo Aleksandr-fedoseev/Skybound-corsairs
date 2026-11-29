@@ -133,13 +133,17 @@ fn main() {
     .init_resource::<fx::BandFx>()
     .init_resource::<fx::ScreenFx>()
     .add_systems(Startup, view::setup)
-    .add_systems(OnEnter(Screen::Battle), battle_screen::enter)
+    .add_systems(
+        OnEnter(Screen::Battle),
+        (battle_screen::enter, view::drop_curtain),
+    )
     .add_systems(OnExit(Screen::Battle), battle_screen::leave)
     .add_systems(
         Update,
         (
             battle_screen::keyboard,
             view::rebuild,
+            view::lift_curtain,
             battle_screen::play_events,
             fx::spawn_effects,
             spells::spawn_spells,

@@ -99,6 +99,35 @@ def touching(seed: np.ndarray, mask: np.ndarray) -> np.ndarray:
         region = grown
 
 
+def white_patches(rgb: np.ndarray) -> np.ndarray:
+    """Брак генератора: сплошные белые прямоугольники на фоне (попадание Рэна) → цвет фона.
+    Белое пятно считается браком, если оно почти заполняет свою рамку и вокруг в основном фон —
+    клетки рубашки окружены тканью, тонкие блики клинков рамку не заполняют."""
+    f = rgb.astype(np.int16)
+    white = f.min(axis=2) >= 240
+    green = (f[..., 1] - np.maximum(f[..., 0], f[..., 2])) > GREEN_BG
+    border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
+    bg_rgb = np.median(border, axis=0).astype(np.uint8)
+    out = rgb.copy()
+    seen = np.zeros_like(white)
+    for y, x in zip(*np.nonzero(white)):
+        if seen[y, x]:
+            continue
+        area = grow(white, seen, [(y, x)])
+        if len(area) < 150:
+            continue
+        ys, xs = map(np.array, zip(*area))
+        y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
+        if min(y1 - y0, x1 - x0) < 15 or len(area) < 0.6 * (y1 - y0 + 1) * (x1 - x0 + 1):
+            continue
+        ring = green[max(y0 - 3, 0):y1 + 4, max(x0 - 3, 0):x1 + 4]
+        inner = green[y0:y1 + 1, x0:x1 + 1]
+        if (ring.sum() - inner.sum()) < 0.25 * (ring.size - inner.size):
+            continue
+        out[y0:y1 + 1, x0:x1 + 1][white[y0:y1 + 1, x0:x1 + 1]] = bg_rgb
+    return out
+
+
 def key(rgb: np.ndarray, bg_color: str = "green", despill_all: bool = False) -> np.ndarray:
     """RGB-кадр на ровном фоне → RGBA без фона."""
     f = rgb.astype(np.float32)
@@ -159,7 +188,9 @@ def main():
     ap.add_argument("--align", help="клип, по позе которого подгонять (видео начато со стойки — idle)")
     ap.add_argument("--white-holes", action="store_true",
                     help="почти белые пятна внутри фигуры — прозрачные (белые просветы в цепи); не для белой одежды")
-    ap.add_argument("--flip", action="store_true", help="отразить: генератор развернул бойца (сверить по кадрам с позой)")
+    ap.add_argument("--white-patches", action="store_true",
+                    help="сплошные белые прямоугольники на фоне (брак видео) — убрать")
+    ap.add_argument("--flip",action="store_true", help="отразить: генератор развернул бойца (сверить по кадрам с позой)")
     a = ap.parse_args()
 
     raw = read_frames(a.video, a.start, a.end)
@@ -181,6 +212,8 @@ def main():
         print(f"цикл: {len(raw)} кадров видео, расхождение {min(diffs):.1f}")
     pick = np.linspace(0, len(raw) - 1, a.frames + (1 if a.loop else 0)).round().astype(int)
     pick = pick[:-1] if a.loop else pick  # последний кадр цикла = первый
+    if a.white_patches:
+        raw = [white_patches(raw[i]) if i in pick else raw[i] for i in range(len(raw))]
     keyed = [key(raw[i], a.bg, a.despill) for i in pick]
 
     # подгонка к нынешней позе: высота и низ-центр рамки первого кадра

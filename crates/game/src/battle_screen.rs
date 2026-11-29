@@ -192,6 +192,8 @@ pub struct BattleScreen {
     pub wait: f32,
     pub speed: u32,
     pub paused: bool,
+    /// Картинки боя ещё грузятся (шторка опущена) — бой не идёт.
+    pub loading: bool,
     /// АВТО: ульты нажимаются сами. Без него ульты — только по тапу игрока.
     pub auto: bool,
     /// Экран надо собрать заново (новый бой с другим составом).
@@ -235,6 +237,7 @@ impl BattleScreen {
             wait: 0.0,
             speed: 1,
             paused: false,
+            loading: false,
             auto: true,
             rebuild: true,
             spell: None,
@@ -523,6 +526,7 @@ pub fn leave(
             With<crate::fx::Projectile>,
             With<crate::fx::Flash>,
             With<crate::spells::SpellRoot>,
+            With<crate::view::Curtain>,
         )>,
     >,
     mut camera: Query<&mut Transform, With<Camera2d>>,
@@ -543,7 +547,7 @@ pub fn play_events(
     mut screen: ResMut<BattleScreen>,
     mut shown: MessageWriter<Shown>,
 ) {
-    if screen.paused || screen.rebuild {
+    if screen.paused || screen.loading || screen.rebuild {
         return;
     }
     screen.wait -= time.delta_secs() * screen.speed as f32;
