@@ -5,7 +5,7 @@
 //! `SKYBOUND_RECORD=<папка>` — вместо одного кадра пишет кадры 30 раз в секунду
 //! `SKYBOUND_RECORD_SECONDS` секунд (по умолчанию 8) с момента SKYBOUND_SHOT_AT; видео —
 //! `ffmpeg -framerate 30 -i <папка>/%04d.png …`.
-//! `SKYBOUND_PLAY=mei:hit` — в бою раз в 2 с проигрывать клип у героя (hit, attack, skill, ult, death — раз в 4 с, victory) — смотреть
+//! `SKYBOUND_PLAY=mei:hit` — в бою раз в 2 с проигрывать клип у героя (hit, attack, skill, ult, shield, death — раз в 4 с, victory) — смотреть
 //! анимацию, не дожидаясь, пока по нему ударят.
 
 use bevy::prelude::*;
@@ -89,7 +89,7 @@ const PLAY_EVERY: f32 = 2.0;
 fn play_clip(
     time: Res<Time>,
     mut play: ResMut<PlayClip>,
-    screen: Res<crate::battle_screen::BattleScreen>,
+    mut screen: ResMut<crate::battle_screen::BattleScreen>,
     mut models: Query<(&crate::battlefield::UnitModel, &mut crate::battlefield::ModelAnim)>,
 ) {
     use crate::battlefield::Clip;
@@ -134,6 +134,11 @@ fn play_clip(
                     .and_then(|c| c.seconds)
                     .unwrap_or(0.0);
                 anim.play(clip, screen.look.attack_time.max(own));
+            }
+            "shield" => {
+                // Щит то есть, то сбит: смотреть цепи и серую полоску.
+                let shield = &mut screen.shown_shield[model.id.0];
+                *shield = if *shield == 0 { 300 } else { 0 };
             }
             "death" => {
                 // Смерть повторяется: сначала поднять бойца.

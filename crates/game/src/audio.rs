@@ -179,6 +179,13 @@ fn battle_sounds(
             Event::Defeated { .. } => {
                 sfx.write(Sfx("death"));
             }
+            // Цепи легли на бойца — лязг металла; щит сбит — хлёсткий удар.
+            Event::Shielded { .. } => {
+                sfx.write(Sfx("hammer"));
+            }
+            Event::ShieldBroken { .. } => {
+                sfx.write(Sfx("crit"));
+            }
             Event::BattleEnded { outcome } => {
                 sfx.write(Sfx(match outcome {
                     Outcome::Victory => "victory",

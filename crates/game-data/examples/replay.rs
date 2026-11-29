@@ -69,6 +69,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     amount,
                     weakness,
                     crit,
+                    ..
                 } => println!(
                     "    {} -> {}: {amount}{}{}",
                     source.map(name).unwrap_or_else(|| "Залп".into()),
@@ -77,6 +78,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if crit { " (крит)" } else { "" },
                 ),
                 Event::Healed { target, amount, .. } => println!("    +{amount} {}", name(target)),
+                Event::Shielded { target, amount, .. } => {
+                    println!("    щит {amount} у {}", name(target))
+                }
+                Event::ShieldBroken { unit } => println!("    щит сбит у {}", name(unit)),
                 Event::Advanced { unit, fraction } => {
                     println!("    {} ускорен на {fraction}", name(unit))
                 }

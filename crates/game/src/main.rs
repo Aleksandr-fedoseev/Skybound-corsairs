@@ -158,6 +158,8 @@ fn main() {
                 view::draw_summary,
                 view::refresh_title,
                 battlefield::refresh_overhead,
+                battlefield::animate_shield_chains,
+                battlefield::refresh_shield_bars,
             ),
             (
                 battlefield::animate_models,
@@ -166,6 +168,7 @@ fn main() {
                 softbody::animate_soft_bodies,
                 fx::animate_floating,
                 fx::animate_projectiles,
+                fx::animate_hooks,
                 fx::animate_bursts,
                 spells::animate_spells,
                 spells::animate_blades,

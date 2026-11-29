@@ -29,6 +29,8 @@ const LEGS: Color = Color::srgb(0.20, 0.22, 0.30);
 const WEAPON: Color = Color::srgb(0.75, 0.78, 0.82);
 const ENEMY_TINT: Color = Color::srgb(0.55, 0.20, 0.22);
 const HP_ALLY: Color = Color::srgb(0.38, 0.88, 0.45);
+/// Щит на полоске здоровья — серая сталь.
+const SHIELD: Color = Color::srgb(0.72, 0.75, 0.80);
 const HP_ENEMY: Color = Color::srgb(0.95, 0.30, 0.28);
 const ENERGY: Color = Color::srgb(0.35, 0.65, 1.0);
 const GOLD: Color = Color::srgb(1.0, 0.85, 0.35);
@@ -342,6 +344,92 @@ pub struct Overhead(pub UnitId);
 
 #[derive(Component)]
 pub struct HpBar(pub UnitId);
+
+/// Цепи на бойце, пока держится щит: два кольца вокруг тела (задняя половина — за ним).
+#[derive(Component)]
+pub struct ShieldChain {
+    id: UnitId,
+    /// 0 — нет, 1 — обмотан; щит сбит — кольца разлетаются (растут) и пропадают.
+    shown: f32,
+    broken: bool,
+}
+
+/// Высота колец цепи (доли роста от ног), их ширина (доли роста) и скорость появления.
+const CHAIN_RINGS: [f32; 2] = [0.50, 0.68];
+const CHAIN_WIDTH: f32 = 0.5;
+const CHAIN_SPEED: f32 = 5.0;
+
+fn shield_chains(commands: &mut Commands, assets: &AssetServer, id: UnitId, art: &AnimatedArt, size: Vec2) -> Entity {
+    let [cx, _] = art.body.unwrap_or([0.5, art.top]);
+    let stature = (art.top - art.foot) * size.y;
+    let width = stature * CHAIN_WIDTH;
+    // Картинки — половины одного кольца 1488×874: задняя сверху, передняя снизу.
+    let half = Vec2::new(width, width * 437.0 / 1488.0);
+    let mut parts = Vec::new();
+    for (k, up) in CHAIN_RINGS.iter().enumerate() {
+        let y = stature * up;
+        // Верхнее кольцо чуть уже — грудь у́же живота не у всех, но так читается обмотка.
+        let s = 1.0 - 0.08 * k as f32;
+        for (image, dy, z) in [("fx/vfx/chain_back.png", half.y * 0.5, -0.01), ("fx/vfx/chain_front.png", -half.y * 0.5, 0.01)] {
+            parts.push(
+                commands
+                    .spawn((
+                        Sprite {
+                            image: assets.load(image),
+                            custom_size: Some(half * s),
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, y + dy * s, z),
+                    ))
+                    .id(),
+            );
+        }
+    }
+    commands
+        .spawn((
+            ShieldChain { id, shown: 0.0, broken: false },
+            Transform::from_xyz((cx - 0.5) * size.x, 0.0, 0.0),
+            Visibility::Hidden,
+        ))
+        .add_children(&parts)
+        .id()
+}
+
+/// Цепи щита: появляются, когда боец получил щит, разлетаются, когда щит сбит.
+pub fn animate_shield_chains(
+    time: Res<Time>,
+    screen: Res<BattleScreen>,
+    mut chains: Query<(&mut ShieldChain, &mut Transform, &mut Visibility)>,
+) {
+    let dt = time.delta_secs();
+    for (mut chain, mut tf, mut vis) in &mut chains {
+        let on = screen.shown_shield.get(chain.id.0).is_some_and(|s| *s > 0)
+            && screen.shown_hp.get(chain.id.0).is_some_and(|h| *h > 0);
+        if on {
+            chain.broken = false;
+            chain.shown = (chain.shown + dt * CHAIN_SPEED).min(1.0);
+            // Цепь стягивается: из широкой петли — по телу, с лёгким пружинящим довесом.
+            let k = chain.shown;
+            let s = 1.0 + 0.4 * (1.0 - k) * (1.0 - k) - 0.06 * (PI * k).sin();
+            tf.scale = Vec3::new(s, s.sqrt(), 1.0);
+            *vis = Visibility::Inherited;
+        } else if chain.shown > 0.0 {
+            chain.broken = true;
+            chain.shown = (chain.shown - dt * CHAIN_SPEED * 0.8).max(0.0);
+            // Сбит: кольца рвутся наружу.
+            let s = 1.0 + 0.6 * (1.0 - chain.shown);
+            tf.scale = Vec3::new(s, s, 1.0);
+            *vis = if chain.shown > 0.0 { Visibility::Inherited } else { Visibility::Hidden };
+        }
+    }
+}
+
+/// Серый щит на полоске здоровья: продолжает заливку здоровья вправо (`left` — левый край полоски).
+#[derive(Component)]
+pub struct ShieldBar {
+    id: UnitId,
+    left: f32,
+}
 
 /// Светлый «след урона» за полоской здоровья: догоняет её с задержкой.
 #[derive(Component)]
@@ -697,7 +785,8 @@ fn spawn_model(
                 Transform::from_xyz(0.0, size.y * (0.5 - art.foot), 0.0),
             ))
             .id();
-        vec![sprite]
+        let chains = shield_chains(commands, assets, id, art, size);
+        vec![sprite, chains]
     } else {
         vec![legs, weapon, body, head, letter]
     };
@@ -763,6 +852,20 @@ fn spawn_model(
             Transform::from_xyz(head_x - BAR_WIDTH / 2.0, y, 0.02),
         ));
         ids.push(fill_marker);
+        if let Some(id) = trail {
+            let left = head_x - BAR_WIDTH / 2.0;
+            ids.push(
+                commands
+                    .spawn((
+                        fill_sprite(SHIELD),
+                        Anchor::CENTER_LEFT,
+                        Transform::from_xyz(left, y, 0.025),
+                        Visibility::Hidden,
+                        ShieldBar { id, left },
+                    ))
+                    .id(),
+            );
+        }
         ids.push(
             commands
                 .spawn((
@@ -1050,8 +1153,11 @@ type BarQuery<'w, 's> = Query<
     'w,
     's,
     (Option<&'static HpBar>, Option<&'static mut HpTrail>, Option<&'static EnergyBar>, &'static mut Sprite),
-    Or<(With<HpBar>, With<HpTrail>, With<EnergyBar>)>,
+    (Or<(With<HpBar>, With<HpTrail>, With<EnergyBar>)>, Without<ShieldBar>),
 >;
+
+type ShieldQuery<'w, 's> =
+    Query<'w, 's, (&'static ShieldBar, &'static mut Sprite, &'static mut Transform, &'static mut Visibility)>;
 
 /// Полоски над головой, кольцо под тем, чей ход, и золотое кольцо готовой ульты.
 pub fn refresh_overhead(
@@ -1059,7 +1165,7 @@ pub fn refresh_overhead(
     screen: Res<BattleScreen>,
     mut bars: BarQuery,
     mut texts: Query<(&BarText, &mut Text2d)>,
-    mut overheads: Query<(&Overhead, &mut Visibility)>,
+    mut overheads: Query<(&Overhead, &mut Visibility), Without<ShieldBar>>,
     rings: Query<(&Ring, &MeshMaterial2d<ColorMaterial>)>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
@@ -1125,5 +1231,19 @@ pub fn refresh_overhead(
         if let Some(mut m) = materials.get_mut(&material.0) {
             m.color = color;
         }
+    }
+}
+
+/// Щит — серым сразу за здоровьем; не помещается — сдвигается влево, поверх здоровья.
+pub fn refresh_shield_bars(screen: Res<BattleScreen>, mut shields: ShieldQuery) {
+    let battle = &screen.battle;
+    let hp_frac = |id: UnitId| screen.shown_hp[id.0] as f32 / battle.unit(id).def.stats.max_hp.max(1) as f32;
+    for (bar, mut sprite, mut tf, mut vis) in &mut shields {
+        let max = battle.unit(bar.id).def.stats.max_hp.max(1) as f32;
+        let shield = (screen.shown_shield.get(bar.id.0).copied().unwrap_or(0) as f32 / max).min(1.0);
+        *vis = if shield > 0.0 { Visibility::Inherited } else { Visibility::Hidden };
+        let start = hp_frac(bar.id).min(1.0 - shield);
+        tf.translation.x = bar.left + BAR_WIDTH * start;
+        sprite.custom_size = Some(Vec2::new(BAR_WIDTH * shield, 10.0));
     }
 }

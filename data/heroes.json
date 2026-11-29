@@ -139,7 +139,7 @@
     "ultimate": {
       "name": "Стальная воля",
       "effects": [
-        { "target": "myself", "type": "heal", "percent": 0.2 },
+        { "target": "myself", "type": "shield", "percent": 0.2 },
         { "target": "all_enemies", "type": "damage", "multiplier": 0.8 }
       ]
     }

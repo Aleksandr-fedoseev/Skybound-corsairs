@@ -30,7 +30,9 @@ fn ability_worth(a: &Ability) -> f32 {
             };
             match e.effect {
                 Effect::Damage { multiplier } => multiplier * area,
-                Effect::Heal { percent } => percent * HEAL_WORTH * area,
+                Effect::Heal { percent } | Effect::Shield { percent } => {
+                    percent * HEAL_WORTH * area
+                }
                 _ => 0.0,
             }
         })

@@ -184,6 +184,8 @@ pub struct BattleScreen {
     pub battle: Battle,
     /// Здоровье, которое сейчас видит игрок.
     pub shown_hp: Vec<u32>,
+    /// Щит, который сейчас видит игрок (серым на полоске здоровья, цепи на бойце).
+    pub shown_shield: Vec<u32>,
     pub shown_current: Option<UnitId>,
     pub shown_outcome: Option<Outcome>,
     /// Ветер боя, который видит игрок (меняется событием `WindChanged`).
@@ -231,6 +233,7 @@ impl BattleScreen {
             seed,
             battle,
             shown_hp: Vec::new(),
+            shown_shield: Vec::new(),
             shown_current: None,
             shown_outcome: None,
             shown_wind: None,
@@ -295,6 +298,7 @@ impl BattleScreen {
 
     fn reset_view(&mut self) {
         self.shown_hp = self.battle.units().iter().map(|u| u.hp).collect();
+        self.shown_shield = self.battle.units().iter().map(|u| u.shield).collect();
         self.shown_current = self.battle.current();
         self.shown_outcome = None;
         self.shown_wind = self.battle.wind();
@@ -346,7 +350,11 @@ impl BattleScreen {
                         0.0
                     }
             }
-            Event::Healed { .. } | Event::Advanced { .. } | Event::Delayed { .. } => look.hit_gap,
+            Event::Healed { .. }
+            | Event::Advanced { .. }
+            | Event::Delayed { .. }
+            | Event::Shielded { .. }
+            | Event::ShieldBroken { .. } => look.hit_gap,
             Event::Defeated { .. } => look.defeat_pause,
             Event::WindChanged { .. } => look.broadside_windup,
             // Замах — пауза подольше: игрок успевает понять, что пора жать ульты.
@@ -359,10 +367,19 @@ impl BattleScreen {
     /// Обновить то, что видит игрок, по событию.
     fn apply_shown(&mut self, event: &Event) {
         match *event {
-            Event::Damage { target, amount, .. } => {
+            Event::Damage {
+                target,
+                amount,
+                absorbed,
+                ..
+            } => {
                 let hp = &mut self.shown_hp[target.0];
-                *hp = hp.saturating_sub(amount);
+                *hp = hp.saturating_sub(amount - absorbed);
+                let shield = &mut self.shown_shield[target.0];
+                *shield = shield.saturating_sub(absorbed);
             }
+            Event::Shielded { target, amount, .. } => self.shown_shield[target.0] = amount,
+            Event::ShieldBroken { unit } => self.shown_shield[unit.0] = 0,
             Event::Healed { target, amount, .. } => {
                 let max = self.battle.unit(target).def.stats.max_hp;
                 let hp = &mut self.shown_hp[target.0];

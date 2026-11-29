@@ -78,13 +78,25 @@ pub enum Event {
         kind: AbilityKind,
         name: String,
     },
-    /// `source == None` — урон от залпа корабля.
+    /// `source == None` — урон от залпа корабля. `amount` — весь урон, из него `absorbed`
+    /// принял на себя щит (здоровье теряет `amount − absorbed`).
     Damage {
         source: Option<UnitId>,
         target: UnitId,
         amount: u32,
         weakness: bool,
         crit: bool,
+        absorbed: u32,
+    },
+    /// Цель получила щит; `amount` — его размер теперь.
+    Shielded {
+        source: UnitId,
+        target: UnitId,
+        amount: u32,
+    },
+    /// Щит сбит до нуля.
+    ShieldBroken {
+        unit: UnitId,
     },
     Healed {
         source: UnitId,
@@ -219,6 +231,7 @@ impl Battle {
                     turns_taken: 0,
                     skill_cooldown: 0,
                     charging: None,
+                    shield: 0,
                     def,
                 };
                 unit.action_value = unit.base_action_value();
@@ -653,6 +666,17 @@ impl Battle {
                             amount,
                         });
                     }
+                    Effect::Shield { percent } => {
+                        let unit = &mut self.units[target.0];
+                        let amount = (unit.def.stats.max_hp as f32 * percent * self.damage_scale)
+                            .round() as u32;
+                        unit.shield = unit.shield.max(amount);
+                        events.push(Event::Shielded {
+                            source: actor,
+                            target,
+                            amount: unit.shield,
+                        });
+                    }
                     Effect::Advance { fraction } => {
                         let unit = &mut self.units[target.0];
                         unit.action_value =
@@ -721,7 +745,12 @@ impl Battle {
         let amount = amount.round().max(1.0) as u32;
 
         let unit = &mut self.units[target.0];
-        unit.hp = unit.hp.saturating_sub(amount);
+        // Сначала урон принимает щит, остаток — здоровье.
+        let absorbed = amount.min(unit.shield);
+        let had_shield = unit.shield > 0;
+        unit.shield -= absorbed;
+        let shield_broken = had_shield && unit.shield == 0;
+        unit.hp = unit.hp.saturating_sub(amount - absorbed);
         let (side, alive) = (unit.side, unit.is_alive());
         // Урон по замахивающемуся копится; набралось — замах сорван.
         let mut broken = false;
@@ -747,7 +776,11 @@ impl Battle {
             amount,
             weakness,
             crit,
+            absorbed,
         });
+        if shield_broken {
+            events.push(Event::ShieldBroken { unit: target });
+        }
         if broken {
             events.push(Event::ChargeBroken { unit: target });
         }

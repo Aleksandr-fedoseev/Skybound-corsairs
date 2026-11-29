@@ -16,6 +16,8 @@ const DAMAGE: Color = Color::WHITE;
 const WEAKNESS: Color = Color::srgb(1.0, 0.85, 0.30);
 const BROADSIDE: Color = Color::srgb(1.0, 0.55, 0.20);
 const HEAL: Color = Color::srgb(0.45, 1.0, 0.55);
+/// Щит — серая сталь, как на полоске здоровья.
+const SHIELD_TEXT: Color = Color::srgb(0.80, 0.83, 0.88);
 const SHIFT: Color = Color::srgb(0.70, 0.85, 1.0);
 const BANNER_ULT: Color = Color::srgb(1.0, 0.85, 0.35);
 const SKILL_LABEL: Color = Color::srgb(0.80, 0.93, 1.0);
@@ -319,6 +321,22 @@ pub fn spawn_effects(
                     let arrive = if big { 0.62 } else { MELEE_ARRIVE };
                     seconds = seconds.max(screen.windup(*unit, *kind) / arrive);
                 }
+                // Крюк на цепи: летит из руки на кадре броска, к удару вонзается, потом возвращается.
+                if let Some(spell) = spell.filter(|s| s.hook)
+                    && let Some((home, height, facing)) = models
+                        .iter()
+                        .find(|(m, _)| m.id == *unit)
+                        .map(|(m, _)| (m.home, m.body_h, m.facing))
+                    && let Some((target, target_h)) = focus.and_then(|t| place(&models, t))
+                {
+                    let release = spell.release.unwrap_or(0.0);
+                    let flight = (screen.windup(*unit, *kind) - release).max(0.1);
+                    let [ahead, up] = spell.hand.unwrap_or([0.3, 0.55]);
+                    let hand = home + Vec2::new(facing * height * ahead, height * up);
+                    let aim = target + Vec2::new(0.0, target_h * 0.5);
+                    spawn_hook(&mut commands, &assets, hand, aim, release, flight, height);
+                    seconds = seconds.max(release + flight + HOOK_BACK);
+                }
                 if let Some((shot, home, height, facing)) = shooter
                     && let Some((target, target_h)) = focus.and_then(|t| place(&models, t))
                 {
@@ -406,6 +424,7 @@ pub fn spawn_effects(
                 amount,
                 weakness,
                 crit,
+                ..
             } => {
                 let Some((at, height)) = place(&models, *target) else {
                     continue;
@@ -416,6 +435,8 @@ pub fn spawn_effects(
                     .map(|(p, _)| p)
                     .unwrap_or(Vec2::new(-270.0, -480.0));
                 let dir = (at - from).normalize_or_zero();
+                // Крюк не толкает, а дёргает цель к бросившему.
+                let dir = if screen.spell.as_ref().is_some_and(|s| s.hook) { -dir } else { dir };
                 if let Some((_, mut anim)) = models.iter_mut().find(|(m, _)| m.id == *target) {
                     anim.play(
                         Clip::Hit { dir },
@@ -482,6 +503,35 @@ pub fn spawn_effects(
                     look.float_px,
                     look.pop_scale,
                 );
+            }
+            Event::Shielded { target, amount, .. } => {
+                if let Some((at, height)) = place(&models, *target) {
+                    float(
+                        &mut commands,
+                        head(at, height, 0.0),
+                        format!("щит {amount}"),
+                        SHIELD_TEXT,
+                        DAMAGE_SIZE * 0.85,
+                        look.float_time,
+                        look.float_px,
+                        look.pop_scale,
+                    );
+                }
+            }
+            Event::ShieldBroken { unit } => {
+                if let Some((at, height)) = place(&models, *unit) {
+                    burst(&mut commands, &assets, "impact", at + Vec2::Y * height * 0.5, height * 0.9, 0.0, false, 0.35, 0.4, 0.0);
+                    float(
+                        &mut commands,
+                        head(at, height, 0.0),
+                        "щит сбит".into(),
+                        SHIELD_TEXT,
+                        DAMAGE_SIZE * 0.8,
+                        look.float_time,
+                        look.float_px,
+                        look.pop_scale,
+                    );
+                }
             }
             Event::Healed { target, amount, .. } => {
                 if let Some((at, height)) = place(&models, *target) {
@@ -557,6 +607,124 @@ pub fn fx_delta(time: &Time, screen: &BattleScreen) -> std::time::Duration {
 }
 
 /// Снаряд и вспышка у ствола. Простые формы — это эффекты, а не персонажи.
+/// Крюк Борга на цепи: ждёт в руке, летит к цели, держится миг и тянется обратно.
+#[derive(Component)]
+pub struct HookThrow {
+    delay: f32,
+    out: f32,
+    t: f32,
+    from: Vec2,
+    to: Vec2,
+}
+
+#[derive(Component)]
+pub struct HookTip;
+
+#[derive(Component)]
+pub struct HookChain;
+
+/// Крюк: высота рисунка и толщина цепи (в ростах бойца), сколько держится и возвращается (с).
+const HOOK_SIZE: f32 = 0.32;
+const HOOK_CHAIN: f32 = 0.07;
+const HOOK_HOLD: f32 = 0.08;
+const HOOK_BACK: f32 = 0.3;
+
+fn spawn_hook(commands: &mut Commands, assets: &AssetServer, from: Vec2, to: Vec2, delay: f32, out: f32, height: f32) {
+    let thick = height * HOOK_CHAIN;
+    let hook = Vec2::new(height * HOOK_SIZE * 1056.0 / 1544.0, height * HOOK_SIZE);
+    commands
+        .spawn((
+            HookThrow { delay, out, t: 0.0, from, to },
+            Transform::from_xyz(0.0, 0.0, Z_FLOATING - 1.0),
+            Visibility::Hidden,
+        ))
+        .with_children(|p| {
+            p.spawn((
+                HookChain,
+                Sprite {
+                    image: assets.load("fx/vfx/chain_strip.png"),
+                    custom_size: Some(Vec2::new(1.0, thick)),
+                    image_mode: SpriteImageMode::Tiled {
+                        tile_x: true,
+                        tile_y: false,
+                        stretch_value: thick / 170.0,
+                    },
+                    ..default()
+                },
+                bevy::sprite::Anchor::CENTER_LEFT,
+                Transform::from_xyz(from.x, from.y, 0.0),
+            ));
+            p.spawn((
+                HookTip,
+                Sprite {
+                    image: assets.load("fx/vfx/hook.png"),
+                    custom_size: Some(hook),
+                    ..default()
+                },
+                // Кольцо крюка — у цепи, острие — к цели.
+                bevy::sprite::Anchor(Vec2::new(0.0, 0.42)),
+                Transform::from_xyz(from.x, from.y, 0.01),
+            ));
+        });
+}
+
+type ChainQuery<'w, 's> =
+    Query<'w, 's, (&'static mut Transform, &'static mut Sprite), (With<HookChain>, Without<HookTip>)>;
+
+/// Крюк летит, держится в цели и возвращается; цепь тянется от руки до кольца крюка.
+pub fn animate_hooks(
+    mut commands: Commands,
+    time: Res<Time>,
+    screen: Res<BattleScreen>,
+    mut hooks: Query<(Entity, &mut HookThrow, &mut Visibility, &Children)>,
+    mut tips: Query<&mut Transform, (With<HookTip>, Without<HookChain>)>,
+    mut chains: ChainQuery,
+) {
+    let dt = fx_delta(&time, &screen).as_secs_f32();
+    for (entity, mut hook, mut visible, children) in &mut hooks {
+        if hook.delay > 0.0 {
+            hook.delay -= dt;
+            continue;
+        }
+        *visible = Visibility::Inherited;
+        hook.t += dt;
+        let (out, hold) = (hook.out, hook.out + HOOK_HOLD);
+        let k = if hook.t < out {
+            // Летит с замедлением к концу — бросок тяжёлый.
+            let x = hook.t / out;
+            1.0 - (1.0 - x) * (1.0 - x)
+        } else if hook.t < hold {
+            1.0
+        } else {
+            let x = ((hook.t - hold) / HOOK_BACK).min(1.0);
+            1.0 - x * x
+        };
+        // Летит чуть навесом.
+        let at = hook.from.lerp(hook.to, k) + Vec2::Y * 30.0 * (PI * k).sin() * (hook.t < out) as u8 as f32;
+        let d = at - hook.from;
+        let angle = d.y.atan2(d.x);
+        for child in children.iter() {
+            if let Ok(mut tf) = tips.get_mut(child) {
+                tf.translation.x = at.x;
+                tf.translation.y = at.y;
+                // Верх картинки (кольцо) смотрит назад, к руке.
+                tf.rotation = Quat::from_rotation_z(angle + PI / 2.0);
+            }
+            if let Ok((mut tf, mut sprite)) = chains.get_mut(child) {
+                tf.translation.x = hook.from.x;
+                tf.translation.y = hook.from.y;
+                tf.rotation = Quat::from_rotation_z(angle);
+                if let Some(size) = sprite.custom_size.as_mut() {
+                    size.x = d.length().max(1.0);
+                }
+            }
+        }
+        if hook.t >= hold + HOOK_BACK {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
 /// Полёт снаряда: откуда, куда, через сколько после начала замаха и сколько летит.
 struct ShotPath {
     shot: Shot,

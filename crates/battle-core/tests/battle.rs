@@ -542,3 +542,41 @@ fn power_grows_with_stats_and_area_skills() {
         unit_power(&weak) * 2
     );
 }
+
+#[test]
+fn shield_takes_damage_before_hp_and_breaks() {
+    let mut guard = unit("guard", Element::Steel, 1000, 1, 1000);
+    guard.skill = Some(ability(
+        "Стальная воля",
+        vec![(Target::Myself, Effect::Shield { percent: 0.1 })],
+    ));
+    // Враг бьёт сильно: первый же удар больше щита в 100.
+    let brute = unit("brute", Element::Wind, 100_000, 300, 1);
+    let mut battle = Battle::new(vec![guard], vec![brute], SHIP, 7);
+    battle.set_damage_scale(1.0);
+
+    let events = battle.act(Action::skill(None)).unwrap();
+    assert!(events.contains(&Event::Shielded {
+        source: UnitId(0),
+        target: UnitId(0),
+        amount: 100
+    }));
+    assert_eq!(battle.unit(UnitId(0)).shield, 100);
+
+    let mut events = Vec::new();
+    while !events.iter().any(|e| matches!(e, Event::Damage { target: UnitId(0), .. })) {
+        events.extend(battle.auto_step());
+    }
+    let (amount, absorbed) = events
+        .iter()
+        .find_map(|e| match e {
+            Event::Damage { target: UnitId(0), amount, absorbed, .. } => Some((*amount, *absorbed)),
+            _ => None,
+        })
+        .unwrap();
+    assert!(amount > 100, "удар должен пробить щит: {amount}");
+    assert_eq!(absorbed, 100);
+    assert_eq!(battle.unit(UnitId(0)).shield, 0);
+    assert_eq!(battle.unit(UnitId(0)).hp, 1000 - (amount - absorbed));
+    assert!(events.contains(&Event::ShieldBroken { unit: UnitId(0) }));
+}
