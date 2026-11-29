@@ -274,10 +274,19 @@ pub fn spawn_effects(
                     AbilityKind::Basic => {}
                 }
                 // Рывок к первой цели; к своим (лечение) — короче, к центру поля — если цели нет.
-                let to = focus
-                    .and_then(|t| place(&models, t))
-                    .map(|(at, _)| at)
-                    .unwrap_or(FIELD_CENTER);
+                let stay = screen
+                    .field
+                    .spells
+                    .get(&actor.def.id, *kind)
+                    .is_some_and(|s| s.stay);
+                let to = if stay {
+                    place(&models, *unit).map_or(FIELD_CENTER, |(at, _)| at)
+                } else {
+                    focus
+                        .and_then(|t| place(&models, t))
+                        .map(|(at, _)| at)
+                        .unwrap_or(FIELD_CENTER)
+                };
                 let seconds = match kind {
                     AbilityKind::Basic => look.attack_time,
                     AbilityKind::Skill => look.attack_time * 1.3,
@@ -292,6 +301,20 @@ pub fn spawn_effects(
                 // Ближний бой со своим эффектом (spells.rs): клип растягивается на замах — к удару
                 // боец уже у цели и стоит там, пока эффект бьёт.
                 let spell = screen.field.spells.get(&actor.def.id, *kind);
+                // Клип из ролика идёт своё время: рывок рига растягивается на него, чтобы удар в
+                // кадрах пришёлся на приход к цели (замах — в spells.json).
+                if shooter.is_none()
+                    && let Some(art) = screen.field.animated.get(&actor.def.id)
+                {
+                    let clip = Clip::Attack {
+                        to: Vec2::ZERO,
+                        big,
+                        skill: *kind == AbilityKind::Skill,
+                    };
+                    if let Some(own) = art.clips.get(art.clip_name(clip)).and_then(|c| c.seconds) {
+                        seconds = seconds.max(own);
+                    }
+                }
                 if shooter.is_none() && spell.is_some_and(|s| s.fx.is_some()) {
                     let arrive = if big { 0.62 } else { MELEE_ARRIVE };
                     seconds = seconds.max(screen.windup(*unit, *kind) / arrive);

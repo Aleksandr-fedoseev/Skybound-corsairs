@@ -177,6 +177,9 @@ pub struct AnimatedArt {
     pub clips: HashMap<String, SheetClip>,
 }
 
+/// Толчок рига назад в начале нарисованного поражения (с).
+const DEATH_PUSH_TIME: f32 = 0.25;
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct SheetClip {
     pub row: u32,
@@ -921,7 +924,10 @@ pub fn animate_models(
             }
             Clip::Death => {
                 if death_film {
-                    // Поражение — ролик: падение уже в кадрах, риг только чуть бледнеет к концу.
+                    // Поражение нарисовано позами (отшатнулся → оседает → упал): риг даёт толчок
+                    // назад от удара в начале и чуть бледнеет к концу.
+                    let recoil = (anim.elapsed / DEATH_PUSH_TIME).min(1.0);
+                    offset = Vec2::new(-model.facing * h * 0.05 * (PI * recoil).sin(), 0.0);
                     fade = 1.0 - 0.35 * ease_out(t);
                 } else if flipbook.is_some_and(|b| b.art.clips.contains_key("death")) {
                     // Поражение нарисовано: сперва отшатнулась от удара (поза удара), затем
@@ -988,7 +994,8 @@ pub fn animate_models(
             // Покадровый клип уже «дышит» и шатается: риг не сжимаем в покое и почти не наклоняем.
             // Ключевая поза (один рисунок) живёт за счёт рига — её не трогаем.
             if n > 1 {
-                if anim.clip == Clip::Idle {
+                // Стойку и действие из ролика не сжимаем: присед и замах уже в кадрах.
+                if matches!(anim.clip, Clip::Idle | Clip::Attack { .. }) {
                     scale = Vec2::ONE;
                 }
                 angle *= 0.3;

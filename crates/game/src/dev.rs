@@ -111,10 +111,29 @@ fn play_clip(
             }
             "victory" => anim.play(Clip::Victory, PLAY_EVERY),
             "attack" | "skill" | "ult" => {
-                // Цель — слева, как враг на поле.
-                let to = model.home + Vec2::new(-300.0 * model.facing, 0.0);
                 let (big, skill) = (play.clip == "ult", play.clip == "skill");
-                anim.play(Clip::Attack { to, big, skill }, screen.look.attack_time);
+                let kind = match play.clip.as_str() {
+                    "ult" => battle_core::AbilityKind::Ultimate,
+                    "skill" => battle_core::AbilityKind::Skill,
+                    _ => battle_core::AbilityKind::Basic,
+                };
+                // Цель — впереди и выше, как враг на палубе напротив; «на месте» — без рывка.
+                let stay = screen.field.spells.get(&play.hero, kind).is_some_and(|s| s.stay);
+                let to = if stay {
+                    model.home
+                } else {
+                    model.home + Vec2::new(260.0 * model.facing, 140.0)
+                };
+                let clip = Clip::Attack { to, big, skill };
+                // Как в бою: клип из ролика идёт своё время, рывок рига — столько же.
+                let own = screen
+                    .field
+                    .animated
+                    .get(&play.hero)
+                    .and_then(|art| art.clips.get(art.clip_name(clip)))
+                    .and_then(|c| c.seconds)
+                    .unwrap_or(0.0);
+                anim.play(clip, screen.look.attack_time.max(own));
             }
             "death" => {
                 // Смерть повторяется: сначала поднять бойца.
