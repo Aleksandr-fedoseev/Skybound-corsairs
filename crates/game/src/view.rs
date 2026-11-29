@@ -17,15 +17,47 @@ const HP_ALLY: Color = Color::srgb(0.38, 0.85, 0.45);
 const HP_ENEMY: Color = Color::srgb(0.92, 0.32, 0.30);
 const ENERGY: Color = Color::srgb(0.35, 0.65, 1.0);
 const ACCENT: Color = Color::srgb(1.0, 0.85, 0.35);
-const BROADSIDE: Color = Color::srgb(1.0, 0.55, 0.20);
 const SKILL: Color = Color::srgb(0.55, 0.85, 1.0);
-const BRASS_EDGE: Color = Color::srgb(0.79, 0.59, 0.25);
-const WOOD_DARK: Color = Color::srgb(0.10, 0.07, 0.04);
+/// «Небесный эфир»: детали из tools/sprites/aether_ui.py. Окна под заливку — доли картинки
+/// (x0, x1, y0, y1), сторона — высота/ширина картинки.
+const AETHER: &str = "ui/battle/aether";
+const HP_WINDOW: [f32; 4] = [0.164, 0.836, 0.53, 0.87];
+const GAUGE_WINDOW: [f32; 4] = [0.188, 0.834, 0.35, 0.80];
+const ENERGY_WINDOW: [f32; 4] = [0.125, 0.875, 0.42, 0.85];
+const HP_BAR_H: f32 = 54.0;
+const ORB_W: f32 = 104.0;
+const ORB_ASPECT: f32 = 280.0 / 420.0;
+const GAUGE_W: f32 = 330.0;
+const GAUGE_ASPECT: f32 = 108.0 / 512.0;
+const ENERGY_ASPECT: f32 = 109.0 / 512.0;
+const BUTTON_W: f32 = 84.0;
+const BUTTON_ASPECT: f32 = 179.0 / 254.0;
+/// Карточка героя: ширина рамки, насколько соседние заходят крыльями друг на друга.
+const CARD_W: f32 = 128.0;
+const CARD_OVERLAP: f32 = 30.0;
+const FRAME_ASPECT: f32 = 403.0 / 512.0;
+/// Просвет рамки под портрет: центр (доли ширины и высоты рамки).
+const HOLE: (f32, f32) = (0.498, 0.548);
+/// Поперечник портрета и ширина кристалла — доли ширины рамки. От портрета (192 px) берём
+/// середину без его золотого кольца редкости.
+const PORTRAIT: f32 = 0.565;
+const PORTRAIT_SRC: f32 = 192.0;
+const PORTRAIT_CROP: f32 = 17.0;
+const CRYSTAL: f32 = 0.3;
+const CRYSTAL_ASPECT: f32 = 251.0 / 222.0;
+const BAR_BACK: Color = Color::srgba(0.04, 0.10, 0.20, 0.75);
+const AETHER_FILL: Color = Color::srgb(0.45, 0.88, 1.0);
+const READY_GOLD: Color = Color::srgb(1.0, 0.80, 0.36);
+const DIMMED: Color = Color::srgba(0.45, 0.45, 0.5, 0.6);
+const GLASS_PANEL: Color = Color::srgba(0.05, 0.12, 0.26, 0.82);
+const SILVER: Color = Color::srgb(0.90, 0.88, 0.80);
+/// Герб в окне итога: ширина, высота/ширина картинки, сколько заходит на панель.
+const EMBLEM_W: f32 = 230.0;
+const EMBLEM_ASPECT: f32 = 469.0 / 512.0;
+const EMBLEM_OVERLAP: f32 = 0.22;
 const BRIGHT: Color = Color::srgb(1.0, 0.93, 0.78);
 const TURN_CHIPS: usize = 8;
 const CHIP: f32 = 50.0;
-const ULT_SIZE: f32 = 92.0;
-const SMALL_BUTTON: f32 = 76.0;
 const SKILL_BADGE: f32 = 32.0;
 /// Готовая ульта: портрет пульсирует.
 const READY_PULSE: f32 = 0.06;
@@ -41,7 +73,7 @@ pub fn element_color(element: Element) -> Color {
 }
 
 /// Отступ панели итога боя от верха экрана (под полосами здоровья и очередью ходов).
-const RESULT_TOP: f32 = 140.0;
+const RESULT_TOP: f32 = 96.0;
 
 #[derive(Resource)]
 pub struct Fonts {
@@ -116,6 +148,13 @@ pub struct UltButton(pub UnitId);
 #[derive(Component, Clone, Copy)]
 pub struct UltFill(pub UnitId);
 
+/// Рамка карточки героя (золотая — ульта готова).
+#[derive(Component, Clone, Copy)]
+pub struct UltFrame(pub UnitId);
+
+#[derive(Component, Clone, Copy)]
+pub struct UltPortrait(pub UnitId);
+
 #[derive(Component, Clone, Copy)]
 pub struct UltLabel(pub UnitId);
 
@@ -141,6 +180,10 @@ pub struct ResultOverlay;
 
 #[derive(Component)]
 pub struct ResultText;
+
+/// Герб игры над панелью итога.
+#[derive(Component)]
+pub struct ResultEmblem;
 
 /// Строка под итогом боя: добыча и что открылось (заполняет `menu.rs`).
 #[derive(Component)]
@@ -259,7 +302,7 @@ fn spawn_hud(
                 ..default()
             })
             .with_children(|top| {
-                spawn_squads(top, fonts);
+                spawn_squads(top, assets, fonts);
                 top.spawn((
                     BattleTitle,
                     crate::style::heading(fonts, screen.title(), 20.0, BRIGHT),
@@ -309,25 +352,45 @@ fn spawn_hud(
                 justify_content: JustifyContent::FlexStart,
                 padding: UiRect::top(px(RESULT_TOP)),
                 align_items: AlignItems::Center,
-                row_gap: px(12),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.25)),
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.35)),
             Visibility::Hidden,
             GlobalZIndex(10),
         ))
         .with_children(|overlay| {
+            // Герб игры заходит на стеклянную панель сверху.
+            let emblem_h = EMBLEM_W * EMBLEM_ASPECT;
+            overlay.spawn((
+                ResultEmblem,
+                Node {
+                    width: px(EMBLEM_W),
+                    height: px(emblem_h),
+                    margin: UiRect::bottom(px(-emblem_h * EMBLEM_OVERLAP)),
+                    ..default()
+                },
+                ImageNode::new(assets.load("ui/emblem.png")),
+                ZIndex(1),
+            ));
             overlay
                 .spawn((
                     Node {
                         width: px(470),
-                        padding: UiRect::axes(px(22), px(24)),
+                        padding: UiRect {
+                            left: px(22),
+                            right: px(22),
+                            top: px(emblem_h * EMBLEM_OVERLAP + 4.0),
+                            bottom: px(24),
+                        },
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
                         row_gap: px(10),
+                        border: UiRect::all(px(2)),
+                        border_radius: BorderRadius::all(px(20)),
                         ..default()
                     },
-                    Skin(Look::Tile),
+                    BackgroundColor(GLASS_PANEL),
+                    BorderColor::all(SILVER),
                 ))
                 .with_children(|o| {
                     o.spawn((
@@ -425,34 +488,92 @@ fn spawn_hud(
         });
 }
 
-/// Здоровье отрядов по бокам от значка с номером хода, как в Zero City.
-fn spawn_squads(top: &mut ChildSpawnerCommands, fonts: &Fonts) {
+/// Узел на месте прозрачного окна рамки (`window` — доли картинки: x0, x1, y0, y1).
+fn window_node(window: [f32; 4]) -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        left: percent(window[0] * 100.0),
+        width: percent((window[1] - window[0]) * 100.0),
+        top: percent(window[2] * 100.0),
+        height: percent((window[3] - window[2]) * 100.0),
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        ..default()
+    }
+}
+
+/// Полоса в рамке «эфира»: заливка — в окне рамки, рамка поверх, `top` — что ещё положить сверху
+/// (надпись внутри окна).
+fn framed_bar(
+    parent: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    image: &str,
+    node: Node,
+    window: [f32; 4],
+    fill: impl Bundle,
+    top: impl FnOnce(&mut ChildSpawnerCommands),
+) {
+    parent.spawn((node, Pickable::IGNORE)).with_children(|b| {
+        b.spawn((
+            // Заливка растёт слева направо.
+            Node {
+                overflow: Overflow::clip(),
+                border_radius: BorderRadius::all(px(4)),
+                justify_content: JustifyContent::FlexStart,
+                align_items: AlignItems::Stretch,
+                ..window_node(window)
+            },
+            BackgroundColor(BAR_BACK),
+            Pickable::IGNORE,
+        ))
+        .with_child(fill);
+        b.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                ..default()
+            },
+            ImageNode::new(assets.load(format!("{AETHER}/{image}"))),
+            Pickable::IGNORE,
+        ));
+        top(b);
+    });
+}
+
+fn crystal(element: Element) -> String {
+    let name = match element {
+        Element::Wind => "wind",
+        Element::Lightning => "lightning",
+        Element::Powder => "powder",
+        Element::Steel => "steel",
+        Element::Mist => "mist",
+    };
+    format!("{AETHER}/crystal_{name}.png")
+}
+
+/// Здоровье отрядов в крылатых рамках по бокам от сферы с номером хода.
+fn spawn_squads(top: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts) {
     top.spawn(Node {
         width: percent(100),
         flex_direction: FlexDirection::Row,
         align_items: AlignItems::Center,
-        column_gap: px(6),
         ..default()
     })
     .with_children(|row| {
         let bar = |row: &mut ChildSpawnerCommands, side: Side, color: Color| {
-            row.spawn((
+            framed_bar(
+                row,
+                assets,
+                "hp_bar.png",
                 Node {
                     flex_grow: 1.0,
                     flex_basis: px(0),
-                    height: px(34),
-                    border: UiRect::all(px(2)),
-                    border_radius: BorderRadius::all(px(11)),
-                    overflow: Overflow::clip(),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
+                    height: px(HP_BAR_H),
                     ..default()
                 },
-                BackgroundColor(WOOD_DARK),
-                BorderColor::all(BRASS_EDGE),
-            ))
-            .with_children(|b| {
-                b.spawn((
+                HP_WINDOW,
+                (
                     SquadFill(side),
                     Node {
                         position_type: PositionType::Absolute,
@@ -464,35 +585,41 @@ fn spawn_squads(top: &mut ChildSpawnerCommands, fonts: &Fonts) {
                         ..default()
                     },
                     BackgroundColor(color),
-                ));
-                b.spawn((
-                    SquadText(side),
-                    Text::new(""),
-                    fonts.display(19.0),
-                    TextColor(Color::WHITE),
-                    shadow(),
-                ));
-            });
+                ),
+                |b| {
+                    b.spawn((window_node(HP_WINDOW), Pickable::IGNORE)).with_child((
+                        SquadText(side),
+                        Text::new(""),
+                        fonts.display(15.0),
+                        TextColor(Color::WHITE),
+                        shadow(),
+                    ));
+                },
+            );
         };
         bar(row, Side::Ally, HP_ALLY);
         row.spawn((
             Node {
-                width: px(64),
-                height: px(64),
+                width: px(ORB_W),
+                height: px(ORB_W * ORB_ASPECT),
+                margin: UiRect::horizontal(px(-ORB_W * 0.12)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                border: UiRect::all(px(3)),
-                border_radius: BorderRadius::all(px(32)),
                 ..default()
             },
-            BackgroundColor(WOOD_DARK),
-            BorderColor::all(BRASS_EDGE),
+            ImageNode::new(assets.load(format!("{AETHER}/orb.png"))),
+            ZIndex(1),
         ))
         .with_child((
+            // Тёмная цифра со светлым ореолом: белая на голубом кристалле терялась.
             TurnBadge,
             Text::new(""),
             fonts.display(28.0),
-            TextColor(BRIGHT),
+            TextColor(Color::srgb(0.04, 0.16, 0.34)),
+            TextShadow {
+                offset: Vec2::ZERO,
+                color: Color::srgba(1.0, 1.0, 1.0, 0.9),
+            },
         ));
         bar(row, Side::Enemy, HP_ENEMY);
     });
@@ -534,59 +661,54 @@ fn spawn_bottom(
 ) {
     root.spawn(Node {
         flex_direction: FlexDirection::Column,
-        row_gap: px(6),
+        row_gap: px(2),
         ..default()
     })
     .with_children(|bottom| {
-        // Залп корабля.
+        // Залп корабля: шкала с кристаллами, надпись внутри.
         bottom
             .spawn(Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: px(5),
+                justify_content: JustifyContent::Center,
                 ..default()
             })
             .with_children(|row| {
-                row.spawn(Node {
-                    flex_grow: 1.0,
-                    ..default()
-                });
-                row.spawn((
-                    BroadsideLabel,
-                    Text::new(""),
-                    fonts.display(19.0),
-                    TextColor(BROADSIDE),
-                    shadow(),
-                ));
-                row.spawn((
+                framed_bar(
+                    row,
+                    assets,
+                    "gauge.png",
                     Node {
-                        width: px(170),
-                        height: px(18),
-                        border: UiRect::all(px(2)),
-                        border_radius: BorderRadius::all(px(9)),
-                        overflow: Overflow::clip(),
+                        width: px(GAUGE_W),
+                        height: px(GAUGE_W * GAUGE_ASPECT),
                         ..default()
                     },
-                    BackgroundColor(WOOD_DARK),
-                    BorderColor::all(BRASS_EDGE),
-                ))
-                .with_child((
-                    BroadsideFill,
-                    Node {
-                        width: percent(0),
-                        height: percent(100),
-                        ..default()
+                    GAUGE_WINDOW,
+                    (
+                        BroadsideFill,
+                        Node {
+                            width: percent(0),
+                            height: percent(100),
+                            ..default()
+                        },
+                        BackgroundColor(AETHER_FILL),
+                    ),
+                    |b| {
+                        b.spawn((window_node(GAUGE_WINDOW), Pickable::IGNORE)).with_child((
+                            BroadsideLabel,
+                            Text::new(""),
+                            fonts.display(17.0),
+                            TextColor(Color::WHITE),
+                            shadow(),
+                        ));
                     },
-                    BackgroundColor(BROADSIDE),
-                ));
+                );
             });
 
-        // Портреты ульт и кнопки сбоку.
+        // Карточки героев и стеклянные кнопки сбоку.
         bottom
             .spawn(Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::FlexEnd,
-                column_gap: px(8),
+                padding: UiRect::left(px(CARD_OVERLAP / 2.0)),
                 ..default()
             })
             .with_children(|row| {
@@ -599,7 +721,6 @@ fn spawn_bottom(
                 });
                 row.spawn(Node {
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(6),
                     ..default()
                 })
                 .with_children(|col| {
@@ -607,15 +728,21 @@ fn spawn_bottom(
                         col.spawn((
                             kind,
                             Node {
-                                width: px(SMALL_BUTTON),
-                                height: px(SMALL_BUTTON * 0.7),
+                                width: px(BUTTON_W),
+                                height: px(BUTTON_W * BUTTON_ASPECT),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 ..default()
                             },
-                            Skin(Look::Dark),
+                            ImageNode::new(assets.load(format!("{AETHER}/button.png"))),
                         ))
-                        .with_child((Text::new(""), fonts.display(20.0), TextColor(BRIGHT)))
+                        .with_child((
+                            Text::new(""),
+                            fonts.display(if kind == ButtonKind::Auto { 13.0 } else { 18.0 }),
+                            TextColor(Color::WHITE),
+                            shadow(),
+                            Pickable::IGNORE,
+                        ))
                         .observe(
                             move |_: On<PointerClick>, mut screen: ResMut<BattleScreen>| {
                                 press(&mut screen, kind);
@@ -635,6 +762,7 @@ fn spawn_bottom(
     });
 }
 
+/// Карточка героя: портрет в крылатой рамке, кристалл стихии сверху, энергия ульты под рамкой.
 fn spawn_ult_button(
     row: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -643,42 +771,81 @@ fn spawn_ult_button(
     fonts: &Fonts,
 ) {
     let unit = screen.battle.unit(id);
-    let portrait = format!("ui/hero_{}.png", unit.def.id);
+    let frame_h = CARD_W * FRAME_ASPECT;
+    let d = CARD_W * PORTRAIT;
+    let gem = CARD_W * CRYSTAL;
     row.spawn((
         UltButton(id),
         Node {
+            width: px(CARD_W),
+            margin: UiRect::horizontal(px(-CARD_OVERLAP / 2.0)),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            row_gap: px(2),
             ..default()
         },
         UiTransform::default(),
     ))
     .with_children(|b| {
-        // Медальон героя; энергия — полоской под ним (Bevy режет потомков по
-        // прямоугольнику, а не по кругу, поэтому заливка внутри круга торчала бы углами).
-        // Готовая ульта — золотое кольцо вокруг медальона.
-        b.spawn((
-            Node {
-                width: px(ULT_SIZE),
-                height: px(ULT_SIZE),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                border: UiRect::all(px(3)),
-                border_radius: BorderRadius::all(px(ULT_SIZE / 2.0)),
-                ..default()
-            },
-            ImageNode::new(assets.load(portrait)),
-            BorderColor::all(Color::NONE),
-        ))
-        .with_children(|p| {
+        b.spawn(Node {
+            width: px(CARD_W),
+            height: px(frame_h),
+            ..default()
+        })
+        .with_children(|f| {
+            // Портрет — круг из середины медальона, чуть шире просвета: край уходит под рамку.
+            f.spawn((
+                UltPortrait(id),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(CARD_W * HOLE.0 - d / 2.0),
+                    top: px(frame_h * HOLE.1 - d / 2.0),
+                    width: px(d),
+                    height: px(d),
+                    border_radius: BorderRadius::all(px(d / 2.0)),
+                    ..default()
+                },
+                ImageNode {
+                    rect: Some(Rect::new(
+                        PORTRAIT_CROP,
+                        PORTRAIT_CROP,
+                        PORTRAIT_SRC - PORTRAIT_CROP,
+                        PORTRAIT_SRC - PORTRAIT_CROP,
+                    )),
+                    ..ImageNode::new(assets.load(format!("ui/hero_{}.png", unit.def.id)))
+                },
+                Pickable::IGNORE,
+            ));
+            f.spawn((
+                UltFrame(id),
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(100),
+                    height: percent(100),
+                    ..default()
+                },
+                ImageNode::new(assets.load(format!("{AETHER}/frame.png"))),
+                Pickable::IGNORE,
+            ));
+            // Кристалл стихии поверх голубого гнезда рамки.
+            f.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px((CARD_W - gem) / 2.0),
+                    top: px(-gem * 0.42),
+                    width: px(gem),
+                    height: px(gem * CRYSTAL_ASPECT),
+                    ..default()
+                },
+                ImageNode::new(assets.load(crystal(unit.def.element))),
+                Pickable::IGNORE,
+            ));
             // Через сколько ходов спецатака; «!» — готова.
-            p.spawn((
+            f.spawn((
                 SkillBadge(id),
                 Node {
                     position_type: PositionType::Absolute,
-                    top: px(-10),
-                    right: px(-10),
+                    top: px(frame_h * 0.2),
+                    right: px(CARD_W * 0.13),
                     width: px(SKILL_BADGE),
                     height: px(SKILL_BADGE),
                     justify_content: JustifyContent::Center,
@@ -689,36 +856,40 @@ fn spawn_ult_button(
                 },
                 BackgroundColor(PANEL),
                 BorderColor::all(SKILL),
+                Pickable::IGNORE,
             ))
-            .with_child((Text::new(""), fonts.display(18.0), TextColor(Color::WHITE)));
+            .with_child((Text::new(""), fonts.display(16.0), TextColor(Color::WHITE)));
         });
-        b.spawn((
+        let bar_w = CARD_W * 0.78;
+        framed_bar(
+            b,
+            assets,
+            "energy_bar.png",
             Node {
-                width: px(ULT_SIZE * 0.9),
-                height: px(13),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(5)),
-                overflow: Overflow::clip(),
+                width: px(bar_w),
+                height: px(bar_w * ENERGY_ASPECT),
+                margin: UiRect::top(px(-4)),
                 ..default()
             },
-            BackgroundColor(WOOD_DARK),
-            BorderColor::all(BRASS_EDGE),
-        ))
-        .with_child((
-            UltFill(id),
-            Node {
-                width: percent(0),
-                height: percent(100),
-                ..default()
-            },
-            BackgroundColor(ENERGY),
-        ));
+            ENERGY_WINDOW,
+            (
+                UltFill(id),
+                Node {
+                    width: percent(0),
+                    height: percent(100),
+                    ..default()
+                },
+                BackgroundColor(ENERGY),
+            ),
+            |_| {},
+        );
         b.spawn((
             UltLabel(id),
             Text::new(""),
-            fonts.display(18.0),
+            fonts.display(16.0),
             TextColor(Color::WHITE),
             shadow(),
+            Pickable::IGNORE,
         ));
     })
     .observe(
@@ -749,7 +920,7 @@ fn button_label(screen: &BattleScreen, kind: ButtonKind) -> (String, bool) {
 pub fn refresh_status(
     screen: Res<BattleScreen>,
     mut squad_fill: Query<(&SquadFill, &mut Node), Without<BroadsideFill>>,
-    mut broadside: Query<&mut Node, With<BroadsideFill>>,
+    mut broadside: Query<(&mut Node, &mut BackgroundColor), With<BroadsideFill>>,
     mut texts: ParamSet<(
         Query<(&SquadText, &mut Text)>,
         Query<&mut Text, With<TurnBadge>>,
@@ -780,48 +951,63 @@ pub fn refresh_status(
     for mut text in &mut texts.p2() {
         text.0 = format!("Залп {}%", battle.broadside() * 100 / BROADSIDE_MAX);
     }
-    for mut node in &mut broadside {
+    for (mut node, mut color) in &mut broadside {
         node.width = percent(100.0 * battle.broadside() as f32 / BROADSIDE_MAX as f32);
+        color.0 = if battle.broadside() >= BROADSIDE_MAX {
+            READY_GOLD
+        } else {
+            AETHER_FILL
+        };
     }
 }
 
-/// Портреты ульт: заливка энергии, пульс и золотая рамка готовой ульты, блёклый — выбыл.
+/// Карточки героев: заливка энергии, золотая пульсирующая рамка готовой ульты, блёклый — выбыл.
 #[allow(clippy::type_complexity)]
 pub fn refresh_ult_buttons(
     time: Res<Time>,
     screen: Res<BattleScreen>,
-    mut buttons: Query<(&UltButton, &Children, &mut UiTransform)>,
-    mut frames: Query<(&mut BorderColor, &mut ImageNode), Without<UltFill>>,
+    mut buttons: Query<(&UltButton, &mut UiTransform)>,
+    mut frames: Query<(&UltFrame, &mut ImageNode), Without<UltPortrait>>,
+    mut portraits: Query<(&UltPortrait, &mut ImageNode), Without<UltFrame>>,
     mut fills: Query<(&UltFill, &mut Node, &mut BackgroundColor)>,
     mut labels: Query<(&UltLabel, &mut Text, &mut TextColor)>,
 ) {
     let battle = &screen.battle;
     let pulse = 0.5 + 0.5 * (time.elapsed_secs() * 7.0).sin();
-    for (UltButton(id), children, mut transform) in &mut buttons {
-        let unit = battle.unit(*id);
-        let alive = screen.shown_hp[id.0] > 0;
-        let ready = alive && unit.ultimate_ready() && screen.shown_outcome.is_none();
-        transform.scale = Vec2::splat(if ready {
+    let ready = |id: UnitId| {
+        screen.shown_hp[id.0] > 0
+            && battle.unit(id).ultimate_ready()
+            && screen.shown_outcome.is_none()
+    };
+    for (UltButton(id), mut transform) in &mut buttons {
+        transform.scale = Vec2::splat(if ready(*id) {
             1.0 + READY_PULSE * pulse
         } else {
             1.0
         });
-        if let Some((mut border, mut image)) =
-            children.first().and_then(|&c| frames.get_mut(c).ok())
-        {
-            *border = BorderColor::all(if ready { ACCENT } else { Color::NONE });
-            image.color = if alive {
-                Color::WHITE
-            } else {
-                Color::srgba(0.45, 0.45, 0.5, 0.6)
-            };
-        }
+    }
+    for (UltFrame(id), mut image) in &mut frames {
+        image.color = if screen.shown_hp[id.0] == 0 {
+            DIMMED
+        } else if ready(*id) {
+            // Серебро рамки, умноженное на золото, — золотая рамка; дышит вместе с карточкой.
+            READY_GOLD.mix(&Color::WHITE, 0.35 * pulse)
+        } else {
+            Color::WHITE
+        };
+    }
+    for (UltPortrait(id), mut image) in &mut portraits {
+        image.color = if screen.shown_hp[id.0] > 0 {
+            Color::WHITE
+        } else {
+            DIMMED
+        };
     }
     for (UltFill(id), mut node, mut bg) in &mut fills {
         let unit = battle.unit(*id);
         node.width = percent(100.0 * unit.energy as f32 / ENERGY_MAX as f32);
         bg.0 = if unit.ultimate_ready() {
-            ACCENT.with_alpha(0.55)
+            READY_GOLD
         } else {
             ENERGY
         };
@@ -838,20 +1024,24 @@ pub fn refresh_ult_buttons(
     }
 }
 
-/// Кнопки сбоку и кружки очереди ходов.
+/// Кнопки сбоку (включённая — золотое стекло) и кружки очереди ходов.
 pub fn refresh_controls(
     screen: Res<BattleScreen>,
     assets: Res<AssetServer>,
-    mut buttons: Query<(&ButtonKind, &Children, &mut Skin)>,
-    mut chips: Query<(&TurnChip, &mut ImageNode)>,
+    mut buttons: Query<(&ButtonKind, &Children, &mut ImageNode), Without<TurnChip>>,
+    mut chips: Query<(&TurnChip, &mut ImageNode), Without<ButtonKind>>,
     mut texts: Query<&mut Text>,
 ) {
     let battle = &screen.battle;
-    for (kind, children, mut skin) in &mut buttons {
+    for (kind, children, mut image) in &mut buttons {
         let (label, on) = button_label(&screen, *kind);
-        let look = if on { Look::Go } else { Look::Dark };
-        if skin.0 != look {
-            skin.0 = look;
+        let handle = assets.load(if on {
+            format!("{AETHER}/button_on.png")
+        } else {
+            format!("{AETHER}/button.png")
+        });
+        if image.image != handle {
+            image.image = handle;
         }
         if let Some(mut text) = children.first().and_then(|&c| texts.get_mut(c).ok()) {
             text.0 = label;
@@ -886,11 +1076,13 @@ pub fn refresh_controls(
     }
 }
 
-/// Итог боя поверх экрана.
+/// Итог боя поверх экрана: при поражении герб серый.
+#[allow(clippy::type_complexity)]
 pub fn refresh_result(
     screen: Res<BattleScreen>,
     mut overlay: Query<&mut Visibility, With<ResultOverlay>>,
     mut result: Query<(&mut Text, &mut TextColor), With<ResultText>>,
+    mut emblem: Query<&mut ImageNode, With<ResultEmblem>>,
 ) {
     let finished = screen.shown_outcome;
     for mut vis in &mut overlay {
@@ -912,6 +1104,13 @@ pub fn refresh_result(
             }
             None => {}
         }
+    }
+    for mut image in &mut emblem {
+        image.color = if finished == Some(Outcome::Defeat) {
+            Color::srgb(0.45, 0.47, 0.55)
+        } else {
+            Color::WHITE
+        };
     }
 }
 
