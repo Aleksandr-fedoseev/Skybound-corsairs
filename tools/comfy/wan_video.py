@@ -31,6 +31,7 @@ HOST = os.environ.get("COMFY_URL", "http://192.168.0.116:8188")
 WORKFLOW = "/api/userdata/workflows%2Fwan22_i2v_api.json"
 # Узлы workflow, которые меняем (см. отчёт с ПК).
 N_IMAGE, N_PROMPT, N_SIZE, N_SEED, N_OUT = "1", "3", "6", "13", "16"
+N_HIGH, N_LOW = "13", "14"  # два прохода: high noise — первая половина шагов, low — вторая
 
 
 def prompt(unit: str, clip: str) -> str:
@@ -80,6 +81,8 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--size", default="480x848", help="ширина×высота, кратно 16")
     ap.add_argument("--length", type=int, default=81, help="кадров, 4k+1 (16 кадров/с)")
+    ap.add_argument("--text", help="своя подсказка вместо video_prompts.json (Wan лучше понимает короткие)")
+    ap.add_argument("--steps", type=int, default=4, help="шагов всего (чётное; больше — лучше и дольше)")
     a = ap.parse_args()
 
     ref = ROOT / "art/2d" / a.unit / "video/ref.png"
@@ -87,7 +90,10 @@ def main():
     wf = json.loads(request(HOST + WORKFLOW))
     w, h = (int(v) for v in a.size.split("x"))
     wf[N_IMAGE]["inputs"]["image"] = upload(ref)
-    wf[N_PROMPT]["inputs"]["text"] = prompt(a.unit, a.clip)
+    wf[N_PROMPT]["inputs"]["text"] = a.text or prompt(a.unit, a.clip)
+    half = a.steps // 2
+    wf[N_HIGH]["inputs"].update(steps=a.steps, end_at_step=half)
+    wf[N_LOW]["inputs"].update(steps=a.steps, start_at_step=half, end_at_step=a.steps)
     wf[N_SIZE]["inputs"].update(width=w, height=h, length=a.length)
     wf[N_SEED]["inputs"]["noise_seed"] = a.seed
     wf[N_OUT]["inputs"]["filename_prefix"] = f"wan22/{a.unit}_{a.clip}"
