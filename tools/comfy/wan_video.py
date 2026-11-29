@@ -32,6 +32,8 @@ WORKFLOW = "/api/userdata/workflows%2Fwan22_i2v_api.json"
 # Узлы workflow, которые меняем (см. отчёт с ПК).
 N_IMAGE, N_PROMPT, N_SIZE, N_SEED, N_OUT = "1", "3", "6", "13", "16"
 N_HIGH, N_LOW = "13", "14"  # два прохода: high noise — первая половина шагов, low — вторая
+N_UNET_HIGH, N_LORA_HIGH, N_SHIFT_HIGH = "7", "8", "9"
+N_UNET_LOW, N_LORA_LOW, N_SHIFT_LOW = "10", "11", "12"
 
 
 def prompt(unit: str, clip: str) -> str:
@@ -83,6 +85,9 @@ def main():
     ap.add_argument("--length", type=int, default=81, help="кадров, 4k+1 (16 кадров/с)")
     ap.add_argument("--text", help="своя подсказка вместо video_prompts.json (Wan лучше понимает короткие)")
     ap.add_argument("--steps", type=int, default=4, help="шагов всего (чётное; больше — лучше и дольше)")
+    ap.add_argument("--no-lora", action="store_true",
+                    help="без ускоряющей LoRA Lightx2v: лучше слушается подсказки (с --steps 20, --cfg 3.5), в разы дольше")
+    ap.add_argument("--cfg", type=float, default=1.0, help="1 — с LoRA; без неё 3–4 (работает и отрицательная подсказка)")
     a = ap.parse_args()
 
     ref = ROOT / "art/2d" / a.unit / "video/ref.png"
@@ -91,6 +96,13 @@ def main():
     w, h = (int(v) for v in a.size.split("x"))
     wf[N_IMAGE]["inputs"]["image"] = upload(ref)
     wf[N_PROMPT]["inputs"]["text"] = a.text or prompt(a.unit, a.clip)
+    if a.no_lora:
+        # LoRA (узлы 8 и 11) выпадают: модели идут прямо в ModelSamplingSD3.
+        wf[N_SHIFT_HIGH]["inputs"]["model"] = [N_UNET_HIGH, 0]
+        wf[N_SHIFT_LOW]["inputs"]["model"] = [N_UNET_LOW, 0]
+        del wf[N_LORA_HIGH], wf[N_LORA_LOW]
+    for n in (N_HIGH, N_LOW):
+        wf[n]["inputs"]["cfg"] = a.cfg
     half = a.steps // 2
     wf[N_HIGH]["inputs"].update(steps=a.steps, end_at_step=half)
     wf[N_LOW]["inputs"].update(steps=a.steps, start_at_step=half, end_at_step=a.steps)

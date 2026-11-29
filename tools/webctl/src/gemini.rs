@@ -84,7 +84,8 @@ fn new_request(b: &mut Bidi, tool: &str, refs: &[PathBuf], text: &str, secs: u64
     if b.eval(&is_916)? != "true" {
         click(b, "text:Aspect ratio")?;
         let item = "[...document.querySelectorAll('input-companion-item, gem-menu-item, [role=menuitem], [role=menuitemradio], [role=option]')]";
-        wait(b, &format!("{item}.some(e => e.offsetParent && e.innerText.trim() === '9:16')"), 10)?;
+        // У картинок пункт «9:16», у видео — «Portrait (9:16)».
+        wait(b, &format!("{item}.some(e => e.offsetParent && e.innerText.includes('9:16'))"), 10)?;
         settle();
         click(b, "text:9:16")?;
         settle();
