@@ -66,10 +66,12 @@ pub struct Bundle {
     pub figureheads: u32,
     /// Копия героя на выбор.
     pub copies: u32,
+    /// Сундук на Склад.
+    pub chest: Option<crate::chests::ChestDrop>,
 }
 
 impl Bundle {
-    fn fields(&self) -> [(u32, &'static str); 11] {
+    fn fields(&self) -> [(u32, &'static str); 12] {
         [
             (self.silver, "серебра"),
             (self.planks, "досок"),
@@ -82,6 +84,7 @@ impl Bundle {
             (self.supplies, "припасов"),
             (self.figureheads, "носовые фигуры"),
             (self.copies, "копия героя"),
+            (self.chest.map_or(0, |c| c.n), "сундук"),
         ]
     }
 
@@ -107,6 +110,7 @@ impl Bundle {
         .into_iter()
         .filter(|(n, _)| *n > 0)
         .map(|(n, kind)| (kind, n))
+        .chain(crate::chests::ChestDrop::item(self.chest))
         .collect()
     }
 
@@ -125,6 +129,7 @@ impl Bundle {
             supplies: m(self.supplies),
             figureheads: m(self.figureheads),
             copies: self.copies,
+            chest: self.chest,
         }
     }
 
@@ -142,6 +147,9 @@ impl Bundle {
             supplies: self.supplies * k,
             figureheads: self.figureheads * k,
             copies: self.copies * k,
+            chest: self
+                .chest
+                .map(|c| crate::chests::ChestDrop { n: c.n * k, ..c }),
         }
     }
 
@@ -191,6 +199,7 @@ impl Bundle {
         p.storm_cores += self.storm_cores;
         p.supplies += self.supplies;
         p.figureheads += self.figureheads;
+        crate::chests::ChestDrop::put(self.chest, p);
     }
 }
 
@@ -227,6 +236,7 @@ pub struct Prize {
     pub doubloons: u32,
     pub storm_cores: u32,
     pub supplies: u32,
+    pub chest: Option<crate::chests::ChestDrop>,
 }
 
 impl Prize {
@@ -239,6 +249,7 @@ impl Prize {
         ]
         .into_iter()
         .filter(|(_, n)| *n > 0)
+        .chain(crate::chests::ChestDrop::item(self.chest))
         .collect()
     }
 }
@@ -382,6 +393,10 @@ impl StormEvent {
             profile.doubloons += m.reward.doubloons;
             profile.storm_cores += m.reward.storm_cores;
             profile.supplies += m.reward.supplies;
+            crate::chests::ChestDrop::put(m.reward.chest, profile);
+            if let Some((icon, n)) = crate::chests::ChestDrop::item(m.reward.chest) {
+                sum = sum.gain(icon, n as i64);
+            }
             sum = sum
                 .gain("charts", m.reward.charts as i64)
                 .gain("doubloons", m.reward.doubloons as i64)

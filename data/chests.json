@@ -1,0 +1,63 @@
+{
+  "chests": [
+    {
+      "id": "voyage",
+      "name": "Сундук похода",
+      "from": "Новые этапы глав, за босса главы — больше",
+      "gear": 1,
+      "rarity": [75, 22, 3],
+      "bonus": { "silver": 150, "details": 5 }
+    },
+    {
+      "id": "contracts",
+      "name": "Сундук контрактов",
+      "from": "Все контракты дня выполнены",
+      "gear": 1,
+      "rarity": [80, 18, 2],
+      "bonus": { "silver": 100 }
+    },
+    {
+      "id": "expedition",
+      "name": "Походный сундук",
+      "from": "Долгие экспедиции",
+      "gear": 1,
+      "rarity": [70, 25, 5],
+      "bonus": { "details": 10 }
+    },
+    {
+      "id": "abyss",
+      "name": "Сундук Бездны",
+      "from": "Каждый 5-й этаж Бездны облаков",
+      "gear": 1,
+      "rarity": [55, 37, 8],
+      "bonus": { "details": 15 }
+    },
+    {
+      "id": "ruins",
+      "name": "Сундук Руин",
+      "from": "Залы стражей в Руинах",
+      "gear": 1,
+      "rarity": [55, 35, 10],
+      "bonus": { "details": 20 }
+    },
+    {
+      "id": "arena",
+      "name": "Сундук Арены",
+      "from": "Конец недели Арены — чем выше лига, тем больше",
+      "gear": 2,
+      "rarity": [40, 45, 15],
+      "bonus": { "details": 25, "doubloons": 20 }
+    },
+    {
+      "id": "event",
+      "name": "Сундук ивента",
+      "from": "Последний порог ивента недели",
+      "gear": 2,
+      "rarity": [25, 50, 25],
+      "bonus": { "details": 30, "storm_cores": 1 }
+    }
+  ],
+  "stage_chests": 1,
+  "boss_chests": 3,
+  "abyss_every": 5
+}

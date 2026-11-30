@@ -67,6 +67,9 @@ pub struct RewardRule {
     pub charts: u32,
     pub boss_figureheads: u32,
     pub last_doubloons: u32,
+    /// Сундуков Руин за зал стража.
+    #[serde(default)]
+    pub boss_chests: u32,
 }
 
 impl RuinsData {
@@ -121,6 +124,11 @@ impl RuinsData {
                 r.last_doubloons
             } else {
                 0
+            },
+            chest: if def.boss.is_some() {
+                crate::chests::ChestDrop::new(crate::chests::Chest::Ruins, r.boss_chests)
+            } else {
+                None
             },
             ..default()
         }

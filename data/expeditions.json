@@ -19,7 +19,10 @@
       "heroes": 2,
       "reward": {
         "ether": 60,
-        "planks": 80
+        "planks": 80,
+        "chest": {
+          "kind": "expedition"
+        }
       }
     },
     {
@@ -31,7 +34,10 @@
         "planks": 150,
         "charts": 2,
         "figureheads": 1,
-        "details": 40
+        "details": 40,
+        "chest": {
+          "kind": "expedition"
+        }
       }
     }
   ]

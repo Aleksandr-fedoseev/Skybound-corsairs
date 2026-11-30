@@ -505,6 +505,145 @@ def save(name, im):
     print("  ", name, im.size)
 
 
+# Сундуки по источнику (решение #126): цвет корпуса, оковки, эмблемы.
+CHESTS = {
+    "voyage": ((150, 96, 52), (90, 92, 100), (90, 160, 220)),
+    "contracts": ((196, 150, 92), (120, 84, 44), (190, 50, 40)),
+    "expedition": ((70, 120, 74), (120, 84, 44), (226, 190, 110)),
+    "abyss": ((92, 56, 130), (200, 205, 215), (190, 140, 255)),
+    "ruins": ((120, 124, 120), (170, 120, 60), (90, 220, 210)),
+    "arena": ((170, 40, 36), (232, 182, 70), (240, 230, 220)),
+    "event": ((44, 64, 120), (210, 160, 70), (255, 226, 90)),
+}
+
+
+def chest_icon(kind, size=96):
+    """Временный сундук: корпус, крышка-полукруг, оковки, замок и эмблема своего цвета."""
+    body, band, mark = CHESTS[kind]
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    edge = tuple(int(c * 0.45) for c in body)
+    lid = tuple(min(255, int(c * 1.15)) for c in body)
+    w = s // 28
+    # Тень под сундуком.
+    d.ellipse((s * .1, s * .84, s * .9, s * .96), fill=(0, 0, 0, 70))
+    d.rounded_rectangle((s * .1, s * .44, s * .9, s * .88), s // 22, fill=body, outline=edge, width=w)
+    d.pieslice((s * .1, s * .14, s * .9, s * .74), 180, 360, fill=lid, outline=edge, width=w)
+    d.rectangle((s * .1, s * .42, s * .9, s * .48), fill=band, outline=edge, width=w // 2)
+    for x in (.2, .74):
+        d.rectangle((s * x, s * .2, s * (x + .07), s * .88), fill=band)
+    if kind == "contracts":
+        # Бечёвка крест-накрест и сургуч.
+        d.line((s * .1, s * .3, s * .9, s * .86), fill=(150, 110, 60), width=w)
+        d.line((s * .9, s * .3, s * .1, s * .86), fill=(150, 110, 60), width=w)
+    d.rounded_rectangle((s * .42, s * .4, s * .58, s * .6), s // 40, fill=band, outline=edge, width=w // 2)
+    d.ellipse((s * .47, s * .47, s * .53, s * .53), fill=edge)
+    # Эмблема на крышке.
+    cx, cy = s * .5, s * .29
+    if kind == "voyage":
+        d.polygon([(cx, cy - s * .09), (cx + s * .03, cy), (cx, cy + s * .09), (cx - s * .03, cy)], fill=mark)
+        d.polygon([(cx - s * .09, cy), (cx, cy - s * .03), (cx + s * .09, cy), (cx, cy + s * .03)], fill=mark)
+    elif kind == "event":
+        d.polygon([(cx + s * .03, cy - s * .11), (cx - s * .05, cy + s * .01), (cx, cy + s * .01),
+                   (cx - s * .03, cy + s * .11), (cx + s * .06, cy - s * .02), (cx + s * .01, cy - s * .02)], fill=mark)
+    elif kind == "arena":
+        d.line((cx - s * .08, cy - s * .08, cx + s * .08, cy + s * .08), fill=mark, width=w)
+        d.line((cx + s * .08, cy - s * .08, cx - s * .08, cy + s * .08), fill=mark, width=w)
+    elif kind == "ruins":
+        d.ellipse((cx - s * .07, cy - s * .07, cx + s * .07, cy + s * .07), outline=mark, width=w)
+        d.line((cx, cy - s * .04, cx, cy + s * .04), fill=mark, width=w // 2)
+    elif kind == "abyss":
+        d.arc((cx - s * .08, cy - s * .07, cx + s * .08, cy + s * .07), 200, 520, fill=mark, width=w)
+        d.ellipse((cx - s * .025, cy - s * .025, cx + s * .025, cy + s * .025), fill=mark)
+    elif kind == "expedition":
+        d.rounded_rectangle((cx - s * .14, cy - s * .025, cx + s * .14, cy + s * .025), s // 60, fill=mark, outline=edge, width=w // 2)
+    else:
+        d.ellipse((cx - s * .045, cy - s * .045, cx + s * .045, cy + s * .045), fill=mark)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def gear_icon(kind, size=96):
+    """Временные иконки слотов снаряжения, классов героев и Склада."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 28
+    dark = (50, 34, 22)
+    steel, brass = (200, 208, 220), (214, 164, 70)
+
+    def saber(flip=False, hilt=(140, 40, 34)):
+        pts = [(.18, .86), (.24, .9), (.86, .22), (.86, .1), (.74, .14)]
+        if flip:
+            pts = [(1 - x, y) for x, y in pts]
+        d.polygon([(s * x, s * y) for x, y in pts], fill=steel, outline=dark)
+        hx, hy = (.26, .8) if not flip else (.74, .8)
+        d.ellipse((s * (hx - .09), s * (hy - .09), s * (hx + .09), s * (hy + .09)), outline=brass, width=w)
+        ex, ey = (.12, .94) if not flip else (.88, .94)
+        d.line((s * hx, s * hy, s * ex, s * ey), fill=hilt, width=w * 2)
+
+    if kind == "gear_weapon":
+        saber(hilt=(90, 58, 30))
+    elif kind == "gear_coat":
+        pts = [(.3, .1), (.42, .1), (.5, .3), (.58, .1), (.7, .1), (.9, .3), (.82, .48), (.74, .42),
+               (.76, .92), (.24, .92), (.26, .42), (.18, .48), (.1, .3)]
+        d.polygon([(s * x, s * y) for x, y in pts], fill=(44, 62, 112), outline=dark)
+        d.line((s * .5, s * .3, s * .5, s * .92), fill=dark, width=w // 2)
+        for y in (.42, .56, .7):
+            d.ellipse((s * .53, s * y, s * .59, s * (y + .06)), fill=brass)
+        for x in (.12, .78):
+            d.rectangle((s * x, s * .38, s * (x + .1), s * .46), fill=brass)
+    elif kind == "gear_boots":
+        for dx in (0, .3):
+            pts = [(.14 + dx, .12), (.36 + dx, .12), (.36 + dx, .7), (.5 + dx, .76), (.5 + dx, .9), (.1 + dx, .9), (.14 + dx, .66)]
+            d.polygon([(s * x, s * y) for x, y in pts], fill=(124, 80, 46), outline=dark)
+            d.rectangle((s * (.14 + dx), s * .4, s * (.36 + dx), s * .46), fill=brass)
+            d.rectangle((s * (.12 + dx), s * .12, s * (.38 + dx), s * .2), fill=(96, 60, 34))
+    elif kind == "gear_charm":
+        d.arc((s * .28, s * .02, s * .72, s * .5), 200, 340, fill=brass, width=w)
+        d.ellipse((s * .2, s * .3, s * .8, s * .9), fill=brass, outline=dark, width=w)
+        d.polygon([(s * .5, s * .38), (s * .66, s * .6), (s * .5, s * .82), (s * .34, s * .6)], fill=(95, 211, 201), outline=(30, 120, 115))
+        d.ellipse((s * .42, s * .48, s * .5, s * .56), fill=(220, 255, 250))
+    elif kind == "class_tank":
+        # Гербовый щит: латунная кайма, сталь, латунная полоса крест-накрест.
+        outer = [(.12, .1), (.88, .1), (.88, .46), (.5, .94), (.12, .46)]
+        inner = [(.2, .17), (.8, .17), (.8, .45), (.5, .84), (.2, .45)]
+        d.polygon([(s * x, s * y) for x, y in outer], fill=brass, outline=dark)
+        d.polygon([(s * x, s * y) for x, y in inner], fill=(150, 160, 175))
+        d.rectangle((s * .45, s * .17, s * .55, s * .8), fill=brass)
+        d.rectangle((s * .2, s * .36, s * .8, s * .45), fill=brass)
+    elif kind == "class_damage":
+        saber()
+        saber(flip=True)
+    elif kind == "class_support":
+        for side in (-1, 1):
+            cx = s * (.5 + side * .3)
+            d.ellipse((cx - s * .16, s * .36, cx + s * .16, s * .58), fill=(245, 245, 250), outline=(150, 160, 175), width=w // 2)
+        d.rectangle((s * .42, s * .08, s * .58, s * .3), fill=(200, 230, 225), outline=dark, width=w // 2)
+        d.rectangle((s * .4, s * .06, s * .6, s * .12), fill=(140, 96, 56))
+        d.ellipse((s * .24, s * .26, s * .76, s * .92), fill=(110, 220, 120), outline=dark, width=w)
+        d.ellipse((s * .34, s * .4, s * .46, s * .52), fill=(230, 255, 230))
+    elif kind == "icon_hold":
+        d.rounded_rectangle((s * .1, s * .46, s * .9, s * .9), s // 22, fill=(150, 96, 52), outline=dark, width=w)
+        d.polygon([(s * .1, s * .46), (s * .2, s * .1), (s * .9, s * .1), (s * .9, s * .46)], fill=(120, 76, 40), outline=dark)
+        for x, y in ((.3, .4), (.45, .36), (.6, .4), (.38, .46), (.53, .45), (.68, .46)):
+            d.ellipse((s * (x - .08), s * (y - .06), s * (x + .08), s * (y + .06)), fill=(246, 200, 80), outline=(150, 100, 20), width=w // 2)
+        for x in (.2, .74):
+            d.rectangle((s * x, s * .46, s * (x + .07), s * .9), fill=(90, 92, 100))
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def loot_icons():
+    """Сундуки, слоты снаряжения, классы и Склад: `python3 tools/make_ui.py loot`."""
+    for kind in CHESTS:
+        save(f"icon_chest_{kind}.png", chest_icon(kind))
+    for kind in ("gear_weapon", "gear_coat", "gear_boots", "gear_charm"):
+        save(f"icon_{kind}.png", gear_icon(kind))
+    for kind in ("tank", "damage", "support"):
+        save(f"class_{kind}.png", gear_icon(f"class_{kind}"))
+    save("icon_hold.png", gear_icon("icon_hold"))
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     save("card.png", parchment())
@@ -535,4 +674,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["loot"]:
+        OUT.mkdir(parents=True, exist_ok=True)
+        loot_icons()
+    else:
+        main()
+        loot_icons()

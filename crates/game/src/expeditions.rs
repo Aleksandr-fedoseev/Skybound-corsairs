@@ -41,6 +41,7 @@ pub struct Loot {
     pub charts: u32,
     pub figureheads: u32,
     pub details: u32,
+    pub chest: Option<crate::chests::ChestDrop>,
 }
 
 impl Loot {
@@ -55,6 +56,7 @@ impl Loot {
         ]
         .into_iter()
         .filter(|(_, n)| *n > 0)
+        .chain(crate::chests::ChestDrop::item(self.chest))
         .collect()
     }
 
@@ -67,6 +69,7 @@ impl Loot {
             (self.charts, "лоции"),
             (self.details, "деталей"),
             (self.figureheads, "носовая фигура"),
+            (self.chest.map_or(0, |c| c.n), "сундук"),
         ] {
             if n > 0 {
                 parts.push(format!("+{n} {name}"));
@@ -324,6 +327,7 @@ fn act(
         p.charts += loot.charts;
         p.figureheads += loot.figureheads;
         p.details += loot.details;
+        crate::chests::ChestDrop::put(loot.chest, p);
         toast.show(&format!("Экспедиция вернулась: {}", loot.line()));
         sfx.write(Sfx("coin"));
     } else {

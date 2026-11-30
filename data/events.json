@@ -49,7 +49,10 @@
         "damage": 10000,
         "reward": {
           "storm_cores": 3,
-          "charts": 2
+          "charts": 2,
+          "chest": {
+            "kind": "event"
+          }
         }
       }
     ]
@@ -241,7 +244,10 @@
         ],
         "reward": {
           "doubloons": 60,
-          "storm_cores": 1
+          "storm_cores": 1,
+          "chest": {
+            "kind": "event"
+          }
         }
       }
     ]
@@ -442,7 +448,10 @@
         "reward": {
           "doubloons": 80,
           "storm_cores": 2,
-          "figureheads": 1
+          "figureheads": 1,
+          "chest": {
+            "kind": "event"
+          }
         },
         "flagship": "Адмиральский флагман"
       }

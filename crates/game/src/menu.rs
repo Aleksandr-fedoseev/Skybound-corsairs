@@ -118,6 +118,9 @@ pub struct Profile {
     /// Лучшая сила отряда за всё время — для таблицы капитанов.
     #[serde(default)]
     pub best_power: u32,
+    /// Неоткрытые сундуки по видам (`chests.rs`).
+    #[serde(default)]
+    pub chests: std::collections::BTreeMap<crate::chests::Chest, u32>,
 }
 
 /// Старые сохранения без припасов получают стартовый запас.
@@ -142,6 +145,7 @@ impl Profile {
             supplies_regen: 0.0,
             supplies_pending: 0.0,
             best_power: 0,
+            chests: Default::default(),
         }
     }
 }
@@ -336,6 +340,11 @@ struct MenuView<'w> {
         Res<'w, crate::arena::ArenaData>,
         Res<'w, crate::arena::Arena>,
     ),
+    storage: (
+        Res<'w, crate::storage::StorageOpen>,
+        Res<'w, crate::chests::ChestData>,
+        Res<'w, crate::chests::Opened>,
+    ),
 }
 
 fn spawn_menu(mut commands: Commands, view: MenuView) {
@@ -475,6 +484,7 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 shipyard_button(r, fonts);
                 crate::help::corner(r, fonts, "ship", 148.0, 33.0);
                 crate::ladder::button(r, assets, fonts);
+                crate::storage::button(r, assets, fonts, profile.chests.values().sum());
             });
             slide(root, Vec2::new(0.0, 200.0), false, |r| {
                 voyage(r, fonts, next, done)
@@ -524,6 +534,21 @@ fn build(commands: &mut Commands, view: &MenuView) {
             bottom_nav(root, assets, fonts, Screen::Menu);
             if view.settings.1.0 {
                 crate::settings::panel(root, fonts, &view.settings.0);
+            } else if let Some(tab) = view.storage.0.0 {
+                crate::storage::panel(
+                    root,
+                    assets,
+                    fonts,
+                    crate::storage::StorageView {
+                        tab,
+                        chests: &view.storage.1,
+                        opened: &view.storage.2,
+                        gear_data: &view.gear_data,
+                        gear: &view.gear,
+                        profile,
+                        data: &screen.data,
+                    },
+                );
             } else if let Some(tab) = view.ladder.1.0 {
                 let (data, _, arena_data, arena) = &view.ladder;
                 let rows = match tab {
@@ -2375,6 +2400,7 @@ fn count_victory(
     supply: Res<crate::supplies::SupplyData>,
     ruins: (Res<crate::ruins::RuinsData>, ResMut<crate::ruins::Ruins>),
     arena: (Res<crate::arena::ArenaData>, ResMut<crate::arena::Arena>),
+    chest_data: Res<crate::chests::ChestData>,
 ) {
     let (abyss_data, mut abyss) = abyss;
     let (ruins_data, mut ruins) = ruins;
@@ -2477,7 +2503,12 @@ fn count_victory(
                 p.doubloons += r.doubloons;
                 p.figureheads += r.figureheads;
                 p.details += r.details;
+                let chest = chest_data.abyss(floor);
+                crate::chests::ChestDrop::put(chest, p);
+                let (chest_icon, chests) =
+                    crate::chests::ChestDrop::item(chest).unwrap_or(("chest_abyss", 0));
                 Summary::new(format!("Этаж {floor} пройден!"))
+                    .gain(chest_icon, chests as i64)
                     .gain("silver", r.silver as i64)
                     .gain("journals", r.journals as i64)
                     .gain("details", r.details as i64)
@@ -2529,11 +2560,19 @@ fn count_victory(
             );
             let (reward, percent, cost, wins) = (win.reward, win.percent, win.cost, win.wins);
             deeds.write(Deed("win"));
+            let chest = if first {
+                chest_data.stage(&screen.data.stages[screen.stage].id)
+            } else {
+                None
+            };
             if first {
                 story.0.push(screen.data.stages[screen.stage].id.clone());
                 progress.cleared += 1;
                 spoils.profile.doubloons += data.first_clear_doubloons;
+                crate::chests::ChestDrop::put(chest, &mut spoils.profile);
             }
+            let (chest_icon, chests) =
+                crate::chests::ChestDrop::item(chest).unwrap_or(("chest_voyage", 0));
             let stages = &screen.data.stages;
             let line = match stages.get(progress.cleared) {
                 Some(stage) if first => format!("Открыт этап «{}»", stage.name),
@@ -2552,6 +2591,7 @@ fn count_victory(
                         0
                     },
                 )
+                .gain(chest_icon, chests as i64)
                 .gain("supplies", -(cost as i64));
             if percent < 100 {
                 sum = sum.chip(format!("повтор: {percent}% добычи"), Tone::Info);

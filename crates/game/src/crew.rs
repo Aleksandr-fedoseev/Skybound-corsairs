@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use battle_core::{Effect, Element, Role, UnitDef};
 use bevy::prelude::*;
-use game_data::{GameData, HeroDef};
+use game_data::{GameData, HeroClass, HeroDef};
 use serde::{Deserialize, Serialize};
 
 use crate::Screen;
@@ -434,6 +434,14 @@ impl Roster {
 #[derive(Resource, Default)]
 pub(crate) struct Selected(pub Option<String>);
 
+/// Фильтр сетки героев по классу (решение #125); `None` — все.
+#[derive(Resource, Default)]
+struct ClassFilter(Option<HeroClass>);
+
+/// Открытое окно умения в карточке героя: 0 — атака, 1 — умение, 2 — ульта.
+#[derive(Resource, Default)]
+struct SkillOpen(Option<usize>);
+
 /// Экран надо собрать заново: уровень вырос или отряд изменился.
 #[derive(Resource, Default)]
 struct CrewDirty(bool);
@@ -487,6 +495,8 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Formation>()
         .init_resource::<Dragging>()
         .init_resource::<CrewTab>()
+        .init_resource::<ClassFilter>()
+        .init_resource::<SkillOpen>()
         .add_systems(OnEnter(Screen::Crew), spawn_crew)
         .add_systems(OnExit(Screen::Crew), |mut f: ResMut<Formation>| {
             *f = Formation::default()
@@ -587,6 +597,8 @@ struct CabinView<'w> {
     gear: Res<'w, Gear>,
     gear_data: Res<'w, GearData>,
     tab: Res<'w, CrewTab>,
+    filter: Res<'w, ClassFilter>,
+    skill_open: Res<'w, SkillOpen>,
     formation: Res<'w, Formation>,
     exps: Res<'w, crate::expeditions::Expeditions>,
 }
@@ -599,8 +611,8 @@ enum CrewTab {
     Gear,
 }
 
-/// Надетый предмет: id, описание, цена усиления (серебро, детали), достиг ли предела.
-type WornItem = (u32, String, (u32, u32), bool);
+/// Надетый предмет: id, описание, цена усиления (серебро, детали), достиг ли предела, редкость.
+type WornItem = (u32, String, (u32, u32), bool, usize);
 
 /// Снаряжение героя для вкладки.
 struct GearInfo {
@@ -627,6 +639,7 @@ fn gear_info(view: &CabinView, profile: &Profile, hero: &str) -> GearInfo {
                         data.describe(item),
                         data.enhance_cost(item),
                         item.level >= data.enhance.max,
+                        item.rarity,
                     )
                 });
                 (slot.name.clone(), item)
@@ -771,7 +784,16 @@ fn build(
                     &format!("Экипаж · отряд {}/{}", roster.team.len(), crew.team_size),
                     56.0,
                 );
-                hero_grid(root, assets, fonts, data, roster, crew, power);
+                hero_grid(
+                    root,
+                    assets,
+                    fonts,
+                    data,
+                    roster,
+                    crew,
+                    power,
+                    cabin.filter.0,
+                );
                 crate::help::corner(root, fonts, "crew", 60.0, 12.0);
                 bottom_nav(root, assets, fonts, Screen::Crew);
                 spawn_toast(root, fonts);
@@ -789,6 +811,7 @@ fn build(
                         .map_err(|e| e.clone()),
                 );
                 let gear = gear_info(cabin, profile, &hero.id);
+                let skill_open = cabin.skill_open.0;
                 let cabin = cabin_info(cabin, roster, data, &hero.id);
                 details(
                     root,
@@ -802,6 +825,7 @@ fn build(
                     cabin,
                     gear,
                     power.hero(&hero.id),
+                    skill_open,
                 );
             }
             // Лента героев над нижней панелью: тап — выбрать.
@@ -845,10 +869,12 @@ fn hero_grid(
     roster: &Roster,
     crew: &CrewData,
     power: &PowerInfo,
+    filter: Option<HeroClass>,
 ) {
+    class_filter_row(root, assets, fonts, filter);
     root.spawn(Node {
         position_type: PositionType::Absolute,
-        top: px(112),
+        top: px(158),
         left: px(10),
         right: px(10),
         flex_wrap: FlexWrap::Wrap,
@@ -858,7 +884,12 @@ fn hero_grid(
     })
     .with_children(|grid| {
         // В сетке — только команда; кто придёт позже, сказано строкой ниже.
-        for hero in data.heroes.iter().filter(|h| roster.owns(&h.id)) {
+        for hero in data
+            .heroes
+            .iter()
+            .filter(|h| roster.owns(&h.id))
+            .filter(|h| filter.is_none_or(|c| h.class == c))
+        {
             hero_tile(grid, assets, fonts, hero, roster, power.hero(&hero.id));
         }
     });
@@ -878,7 +909,7 @@ fn hero_grid(
         root.spawn((
             Node {
                 position_type: PositionType::Absolute,
-                top: px(714),
+                top: px(760),
                 left: px(10),
                 right: px(10),
                 padding: UiRect::axes(px(16), px(8)),
@@ -899,7 +930,7 @@ fn hero_grid(
     root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            top: px(614),
+            top: px(660),
             left: px(10),
             right: px(10),
             height: px(92),
@@ -1422,11 +1453,34 @@ fn hero_tile(
             ))
             .with_child(style::heading(fonts, "в отряде", 11.0, Color::WHITE));
         }
+        // Значок класса в тёмном кружке — читается на любом фоне стихии.
+        t.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(4),
+                right: px(4),
+                width: px(36),
+                height: px(36),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::MAX,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.08, 0.05, 0.03, 0.85)),
+            BorderColor::all(Color::srgb(0.72, 0.55, 0.26)),
+            Pickable::IGNORE,
+        ))
+        .with_child(class_icon(assets, hero.class, 26.0));
     });
     pressable(&mut tile);
     tile.observe(
-        move |_: On<PointerClick>, mut selected: ResMut<Selected>, mut dirty: ResMut<CrewDirty>| {
+        move |_: On<PointerClick>,
+              mut selected: ResMut<Selected>,
+              mut skill: ResMut<SkillOpen>,
+              mut dirty: ResMut<CrewDirty>| {
             selected.0 = Some(id.clone());
+            skill.0 = None;
             dirty.0 = true;
         },
     );
@@ -1449,8 +1503,12 @@ fn back_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
     back.with_child(style::heading(fonts, "« Экипаж", 16.0, BRIGHT));
     pressable(&mut back);
     back.observe(
-        |_: On<PointerClick>, mut selected: ResMut<Selected>, mut dirty: ResMut<CrewDirty>| {
+        |_: On<PointerClick>,
+         mut selected: ResMut<Selected>,
+         mut skill: ResMut<SkillOpen>,
+         mut dirty: ResMut<CrewDirty>| {
             selected.0 = None;
+            skill.0 = None;
             dirty.0 = true;
         },
     );
@@ -1512,8 +1570,12 @@ fn roster_chip(
     });
     pressable(&mut chip);
     chip.observe(
-        move |_: On<PointerClick>, mut selected: ResMut<Selected>, mut dirty: ResMut<CrewDirty>| {
+        move |_: On<PointerClick>,
+              mut selected: ResMut<Selected>,
+              mut skill: ResMut<SkillOpen>,
+              mut dirty: ResMut<CrewDirty>| {
             selected.0 = Some(id.clone());
+            skill.0 = None;
             dirty.0 = true;
         },
     );
@@ -1532,6 +1594,7 @@ fn details(
     cabin: CabinInfo,
     gear: GearInfo,
     hero_power: u32,
+    skill_open: Option<usize>,
 ) {
     let (merge_to, merge_info) = merge;
     let level = roster.level(&hero.id);
@@ -1572,7 +1635,7 @@ fn details(
                     row.spawn(text(fonts, hero.title.clone(), false, 13.0, MUTED));
                 });
             tabs_row(panel, fonts, gear.tab);
-            gear_tab(panel, fonts, gear);
+            gear_tab(panel, assets, fonts, gear);
             cabin_row(panel, fonts, cabin);
         });
         return;
@@ -1724,22 +1787,26 @@ fn details(
                     }
                 });
             }
-            card.spawn((
-                Node {
-                    margin: UiRect::top(px(4)),
-                    ..default()
-                },
-                text(
-                    fonts,
-                    format!(
-                        "{} · {}",
-                        role_label(hero.role),
-                        element_label(hero.element)
-                    ),
-                    false,
-                    13.0,
-                    INK_SOFT,
+            card.spawn(Node {
+                margin: UiRect::top(px(6)),
+                column_gap: px(6),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn(class_icon(assets, hero.class, 28.0));
+                row.spawn(style::ink(fonts, hero.class.label(), 19.0, INK));
+            });
+            card.spawn(text(
+                fonts,
+                format!(
+                    "{} · {}",
+                    role_label(hero.role),
+                    element_label(hero.element)
                 ),
+                false,
+                13.0,
+                INK_SOFT,
             ));
         });
         if owned {
@@ -1790,6 +1857,10 @@ fn details(
             col.spawn(text(fonts, line, false, 12.0, color));
         }
     });
+
+    if let Some(i) = skill_open {
+        skill_popup(root, assets, fonts, crew, roster, profile, hero, owned, i);
+    }
 }
 
 fn tabs_row(panel: &mut ChildSpawnerCommands, fonts: &Fonts, tab: CrewTab) {
@@ -1831,18 +1902,18 @@ fn tabs_row(panel: &mut ChildSpawnerCommands, fonts: &Fonts, tab: CrewTab) {
 }
 
 /// Вкладка «Снаряжение»: четыре слота, усиление, «Надеть лучшее» и «Снять всё».
-fn gear_tab(panel: &mut ChildSpawnerCommands, fonts: &Fonts, info: GearInfo) {
+fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, info: GearInfo) {
     panel.spawn(text(
         fonts,
         format!(
-            "Деталей {} · предметов на складе {} · создать — в Мастерской на корабле",
+            "Деталей {} · предметов на складе {} · новые — из сундуков (Склад на главной) и Мастерской",
             info.details, info.stock
         ),
         false,
         12.0,
         MUTED,
     ));
-    for (name, item) in info.slots {
+    for (slot, (name, item)) in info.slots.into_iter().enumerate() {
         panel
             .spawn((
                 Node {
@@ -1854,6 +1925,42 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, fonts: &Fonts, info: GearInfo) {
                 Skin(Look::Parchment),
             ))
             .with_children(|row| {
+                // Иконка слота в рамке цвета редкости (пустой слот — блёклый).
+                row.spawn((
+                    Node {
+                        width: px(44),
+                        height: px(44),
+                        flex_shrink: 0.0,
+                        border: UiRect::all(px(2)),
+                        border_radius: BorderRadius::all(px(8)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BackgroundColor(
+                        item.as_ref()
+                            .map_or(Color::srgba(0.0, 0.0, 0.0, 0.15), |i| {
+                                crate::storage::rarity_color(i.4).with_alpha(0.35)
+                            }),
+                    ),
+                    BorderColor::all(item.as_ref().map_or(Color::srgba(0.3, 0.2, 0.1, 0.4), |i| {
+                        crate::storage::rarity_color(i.4)
+                    })),
+                ))
+                .with_child((
+                    Node {
+                        width: px(34),
+                        height: px(34),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                    ImageNode {
+                        image: assets
+                            .load(format!("ui/icon_{}.png", crate::storage::SLOT_ICONS[slot])),
+                        color: Color::WHITE.with_alpha(if item.is_some() { 1.0 } else { 0.35 }),
+                        ..default()
+                    },
+                ));
                 row.spawn(Node {
                     flex_grow: 1.0,
                     flex_shrink: 1.0,
@@ -1864,7 +1971,7 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, fonts: &Fonts, info: GearInfo) {
                     c.spawn(text(fonts, name, true, 13.0, INK));
                     let line = item
                         .as_ref()
-                        .map_or("пусто".to_string(), |(_, d, _, _)| d.clone());
+                        .map_or("пусто".to_string(), |(_, d, _, _, _)| d.clone());
                     c.spawn(text(
                         fonts,
                         line,
@@ -1873,7 +1980,7 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, fonts: &Fonts, info: GearInfo) {
                         if item.is_some() { INK_GOOD } else { INK_SOFT },
                     ));
                 });
-                if let Some((id, _, (silver, details), maxed)) = item {
+                if let Some((id, _, (silver, details), maxed, _)) = item {
                     let label = if maxed {
                         "предел".to_string()
                     } else {
@@ -1945,7 +2052,7 @@ fn hero_gear_act(
         HeroGear::Best => {
             gear.equip_best(&hero, &data);
             if gear.worn_by(&hero).iter().all(|s| s.is_none()) {
-                toast.show("Надеть нечего — создайте снаряжение в Мастерской");
+                toast.show("Надеть нечего — откройте сундуки на Складе или создайте в Мастерской");
             } else {
                 sfx.write(Sfx("done"));
             }
@@ -2292,13 +2399,307 @@ fn skills_row(
                 );
             }
         });
-        if owned {
-            pressable(&mut slot);
-            slot.observe(move |_: On<PointerClick>, mut commands: Commands| {
+        // Тап — окно умения: что делает и кнопка улучшения.
+        pressable(&mut slot);
+        slot.observe(
+            move |_: On<PointerClick>,
+                  mut open: ResMut<SkillOpen>,
+                  mut dirty: ResMut<CrewDirty>| {
+                open.0 = Some(i);
+                dirty.0 = true;
+            },
+        );
+    }
+}
+
+/// Значок класса героя (`ui/class_<id>.png`).
+fn class_icon(assets: &AssetServer, class: HeroClass, size: f32) -> impl Bundle {
+    (
+        Node {
+            width: px(size),
+            height: px(size),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        ImageNode::new(assets.load(format!("ui/class_{}.png", class.id()))),
+        Pickable::IGNORE,
+    )
+}
+
+/// Фильтр сетки героев: все или один класс.
+fn class_filter_row(
+    root: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    on: Option<HeroClass>,
+) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        top: px(108),
+        left: px(10),
+        right: px(10),
+        column_gap: px(6),
+        ..default()
+    })
+    .with_children(|row| {
+        let options = std::iter::once(None).chain(HeroClass::ALL.map(Some));
+        for class in options {
+            let mut b = row.spawn((
+                Node {
+                    height: px(40),
+                    flex_grow: 1.0,
+                    column_gap: px(4),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Skin(if class == on {
+                    Look::TabOn
+                } else {
+                    Look::TabOff
+                }),
+            ));
+            b.with_children(|c| {
+                if let Some(class) = class {
+                    c.spawn(class_icon(assets, class, 26.0));
+                }
+                c.spawn(style::heading(
+                    fonts,
+                    class.map_or("Все", |c| c.label()),
+                    15.0,
+                    PARCHMENT,
+                ));
+            });
+            pressable(&mut b);
+            b.observe(
+                move |_: On<PointerClick>,
+                      mut filter: ResMut<ClassFilter>,
+                      mut dirty: ResMut<CrewDirty>| {
+                    filter.0 = class;
+                    dirty.0 = true;
+                },
+            );
+        }
+    });
+}
+
+/// Окно умения: кольцо, имя, когда срабатывает, что делает (числа с уровнем умения и звёздами),
+/// что даст следующий уровень и кнопка улучшения.
+#[allow(clippy::too_many_arguments)]
+fn skill_popup(
+    root: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    crew: &CrewData,
+    roster: &Roster,
+    profile: &Profile,
+    hero: &HeroDef,
+    owned: bool,
+    i: usize,
+) {
+    use crate::skill_text::{self, Kind};
+    let kind = Kind::from_index(i);
+    let levels = roster.skills(&hero.id);
+    let level = levels[i];
+    let stars = roster.stars(&hero.id);
+    let cap = crew.skill_cap(stars);
+    let lvl = roster.level(&hero.id);
+    let pick = |u: &UnitDef| -> battle_core::Ability {
+        match kind {
+            Kind::Basic => u.basic.clone(),
+            Kind::Skill => u.skill.clone().expect("у героя есть умение"),
+            Kind::Ultimate => u.ultimate.clone().expect("у героя есть ульта"),
+        }
+    };
+    let now = pick(&crew.hero_unit(hero, lvl, stars, levels));
+    let mut up = levels;
+    up[i] += 1;
+    let next = pick(&crew.hero_unit(hero, lvl, stars, up));
+    let now_lines = skill_text::lines(&now);
+    let next_lines: Vec<String> = skill_text::lines(&next)
+        .into_iter()
+        .zip(&now_lines)
+        .filter(|(n, c)| n != *c)
+        .map(|(n, _)| n)
+        .chain(
+            (next.cooldown < now.cooldown)
+                .then(|| format!("Срабатывает чаще: на каждом {}-м ходу", next.cooldown)),
+        )
+        .collect();
+    let (charts, silver) = crew.skill_cost(level);
+    let can = owned && level < cap && profile.charts >= charts && profile.silver >= silver;
+
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(300),
+            left: px(18),
+            right: px(18),
+            padding: UiRect::axes(px(20), px(18)),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(8),
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::all(px(14)),
+            ..default()
+        },
+        Skin(Look::Tile),
+        GlobalZIndex(12),
+    ))
+    .with_children(|p| {
+        p.spawn(Node {
+            column_gap: px(12),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn((
+                Node {
+                    width: px(64),
+                    height: px(64),
+                    flex_shrink: 0.0,
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                ImageNode::new(assets.load(format!("ui/skill_{}_{i}.png", hero.id))),
+            ));
+            row.spawn(Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                flex_direction: FlexDirection::Column,
+                ..default()
+            })
+            .with_children(|c| {
+                c.spawn(style::heading(fonts, now.name.clone(), 21.0, BRIGHT));
+                c.spawn(text(
+                    fonts,
+                    if owned {
+                        format!("ур. {level} из {cap}")
+                    } else {
+                        "ур. 1".to_string()
+                    },
+                    true,
+                    13.0,
+                    GOLD,
+                ));
+            });
+            let mut close = row.spawn((
+                Node {
+                    width: px(40),
+                    height: px(36),
+                    flex_shrink: 0.0,
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Skin(Look::Dark),
+            ));
+            close.with_child(style::heading(fonts, "×", 22.0, PARCHMENT));
+            pressable(&mut close);
+            close.observe(
+                |_: On<PointerClick>, mut open: ResMut<SkillOpen>, mut dirty: ResMut<CrewDirty>| {
+                    open.0 = None;
+                    dirty.0 = true;
+                },
+            );
+        });
+        p.spawn(text(
+            fonts,
+            skill_text::when(kind, &now),
+            false,
+            13.0,
+            MUTED,
+        ));
+        for line in &now_lines {
+            effect_line(p, fonts, line, PARCHMENT);
+        }
+        if owned && level < cap && !next_lines.is_empty() {
+            p.spawn((
+                Node {
+                    margin: UiRect::top(px(4)),
+                    ..default()
+                },
+                style::heading(fonts, format!("На ур. {}", level + 1), 14.0, BETTER),
+            ));
+            for line in &next_lines {
+                effect_line(p, fonts, line, BETTER);
+            }
+        }
+        if !owned {
+            return;
+        }
+        p.spawn(Node {
+            margin: UiRect::top(px(6)),
+            column_gap: px(10),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|row| {
+            if level >= cap {
+                row.spawn(text(
+                    fonts,
+                    "Потолок умений — поднимите звёзды героя",
+                    false,
+                    13.0,
+                    MUTED,
+                ));
+                return;
+            }
+            let mut b = row.spawn((
+                Node {
+                    height: px(44),
+                    padding: UiRect::horizontal(px(18)),
+                    column_gap: px(10),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Skin(if can { Look::Go } else { Look::Off }),
+            ));
+            b.with_children(|c| {
+                c.spawn(style::heading(fonts, "Улучшить", 16.0, Color::WHITE));
+                style::costs(
+                    c,
+                    assets,
+                    fonts,
+                    &[("charts", charts), ("silver", silver)],
+                    12.0,
+                    Color::WHITE,
+                );
+            });
+            pressable(&mut b);
+            b.observe(move |_: On<PointerClick>, mut commands: Commands| {
                 commands.run_system_cached_with(upgrade_skill, i);
             });
-        }
-    }
+        });
+    });
+}
+
+/// Строка эффекта с золотой точкой слева (в шрифте нет «•»).
+fn effect_line(p: &mut ChildSpawnerCommands, fonts: &Fonts, line: &str, color: Color) {
+    p.spawn(Node {
+        column_gap: px(8),
+        align_items: AlignItems::Center,
+        ..default()
+    })
+    .with_children(|row| {
+        row.spawn((
+            Node {
+                width: px(7),
+                height: px(7),
+                flex_shrink: 0.0,
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(GOLD),
+        ));
+        row.spawn((
+            Node {
+                flex_shrink: 1.0,
+                ..default()
+            },
+            text(fonts, line, false, 15.0, color),
+        ));
+    });
 }
 
 /// Повысить умение героя из карточки за лоции и серебро.

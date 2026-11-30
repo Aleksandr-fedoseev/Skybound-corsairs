@@ -17,6 +17,8 @@ pub struct HeroDef {
     /// Короткое прозвище для карточки героя.
     pub title: String,
     pub role: Role,
+    /// Класс для игрока: танк, урон или поддержка (решение #125). На бой не влияет.
+    pub class: HeroClass,
     pub element: Element,
     pub base_stats: Stats,
     /// Прибавка к характеристикам за каждый уровень после первого.
@@ -24,6 +26,36 @@ pub struct HeroDef {
     pub basic: Ability,
     pub skill: Ability,
     pub ultimate: Ability,
+}
+
+/// Класс героя: значок в карточке и фильтр в Экипаже.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeroClass {
+    Tank,
+    Damage,
+    Support,
+}
+
+impl HeroClass {
+    pub const ALL: [HeroClass; 3] = [HeroClass::Tank, HeroClass::Damage, HeroClass::Support];
+
+    /// Имя картинки значка: `ui/class_<id>.png`.
+    pub fn id(self) -> &'static str {
+        match self {
+            HeroClass::Tank => "tank",
+            HeroClass::Damage => "damage",
+            HeroClass::Support => "support",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            HeroClass::Tank => "Танк",
+            HeroClass::Damage => "Урон",
+            HeroClass::Support => "Поддержка",
+        }
+    }
 }
 
 impl HeroDef {

@@ -41,6 +41,7 @@ pub struct Reward {
     pub journals: u32,
     pub charts: u32,
     pub supplies: u32,
+    pub chest: Option<crate::chests::ChestDrop>,
 }
 
 impl Reward {
@@ -55,6 +56,7 @@ impl Reward {
         ]
         .into_iter()
         .filter(|(_, n)| *n > 0)
+        .chain(crate::chests::ChestDrop::item(self.chest))
         .collect()
     }
 
@@ -67,6 +69,7 @@ impl Reward {
             (self.journals, "журналов"),
             (self.charts, "лоций"),
             (self.supplies, "припасов"),
+            (self.chest.map_or(0, |c| c.n), "сундук"),
         ] {
             if n > 0 {
                 parts.push(format!("+{n} {name}"));
@@ -424,6 +427,7 @@ fn claim_reward(
     spoils.profile.doubloons += reward.doubloons;
     spoils.profile.charts += reward.charts;
     spoils.profile.supplies += reward.supplies;
+    crate::chests::ChestDrop::put(reward.chest, &mut spoils.profile);
     toast.show(&format!("Контракт выполнен: {}", reward.line()));
     sfx.write(Sfx("coin"));
     rebuild.0 = true;
