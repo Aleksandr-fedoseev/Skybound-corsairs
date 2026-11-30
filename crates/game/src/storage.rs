@@ -1,16 +1,18 @@
-//! Склад: сундуки, всё снаряжение и все ресурсы в одном месте (решение #126).
+//! Склад — инвентарь (решение #126): сундуки, снаряжение, предметы и ресурсы.
 //!
-//! Открывается кнопкой слева на главной (под Верфью); красная точка — есть неоткрытые сундуки.
-//! Вкладки: «Сундуки» — открыть по одному или все сразу, что выпало — карточками сверху;
+//! Открывается кнопкой слева на главной (под Верфью); красная цифра — неоткрытые сундуки.
+//! Вкладки: «Сундуки» — только те, что есть, открытие показывает `chest_reveal.rs`;
 //! «Снаряжение» — склад предметов (кто носит, усиление), разбор лишнего;
-//! «Ресурсы» — всё, что не помещается в верхнюю полосу.
+//! «Предметы» — вербовочные листы, журналы, лоции, носовые фигуры;
+//! «Ресурсы» — то, чего нет в верхней полосе главной (там серебро, припасы, дублоны).
 
 use battle_core::Rng;
 use bevy::prelude::*;
 use game_data::GameData;
 
 use crate::audio::Sfx;
-use crate::chests::{Chest, ChestData, Opened};
+use crate::chest_reveal::ChestReveal;
+use crate::chests::{Chest, ChestData};
 use crate::gear::{Gear, GearData, Item};
 use crate::menu::{MUTED, MenuRebuild, PARCHMENT, Profile, RED_DOT, Toast, pressable, text};
 use crate::save::now;
@@ -25,8 +27,13 @@ pub struct StorageOpen(pub Option<Tab>);
 pub enum Tab {
     Chests,
     Gear,
+    Items,
     Resources,
 }
+
+/// Выбранный сундук на вкладке «Сундуки».
+#[derive(Resource, Default)]
+pub struct StoragePick(pub Option<Chest>);
 
 /// Порядок сундуков на Складе: от частых к редким.
 const ORDER: [Chest; 7] = [
@@ -42,14 +49,12 @@ const ORDER: [Chest; 7] = [
 /// Иконки слотов снаряжения по порядку из `data/gear.json`.
 pub const SLOT_ICONS: [&str; 4] = ["gear_weapon", "gear_coat", "gear_boots", "gear_charm"];
 
-/// Сколько выпавших предметов показать над сундуками (два ряда).
-const OPENED_SHOWN: usize = 10;
-
 /// Сколько предметов видно на вкладке «Снаряжение» (5 в ряд).
 const GEAR_SHOWN: usize = 30;
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<StorageOpen>();
+    app.init_resource::<StorageOpen>()
+        .init_resource::<StoragePick>();
     #[cfg(feature = "dev")]
     app.add_systems(Update, dev_chests_key.run_if(in_state(crate::Screen::Menu)));
 }
@@ -135,7 +140,9 @@ pub fn button(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fon
 pub struct StorageView<'a> {
     pub tab: Tab,
     pub chests: &'a ChestData,
-    pub opened: &'a Opened,
+    pub pick: Option<Chest>,
+    /// Вместимость Трюма: доски и эфир.
+    pub cap: (u32, u32),
     pub gear_data: &'a GearData,
     pub gear: &'a Gear,
     pub profile: &'a Profile,
@@ -171,6 +178,7 @@ pub fn panel(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
             let chests: u32 = v.profile.chests.values().sum();
             tab_button(row, fonts, Tab::Chests, v.tab, "Сундуки", chests);
             tab_button(row, fonts, Tab::Gear, v.tab, "Снаряжение", 0);
+            tab_button(row, fonts, Tab::Items, v.tab, "Предметы", 0);
             tab_button(row, fonts, Tab::Resources, v.tab, "Ресурсы", 0);
             row.spawn(Node {
                 flex_grow: 1.0,
@@ -181,7 +189,8 @@ pub fn panel(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
         match v.tab {
             Tab::Chests => chests_tab(p, assets, fonts, &v),
             Tab::Gear => gear_tab(p, assets, fonts, &v),
-            Tab::Resources => resources_tab(p, assets, fonts, v.profile),
+            Tab::Items => items_tab(p, assets, fonts, v.profile),
+            Tab::Resources => resources_tab(p, assets, fonts, v.profile, v.cap),
         }
     });
 }
@@ -197,7 +206,7 @@ fn tab_button(
     let mut b = row.spawn((
         Node {
             height: px(40),
-            padding: UiRect::horizontal(px(12)),
+            padding: UiRect::horizontal(px(9)),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
@@ -205,7 +214,7 @@ fn tab_button(
         Skin(if tab == on { Look::TabOn } else { Look::TabOff }),
     ));
     b.with_children(|c| {
-        c.spawn(style::heading(fonts, label, 15.0, PARCHMENT));
+        c.spawn(style::heading(fonts, label, 14.0, PARCHMENT));
         if badge > 0 {
             c.spawn((
                 Node {
@@ -247,69 +256,108 @@ fn close_button(row: &mut ChildSpawnerCommands, fonts: &Fonts) {
     close.with_child(style::heading(fonts, "×", 22.0, PARCHMENT));
     pressable(&mut close);
     close.observe(
-        |_: On<PointerClick>,
-         mut open: ResMut<StorageOpen>,
-         mut opened: ResMut<Opened>,
-         mut rebuild: ResMut<MenuRebuild>| {
+        |_: On<PointerClick>, mut open: ResMut<StorageOpen>, mut rebuild: ResMut<MenuRebuild>| {
             open.0 = None;
-            *opened = Opened::default();
             rebuild.0 = true;
         },
     );
 }
 
-/// Сундуки: что выпало (если только что открывали), потом все виды — какие есть и откуда берутся.
+/// Сундуки: сеткой только те, что есть; под сеткой — выбранный: что внутри и кнопки открытия.
 fn chests_tab(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, v: &StorageView) {
-    if !v.opened.items.is_empty() || !v.opened.bonus.is_empty() {
-        p.spawn((
-            Node {
-                padding: UiRect::axes(px(10), px(8)),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(6),
-                border_radius: BorderRadius::all(px(10)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.95, 0.76, 0.31, 0.16)),
-        ))
-        .with_children(|card| {
-            card.spawn(style::heading(fonts, "Из сундука", 15.0, PARCHMENT));
-            card.spawn(Node {
-                column_gap: px(6),
-                row_gap: px(6),
-                flex_wrap: FlexWrap::Wrap,
-                ..default()
-            })
-            .with_children(|row| {
-                for id in v.opened.items.iter().take(OPENED_SHOWN) {
-                    if let Some(item) = v.gear.item(*id) {
-                        item_card(row, assets, fonts, v, item);
-                    }
-                }
-            });
-            if v.opened.items.len() > OPENED_SHOWN {
-                card.spawn(text(
-                    fonts,
-                    format!(
-                        "и ещё {} — во вкладке «Снаряжение»",
-                        v.opened.items.len() - OPENED_SHOWN
-                    ),
-                    false,
-                    12.0,
-                    MUTED,
-                ));
-            }
-            if !v.opened.bonus.is_empty() {
-                style::costs(card, assets, fonts, &v.opened.bonus, 14.0, Color::WHITE);
-            }
-        });
+    let owned: Vec<(Chest, u32)> = ORDER
+        .into_iter()
+        .filter_map(|k| v.profile.chests.get(&k).map(|n| (k, *n)))
+        .filter(|(_, n)| *n > 0)
+        .collect();
+    if owned.is_empty() {
+        p.spawn(text(
+            fonts,
+            "Сундуков нет — их дают новые этапы глав, активности, Арена и ивенты",
+            false,
+            13.0,
+            MUTED,
+        ));
+        return;
     }
-    for kind in ORDER {
-        let have = v.profile.chests.get(&kind).copied().unwrap_or(0);
-        chest_row(p, assets, fonts, v.chests, kind, have);
-    }
+    let pick = v
+        .pick
+        .filter(|k| owned.iter().any(|(o, _)| o == k))
+        .unwrap_or(owned[0].0);
+    p.spawn(Node {
+        column_gap: px(10),
+        row_gap: px(10),
+        flex_wrap: FlexWrap::Wrap,
+        ..default()
+    })
+    .with_children(|grid| {
+        for (kind, n) in &owned {
+            chest_cell(grid, assets, fonts, *kind, *n, *kind == pick);
+        }
+    });
+    let have = owned
+        .iter()
+        .find(|(k, _)| *k == pick)
+        .map_or(0, |(_, n)| *n);
+    chest_details(p, assets, fonts, v.chests, pick, have);
 }
 
-fn chest_row(
+/// Клетка сундука: иконка и сколько их; выбранная — в золотой рамке.
+fn chest_cell(
+    grid: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    kind: Chest,
+    n: u32,
+    picked: bool,
+) {
+    let mut cell = grid.spawn((
+        Node {
+            width: px(108),
+            height: px(108),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            border: UiRect::all(px(3)),
+            border_radius: BorderRadius::all(px(14)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(
+            0.0,
+            0.0,
+            0.0,
+            if picked { 0.35 } else { 0.22 },
+        )),
+        BorderColor::all(if picked {
+            Color::srgb(1.0, 0.82, 0.4)
+        } else {
+            Color::srgba(1.0, 1.0, 1.0, 0.1)
+        }),
+    ));
+    cell.with_children(|c| {
+        c.spawn(style::icon(assets, kind.icon(), 88.0));
+        c.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                bottom: px(2),
+                right: px(7),
+                ..default()
+            },
+            style::heading(fonts, format!("×{n}"), 18.0, Color::WHITE),
+        ));
+    });
+    pressable(&mut cell);
+    cell.observe(
+        move |_: On<PointerClick>,
+              mut pick: ResMut<StoragePick>,
+              mut rebuild: ResMut<MenuRebuild>| {
+            pick.0 = Some(kind);
+            rebuild.0 = true;
+        },
+    );
+}
+
+/// Выбранный сундук: имя, откуда, что внутри (снаряжение, шанс эпического, ресурсы) и кнопки.
+fn chest_details(
     p: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
@@ -322,144 +370,112 @@ fn chest_row(
     let total: u32 = def.rarity.iter().sum::<u32>().max(1);
     p.spawn((
         Node {
-            height: px(64),
-            padding: UiRect::horizontal(px(8)),
-            column_gap: px(10),
-            align_items: AlignItems::Center,
-            border_radius: BorderRadius::all(px(10)),
+            margin: UiRect::top(px(4)),
+            padding: UiRect::all(px(12)),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(8),
+            border_radius: BorderRadius::all(px(12)),
             ..default()
         },
-        BackgroundColor(if have > 0 {
-            Color::srgba(1.0, 1.0, 1.0, 0.08)
-        } else {
-            Color::srgba(0.0, 0.0, 0.0, 0.2)
-        }),
+        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.08)),
     ))
-    .with_children(|row| {
-        row.spawn((
-            Node {
-                width: px(56),
-                height: px(56),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            ImageNode {
-                image: assets.load(format!("ui/icon_{}.png", kind.icon())),
-                color: if have > 0 {
-                    Color::WHITE
-                } else {
-                    Color::srgba(0.5, 0.5, 0.55, 0.6)
-                },
-                ..default()
-            },
-            Pickable::IGNORE,
-        ));
-        row.spawn(Node {
-            flex_grow: 1.0,
-            flex_shrink: 1.0,
-            flex_direction: FlexDirection::Column,
-            row_gap: px(1),
+    .with_children(|card| {
+        card.spawn(style::heading(fonts, def.name.clone(), 19.0, PARCHMENT));
+        card.spawn(text(fonts, def.from.clone(), false, 12.0, MUTED));
+        // Внутри: предметы снаряжения, шанс эпического, ресурсы.
+        card.spawn(Node {
+            column_gap: px(6),
+            align_items: AlignItems::Center,
             ..default()
         })
-        .with_children(|c| {
-            c.spawn(Node {
-                column_gap: px(6),
-                align_items: AlignItems::Center,
+        .with_children(|line| {
+            line.spawn(style::icon(assets, "gear_weapon", 24.0));
+            line.spawn(style::heading(
+                fonts,
+                format!("×{}", def.gear),
+                15.0,
+                PARCHMENT,
+            ));
+            line.spawn((
+                Node {
+                    margin: UiRect::left(px(8)),
+                    width: px(12),
+                    height: px(12),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(rarity_color(2)),
+            ));
+            line.spawn(style::heading(
+                fonts,
+                format!("{}%", epic * 100 / total),
+                15.0,
+                PARCHMENT,
+            ));
+            line.spawn(Node {
+                width: px(10),
                 ..default()
-            })
-            .with_children(|line| {
-                line.spawn(style::heading(
-                    fonts,
-                    def.name.clone(),
-                    15.0,
-                    if have > 0 { PARCHMENT } else { MUTED },
-                ));
-                if have > 0 {
-                    line.spawn(style::heading(
-                        fonts,
-                        format!("×{have}"),
-                        16.0,
-                        Color::srgb(1.0, 0.85, 0.5),
-                    ));
-                }
             });
-            c.spawn(text(fonts, def.from.clone(), false, 11.0, MUTED));
-            // Что внутри: предметы снаряжения и шанс эпического.
-            c.spawn(Node {
-                column_gap: px(4),
-                align_items: AlignItems::Center,
-                ..default()
-            })
-            .with_children(|line| {
-                line.spawn(style::icon(assets, "gear_weapon", 16.0));
-                line.spawn(text(fonts, format!("×{}", def.gear), true, 11.0, PARCHMENT));
-                line.spawn((
-                    Node {
-                        margin: UiRect::left(px(6)),
-                        width: px(10),
-                        height: px(10),
-                        border_radius: BorderRadius::MAX,
-                        ..default()
-                    },
-                    BackgroundColor(rarity_color(2)),
-                ));
-                line.spawn(text(
-                    fonts,
-                    format!("{}%", epic * 100 / total),
-                    true,
-                    11.0,
-                    PARCHMENT,
-                ));
-            });
+            style::costs(line, assets, fonts, &def.bonus.items(), 13.0, PARCHMENT);
         });
-        if have > 1 {
-            open_button(row, fonts, "Все", kind, have, Look::Dark);
-        }
-        if have > 0 {
-            open_button(row, fonts, "Открыть", kind, 1, Look::Go);
-        }
+        card.spawn(Node {
+            column_gap: px(10),
+            ..default()
+        })
+        .with_children(|row| {
+            open_button(row, fonts, "Открыть".into(), kind, 1, Look::Go);
+            if have > 1 {
+                open_button(
+                    row,
+                    fonts,
+                    format!("Открыть все · {have}"),
+                    kind,
+                    have,
+                    Look::Dark,
+                );
+            }
+        });
     });
 }
 
 fn open_button(
     row: &mut ChildSpawnerCommands,
     fonts: &Fonts,
-    label: &str,
+    label: String,
     kind: Chest,
     count: u32,
     look: Look,
 ) {
     let mut b = row.spawn((
         Node {
-            height: px(40),
-            padding: UiRect::horizontal(px(12)),
-            flex_shrink: 0.0,
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            height: px(50),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
         },
         Skin(look),
     ));
-    b.with_child(style::heading(fonts, label, 14.0, Color::WHITE));
+    b.with_child(style::heading(fonts, label, 17.0, Color::WHITE));
     pressable(&mut b);
     b.observe(move |_: On<PointerClick>, mut commands: Commands| {
         commands.run_system_cached_with(open_chests, (kind, count));
     });
 }
 
-#[allow(clippy::too_many_arguments)]
-fn open_chests(
+/// Открыть сундуки и показать открытие (`chest_reveal.rs`).
+pub fn open_chests(
     In((kind, count)): In<(Chest, u32)>,
     data: Res<ChestData>,
     gear_data: Res<GearData>,
     mut gear: ResMut<Gear>,
     mut profile: ResMut<Profile>,
-    mut opened: ResMut<Opened>,
+    mut reveal: ResMut<ChestReveal>,
     mut rebuild: ResMut<MenuRebuild>,
-    mut sfx: MessageWriter<Sfx>,
 ) {
     let mut rng = Rng::new(now() ^ ((gear.next_id as u64) << 20) ^ kind as u64);
-    let n = crate::chests::open(
+    let Some(opened) = crate::chests::open(
         kind,
         count,
         &data,
@@ -467,18 +483,27 @@ fn open_chests(
         &mut gear,
         &mut profile,
         &mut rng,
-        &mut opened,
-    );
-    if n == 0 {
+    ) else {
         return;
-    }
-    let epic = opened
+    };
+    let items = opened
         .items
         .iter()
-        .filter_map(|id| gear.item(*id))
-        .any(|i| i.rarity >= 2);
-    sfx.write(Sfx(if epic { "ssr" } else { "coin" }));
+        .filter_map(|id| gear.item(*id).cloned())
+        .collect();
+    reveal.start(kind, opened.n, items, opened.bonus);
     rebuild.0 = true;
+}
+
+/// Основная характеристика предмета: имя иконки `ui/stat_<имя>.png` и значение.
+pub fn main_stat(gear_data: &GearData, item: &Item) -> (&'static str, u32) {
+    let s = gear_data.stats(item);
+    match gear_data.slots[item.slot].main.as_str() {
+        "atk" => ("atk", s.atk),
+        "hp" => ("hp", s.max_hp),
+        "def" => ("def", s.def),
+        _ => ("spd", s.spd),
+    }
 }
 
 /// Карточка предмета: иконка слота на цвете редкости, усиление, кто носит.
@@ -511,13 +536,7 @@ fn item_card(
             58.0,
         ));
         // Основная характеристика внизу.
-        let s = v.gear_data.stats(item);
-        let main = match v.gear_data.slots[item.slot].main.as_str() {
-            "atk" => ("atk", s.atk),
-            "hp" => ("hp", s.max_hp),
-            "def" => ("def", s.def),
-            _ => ("spd", s.spd),
-        };
+        let main = main_stat(v.gear_data, item);
         c.spawn((
             Node {
                 position_type: PositionType::Absolute,
@@ -708,61 +727,130 @@ fn dismantle(
     rebuild.0 = true;
 }
 
-/// Ресурсы: плитки с иконкой, числом и названием.
+/// Предметы: только те, что есть, строкой — иконка, имя, на что идут, сколько.
+fn items_tab(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, profile: &Profile) {
+    let all = [
+        (
+            "letters",
+            "Вербовочные листы",
+            "Найм в Таверне вместо дублонов: лист — герой",
+            profile.letters,
+        ),
+        (
+            "journals",
+            "Судовые журналы",
+            "Опыт героям — уровень в Экипаже",
+            profile.journals,
+        ),
+        ("charts", "Лоции", "Улучшение умений героев", profile.charts),
+        (
+            "figureheads",
+            "Носовые фигуры",
+            "Заменят копию героя при слиянии звёзд — скоро",
+            profile.figureheads,
+        ),
+    ];
+    let owned: Vec<_> = all.into_iter().filter(|r| r.3 > 0).collect();
+    if owned.is_empty() {
+        p.spawn(text(
+            fonts,
+            "Пусто — листы, журналы и лоции дают сундуки, этапы и активности",
+            false,
+            13.0,
+            MUTED,
+        ));
+    }
+    for (icon, name, what, n) in owned {
+        thing_row(p, assets, fonts, icon, name, what, style::compact(n), false);
+    }
+}
+
+/// Ресурсы, которых нет в верхней полосе главной; у досок и эфира — сколько вмещает Трюм.
 fn resources_tab(
     p: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
     profile: &Profile,
+    (planks_cap, ether_cap): (u32, u32),
 ) {
+    let of = |n: u32, cap: u32| {
+        (
+            format!("{} / {}", style::compact(n), style::compact(cap)),
+            n >= cap,
+        )
+    };
     let all = [
-        ("silver", "Серебро", profile.silver),
-        ("planks", "Доски", profile.planks),
-        ("ether", "Эфир", profile.ether),
-        ("doubloons", "Дублоны", profile.doubloons),
-        ("journals", "Журналы", profile.journals),
-        ("charts", "Лоции", profile.charts),
-        ("details", "Детали", profile.details),
-        ("figureheads", "Носовые фигуры", profile.figureheads),
-        ("storm_cores", "Буревые ядра", profile.storm_cores),
-        ("supplies", "Припасы", profile.supplies),
+        (
+            "planks",
+            "Доски",
+            "Отсеки корабля",
+            of(profile.planks, planks_cap),
+        ),
+        (
+            "ether",
+            "Эфир",
+            "Отсеки корабля и Мастерская",
+            of(profile.ether, ether_cap),
+        ),
+        (
+            "details",
+            "Детали",
+            "Создание и усиление снаряжения",
+            (style::compact(profile.details), false),
+        ),
+        (
+            "storm_cores",
+            "Буревые ядра",
+            "Отсеки 8–10 и легендарное снаряжение — скоро",
+            (style::compact(profile.storm_cores), false),
+        ),
     ];
-    p.spawn(Node {
-        column_gap: px(8),
-        row_gap: px(8),
-        flex_wrap: FlexWrap::Wrap,
-        ..default()
-    })
-    .with_children(|grid| {
-        for (icon, name, n) in all {
-            grid.spawn((
-                Node {
-                    width: px(152),
-                    height: px(64),
-                    padding: UiRect::horizontal(px(8)),
-                    column_gap: px(8),
-                    align_items: AlignItems::Center,
-                    border_radius: BorderRadius::all(px(10)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.07)),
-            ))
-            .with_children(|tile| {
-                tile.spawn(style::icon(assets, icon, 42.0));
-                tile.spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    ..default()
-                })
-                .with_children(|c| {
-                    c.spawn(style::heading(
-                        fonts,
-                        style::compact(n),
-                        18.0,
-                        Color::srgb(1.0, 0.85, 0.5),
-                    ));
-                    c.spawn(text(fonts, name, false, 11.0, MUTED));
-                });
-            });
-        }
+    // Трюм полон — число оранжевым, как было в верхней полосе.
+    for (icon, name, what, (n, full)) in all {
+        thing_row(p, assets, fonts, icon, name, what, n, full);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn thing_row(
+    p: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    icon: &str,
+    name: &str,
+    what: &str,
+    n: String,
+    full: bool,
+) {
+    p.spawn((
+        Node {
+            height: px(66),
+            padding: UiRect::horizontal(px(10)),
+            column_gap: px(12),
+            align_items: AlignItems::Center,
+            border_radius: BorderRadius::all(px(10)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.07)),
+    ))
+    .with_children(|row| {
+        row.spawn(style::icon(assets, icon, 50.0));
+        row.spawn(Node {
+            flex_grow: 1.0,
+            flex_shrink: 1.0,
+            flex_direction: FlexDirection::Column,
+            row_gap: px(2),
+            ..default()
+        })
+        .with_children(|c| {
+            c.spawn(style::heading(fonts, name, 16.0, PARCHMENT));
+            c.spawn(text(fonts, what, false, 12.0, MUTED));
+        });
+        let color = if full {
+            Color::srgb(1.0, 0.55, 0.35)
+        } else {
+            Color::srgb(1.0, 0.85, 0.5)
+        };
+        row.spawn(style::heading(fonts, n, 21.0, color));
     });
 }

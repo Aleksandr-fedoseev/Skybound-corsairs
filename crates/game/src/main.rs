@@ -10,6 +10,7 @@ mod battle_screen;
 mod battlefield;
 mod blockade;
 mod cabins;
+mod chest_reveal;
 mod chests;
 mod contracts;
 mod convoys;
@@ -29,8 +30,8 @@ mod ruins;
 mod save;
 mod scenery;
 mod settings;
-mod skill_text;
 mod ship;
+mod skill_text;
 mod softbody;
 mod spells;
 mod storage;
@@ -122,6 +123,7 @@ fn main() {
         ladder::plugin,
         chests::plugin,
         storage::plugin,
+        chest_reveal::plugin,
         help::plugin,
     ))
     .add_plugins(hire_reveal::plugin)

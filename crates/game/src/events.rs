@@ -64,6 +64,8 @@ pub struct Bundle {
     pub storm_cores: u32,
     pub supplies: u32,
     pub figureheads: u32,
+    /// Вербовочные листы — найм в Таверне.
+    pub letters: u32,
     /// Копия героя на выбор.
     pub copies: u32,
     /// Сундук на Склад.
@@ -71,7 +73,7 @@ pub struct Bundle {
 }
 
 impl Bundle {
-    fn fields(&self) -> [(u32, &'static str); 12] {
+    fn fields(&self) -> [(u32, &'static str); 13] {
         [
             (self.silver, "серебра"),
             (self.planks, "досок"),
@@ -83,6 +85,7 @@ impl Bundle {
             (self.storm_cores, "буревых ядер"),
             (self.supplies, "припасов"),
             (self.figureheads, "носовые фигуры"),
+            (self.letters, "вербовочных листов"),
             (self.copies, "копия героя"),
             (self.chest.map_or(0, |c| c.n), "сундук"),
         ]
@@ -106,6 +109,7 @@ impl Bundle {
             (self.storm_cores, "storm_cores"),
             (self.supplies, "supplies"),
             (self.figureheads, "figureheads"),
+            (self.letters, "letters"),
         ]
         .into_iter()
         .filter(|(n, _)| *n > 0)
@@ -128,6 +132,7 @@ impl Bundle {
             storm_cores: m(self.storm_cores),
             supplies: m(self.supplies),
             figureheads: m(self.figureheads),
+            letters: m(self.letters),
             copies: self.copies,
             chest: self.chest,
         }
@@ -146,6 +151,7 @@ impl Bundle {
             storm_cores: self.storm_cores * k,
             supplies: self.supplies * k,
             figureheads: self.figureheads * k,
+            letters: self.letters * k,
             copies: self.copies * k,
             chest: self
                 .chest
@@ -173,6 +179,7 @@ impl Bundle {
             && p.storm_cores >= self.storm_cores
             && p.supplies >= self.supplies
             && p.figureheads >= self.figureheads
+            && p.letters >= self.letters
     }
 
     fn take(&self, p: &mut Profile) {
@@ -186,6 +193,7 @@ impl Bundle {
         p.storm_cores -= self.storm_cores;
         p.supplies -= self.supplies;
         p.figureheads -= self.figureheads;
+        p.letters -= self.letters;
     }
 
     pub(crate) fn put(&self, p: &mut Profile) {
@@ -199,6 +207,7 @@ impl Bundle {
         p.storm_cores += self.storm_cores;
         p.supplies += self.supplies;
         p.figureheads += self.figureheads;
+        p.letters += self.letters;
         crate::chests::ChestDrop::put(self.chest, p);
     }
 }

@@ -137,15 +137,16 @@ impl ChestData {
     }
 }
 
-/// Что выпало из последних открытых сундуков — показывает Склад.
-#[derive(Resource, Default)]
+/// Что выпало из открытых сундуков — показывает окно открытия (`chest_reveal.rs`).
+#[derive(Default)]
 pub struct Opened {
+    /// Сколько сундуков открыто.
+    pub n: u32,
     pub items: Vec<u32>,
     pub bonus: Vec<(&'static str, u32)>,
 }
 
-/// Открыть `count` сундуков вида `kind` (сколько есть, не больше). Возвращает, сколько открыто.
-#[allow(clippy::too_many_arguments)]
+/// Открыть `count` сундуков вида `kind` (сколько есть, не больше). Нечего открыть — `None`.
 pub fn open(
     kind: Chest,
     count: u32,
@@ -154,14 +155,13 @@ pub fn open(
     gear: &mut Gear,
     profile: &mut Profile,
     rng: &mut Rng,
-    opened: &mut Opened,
-) -> u32 {
+) -> Option<Opened> {
     let have = profile.chests.get(&kind).copied().unwrap_or(0);
     let n = count.min(have);
     if n == 0 {
-        return 0;
+        return None;
     }
-    *opened = Opened::default();
+    let mut opened = Opened { n, ..default() };
     let mut bonus: BTreeMap<&'static str, u32> = BTreeMap::new();
     for _ in 0..n {
         let (items, b) = data.roll(kind, gear_data, rng);
@@ -180,12 +180,11 @@ pub fn open(
         }
     }
     opened.bonus = bonus.into_iter().collect();
-    n
+    Some(opened)
 }
 
 pub fn plugin(app: &mut App) {
-    app.insert_resource(ChestData::bundled())
-        .init_resource::<Opened>();
+    app.insert_resource(ChestData::bundled());
 }
 
 #[cfg(test)]
@@ -199,7 +198,6 @@ mod tests {
         let gear_data = GearData::bundled();
         let mut gear = Gear::default();
         let mut profile = Profile::new(&MenuData::bundled().start);
-        let mut opened = Opened::default();
         let mut rng = Rng::new(7);
         for kind in [
             Chest::Voyage,
@@ -214,7 +212,7 @@ mod tests {
             assert_eq!(def.rarity.len(), gear_data.rarities.len(), "{kind:?}");
             ChestDrop::put(ChestDrop::new(kind, 2), &mut profile);
             let before = gear.items.len();
-            let n = open(
+            let opened = open(
                 kind,
                 5,
                 &data,
@@ -222,10 +220,26 @@ mod tests {
                 &mut gear,
                 &mut profile,
                 &mut rng,
-                &mut opened,
+            )
+            .expect("сундуки есть");
+            assert_eq!(
+                opened.items.len(),
+                (def.gear * 2) as usize,
+                "открывается сколько есть"
             );
-            assert_eq!(n, 2, "открывается сколько есть");
-            assert_eq!(gear.items.len() - before, (def.gear * 2) as usize);
+            assert_eq!(gear.items.len() - before, opened.items.len());
+            assert!(
+                open(
+                    kind,
+                    1,
+                    &data,
+                    &gear_data,
+                    &mut gear,
+                    &mut profile,
+                    &mut rng
+                )
+                .is_none()
+            );
             assert!(!profile.chests.contains_key(&kind));
         }
     }

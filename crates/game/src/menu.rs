@@ -118,6 +118,9 @@ pub struct Profile {
     /// Лучшая сила отряда за всё время — для таблицы капитанов.
     #[serde(default)]
     pub best_power: u32,
+    /// Вербовочные листы: найм в Таверне без дублонов (`tavern.rs`).
+    #[serde(default)]
+    pub letters: u32,
     /// Неоткрытые сундуки по видам (`chests.rs`).
     #[serde(default)]
     pub chests: std::collections::BTreeMap<crate::chests::Chest, u32>,
@@ -145,6 +148,7 @@ impl Profile {
             supplies_regen: 0.0,
             supplies_pending: 0.0,
             best_power: 0,
+            letters: 0,
             chests: Default::default(),
         }
     }
@@ -220,8 +224,6 @@ struct MenuRoot;
 #[derive(Component, Clone, Copy)]
 enum Value {
     Silver,
-    Planks,
-    Ether,
     Supplies,
     Doubloons,
 }
@@ -343,7 +345,7 @@ struct MenuView<'w> {
     storage: (
         Res<'w, crate::storage::StorageOpen>,
         Res<'w, crate::chests::ChestData>,
-        Res<'w, crate::chests::Opened>,
+        Res<'w, crate::storage::StoragePick>,
     ),
 }
 
@@ -542,7 +544,11 @@ fn build(commands: &mut Commands, view: &MenuView) {
                     crate::storage::StorageView {
                         tab,
                         chests: &view.storage.1,
-                        opened: &view.storage.2,
+                        pick: view.storage.2.0,
+                        cap: {
+                            let cap = view.ship.capacity(&view.ship_data);
+                            (cap.planks, cap.ether)
+                        },
                         gear_data: &view.gear_data,
                         gear: &view.gear,
                         profile,
@@ -1401,7 +1407,7 @@ pub(crate) fn spawn_toast(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
 /// Полоса ресурсов главной — как на остальных экранах, плюс вместимость
 /// трюма у серебра и «+» у дублонов. Числа обновляет `refresh_values`.
 fn top_bar(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts) {
-    // Пять ресурсов и шестерёнка — плашки плотнее, чем на других экранах.
+    // Только то, что нужно всегда: серебро, припасы, дублоны. Доски, эфир и прочее — на Складе.
     let mut top = crate::style::bar(root);
     top.entry::<Node>().and_modify(|mut node| {
         node.column_gap = px(5);
@@ -1409,11 +1415,9 @@ fn top_bar(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts)
     });
     top.with_children(|bar| {
         for (value, kind, size) in [
-            (Value::Silver, "silver", 15.0),
-            (Value::Planks, "planks", 15.0),
-            (Value::Ether, "ether", 15.0),
-            (Value::Supplies, "supplies", 15.0),
-            (Value::Doubloons, "doubloons", 15.0),
+            (Value::Silver, "silver", 17.0),
+            (Value::Supplies, "supplies", 17.0),
+            (Value::Doubloons, "doubloons", 17.0),
         ] {
             let mut slot =
                 crate::style::resource_slot(bar, assets, fonts, kind, String::new(), size, value);
@@ -1428,8 +1432,6 @@ fn top_bar(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts)
                           mut toast: ResMut<Toast>| {
                         let cap = ship.capacity(&ship_data);
                         let (icon, n, max) = match value {
-                            Value::Silver => ("silver", profile.silver, cap.silver),
-                            Value::Planks => ("planks", profile.planks, cap.planks),
                             Value::Supplies => {
                                 toast.show_icon(
                                     "supplies",
@@ -1440,7 +1442,7 @@ fn top_bar(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts)
                                 );
                                 return;
                             }
-                            _ => ("ether", profile.ether, cap.ether),
+                            _ => ("silver", profile.silver, cap.silver),
                         };
                         toast.show_icon(icon, &format!("{n} / {max} · вместимость Трюма"));
                     },
@@ -1949,8 +1951,6 @@ fn refresh_values(
     for (value, mut text, mut color) in &mut texts {
         let (n, cap) = match value {
             Value::Silver => (profile.silver, cap.silver),
-            Value::Planks => (profile.planks, cap.planks),
-            Value::Ether => (profile.ether, cap.ether),
             // Припасы на потолке не красим: сверх него их варит Камбуз — это хорошо.
             Value::Supplies => (profile.supplies, u32::MAX),
             Value::Doubloons => (profile.doubloons, u32::MAX),

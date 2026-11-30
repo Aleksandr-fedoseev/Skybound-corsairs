@@ -53,7 +53,34 @@ impl TavernData {
     }
 }
 
+/// Цена найма: вербовочные листы (по листу на героя), пока их хватает, иначе дублоны.
+struct Price {
+    kind: &'static str,
+    n: u32,
+    affordable: bool,
+}
+
 impl TavernData {
+    fn price(&self, hire: Hire, profile: &Profile) -> Price {
+        let (doubloons, letters) = match hire {
+            Hire::Ten => (self.ten_price, 10),
+            _ => (self.single_price, 1),
+        };
+        if profile.letters >= letters {
+            Price {
+                kind: "letters",
+                n: letters,
+                affordable: true,
+            }
+        } else {
+            Price {
+                kind: "doubloons",
+                n: doubloons,
+                affordable: profile.doubloons >= doubloons,
+            }
+        }
+    }
+
     pub fn bundled() -> Self {
         serde_json::from_str(include_str!("../../../data/tavern.json"))
             .expect("data/tavern.json корректен")
@@ -123,7 +150,7 @@ struct TavernDirty(bool);
 #[derive(Component)]
 struct TavernRoot;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum Hire {
     Free,
     Single,
@@ -216,7 +243,15 @@ fn build(
                 root,
                 assets,
                 fonts,
-                &[("doubloons", profile.doubloons), ("silver", profile.silver)],
+                &if profile.letters > 0 {
+                    vec![
+                        ("letters", profile.letters),
+                        ("doubloons", profile.doubloons),
+                        ("silver", profile.silver),
+                    ]
+                } else {
+                    vec![("doubloons", profile.doubloons), ("silver", profile.silver)]
+                },
             );
             style::title(root, fonts, "Таверна · найм героев", 56.0);
             crate::help::corner(root, fonts, "tavern", 60.0, 12.0);
@@ -367,17 +402,15 @@ fn hire_buttons(
             ..default()
         })
         .with_children(|row| {
-            for (hire, title, price) in [
-                (Hire::Single, "Нанять ×1", cfg.single_price),
-                (Hire::Ten, "Нанять ×10", cfg.ten_price),
-            ] {
+            for (hire, title) in [(Hire::Single, "Нанять ×1"), (Hire::Ten, "Нанять ×10")]
+            {
                 hire_button(
                     row,
                     assets,
                     fonts,
                     hire,
                     title,
-                    Some((price, profile.doubloons >= price)),
+                    Some(cfg.price(hire, profile)),
                     String::new(),
                     // Кнопка найма всегда янтарная; не хватает дублонов — цена красная.
                     Look::Go,
@@ -395,7 +428,7 @@ fn hire_button(
     fonts: &Fonts,
     hire: Hire,
     title: &str,
-    price: Option<(u32, bool)>,
+    price: Option<Price>,
     sub: String,
     look: Look,
     height: f32,
@@ -420,13 +453,13 @@ fn hire_button(
             Color::WHITE,
         ));
         match price {
-            Some((price, affordable)) => style::costs(
+            Some(price) => style::costs(
                 b,
                 assets,
                 fonts,
-                &[("doubloons", price)],
+                &[(price.kind, price.n)],
                 16.0,
-                if affordable {
+                if price.affordable {
                     BRIGHT
                 } else {
                     Color::srgb(0.50, 0.07, 0.04)
@@ -469,18 +502,20 @@ fn hire_heroes(
             1
         }
         Hire::Single | Hire::Ten => {
-            let (price, count) = match hire {
-                Hire::Ten => (cfg.ten_price, 10),
-                _ => (cfg.single_price, 1),
-            };
-            if profile.doubloons < price {
+            let price = cfg.price(hire, &profile);
+            if !price.affordable {
                 toast.show(&format!(
-                    "Не хватает дублонов: нужно {price}. Дублоны дают первые прохождения этапов"
+                    "Не хватает дублонов: нужно {}. Дублоны дают первые прохождения этапов",
+                    price.n
                 ));
                 return;
             }
-            profile.doubloons -= price;
-            count
+            if price.kind == "letters" {
+                profile.letters -= price.n;
+            } else {
+                profile.doubloons -= price.n;
+            }
+            if hire == Hire::Ten { 10 } else { 1 }
         }
     };
     let owned = roster.owned();

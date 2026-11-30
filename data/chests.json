@@ -30,7 +30,7 @@
       "from": "Каждый 5-й этаж Бездны облаков",
       "gear": 1,
       "rarity": [55, 37, 8],
-      "bonus": { "details": 15 }
+      "bonus": { "details": 15, "letters": 1 }
     },
     {
       "id": "ruins",
@@ -38,7 +38,7 @@
       "from": "Залы стражей в Руинах",
       "gear": 1,
       "rarity": [55, 35, 10],
-      "bonus": { "details": 20 }
+      "bonus": { "details": 20, "letters": 1 }
     },
     {
       "id": "arena",
@@ -46,7 +46,7 @@
       "from": "Конец недели Арены — чем выше лига, тем больше",
       "gear": 2,
       "rarity": [40, 45, 15],
-      "bonus": { "details": 25, "doubloons": 20 }
+      "bonus": { "details": 25, "letters": 1 }
     },
     {
       "id": "event",
@@ -54,7 +54,7 @@
       "from": "Последний порог ивента недели",
       "gear": 2,
       "rarity": [25, 50, 25],
-      "bonus": { "details": 30, "storm_cores": 1 }
+      "bonus": { "details": 30, "storm_cores": 1, "letters": 2 }
     }
   ],
   "stage_chests": 1,

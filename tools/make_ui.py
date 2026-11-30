@@ -633,10 +633,73 @@ def gear_icon(kind, size=96):
     return im.resize((size, size), Image.LANCZOS)
 
 
+def chest_open_icon(kind, size=96):
+    """Открытый сундук для показа открытия: крышка откинута, изнутри бьёт золотой свет."""
+    body, band, mark = CHESTS[kind]
+    s = size * 4
+    edge = tuple(int(c * 0.45) for c in body)
+    inside = tuple(int(c * 0.6) for c in body)
+    w = s // 28
+    # Свет из сундука — мягкое пятно, размытое отдельно.
+    light = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(light)
+    ld.ellipse((s * .14, s * .02, s * .86, s * .62), fill=(255, 226, 120, 150))
+    ld.ellipse((s * .26, s * .14, s * .74, s * .54), fill=(255, 246, 200, 210))
+    light = light.filter(ImageFilter.GaussianBlur(s * .06))
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    im.alpha_composite(light)
+    d = ImageDraw.Draw(im)
+    d.ellipse((s * .1, s * .84, s * .9, s * .96), fill=(0, 0, 0, 70))
+    # Крышка откинута назад: видна изнанка.
+    d.polygon([(s * .12, s * .45), (s * .88, s * .45), (s * .82, s * .16), (s * .18, s * .16)],
+              fill=inside, outline=edge, width=w)
+    for x in (.24, .7):
+        d.polygon([(s * x, s * .45), (s * (x + .07), s * .45), (s * (x + .06), s * .16), (s * (x + .01), s * .16)], fill=band)
+    # Проём, полный золота.
+    d.rounded_rectangle((s * .12, s * .42, s * .88, s * .52), s // 40, fill=(255, 214, 90), outline=edge, width=w // 2)
+    for cx in (.3, .45, .6, .72):
+        d.ellipse((s * (cx - .05), s * .38, s * (cx + .05), s * .47), fill=(255, 236, 150), outline=(200, 150, 50), width=w // 3)
+    # Корпус.
+    d.rounded_rectangle((s * .1, s * .5, s * .9, s * .88), s // 22, fill=body, outline=edge, width=w)
+    d.rectangle((s * .1, s * .5, s * .9, s * .56), fill=band, outline=edge, width=w // 2)
+    for x in (.2, .74):
+        d.rectangle((s * x, s * .5, s * (x + .07), s * .88), fill=band)
+    d.rounded_rectangle((s * .42, s * .52, s * .58, s * .7), s // 40, fill=band, outline=edge, width=w // 2)
+    d.ellipse((s * .47, s * .58, s * .53, s * .64), fill=edge)
+    # Искры над проёмом.
+    for x, y, r in ((.3, .2, .05), (.68, .12, .04), (.52, .05, .03), (.82, .3, .03)):
+        cx, cy, r = s * x, s * y, s * r
+        d.polygon([(cx, cy - r), (cx + r * .3, cy), (cx, cy + r), (cx - r * .3, cy)], fill=(255, 250, 220))
+        d.polygon([(cx - r, cy), (cx, cy - r * .3), (cx + r, cy), (cx, cy + r * .3)], fill=(255, 250, 220))
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def letters_icon(size=96):
+    """Вербовочный лист: свиток с сургучной печатью и лентой."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 28
+    ink, paper, roll = (90, 60, 34), (240, 222, 178), (214, 186, 132)
+    d.rectangle((s * .22, s * .16, s * .78, s * .82), fill=paper, outline=ink, width=w)
+    for y in (.12, .8):
+        d.rounded_rectangle((s * .16, s * y, s * .84, s * (y + .1)), s // 20, fill=roll, outline=ink, width=w)
+    for y in (.3, .4, .5):
+        d.line((s * .3, s * y, s * .7, s * y), fill=(150, 120, 80), width=w // 2)
+    # Лента и печать.
+    d.polygon([(s * .52, s * .66), (s * .6, s * .66), (s * .58, s * .94), (s * .54, s * .88), (s * .5, s * .94)], fill=(170, 40, 36))
+    d.polygon([(s * .62, s * .66), (s * .7, s * .66), (s * .72, s * .92), (s * .67, s * .87), (s * .63, s * .92)], fill=(150, 30, 30))
+    d.ellipse((s * .48, s * .54, s * .72, s * .78), fill=(190, 40, 36), outline=(110, 20, 20), width=w)
+    d.ellipse((s * .54, s * .6, s * .66, s * .72), outline=(240, 170, 150), width=w // 2)
+    return im.resize((size, size), Image.LANCZOS)
+
+
 def loot_icons():
     """Сундуки, слоты снаряжения, классы и Склад: `python3 tools/make_ui.py loot`."""
     for kind in CHESTS:
-        save(f"icon_chest_{kind}.png", chest_icon(kind))
+        save(f"icon_chest_{kind}.png", chest_icon(kind, 160))
+        save(f"icon_chest_{kind}_open.png", chest_open_icon(kind, 160))
+    save("icon_letters.png", letters_icon())
     for kind in ("gear_weapon", "gear_coat", "gear_boots", "gear_charm"):
         save(f"icon_{kind}.png", gear_icon(kind))
     for kind in ("tank", "damage", "support"):
