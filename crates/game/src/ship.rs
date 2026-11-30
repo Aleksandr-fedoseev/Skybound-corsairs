@@ -1009,32 +1009,12 @@ pub fn panel(
                     ..default()
                 })
                 .with_children(|row| {
-                    // Досок и эфира нет в верхней полосе главной — у них «есть / нужно».
-                    let of = |have: u32, need: u32| {
-                        format!(
-                            "{}/{}",
-                            crate::style::compact(have),
-                            crate::style::compact(need)
-                        )
-                    };
                     let mut items = vec![
-                        (
-                            "silver",
-                            cost.silver.to_string(),
-                            lack(profile.silver, cost.silver),
-                        ),
-                        (
-                            "planks",
-                            of(profile.planks, cost.planks),
-                            lack(profile.planks, cost.planks),
-                        ),
+                        ("silver", cost.silver, lack(profile.silver, cost.silver)),
+                        ("planks", cost.planks, lack(profile.planks, cost.planks)),
                     ];
                     if cost.ether > 0 {
-                        items.push((
-                            "ether",
-                            of(profile.ether, cost.ether),
-                            lack(profile.ether, cost.ether),
-                        ));
+                        items.push(("ether", cost.ether, lack(profile.ether, cost.ether)));
                     }
                     for (kind, n, color) in items {
                         row.spawn(Node {
@@ -1044,7 +1024,7 @@ pub fn panel(
                         })
                         .with_children(|item| {
                             item.spawn(icon(assets, kind, 26.0));
-                            item.spawn(heading(fonts, n, 19.0, color));
+                            item.spawn(heading(fonts, n.to_string(), 19.0, color));
                         });
                     }
                     row.spawn(text(

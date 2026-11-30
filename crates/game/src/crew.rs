@@ -859,7 +859,7 @@ fn build(
         });
 }
 
-/// Сетка героев: крупные карточки как плитки отсеков, под ней — отряд в бой.
+/// Отряд в бой сверху (с «Расстановкой»), под ним фильтр классов и сетка героев.
 #[allow(clippy::too_many_arguments)]
 fn hero_grid(
     root: &mut ChildSpawnerCommands,
@@ -874,7 +874,7 @@ fn hero_grid(
     class_filter_row(root, assets, fonts, filter);
     root.spawn(Node {
         position_type: PositionType::Absolute,
-        top: px(158),
+        top: px(260),
         left: px(10),
         right: px(10),
         flex_wrap: FlexWrap::Wrap,
@@ -926,11 +926,11 @@ fn hero_grid(
             PARCHMENT,
         ));
     }
-    // Отряд в бой: четыре медальона.
+    // Отряд в бой: четыре медальона — сразу под заголовком.
     root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            top: px(660),
+            top: px(108),
             left: px(10),
             right: px(10),
             height: px(92),
@@ -2435,7 +2435,7 @@ fn class_filter_row(
 ) {
     root.spawn(Node {
         position_type: PositionType::Absolute,
-        top: px(108),
+        top: px(210),
         left: px(10),
         right: px(10),
         column_gap: px(6),

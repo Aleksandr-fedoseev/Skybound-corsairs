@@ -224,6 +224,8 @@ struct MenuRoot;
 #[derive(Component, Clone, Copy)]
 enum Value {
     Silver,
+    Planks,
+    Ether,
     Supplies,
     Doubloons,
 }
@@ -462,7 +464,7 @@ fn build(commands: &mut Commands, view: &MenuView) {
             clouds(root, assets, &ship_data.scene, false);
             // Верфь — свой экран на небе: корабль и кнопки главной под ней не нужны.
             if view.open.0.as_deref() == Some(SHIPYARD) {
-                top_bar(root, assets, fonts);
+                top_bar(root, assets, fonts, true);
                 crate::ship::shipyard(
                     root,
                     assets,
@@ -499,7 +501,7 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 back_button(r, fonts)
             });
             // Верхняя полоса поверх всего: кнопки уезжают под неё.
-            top_bar(root, assets, fonts);
+            top_bar(root, assets, fonts, open_ship);
 
             // Имя корабля над ним.
             root.spawn((
@@ -1406,19 +1408,32 @@ pub(crate) fn spawn_toast(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
 
 /// Полоса ресурсов главной — как на остальных экранах, плюс вместимость
 /// трюма у серебра и «+» у дублонов. Числа обновляет `refresh_values`.
-fn top_bar(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts) {
-    // Только то, что нужно всегда: серебро, припасы, дублоны. Доски, эфир и прочее — на Складе.
+/// На осмотре корабля и на Верфи — то, на что улучшается корабль: серебро, доски, эфир и
+/// дублоны (ускорить стройку).
+fn top_bar(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, ship_mode: bool) {
+    // На главной — только то, что нужно всегда: серебро, припасы, дублоны. Остальное — на Складе.
     let mut top = crate::style::bar(root);
     top.entry::<Node>().and_modify(|mut node| {
         node.column_gap = px(5);
         node.padding = UiRect::new(px(8), px(14), px(7), px(7));
     });
     top.with_children(|bar| {
-        for (value, kind, size) in [
-            (Value::Silver, "silver", 17.0),
-            (Value::Supplies, "supplies", 17.0),
-            (Value::Doubloons, "doubloons", 17.0),
-        ] {
+        let values: &[(Value, &str)] = if ship_mode {
+            &[
+                (Value::Silver, "silver"),
+                (Value::Planks, "planks"),
+                (Value::Ether, "ether"),
+                (Value::Doubloons, "doubloons"),
+            ]
+        } else {
+            &[
+                (Value::Silver, "silver"),
+                (Value::Supplies, "supplies"),
+                (Value::Doubloons, "doubloons"),
+            ]
+        };
+        let size = if ship_mode { 16.0 } else { 17.0 };
+        for &(value, kind) in values {
             let mut slot =
                 crate::style::resource_slot(bar, assets, fonts, kind, String::new(), size, value);
             if !matches!(value, Value::Doubloons) {
@@ -1432,6 +1447,8 @@ fn top_bar(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts)
                           mut toast: ResMut<Toast>| {
                         let cap = ship.capacity(&ship_data);
                         let (icon, n, max) = match value {
+                            Value::Planks => ("planks", profile.planks, cap.planks),
+                            Value::Ether => ("ether", profile.ether, cap.ether),
                             Value::Supplies => {
                                 toast.show_icon(
                                     "supplies",
@@ -1951,6 +1968,8 @@ fn refresh_values(
     for (value, mut text, mut color) in &mut texts {
         let (n, cap) = match value {
             Value::Silver => (profile.silver, cap.silver),
+            Value::Planks => (profile.planks, cap.planks),
+            Value::Ether => (profile.ether, cap.ether),
             // Припасы на потолке не красим: сверх него их варит Камбуз — это хорошо.
             Value::Supplies => (profile.supplies, u32::MAX),
             Value::Doubloons => (profile.doubloons, u32::MAX),
