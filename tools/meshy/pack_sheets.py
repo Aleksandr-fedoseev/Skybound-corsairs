@@ -70,6 +70,29 @@ def clean(clip: str, im: Image.Image) -> Image.Image:
 frames = {c: [clean(c, Image.open(p).convert("RGBA")) for p in sorted((src / c).glob("*.png"))]
           for c in clips}
 
+
+def top_pad(c):
+    m = src / c / "meta.json"
+    return json.loads(m.read_text()).get("top_pad", 0) if m.exists() else 0
+
+
+# Клипы с запасом сверху (крюк над головой): остальные кадры опускаем на тот же запас — общая система
+# координат, ноги на одной линии.
+PAD = max(top_pad(c) for c in clips)
+
+
+def lowered(im, shift):
+    can = Image.new("RGBA", (im.width, im.height + shift))
+    can.paste(im, (0, shift))
+    return can
+
+
+if PAD:
+    for c in clips:
+        shift = PAD - top_pad(c)
+        if shift:
+            frames[c] = [lowered(im, shift) for im in frames[c]]
+
 # Общая рамка по всем кадрам.
 union = None
 for imgs in frames.values():
@@ -143,6 +166,8 @@ for c in clips:
         # отрезок длинного ожидания: туда и обратно, без шва; цикл из видео — по кругу (meta.json)
         m = src / c / "meta.json"
         meta[c]["pingpong"] = json.loads(m.read_text()).get("pingpong", True) if m.exists() else True
+    elif c in CLIP_FPS and m.exists() and json.loads(m.read_text()).get("pingpong"):
+        meta[c]["pingpong"] = True  # победа из ролика: отрезок туда и обратно
 
 if a.pages:
     (units_dir / UNIT).mkdir(parents=True, exist_ok=True)

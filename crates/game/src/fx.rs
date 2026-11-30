@@ -626,7 +626,7 @@ pub struct HookChain;
 /// Крюк: высота рисунка и толщина цепи (в ростах бойца), сколько держится и возвращается (с).
 const HOOK_SIZE: f32 = 0.32;
 const HOOK_CHAIN: f32 = 0.07;
-const HOOK_HOLD: f32 = 0.08;
+const HOOK_HOLD: f32 = 0.1;
 const HOOK_BACK: f32 = 0.3;
 
 fn spawn_hook(commands: &mut Commands, assets: &AssetServer, from: Vec2, to: Vec2, delay: f32, out: f32, height: f32) {

@@ -225,6 +225,8 @@ def main():
                     help="сплошные белые прямоугольники на фоне (брак видео) — убрать")
     ap.add_argument("--like", type=Path,
                     help="картинка в той же рамке (заготовка ref.png): масштаб и место — по ней, а не по позе")
+    ap.add_argument("--room-top", type=int, default=0,
+                    help="запас холста сверху, px (крюк над головой); pack_sheets выравнивает по meta top_pad")
     ap.add_argument("--flip",action="store_true", help="отразить: генератор развернул бойца (сверить по кадрам с позой)")
     a = ap.parse_args()
 
@@ -272,7 +274,8 @@ def main():
     for p in clip_dir.glob("*.png"):
         p.unlink()
     # холст шире позы вправо — туда летят вспышки и удары (влево нельзя: сдвинутся координаты)
-    W, H = ref.size[0] + ROOM_RIGHT, ref.size[1]
+    W, H = ref.size[0] + ROOM_RIGHT, ref.size[1] + a.room_top
+    dy += a.room_top
     for i, f in enumerate(keyed):
         im = Image.fromarray(f, "RGBA")
         im = im.resize((round(im.width * s), round(im.height * s)), Image.Resampling.LANCZOS)
@@ -287,6 +290,8 @@ def main():
         meta["fps"] = a.fps
     if a.loop:
         meta["pingpong"] = False
+    if a.room_top:
+        meta["top_pad"] = a.room_top
     (clip_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False) + "\n")
     print(f"{clip_dir}: {len(keyed)} кадров, масштаб {s:.3f}")
 
