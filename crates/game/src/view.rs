@@ -861,6 +861,21 @@ fn spawn_ult_button(
                 Pickable::IGNORE,
             ))
             .with_child((Text::new(""), fonts.display(16.0), TextColor(Color::WHITE)));
+            // Сосед по каюте тоже в отряде — сердце: атака выше (решение #152).
+            if screen.team.iter().any(|m| m.id == unit.def.id && m.atk_bonus > 0.0) {
+                f.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: px(frame_h * 0.2),
+                        left: px(CARD_W * 0.13),
+                        width: px(SKILL_BADGE),
+                        height: px(SKILL_BADGE),
+                        ..default()
+                    },
+                    ImageNode::new(assets.load("ui/heart.png")),
+                    Pickable::IGNORE,
+                ));
+            }
         });
         let bar_w = CARD_W * 0.78;
         framed_bar(

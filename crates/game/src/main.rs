@@ -10,6 +10,7 @@ mod battle_screen;
 mod battle_stats;
 mod battlefield;
 mod blockade;
+mod cabin_screen;
 mod cabins;
 mod chest_reveal;
 mod chests;
@@ -130,6 +131,7 @@ fn main() {
         help::plugin,
     ))
     .add_plugins(hire_reveal::plugin)
+    .add_plugins(cabin_screen::plugin)
     .add_plugins(style::plugin)
     .add_message::<Shown>()
     .init_resource::<summary::ResultSummary>()

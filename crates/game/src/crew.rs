@@ -860,42 +860,21 @@ enum CabinInfo {
         partner: String,
         level: u32,
         max: u32,
-        bonus: u32,
-        talked: bool,
     },
-    Free {
-        free: u32,
-        total: u32,
-        candidates: Vec<(String, String)>,
-    },
+    Free,
 }
 
-fn cabin_info(view: &CabinView, roster: &Roster, data: &GameData, hero: &str) -> CabinInfo {
-    let total = view.ship.cabins(&view.ship_data);
-    if total == 0 {
+fn cabin_info(view: &CabinView, hero: &str) -> CabinInfo {
+    if view.ship.cabins(&view.ship_data) == 0 {
         return CabinInfo::Locked;
     }
-    let name = |id: &str| data.hero(id).map_or(id.to_string(), |h| h.name.clone());
     match view.cabins.pair_of(hero) {
         Some(p) => CabinInfo::Paired {
-            partner: name(p.partner(hero)),
+            partner: p.partner(hero).to_string(),
             level: view.data.level(p.points),
             max: view.data.max_level,
-            bonus: (view.data.bonus(p.points) * 100.0).round() as u32,
-            talked: p.talked_on == crate::cabins::today(),
         },
-        None => CabinInfo::Free {
-            free: total.saturating_sub(view.cabins.pairs.len() as u32),
-            total,
-            candidates: data
-                .heroes
-                .iter()
-                .filter(|h| {
-                    h.id != hero && roster.owns(&h.id) && view.cabins.pair_of(&h.id).is_none()
-                })
-                .map(|h| (h.id.clone(), h.name.clone()))
-                .collect(),
-        },
+        None => CabinInfo::Free,
     }
 }
 
@@ -1020,6 +999,12 @@ fn build(
                     crew,
                     power,
                     cabin.filter.0,
+                    &roster
+                        .team
+                        .iter()
+                        .filter(|id| cabin.cabins.atk_bonus(id, &roster.team, &cabin.data) > 0.0)
+                        .cloned()
+                        .collect::<Vec<_>>(),
                 );
                 crate::help::corner(root, fonts, "crew", 60.0, 12.0);
                 bottom_nav(root, assets, fonts, Screen::Crew);
@@ -1041,7 +1026,7 @@ fn build(
                 let merge = roster.merge_view(data, crew, &hero.id);
                 let gear = gear_info(cabin, profile, &hero.id);
                 let skill_open = cabin.skill_open.0;
-                let cabin = cabin_info(cabin, roster, data, &hero.id);
+                let cabin = cabin_info(cabin, &hero.id);
                 details(
                     root,
                     assets,
@@ -1099,6 +1084,7 @@ fn hero_grid(
     crew: &CrewData,
     power: &PowerInfo,
     filter: Option<HeroClass>,
+    paired: &[String],
 ) {
     class_filter_row(root, assets, fonts, filter, 210.0);
     root.spawn(Node {
@@ -1220,8 +1206,20 @@ fn hero_grid(
                 );
             });
         });
+        // Соседи по каюте, оба в отряде, — с сердцем: их атака выше.
         for id in &roster.team {
-            row.spawn(style::medallion(assets, id, 58.0, false));
+            row.spawn(Node::default()).with_children(|m| {
+                m.spawn(style::medallion(assets, id, 58.0, false));
+                if paired.contains(id) {
+                    m.spawn(Node {
+                        position_type: PositionType::Absolute,
+                        right: px(-4),
+                        bottom: px(-2),
+                        ..default()
+                    })
+                    .with_child(heart_icon(assets, true, 22.0));
+                }
+            });
         }
     });
 }
@@ -2148,7 +2146,7 @@ fn details(
                 });
             tabs_row(panel, fonts, gear.tab);
             gear_tab(panel, assets, fonts, gear);
-            cabin_row(panel, fonts, cabin);
+            cabin_row(panel, assets, fonts, cabin);
         });
         return;
     }
@@ -2592,127 +2590,71 @@ fn hero_gear_act(
 }
 
 /// Раздел «Каюта»: сосед, близость и бонус, или кого поселить рядом.
-fn cabin_row(panel: &mut ChildSpawnerCommands, fonts: &Fonts, info: CabinInfo) {
+/// Каюта героя во вкладке снаряжения: сосед медальоном и сердечки близости или кнопка «Каюты»;
+/// тап — экран кают (решение #152).
+fn cabin_row(
+    panel: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    info: CabinInfo,
+) {
     panel
         .spawn(Node {
-            margin: UiRect::top(px(4)),
-            column_gap: px(6),
-            row_gap: px(4),
-            flex_wrap: FlexWrap::Wrap,
+            margin: UiRect::top(px(6)),
+            column_gap: px(8),
             align_items: AlignItems::Center,
             ..default()
         })
         .with_children(|row| match info {
-            CabinInfo::Locked => {
-                row.spawn(text(
-                    fonts,
-                    "Каюты откроются на Корпусе 4: соседи в одном отряде сильнее",
-                    false,
-                    12.0,
-                    MUTED,
-                ));
-            }
+            CabinInfo::Locked => {}
+            CabinInfo::Free => crate::cabin_screen::open_button(row, assets, fonts),
             CabinInfo::Paired {
                 partner,
                 level,
                 max,
-                bonus,
-                talked,
             } => {
-                row.spawn(text(
-                    fonts,
-                    format!("Сосед по каюте: {partner} · близость {level}/{max} · +{bonus}% атаки вместе"),
-                    false,
-                    12.0,
-                    BETTER,
+                let mut b = row.spawn((
+                    Node {
+                        padding: UiRect::axes(px(12), px(6)),
+                        column_gap: px(6),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    Skin(Look::Dark),
                 ));
-                cabin_button(row, fonts, if talked { "сегодня уже говорили" } else { "Поговорить" }, !talked, CabinAct::Talk);
-                cabin_button(row, fonts, "Выселить", true, CabinAct::Evict);
-            }
-            CabinInfo::Free {
-                free,
-                total,
-                candidates,
-            } => {
-                row.spawn(text(
-                    fonts,
-                    format!("Без каюты · свободно {free} из {total} · поселить с:"),
-                    false,
-                    12.0,
-                    MUTED,
-                ));
-                if free > 0 {
-                    for (id, name) in candidates {
-                        cabin_button(row, fonts, &name, true, CabinAct::Settle(id));
+                b.with_children(|c| {
+                    c.spawn(heart_icon(assets, true, 24.0));
+                    c.spawn(style::medallion(assets, &partner, 44.0, false));
+                    for k in 0..max {
+                        c.spawn(heart_icon(assets, k < level, 16.0));
                     }
-                }
+                });
+                pressable(&mut b);
+                b.observe(
+                    |_: On<PointerClick>, mut view: ResMut<crate::cabin_screen::CabinScreen>| {
+                        view.show()
+                    },
+                );
             }
         });
 }
 
-#[derive(Clone)]
-enum CabinAct {
-    Talk,
-    Evict,
-    Settle(String),
-}
-
-fn cabin_button(
-    row: &mut ChildSpawnerCommands,
-    fonts: &Fonts,
-    label: &str,
-    active: bool,
-    act: CabinAct,
-) {
-    let mut button = row.spawn((
+/// Сердце близости: полное или пустое.
+fn heart_icon(assets: &AssetServer, full: bool, size: f32) -> impl Bundle {
+    (
         Node {
-            min_height: px(34),
-            padding: UiRect::axes(px(12), px(6)),
-            align_items: AlignItems::Center,
+            width: px(size),
+            height: px(size),
+            flex_shrink: 0.0,
             ..default()
         },
-        Skin(if active { Look::Go } else { Look::Off }),
-    ));
-    button.with_child(text(fonts, label, true, 12.0, Color::WHITE));
-    if active {
-        pressable(&mut button);
-        button.observe(move |_: On<PointerClick>, mut commands: Commands| {
-            commands.run_system_cached_with(cabin_act, act.clone());
-        });
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn cabin_act(
-    In(act): In<CabinAct>,
-    selected: Res<Selected>,
-    data: Res<CabinData>,
-    ship: (Res<crate::ship::Ship>, Res<crate::ship::ShipData>),
-    mut cabins: ResMut<Cabins>,
-    mut toast: ResMut<Toast>,
-    mut dirty: ResMut<CrewDirty>,
-    mut sfx: MessageWriter<Sfx>,
-) {
-    let Some(hero) = selected.0.clone() else {
-        return;
-    };
-    match act {
-        CabinAct::Talk => {
-            if cabins.talk(&hero, &data, crate::cabins::today()) {
-                toast.show("Разговор по душам: соседи стали ближе");
-                sfx.write(Sfx("coin"));
-            }
-        }
-        CabinAct::Evict => cabins.evict(&hero),
-        CabinAct::Settle(partner) => match cabins.settle(&hero, &partner, ship.0.cabins(&ship.1)) {
-            Ok(()) => {
-                toast.show("Соседи заселились в каюту");
-                sfx.write(Sfx("done"));
-            }
-            Err(reason) => toast.show(&reason),
-        },
-    }
-    dirty.0 = true;
+        ImageNode::new(assets.load(if full {
+            "ui/heart.png"
+        } else {
+            "ui/heart_empty.png"
+        })),
+        Pickable::IGNORE,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]

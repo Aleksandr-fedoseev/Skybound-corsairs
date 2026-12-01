@@ -577,7 +577,12 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 let workshop = (id == "workshop")
                     .then(|| ship.workshop_rarity(ship_data))
                     .flatten();
+                let cabins = id == "cabins" && ship.level("cabins") > 0;
                 crate::ship::panel(root, assets, fonts, ship_data, ship, profile, id, |p| {
+                    // Каюты построены — кнопка к ним: кто с кем живёт и насколько близки.
+                    if cabins {
+                        crate::cabin_screen::open_button(p, assets, fonts);
+                    }
                     if let Some(max) = workshop {
                         crate::gear::workshop_section(
                             p,

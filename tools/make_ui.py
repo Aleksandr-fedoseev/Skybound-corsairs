@@ -967,11 +967,70 @@ def stats_icon(size=96):
     return im.resize((size, size), Image.LANCZOS)
 
 
+def heart(d, cx, cy, r, fill, outline=None, width=0):
+    """Сердце: два круга и треугольник."""
+    d.ellipse((cx - r, cy - r * .7, cx, cy + r * .3), fill=fill)
+    d.ellipse((cx, cy - r * .7, cx + r, cy + r * .3), fill=fill)
+    d.polygon([(cx - r * .97, cy - r * .05), (cx + r * .97, cy - r * .05), (cx, cy + r * 1.05)], fill=fill)
+    if outline:
+        d.arc((cx - r, cy - r * .7, cx, cy + r * .3), 140, 360, fill=outline, width=width)
+        d.arc((cx, cy - r * .7, cx + r, cy + r * .3), 180, 40, fill=outline, width=width)
+        d.line((cx - r * .93, cy + r * .02, cx, cy + r * 1.05), fill=outline, width=width)
+        d.line((cx + r * .93, cy + r * .02, cx, cy + r * 1.05), fill=outline, width=width)
+
+
+def heart_icon(full, size=64):
+    """Сердце близости соседей по каюте: полное — красное, пустое — тёмное с обводкой."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    if full:
+        heart(d, s * .5, s * .45, s * .44, (120, 20, 30))
+        heart(d, s * .5, s * .45, s * .36, (232, 64, 72))
+        d.ellipse((s * .26, s * .26, s * .38, s * .36), fill=(255, 170, 170))
+    else:
+        heart(d, s * .5, s * .45, s * .44, (230, 200, 170))
+        heart(d, s * .5, s * .45, s * .34, (50, 36, 30))
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def talk_icon(size=96):
+    """Разговор соседей: облачко речи с сердцем."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((s * .08, s * .14, s * .92, s * .7), s // 8, fill=PARCHMENT, outline=INK, width=s // 30)
+    d.polygon([(s * .26, s * .66), (s * .44, s * .66), (s * .22, s * .9)], fill=PARCHMENT)
+    d.line((s * .26, s * .7, s * .22, s * .9), fill=INK, width=s // 30)
+    d.line((s * .44, s * .7, s * .22, s * .9), fill=INK, width=s // 30)
+    heart(d, s * .5, s * .38, s * .18, (232, 64, 72))
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def lock_icon(size=96):
+    """Замок закрытой каюты."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 14
+    d.arc((s * .28, s * .1, s * .72, s * .6), 180, 360, fill=(200, 200, 210), width=w)
+    d.line((s * .28 + w / 2, s * .35, s * .28 + w / 2, s * .48), fill=(200, 200, 210), width=w)
+    d.line((s * .72 - w / 2, s * .35, s * .72 - w / 2, s * .48), fill=(200, 200, 210), width=w)
+    d.rounded_rectangle((s * .18, s * .44, s * .82, s * .9), s // 14, fill=BRASS, outline=BRASS_DARK, width=s // 40)
+    d.ellipse((s * .44, s * .56, s * .56, s * .68), fill=WOOD_DARK)
+    d.rectangle((s * .475, s * .64, s * .525, s * .78), fill=WOOD_DARK)
+    return im.resize((size, size), Image.LANCZOS)
+
+
 def symbol_icons():
-    """Значки стихий и итогов боя: `python3 tools/make_ui.py symbols`."""
+    """Значки стихий, итогов боя и кают: `python3 tools/make_ui.py symbols`."""
     for element in ELEMENT:
         save(f"element_{element}.png", element_icon(element))
     save("icon_stats.png", stats_icon())
+    save("heart.png", heart_icon(True))
+    save("heart_empty.png", heart_icon(False))
+    save("icon_talk.png", talk_icon())
+    save("icon_lock.png", lock_icon())
 
 
 def placeholder_skill(element, slot, size=128):
