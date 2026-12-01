@@ -1,0 +1,68 @@
+{
+  "name": "Босс недели",
+  "attempts_per_day": 3,
+  "hp_multiplier": 12,
+  "turn_limit": 40,
+  "level_offset": 3,
+  "weeks": [
+    {
+      "boss": "storm_leviathan",
+      "adds": [],
+      "wind": "lightning"
+    },
+    {
+      "boss": "archive_guardian",
+      "adds": [],
+      "wind": "steel"
+    },
+    {
+      "boss": "mother_of_depths",
+      "adds": [],
+      "wind": "mist"
+    }
+  ],
+  "milestones": [
+    {
+      "share": 0.1,
+      "reward": {
+        "doubloons": 50,
+        "charts": 1,
+        "supplies": 30
+      }
+    },
+    {
+      "share": 0.25,
+      "reward": {
+        "storm_cores": 1,
+        "charts": 1,
+        "doubloons": 50
+      }
+    },
+    {
+      "share": 0.45,
+      "reward": {
+        "storm_cores": 2,
+        "letters": 1,
+        "supplies": 30
+      }
+    },
+    {
+      "share": 0.7,
+      "reward": {
+        "storm_cores": 2,
+        "charts": 2,
+        "doubloons": 100
+      }
+    },
+    {
+      "share": 1.0,
+      "reward": {
+        "storm_cores": 3,
+        "letters": 2,
+        "chest": {
+          "kind": "event"
+        }
+      }
+    }
+  ]
+}

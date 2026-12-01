@@ -232,6 +232,8 @@ pub struct Battle {
     aim_roll: f32,
     /// Боевые товарищи (соседи по каюте): ульта одного зовёт другого.
     bonds: Vec<Bond>,
+    /// Предел ходов: после него бой кончается (босс недели).
+    turn_limit: Option<u32>,
 }
 
 /// Пара боевых товарищей: когда один жмёт ульту, другой получает `energy` энергии ульты и
@@ -322,6 +324,7 @@ impl Battle {
             front_weight: Some(FRONT_WEIGHT),
             aim_roll: 0.0,
             bonds: Vec::new(),
+            turn_limit: None,
         };
         let mut events = Vec::new();
         battle.check_outcome(&mut events);
@@ -368,6 +371,11 @@ impl Battle {
 
     /// Другой вес фронта, чем `FRONT_WEIGHT` (`None` — без линий), — для инструментов подбора
     /// баланса.
+    /// Бой длится не дольше `limit` ходов (число в кристалле).
+    pub fn set_turn_limit(&mut self, limit: Option<u32>) {
+        self.turn_limit = limit;
+    }
+
     /// Боевые товарищи отряда (из кают).
     pub fn set_bonds(&mut self, bonds: Vec<Bond>) {
         self.bonds = bonds;
@@ -703,8 +711,17 @@ impl Battle {
             for unit in self.units.iter_mut().filter(|u| u.is_alive()) {
                 unit.action_value = (unit.action_value - value).max(0.0);
             }
-            self.current = Some(next);
             self.turn += 1;
+            // Предел ходов (бой с боссом недели): время вышло — бой окончен.
+            if self.turn_limit.is_some_and(|limit| self.turn > limit) {
+                self.outcome = Some(Outcome::Defeat);
+                self.current = None;
+                events.push(Event::BattleEnded {
+                    outcome: Outcome::Defeat,
+                });
+                return;
+            }
+            self.current = Some(next);
             if let Some(wind) = self.wind
                 && self.turn - self.wind_since >= WIND_SHIFT_TURNS
             {

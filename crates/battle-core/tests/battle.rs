@@ -884,3 +884,21 @@ fn bonded_partner_answers_the_ultimate() {
     // Энергия — с прибавкой построения («Клин» +10%).
     assert!(battle.unit(mate).energy >= before + 25);
 }
+
+#[test]
+fn turn_limit_ends_the_battle() {
+    let mut battle = Battle::new(
+        vec![unit("hero", Element::Wind, 100_000, 1, 100)],
+        vec![sandbag()],
+        SHIP,
+        1,
+    );
+    battle.set_turn_limit(Some(10));
+    let mut n = 0;
+    while battle.outcome().is_none() && n < 1000 {
+        battle.auto_step();
+        n += 1;
+    }
+    assert_eq!(battle.outcome(), Some(Outcome::Defeat));
+    assert!(battle.turn() <= 11, "ход {}", battle.turn());
+}
