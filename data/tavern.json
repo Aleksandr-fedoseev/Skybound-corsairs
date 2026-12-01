@@ -2,6 +2,8 @@
   "single_price": 150,
   "ten_price": 1350,
   "copy_chance": 0.15,
+  "new_hero_chance": 0.25,
+  "new_hero_pity": 40,
   "loot": [
     { "weight": 30, "journals": 150 },
     { "weight": 25, "silver": 400 },

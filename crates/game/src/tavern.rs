@@ -1,7 +1,8 @@
 //! Таверна: найм героев за дублоны и бесплатный найм раз в день.
 //!
-//! Найм даёт копии героев команды (все поровну) — копии нужны для звёзд. Новые герои приходят
-//! только за главы (решения №76, №77). Пока всё считается на клиенте; в релизе крутки считает сервер.
+//! Найм даёт копии героев команды (все поровну) — копии нужны для звёзд. Изредка копия — герой,
+//! которого ещё нет в команде (решение #157), с гарантом: не позже `new_hero_pity` наймов. Сюжетные
+//! герои по-прежнему приходят и за главы. Пока всё считается на клиенте; в релизе — сервер.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -27,6 +28,10 @@ pub struct TavernData {
     pub ten_price: u32,
     /// Шанс, что из сундука выйдет копия героя; иначе — ресурсы из `loot`.
     pub copy_chance: f32,
+    /// Доля копий, которые оказываются новым героем (пока есть кого найти).
+    pub new_hero_chance: f32,
+    /// Гарант: новый герой выпадает не позже этого найма подряд без нового.
+    pub new_hero_pity: u32,
     pub loot: Vec<Loot>,
 }
 
@@ -81,14 +86,20 @@ impl TavernData {
         }
     }
 
+    /// Новый ли герой на этой карте: гарант дошёл (столько наймов без нового) или выпала копия и
+    /// бросок `roll` попал в долю новых.
+    fn new_hero_due(&self, since_new: u32, copy: bool, roll: f32) -> bool {
+        since_new + 1 >= self.new_hero_pity || (copy && roll < self.new_hero_chance)
+    }
+
     pub fn bundled() -> Self {
         serde_json::from_str(include_str!("../../../data/tavern.json"))
             .expect("data/tavern.json корректен")
     }
 }
 
-/// Какой герой в копии: один из героев команды, все поровну (`pick` в [0, 1)).
-/// Новых героев Таверна не даёт — они приходят за главы (решения №76, №77).
+/// Какой герой в копии: один из героев команды, все поровну (`pick` в [0, 1)). Годится и для
+/// выбора нового героя из тех, кого ещё нет.
 pub fn pull(pick: f32, owned: &[String]) -> String {
     let index = ((pick * owned.len() as f32) as usize).min(owned.len() - 1);
     owned[index].clone()
@@ -101,6 +112,9 @@ pub struct TavernState {
     rng: Rng,
     /// День (по UTC) и сколько бесплатных наймов в этот день уже взято.
     free_used: (u64, u32),
+    /// Наймов подряд без нового героя — для гаранта.
+    #[serde(default)]
+    pub since_new: u32,
 }
 
 fn fresh_rng() -> Rng {
@@ -112,6 +126,7 @@ impl Default for TavernState {
         Self {
             rng: Rng::new(random_seed()),
             free_used: (0, 0),
+            since_new: 0,
         }
     }
 }
@@ -165,26 +180,9 @@ pub fn plugin(app: &mut App) {
         .add_systems(Update, rebuild_tavern.run_if(in_state(Screen::Tavern)));
 }
 
-#[allow(clippy::too_many_arguments)]
-fn spawn_tavern(
-    mut commands: Commands,
-    assets: Res<AssetServer>,
-    fonts: Res<Fonts>,
-    cfg: Res<TavernData>,
-    state: Res<TavernState>,
-    ship: Res<Ship>,
-    ship_data: Res<ShipData>,
-    profile: Res<Profile>,
-) {
-    build(
-        &mut commands,
-        &assets,
-        &fonts,
-        &cfg,
-        &state,
-        ship.free_hires(&ship_data),
-        &profile,
-    );
+/// Вход в Таверну — экран собирает `rebuild_tavern`.
+fn spawn_tavern(mut dirty: ResMut<TavernDirty>) {
+    dirty.0 = true;
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -199,6 +197,7 @@ fn rebuild_tavern(
     ship: Res<Ship>,
     ship_data: Res<ShipData>,
     profile: Res<Profile>,
+    team: (Res<Roster>, Res<crate::battle_screen::BattleScreen>),
 ) {
     if !dirty.0 {
         return;
@@ -207,12 +206,20 @@ fn rebuild_tavern(
     for root in &roots {
         commands.entity(root).despawn();
     }
+    let (roster, screen) = team;
+    let fresh: Vec<String> = screen
+        .data
+        .heroes
+        .iter()
+        .filter(|h| !roster.owns(&h.id))
+        .map(|h| h.id.clone())
+        .collect();
     build(
         &mut commands,
         &assets,
         &fonts,
         &cfg,
-        &state,
+        (&state, &fresh),
         ship.free_hires(&ship_data),
         &profile,
     );
@@ -224,7 +231,7 @@ fn build(
     assets: &AssetServer,
     fonts: &Fonts,
     cfg: &TavernData,
-    state: &TavernState,
+    (state, fresh): (&TavernState, &[String]),
     free_per_day: u32,
     profile: &Profile,
 ) {
@@ -255,7 +262,7 @@ fn build(
             );
             style::title(root, fonts, "Таверна · найм героев", 56.0);
             crate::help::corner(root, fonts, "tavern", 60.0, 12.0);
-            chest_odds(root, assets, fonts, cfg);
+            chest_odds(root, assets, fonts, cfg, (fresh, state.since_new));
             hire_buttons(
                 root,
                 assets,
@@ -276,7 +283,14 @@ fn chest_odds(
     assets: &AssetServer,
     fonts: &Fonts,
     cfg: &TavernData,
+    (fresh, since_new): (&[String], u32),
 ) {
+    // Пока есть кого найти, часть копий — новые герои.
+    let new_share = if fresh.is_empty() {
+        0.0
+    } else {
+        cfg.new_hero_chance
+    };
     let total: u32 = cfg.loot.iter().map(|l| l.weight).sum::<u32>().max(1);
     let rest = 1.0 - cfg.copy_chance;
     root.spawn((
@@ -326,11 +340,43 @@ fn chest_odds(
                     ));
                 });
         };
+        if !fresh.is_empty() {
+            row(
+                panel,
+                "ui/goal_squad.png".into(),
+                "Новый герой".into(),
+                cfg.copy_chance * new_share,
+            );
+            // Кого можно найти — медальонами, и гарант: не позже стольких наймов.
+            panel
+                .spawn(Node {
+                    column_gap: px(6),
+                    align_items: AlignItems::Center,
+                    margin: UiRect::left(px(40)),
+                    ..default()
+                })
+                .with_children(|r| {
+                    for id in fresh {
+                        r.spawn(style::medallion(assets, id, 40.0, false));
+                    }
+                    r.spawn(Node {
+                        flex_grow: 1.0,
+                        ..default()
+                    });
+                    let left = cfg.new_hero_pity.saturating_sub(since_new);
+                    r.spawn(style::heading(
+                        fonts,
+                        format!("гарант: {left}"),
+                        15.0,
+                        BRIGHT,
+                    ));
+                });
+        }
         row(
             panel,
             "ui/star.png".into(),
             "Копия героя команды".into(),
-            cfg.copy_chance,
+            cfg.copy_chance * (1.0 - new_share),
         );
         for l in &cfg.loot {
             if let Some((kind, n)) = l.bundle.main() {
@@ -491,6 +537,7 @@ fn hire_heroes(
     mut reveal: ResMut<crate::hire_reveal::HireReveal>,
     mut toast: ResMut<Toast>,
     mut dirty: ResMut<TavernDirty>,
+    screen: Res<crate::battle_screen::BattleScreen>,
 ) {
     let count = match hire {
         Hire::Free => {
@@ -518,7 +565,15 @@ fn hire_heroes(
             if hire == Hire::Ten { 10 } else { 1 }
         }
     };
-    let owned = roster.owned();
+    let mut owned = roster.owned();
+    // Кого ещё нет в команде — их может принести найм.
+    let mut fresh: Vec<String> = screen
+        .data
+        .heroes
+        .iter()
+        .filter(|h| !roster.owns(&h.id))
+        .map(|h| h.id.clone())
+        .collect();
     let state = &mut *state;
     // Сундук: копия героя с шансом `copy_chance`, иначе ресурсы; в найме ×10 копия хотя бы одна.
     let mut copies = (0..count)
@@ -530,6 +585,24 @@ fn hire_heroes(
     let list = copies
         .into_iter()
         .map(|copy| {
+            let roll = state.rng.next_f32();
+            let new = !fresh.is_empty() && cfg.new_hero_due(state.since_new, copy, roll);
+            if new {
+                let id = pull(state.rng.next_f32(), &fresh);
+                fresh.retain(|f| *f != id);
+                owned.push(id.clone());
+                roster.recruit(&id);
+                state.since_new = 0;
+                return crate::hire_reveal::Pulled {
+                    id,
+                    star: true,
+                    new: true,
+                    loot: None,
+                };
+            }
+            if !fresh.is_empty() {
+                state.since_new += 1;
+            }
             if copy {
                 let id = pull(state.rng.next_f32(), &owned);
                 // Порог звезды пересекла именно эта копия — подсветить её в показе.
@@ -539,6 +612,7 @@ fn hire_heroes(
                 crate::hire_reveal::Pulled {
                     id,
                     star,
+                    new: false,
                     loot: None,
                 }
             } else {
@@ -547,6 +621,7 @@ fn hire_heroes(
                 crate::hire_reveal::Pulled {
                     id: String::new(),
                     star: false,
+                    new: false,
                     loot: Some(loot),
                 }
             }
@@ -571,6 +646,17 @@ mod tests {
         }
         assert!(counts.values().all(|&n| n == 100), "{counts:?}");
         assert_eq!(pull(0.9999, &owned), "d");
+    }
+
+    #[test]
+    fn new_hero_has_a_pity() {
+        let cfg = TavernData::bundled();
+        // Не копия и бросок мимо — нового нет, пока гарант не дошёл.
+        assert!(!cfg.new_hero_due(0, false, 0.0));
+        assert!(!cfg.new_hero_due(cfg.new_hero_pity - 2, true, 0.99));
+        assert!(cfg.new_hero_due(cfg.new_hero_pity - 1, false, 0.99));
+        // Копия с удачным броском — новый сразу.
+        assert!(cfg.new_hero_due(0, true, cfg.new_hero_chance / 2.0));
     }
 
     #[test]

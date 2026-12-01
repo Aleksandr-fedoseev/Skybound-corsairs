@@ -1924,7 +1924,8 @@ fn hero_tile(
                     crate::power::badge(row, assets, fonts, power, 13.0, GOLD);
                 });
             } else {
-                let when = arrival.map_or("в Таверне".into(), |c| format!("за главу {c}"));
+                let when =
+                    arrival.map_or("в Таверне".into(), |c| format!("Таверна · гл. {c}"));
                 info.spawn(text(fonts, when, false, 12.0, MUTED));
             }
         });
@@ -2354,10 +2355,9 @@ fn details(
                 );
                 merge_button(buttons, assets, fonts, merge.as_ref());
                 team_button(buttons, fonts, &hero.id, in_team);
-            } else if let Some(&chapter) = crew.arrivals.get(&hero.id) {
-                arrival_plate(buttons, fonts, chapter);
             } else {
-                to_tavern_button(buttons, fonts);
+                // Нового героя можно найти в Таверне; сюжетный ещё и придёт сам за главу.
+                to_tavern_button(buttons, fonts, crew.arrivals.get(&hero.id).copied());
             }
         });
     });
@@ -3838,39 +3838,8 @@ fn merge_hero(
     }
 }
 
-/// Герой ещё не в команде: когда придёт (решение №76 — сценой после босса главы).
-fn arrival_plate(buttons: &mut ChildSpawnerCommands, fonts: &Fonts, chapter: u32) {
-    buttons
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                height: px(56),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            Skin(Look::Dark),
-        ))
-        .with_children(|b| {
-            b.spawn(style::heading(
-                fonts,
-                format!("Придёт в команду за главу {chapter}"),
-                19.0,
-                BRIGHT,
-            ));
-            b.spawn(text(
-                fonts,
-                "вступит сам — после победы над боссом главы",
-                false,
-                12.0,
-                PARCHMENT,
-            ));
-        });
-}
-
 /// Героя ещё нет — кнопка ведёт в Таверну.
-fn to_tavern_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts) {
+fn to_tavern_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts, chapter: Option<u32>) {
     let mut button = buttons.spawn((
         Node {
             flex_grow: 1.0,
@@ -3891,7 +3860,10 @@ fn to_tavern_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts) {
         ));
         b.spawn(text(
             fonts,
-            "герой выпадает при найме",
+            match chapter {
+                Some(c) => format!("или придёт сам за главу {c}"),
+                None => "герой выпадает при найме".to_string(),
+            },
             false,
             12.0,
             PARCHMENT,
