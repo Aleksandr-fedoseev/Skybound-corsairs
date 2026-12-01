@@ -141,6 +141,9 @@ pub struct Status {
     /// Заряды яда (у остальных статусов — 1).
     #[serde(default = "one")]
     pub stacks: u32,
+    /// Наложен в собственный ход бойца: этот ход не считается, статус держится полные `turns`.
+    #[serde(default)]
+    pub fresh: bool,
 }
 
 fn one() -> u32 {

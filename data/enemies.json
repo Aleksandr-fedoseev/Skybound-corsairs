@@ -25,7 +25,25 @@
         }
       ]
     },
-    "role": "boarder"
+    "role": "boarder",
+    "skill": {
+      "name": "Сомкнуть строй",
+      "cooldown": 3,
+      "effects": [
+        {
+          "target": "myself",
+          "type": "status",
+          "status": "taunt",
+          "turns": 1,
+          "power": 1.0
+        },
+        {
+          "target": "myself",
+          "type": "shield",
+          "percent": 0.1
+        }
+      ]
+    }
   },
   {
     "id": "imperial_gunner",
@@ -55,13 +73,20 @@
       "aim": "strongest"
     },
     "skill": {
-      "name": "Граната",
+      "name": "Зажигательная граната",
       "cooldown": 3,
       "effects": [
         {
           "target": "all_enemies",
           "type": "damage",
           "multiplier": 0.5
+        },
+        {
+          "target": "all_enemies",
+          "type": "status",
+          "status": "burn",
+          "turns": 2,
+          "power": 0.3
         }
       ]
     }
@@ -91,6 +116,12 @@
           "multiplier": 1.0
         }
       ]
+    },
+    "passive": {
+      "name": "Скользкий",
+      "type": "shadow",
+      "dodge": 0.15,
+      "counter": 0.4
     }
   },
   {
@@ -130,6 +161,11 @@
         }
       ],
       "charge": true
+    },
+    "passive": {
+      "name": "Грозовая шкура",
+      "type": "thorns",
+      "reflect": 0.15
     }
   },
   {
@@ -174,7 +210,12 @@
         }
       ]
     },
-    "role": "navigator"
+    "role": "navigator",
+    "passive": {
+      "name": "Чтение ветра",
+      "type": "wind_reader",
+      "advance": 0.07
+    }
   },
   {
     "id": "mist_hound",
@@ -214,6 +255,13 @@
         }
       ],
       "aim": "weakest"
+    },
+    "passive": {
+      "name": "Чует кровь",
+      "type": "finisher",
+      "bonus": 0.2,
+      "below": 0.5,
+      "advance": 0.15
     }
   },
   {
@@ -255,10 +303,22 @@
           "target": "single_enemy",
           "type": "delay",
           "fraction": 0.3
+        },
+        {
+          "target": "all_enemies",
+          "type": "status",
+          "status": "sunder",
+          "turns": 2,
+          "power": 0.25
         }
       ],
       "charge": true,
       "break_at": 0.06
+    },
+    "passive": {
+      "name": "Самопочинка",
+      "type": "hearty",
+      "heal": 0.015
     }
   },
   {
@@ -284,6 +344,13 @@
           "target": "single_enemy",
           "type": "damage",
           "multiplier": 0.9
+        },
+        {
+          "target": "single_enemy",
+          "type": "status",
+          "status": "poison",
+          "turns": 2,
+          "power": 0.15
         }
       ]
     },
@@ -350,6 +417,13 @@
           "target": "single_enemy",
           "type": "delay",
           "fraction": 0.2
+        },
+        {
+          "target": "all_enemies",
+          "type": "status",
+          "status": "burn",
+          "turns": 2,
+          "power": 0.3
         }
       ]
     }
@@ -389,6 +463,13 @@
           "target": "all_enemies",
           "type": "damage",
           "multiplier": 0.55
+        },
+        {
+          "target": "all_enemies",
+          "type": "status",
+          "status": "knocked",
+          "turns": 1,
+          "power": 0.2
         }
       ]
     }
@@ -416,6 +497,13 @@
           "target": "single_enemy",
           "type": "damage",
           "multiplier": 1.0
+        },
+        {
+          "target": "single_enemy",
+          "type": "status",
+          "status": "sunder",
+          "turns": 2,
+          "power": 0.15
         }
       ]
     },
@@ -478,7 +566,12 @@
       ],
       "aim": "strongest"
     },
-    "role": "boarder"
+    "role": "boarder",
+    "passive": {
+      "name": "Добить на дне",
+      "type": "knockdown",
+      "bonus": 0.25
+    }
   },
   {
     "id": "kraken_tentacle",
@@ -522,6 +615,11 @@
         }
       ],
       "aim": "support"
+    },
+    "passive": {
+      "name": "Отрастает",
+      "type": "hearty",
+      "heal": 0.02
     }
   },
   {
@@ -547,6 +645,13 @@
           "target": "single_enemy",
           "type": "damage",
           "multiplier": 1.2
+        },
+        {
+          "target": "single_enemy",
+          "type": "status",
+          "status": "blind",
+          "turns": 1,
+          "power": 0.2
         }
       ]
     },
@@ -562,6 +667,12 @@
       ],
       "charge": true,
       "break_at": 0.06
+    },
+    "passive": {
+      "name": "Во мгле",
+      "type": "shadow",
+      "dodge": 0.15,
+      "counter": 0.5
     }
   }
 ]

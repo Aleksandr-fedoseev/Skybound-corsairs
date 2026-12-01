@@ -90,6 +90,9 @@ pub struct EnemyDef {
     /// Роль: по ней герои находят танка и поддержку врага (`Aim`).
     #[serde(default)]
     pub role: Option<Role>,
+    /// Пассивка врага (решение #145) — те же, что у героев, без роста со звёздами.
+    #[serde(default)]
+    pub passive: Option<PassiveDef>,
 }
 
 impl EnemyDef {
@@ -103,7 +106,7 @@ impl EnemyDef {
             basic: self.basic.clone(),
             skill: self.skill.clone(),
             ultimate: None,
-            passive: None,
+            passive: self.passive.clone(),
         }
     }
 }

@@ -183,19 +183,19 @@
         "enemies": [
           [
             "storm_ray",
-            16
+            15
           ],
           [
             "storm_ray",
-            16
+            15
           ],
           [
             "storm_ray",
-            16
+            15
           ],
           [
             "storm_ray",
-            16
+            15
           ]
         ],
         "reward": {

@@ -741,6 +741,10 @@ impl Battle {
         let unit = &mut self.units[id.0];
         let mut ended = Vec::new();
         unit.statuses.retain_mut(|s| {
+            if s.fresh {
+                s.fresh = false;
+                return true;
+            }
             s.turns = s.turns.saturating_sub(1);
             if s.turns == 0 {
                 ended.push(s.kind);
@@ -752,7 +756,9 @@ impl Battle {
         }
     }
 
-    fn add_status(&mut self, id: UnitId, status: Status, events: &mut Vec<Event>) {
+    fn add_status(&mut self, id: UnitId, mut status: Status, events: &mut Vec<Event>) {
+        // Свой ход ещё идёт — он не в счёт (иначе «на 1 ход» на себя кончалось бы сразу).
+        status.fresh = self.current == Some(id);
         let unit = &mut self.units[id.0];
         if !unit.is_alive() || status.turns == 0 {
             return;
@@ -762,6 +768,7 @@ impl Battle {
                 old.turns = old.turns.max(status.turns);
                 old.power = old.power.max(status.power);
                 old.source = status.source;
+                old.fresh |= status.fresh;
                 if status.kind == StatusKind::Poison {
                     old.stacks = (old.stacks + status.stacks).min(POISON_STACKS);
                 }
@@ -976,6 +983,14 @@ impl Battle {
 
     /// Цель для эффектов «один враг» / «один союзник».
     fn resolve_single(&self, actor: UnitId, side: Side, chosen: Option<UnitId>) -> Option<UnitId> {
+        // Провокация врага перебивает выбор игрока: удар по одному врагу идёт в провоцирующего.
+        if side != self.units[actor.0].side
+            && let Some(taunt) = self
+                .alive(side)
+                .find(|u| u.status(StatusKind::Taunt).is_some())
+        {
+            return Some(taunt.id);
+        }
         if let Some(id) = chosen
             && let Some(u) = self.units.get(id.0)
             && u.side == side
@@ -1115,6 +1130,7 @@ impl Battle {
                                 power: bonus,
                                 source: actor,
                                 stacks: 1,
+                                fresh: false,
                             };
                             self.add_status(target, knocked, events);
                         }
@@ -1136,6 +1152,7 @@ impl Battle {
                             power,
                             source: actor,
                             stacks: 1,
+                            fresh: false,
                         };
                         self.add_status(target, status, events);
                     }
