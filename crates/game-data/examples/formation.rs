@@ -2,8 +2,9 @@
 //! Для каждого героя на каждом месте — процент побед, выживание, урон по нему и кто гибнет первым.
 //! Шум для сравнения: тот же отряд в одном порядке, но 24 разных набора seed.
 //!
-//! Запуск: `cargo run -p game-data --example formation --release -- [боёв на этап] [сдвиг уровня] [отряд]`
-//! Отряд (например, `borg,ren,kaya,mei`) — только он, с процентом побед каждого из 24 порядков.
+//! Запуск: `cargo run -p game-data --example formation --release -- [боёв на этап] [сдвиг уровня] [отряд|all] [фронт]`
+//! Отряд (например, `borg,ren,kaya,mei`; `all` — все) — только он, с процентом побед каждого из
+//! 24 порядков. Фронт — построение: сколько первых мест во фронте (по умолчанию 2).
 
 use std::path::Path;
 
@@ -52,7 +53,14 @@ fn permutations(team: &[usize]) -> Vec<Vec<usize>> {
     out
 }
 
-fn play(data: &GameData, order: &[usize], runs: u64, shift: i32, seed_base: u64) -> Tally {
+fn play(
+    data: &GameData,
+    order: &[usize],
+    front: usize,
+    runs: u64,
+    shift: i32,
+    seed_base: u64,
+) -> Tally {
     let mut t = Tally::default();
     for stage in &data.stages {
         let enemies = data.stage_enemies(&stage.id).unwrap();
@@ -71,6 +79,7 @@ fn play(data: &GameData, order: &[usize], runs: u64, shift: i32, seed_base: u64)
                 seed_base + seed,
             );
             battle.set_wind(stage.wind);
+            battle.set_front(front);
             let mut first = None;
             for _ in 0..2000 {
                 if battle.outcome().is_some() {
@@ -108,7 +117,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let runs: u64 = args.next().map(|s| s.parse()).transpose()?.unwrap_or(10);
     let shift: i32 = args.next().map(|s| s.parse()).transpose()?.unwrap_or(-2);
-    let only: Option<String> = args.next();
+    let only: Option<String> = args.next().filter(|t| t != "all");
+    let front: usize = args.next().map(|s| s.parse()).transpose()?.unwrap_or(2);
     let data = GameData::load_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"))?;
     let ids: Vec<&str> = data.heroes.iter().map(|h| h.id.as_str()).collect();
     let n = ids.len();
@@ -146,7 +156,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.spawn(move || {
                     chunk
                         .iter()
-                        .map(|(_, order, seed, _)| play(data, order, runs, shift, *seed))
+                        .map(|(_, order, seed, _)| play(data, order, front, runs, shift, *seed))
                         .collect::<Vec<_>>()
                 })
             })
@@ -155,7 +165,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     println!(
-        "Отрядов: {}, порядков: {}, боёв на этап: {runs}, сдвиг уровня: {shift}\n",
+        "Отрядов: {}, порядков: {}, боёв на этап: {runs}, сдвиг уровня: {shift}, во фронте: {front}\n",
         teams.len(),
         teams.len() * 24
     );

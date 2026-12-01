@@ -40,6 +40,7 @@ EDITOR: none — у Bevy нет редактора, код в репозитор
 - Отладка (фича dev): H — уровень Корпуса, E — следующий ивент недели, C — по 3 сундука каждого вида (главная), [ ] — уровень героев в бою, X — скорость боя.
 - Сохранение: `~/.local/share/skybound-corsairs/save.json` (автосохранение раз в 5 с и при выходе); свой путь — `SKYBOUND_SAVE`; в режиме скриншота сохранение не читается и не пишется. Начать заново — удалить файл.
 - Игра стартует в главном меню; сразу в бой — `SKYBOUND_SCREEN=battle`. В меню клавиша H (dev) — следующий уровень Корпуса.
+- Кадр боя: `SKYBOUND_STAGE=1-3` — этап, `SKYBOUND_FRONT=1|2|3` — построение отряда (сколько героев во фронте). Бинарник напрямую (`./target/debug/skybound`, не `cargo run`) — только с `BEVY_ASSET_ROOT=$PWD/crates/game`, иначе картинки и шрифты не найдутся.
 - Звуки и музыку синтезирует `python3 tools/make_sounds.py` (numpy + ffmpeg/libvorbis) → crates/game/assets/audio/; громкости — data/audio.json. Проверка без ушей: `parec --device=$(pactl get-default-sink).monitor` и уровень RMS.
 - Арт из assets/ (исходники) готовит `python3 tools/prepare_art.py` → crates/game/assets/menu/; JPEG в Bevy включён фичей `jpeg` в корневом Cargo.toml.
 - Детали интерфейса (панели, кнопки, иконки, медальоны и фигуры героев) готовит `python3 tools/make_ui.py` → crates/game/assets/ui/; рисованные версии кладутся в assets/ui_src/ (промпты — .studioigor/UI_KIT.md). Вид экранов — модуль `style.rs` (компонент `Skin(Look)`).

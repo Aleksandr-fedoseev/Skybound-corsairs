@@ -6,7 +6,7 @@
     "role": "duelist",
     "class": "damage",
     "element": "lightning",
-    "base_stats": { "max_hp": 900, "atk": 99, "def": 45, "spd": 110 },
+    "base_stats": { "max_hp": 1150, "atk": 110, "def": 45, "spd": 110 },
     "growth": { "max_hp": 54, "atk": 5, "def": 3, "spd": 0 },
     "passive": { "name": "Добить", "type": "finisher", "bonus": 0.25, "below": 0.5, "advance": 0.5 },
     "basic": {
@@ -23,6 +23,7 @@
     },
     "ultimate": {
       "name": "Гроза над палубой",
+      "aim": "weakest",
       "effects": [{ "target": "single_enemy", "type": "chain", "multiplier": 3.3 }]
     }
   },
@@ -41,11 +42,11 @@
       "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
     },
     "skill": {
-      "name": "Вихрь",
+      "name": "Стена ветра",
       "cooldown": 3,
       "effects": [
-        { "target": "all_enemies", "type": "damage", "multiplier": 0.6 },
-        { "target": "all_enemies", "type": "delay", "fraction": 0.2 }
+        { "target": "all_allies", "type": "status", "status": "fortify", "turns": 2, "power": 0.25 },
+        { "target": "all_enemies", "type": "delay", "fraction": 0.15 }
       ]
     },
     "ultimate": {
@@ -64,7 +65,7 @@
     "role": "gunner",
     "class": "damage",
     "element": "powder",
-    "base_stats": { "max_hp": 1150, "atk": 95, "def": 50, "spd": 100 },
+    "base_stats": { "max_hp": 1250, "atk": 98, "def": 50, "spd": 100 },
     "growth": { "max_hp": 50, "atk": 4, "def": 3, "spd": 0 },
     "passive": { "name": "Канонир", "type": "gunner", "charge": 15 },
     "basic": {
@@ -104,7 +105,10 @@
     "skill": {
       "name": "Попутный ветер",
       "cooldown": 3,
-      "effects": [{ "target": "all_allies", "type": "advance", "fraction": 0.25 }]
+      "effects": [
+        { "target": "all_allies", "type": "advance", "fraction": 0.25 },
+        { "target": "all_allies", "type": "status", "status": "empower", "turns": 2, "power": 0.2 }
+      ]
     },
     "ultimate": {
       "name": "Штурманский манёвр",
@@ -122,7 +126,7 @@
     "role": "medic",
     "class": "support",
     "element": "wind",
-    "base_stats": { "max_hp": 940, "atk": 64, "def": 55, "spd": 105 },
+    "base_stats": { "max_hp": 880, "atk": 64, "def": 55, "spd": 105 },
     "growth": { "max_hp": 54, "atk": 3, "def": 3, "spd": 0 },
     "passive": { "name": "Не сегодня", "type": "guardian", "heal": 0.05 },
     "basic": {
@@ -136,7 +140,7 @@
       "name": "Перевязка",
       "cooldown": 2,
       "effects": [
-        { "target": "single_ally", "type": "mend", "percent": 0.1 },
+        { "target": "single_ally", "type": "mend", "percent": 0.08 },
         { "target": "single_ally", "type": "cleanse" }
       ]
     },
@@ -164,6 +168,7 @@
     "skill": {
       "name": "Таран",
       "cooldown": 3,
+      "aim": "strongest",
       "effects": [
         { "target": "single_enemy", "type": "damage", "multiplier": 1.2 },
         { "target": "single_enemy", "type": "delay", "fraction": 0.25 }
@@ -184,19 +189,20 @@
     "role": "duelist",
     "class": "damage",
     "element": "mist",
-    "base_stats": { "max_hp": 880, "atk": 79, "def": 42, "spd": 122 },
+    "base_stats": { "max_hp": 960, "atk": 82, "def": 42, "spd": 122 },
     "growth": { "max_hp": 50, "atk": 4, "def": 3, "spd": 0 },
-    "passive": { "name": "Тень", "type": "shadow", "dodge": 0.2, "counter": 0.6 },
+    "passive": { "name": "Тень", "type": "shadow", "dodge": 0.3, "counter": 0.6 },
     "basic": {
       "name": "Кинжал",
       "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
     },
     "skill": {
-      "name": "Дымовая бомба",
+      "name": "Удар из тени",
       "cooldown": 3,
+      "aim": "support",
       "effects": [
-        { "target": "all_enemies", "type": "damage", "multiplier": 0.4 },
-        { "target": "all_enemies", "type": "status", "status": "blind", "turns": 2, "power": 0.15 }
+        { "target": "single_enemy", "type": "damage", "multiplier": 2.0 },
+        { "target": "single_enemy", "type": "status", "status": "blind", "turns": 2, "power": 0.15 }
       ]
     },
     "ultimate": {

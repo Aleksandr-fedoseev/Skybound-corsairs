@@ -1,7 +1,7 @@
 //! Описание умений для игрока (решение #128): собирается из эффектов умения в `data/`,
 //! поэтому числа всегда совпадают с боем — с учётом уровня умения и звёзд героя.
 
-use battle_core::{Ability, Effect, Passive, PassiveDef, StatusKind, Target, WIND_BONUS};
+use battle_core::{Ability, Aim, Effect, Passive, PassiveDef, StatusKind, Target, WIND_BONUS};
 
 /// Обычная атака, умение или ульта.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,6 +41,13 @@ fn pct(x: f32) -> u32 {
 
 /// Что делает умение — по строке на эффект.
 pub fn lines(ability: &Ability) -> Vec<String> {
+    let foes = |t: Target| match (t, ability.aim) {
+        (Target::SingleEnemy, Aim::Weakest) => "самому раненому врагу",
+        (Target::SingleEnemy, Aim::Strongest) => "врагу с самой сильной атакой",
+        (Target::SingleEnemy, Aim::Tank) => "танку врагов",
+        (Target::SingleEnemy, Aim::Support) => "поддержке врагов",
+        _ => foes(t),
+    };
     let mut out: Vec<String> = ability
         .effects
         .iter()
@@ -87,7 +94,8 @@ pub fn lines(ability: &Ability) -> Vec<String> {
                     pct(multiplier * burning)
                 ),
                 Effect::Chain { multiplier } => format!(
-                    "Урон одному врагу: {}% атаки; добил — молния перескакивает на следующего с той же силой",
+                    "Урон {}: {}% атаки; добил — молния перескакивает на следующего с той же силой",
+                    foes(Target::SingleEnemy),
                     pct(multiplier)
                 ),
                 Effect::Barrage { hits, multiplier } => format!(
@@ -128,6 +136,14 @@ pub fn lines(ability: &Ability) -> Vec<String> {
                             "Регенерация {whom} на {turns}: в начале хода +{}% здоровья",
                             pct(power)
                         ),
+                        StatusKind::Empower => format!(
+                            "Усиливает {whom} на {turns}: урон больше на {}%",
+                            pct(power)
+                        ),
+                        StatusKind::Fortify => format!(
+                            "Защищает {whom} на {turns}: от ударов на {}% меньше урона",
+                            pct(power)
+                        ),
                     }
                 }
                 Effect::Cleanse => format!("Снимает с {} горение, ослепление и метки", ally_gen(t)),
@@ -141,6 +157,17 @@ pub fn lines(ability: &Ability) -> Vec<String> {
             }
         })
         .collect();
+    match ability.aim {
+        Aim::Line => {}
+        Aim::Weakest | Aim::Strongest => {
+            out.push("Цель выбирает сама — нажатие на другого врага её не меняет".into())
+        }
+        Aim::Tank => out.push("Танк — абордажник; нет его — самый крепкий враг. Цель выбирает сама".into()),
+        Aim::Support => out.push(
+            "Поддержка — лекарь, навигатор или шаман ветра; нет её — самый раненый враг. Цель выбирает сама"
+                .into(),
+        ),
+    }
     if ability.charge {
         out.push(
             "Сначала замах — удар на следующем ходу; если за замах герой получит много урона, удар сорвётся"
@@ -245,7 +272,8 @@ mod tests {
         for h in &data.heroes {
             for a in [&h.basic, &h.skill, &h.ultimate] {
                 let l = lines(a);
-                assert_eq!(l.len(), a.effects.len() + a.charge as usize, "{}", a.name);
+                let extra = a.charge as usize + !a.aim.is_line() as usize;
+                assert_eq!(l.len(), a.effects.len() + extra, "{}", a.name);
                 assert!(l.iter().all(|s| !s.is_empty()));
             }
         }

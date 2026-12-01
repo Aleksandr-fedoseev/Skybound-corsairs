@@ -15,7 +15,6 @@
   "units": {
     "sora": {
       "basic": { "fx": "gust", "windup": 0.35 },
-      "skill": { "fx": "whirlwind", "windup": 0.6, "hit_gap": 0.32 },
       "ultimate": { "fx": "storm", "windup": 1.2, "hit_gap": 0.22 }
     },
     "borg": {

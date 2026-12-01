@@ -176,6 +176,8 @@ pub struct BattleScreen {
     pub team: Vec<crate::crew::Member>,
     /// Правила звёзд — чтобы собрать бойцов с бонусами звёзд.
     pub crew: crate::crew::CrewData,
+    /// Построение отряда: сколько первых мест — фронт.
+    pub front: usize,
     /// Прибавка к уровню всех героев в тестовой сцене (клавиши [ и ]).
     pub gym_bonus: u32,
     /// Сила залпа: от уровня Пушечной палубы.
@@ -220,7 +222,17 @@ impl BattleScreen {
         crew: crate::crew::CrewData,
     ) -> Self {
         let seed = random_seed();
-        let battle = new_battle(&data, &crew, 0, None, &team, 0, BASE_BROADSIDE, seed);
+        let front = battle_core::FRONT_SLOTS;
+        let battle = new_battle(
+            &data,
+            &crew,
+            0,
+            None,
+            (&team, front),
+            0,
+            BASE_BROADSIDE,
+            seed,
+        );
         let mut screen = Self {
             data,
             look,
@@ -230,6 +242,7 @@ impl BattleScreen {
             custom: None,
             team,
             crew,
+            front,
             gym_bonus: 0,
             broadside_power: BASE_BROADSIDE,
             seed,
@@ -286,7 +299,7 @@ impl BattleScreen {
             &self.crew,
             self.stage,
             self.custom.as_ref(),
-            &self.team,
+            (&self.team, self.front),
             self.gym_bonus,
             self.broadside_power,
             self.seed,
@@ -466,7 +479,7 @@ fn new_battle(
     crew: &crate::crew::CrewData,
     stage: usize,
     custom: Option<&CustomFight>,
-    team: &[crate::crew::Member],
+    (team, front): (&[crate::crew::Member], usize),
     bonus: u32,
     broadside_power: u32,
     seed: u64,
@@ -496,6 +509,7 @@ fn new_battle(
             .expect("этап есть в data/stages.json"),
     };
     let mut battle = Battle::new(team, enemies, Ship { broadside_power }, seed);
+    battle.set_front(front);
     match custom {
         None => battle.set_wind(data.stages[stage].wind),
         Some(fight) => battle.set_wind(fight.wind),
@@ -540,6 +554,7 @@ pub fn enter(
         _ => roster.team.clone(),
     };
     screen.team = roster.members(&ids);
+    screen.front = roster.front;
     // Корабль усиливает героев своих стихий (специализация под отряд).
     let bonus = &ship.current(&ship_data).bonus;
     let BattleScreen { team, data, .. } = &mut *screen;
@@ -558,6 +573,13 @@ pub fn enter(
         && let Some(i) = screen.data.stages.iter().position(|s| s.id == id)
     {
         screen.stage = i;
+    }
+    // И построения: `SKYBOUND_FRONT=1` — один герой во фронте.
+    if let Some(front) = std::env::var("SKYBOUND_FRONT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        screen.front = front;
     }
     screen.paused = false;
     screen.restart_with_new_seed();

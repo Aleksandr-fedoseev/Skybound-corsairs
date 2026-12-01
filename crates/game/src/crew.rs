@@ -269,7 +269,21 @@ pub struct Member {
 pub struct Roster {
     heroes: HashMap<String, Owned>,
     pub team: Vec<String>,
+    /// Построение: сколько первых мест отряда — фронт (решение #140).
+    #[serde(default = "default_front")]
+    pub front: usize,
 }
+
+fn default_front() -> usize {
+    FRONT_SLOTS
+}
+
+/// Построения отряда: фронт, название, подпись.
+pub const SHAPES: [(usize, &str, &str); 3] = [
+    (3, "Стена", "3–1"),
+    (2, "Клин", "2–2"),
+    (1, "Остриё", "1–3"),
+];
 
 impl Roster {
     pub fn new(crew: &CrewData) -> Self {
@@ -290,6 +304,7 @@ impl Roster {
                 })
                 .collect(),
             team: crew.start_team.clone(),
+            front: FRONT_SLOTS,
         }
     }
 
@@ -1048,16 +1063,55 @@ fn formation_view(
         ))
         .with_children(|panel| {
             panel.spawn(style::heading(fonts, "Отряд в бой", 22.0, BRIGHT));
+            // Построение: сколько героев во фронте.
+            panel
+                .spawn(Node {
+                    column_gap: px(6),
+                    ..default()
+                })
+                .with_children(|row| {
+                    for (front, name, shape) in SHAPES {
+                        let mut b = row.spawn((
+                            Node {
+                                height: px(44),
+                                flex_grow: 1.0,
+                                flex_direction: FlexDirection::Column,
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                            Skin(if roster.front == front {
+                                Look::TabOn
+                            } else {
+                                Look::TabOff
+                            }),
+                        ));
+                        b.with_children(|c| {
+                            c.spawn(style::heading(fonts, name, 15.0, PARCHMENT));
+                            c.spawn(text(fonts, shape, false, 12.0, PARCHMENT));
+                        });
+                        pressable(&mut b);
+                        b.observe(
+                            move |_: On<PointerClick>,
+                                  mut roster: ResMut<Roster>,
+                                  mut dirty: ResMut<CrewDirty>| {
+                                roster.front = front;
+                                dirty.0 = true;
+                            },
+                        );
+                    }
+                });
             panel
                 .spawn(Node {
                     justify_content: JustifyContent::SpaceEvenly,
                     ..default()
                 })
                 .with_children(|row| {
-                    // Фронт и тыл: одиночные удары врагов чаще идут во фронт (`FRONT_AIM`).
+                    // Фронт и тыл: удары врагов «по построению» чаще идут во фронт (`FRONT_WEIGHT`).
+                    let front = roster.front;
                     let lines = [
-                        ("Фронт", "бьют чаще", 0..FRONT_SLOTS),
-                        ("Тыл", "бьют реже", FRONT_SLOTS..4),
+                        ("Фронт", "бьют чаще", 0..front),
+                        ("Тыл", "бьют реже", front..4),
                     ];
                     for (line, hint, slots) in lines {
                         row.spawn(Node {

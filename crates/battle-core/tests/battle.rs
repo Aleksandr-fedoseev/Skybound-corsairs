@@ -10,6 +10,7 @@ fn ability(name: &str, effects: Vec<(Target, Effect)>) -> Ability {
         cooldown: 0,
         charge: false,
         break_at: None,
+        aim: Aim::Line,
     }
 }
 
@@ -694,38 +695,64 @@ fn mark_is_spent_by_the_next_hit() {
     );
 }
 
-/// Враг бьёт фронт отряда (места 1–2) с шансом `FRONT_AIM`, хотя слабее всех стоят в тылу;
-/// без линий — всегда самого слабого.
-#[test]
-fn enemies_aim_at_the_front_line() {
-    let share = |aim: Option<f32>| {
-        let (mut front, mut all) = (0u32, 0u32);
-        for seed in 0..20 {
-            let mut allies = Vec::new();
-            for (i, hp) in [100_000, 100_000, 90_000, 90_000].into_iter().enumerate() {
-                allies.push(unit(&format!("a{i}"), Element::Steel, hp, 1, 1));
-            }
-            let foe = unit("foe", Element::Steel, 1_000_000, 10, 200);
-            let mut battle = Battle::new(allies, vec![foe], SHIP, seed);
-            battle.set_front_aim(aim);
-            for _ in 0..100 {
-                for e in battle.auto_step() {
-                    if let Event::Damage {
-                        source: Some(s),
-                        target,
-                        ..
-                    } = e
-                        && s == UnitId(4)
-                    {
-                        all += 1;
-                        front += (target.0 < FRONT_SLOTS) as u32;
-                    }
+/// Доля ударов врага «по построению», пришедшихся во фронт отряда из `front` мест.
+fn front_share(front: usize) -> f32 {
+    let (mut hits, mut all) = (0u32, 0u32);
+    for seed in 0..20 {
+        let allies = (0..4)
+            .map(|i| unit(&format!("a{i}"), Element::Steel, 100_000, 1, 1))
+            .collect();
+        let foe = unit("foe", Element::Steel, 1_000_000, 10, 200);
+        let mut battle = Battle::new(allies, vec![foe], SHIP, seed);
+        battle.set_front(front);
+        for _ in 0..100 {
+            for e in battle.auto_step() {
+                if let Event::Damage {
+                    source: Some(s),
+                    target,
+                    ..
+                } = e
+                    && s == UnitId(4)
+                {
+                    all += 1;
+                    hits += (target.0 < front) as u32;
                 }
             }
         }
-        front as f32 / all as f32
+    }
+    hits as f32 / all as f32
+}
+
+/// Боец фронта попадает под удар в `FRONT_WEIGHT` раз чаще бойца тыла — при любом построении.
+#[test]
+fn enemies_hit_the_front_more_often() {
+    for front in 1..=3 {
+        let back = (4 - front) as f32;
+        let expected = front as f32 * FRONT_WEIGHT / (front as f32 * FRONT_WEIGHT + back);
+        let share = front_share(front);
+        assert!((share - expected).abs() < 0.05, "фронт {front}: {share}");
+    }
+}
+
+/// Умения с целью бьют своего: сильнейшего, танка, поддержку — где бы те ни стояли.
+#[test]
+fn aimed_abilities_find_their_target() {
+    let first_hit = |aim: Aim| {
+        let mut tank = unit("tank", Element::Steel, 5000, 10, 1);
+        tank.role = Some(Role::Boarder);
+        let mut medic = unit("medic", Element::Steel, 1000, 10, 1);
+        medic.role = Some(Role::Medic);
+        let mut carry = unit("carry", Element::Steel, 1000, 90, 1);
+        carry.role = Some(Role::Duelist);
+        let mut foe = unit("foe", Element::Steel, 100_000, 10, 200);
+        foe.basic.aim = aim;
+        let mut battle = Battle::new(vec![tank, medic, carry], vec![foe], SHIP, 7);
+        battle.auto_step().into_iter().find_map(|e| match e {
+            Event::Damage { target, .. } => Some(target),
+            _ => None,
+        })
     };
-    let lines = share(Some(FRONT_AIM));
-    assert!((lines - FRONT_AIM).abs() < 0.05, "во фронт {lines}");
-    assert_eq!(share(None), 0.0);
+    assert_eq!(first_hit(Aim::Tank), Some(UnitId(0)));
+    assert_eq!(first_hit(Aim::Support), Some(UnitId(1)));
+    assert_eq!(first_hit(Aim::Strongest), Some(UnitId(2)));
 }

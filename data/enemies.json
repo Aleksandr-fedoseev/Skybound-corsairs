@@ -24,7 +24,8 @@
           "multiplier": 1.0
         }
       ]
-    }
+    },
+    "role": "boarder"
   },
   {
     "id": "imperial_gunner",
@@ -50,7 +51,8 @@
           "type": "damage",
           "multiplier": 1.0
         }
-      ]
+      ],
+      "aim": "strongest"
     },
     "skill": {
       "name": "Граната",
@@ -171,7 +173,8 @@
           "fraction": 0.15
         }
       ]
-    }
+    },
+    "role": "navigator"
   },
   {
     "id": "mist_hound",
@@ -197,7 +200,8 @@
           "type": "damage",
           "multiplier": 1.0
         }
-      ]
+      ],
+      "aim": "support"
     },
     "skill": {
       "name": "Загрызть",
@@ -208,7 +212,8 @@
           "type": "damage",
           "multiplier": 1.6
         }
-      ]
+      ],
+      "aim": "weakest"
     }
   },
   {
@@ -302,7 +307,8 @@
           "percent": 0.06
         }
       ]
-    }
+    },
+    "role": "medic"
   },
   {
     "id": "scavenger",
@@ -328,7 +334,8 @@
           "type": "damage",
           "multiplier": 1.0
         }
-      ]
+      ],
+      "aim": "weakest"
     },
     "skill": {
       "name": "Самодельная бомба",
@@ -371,7 +378,8 @@
           "type": "damage",
           "multiplier": 1.0
         }
-      ]
+      ],
+      "aim": "support"
     },
     "skill": {
       "name": "Цепная молния",
@@ -418,12 +426,14 @@
         {
           "target": "single_enemy",
           "type": "damage",
-          "multiplier": 2.4
+          "multiplier": 3.0
         }
       ],
       "charge": true,
-      "break_at": 0.1
-    }
+      "break_at": 0.1,
+      "aim": "tank"
+    },
+    "role": "boarder"
   },
   {
     "id": "diver_marine",
@@ -465,8 +475,10 @@
           "type": "delay",
           "fraction": 0.2
         }
-      ]
-    }
+      ],
+      "aim": "strongest"
+    },
+    "role": "boarder"
   },
   {
     "id": "kraken_tentacle",
@@ -508,7 +520,8 @@
           "type": "delay",
           "fraction": 0.35
         }
-      ]
+      ],
+      "aim": "support"
     }
   },
   {

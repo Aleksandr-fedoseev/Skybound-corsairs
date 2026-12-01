@@ -87,6 +87,9 @@ pub struct EnemyDef {
     pub basic: Ability,
     #[serde(default)]
     pub skill: Option<Ability>,
+    /// Роль: по ней герои находят танка и поддержку врага (`Aim`).
+    #[serde(default)]
+    pub role: Option<Role>,
 }
 
 impl EnemyDef {
@@ -95,7 +98,7 @@ impl EnemyDef {
             id: self.id.clone(),
             name: self.name.clone(),
             element: self.element,
-            role: None,
+            role: self.role,
             stats: scale(self.base_stats, self.growth, level),
             basic: self.basic.clone(),
             skill: self.skill.clone(),

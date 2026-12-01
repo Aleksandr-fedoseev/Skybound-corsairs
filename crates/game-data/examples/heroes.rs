@@ -1,7 +1,7 @@
 //! Вклад героев: насколько отряды с героем сильнее отрядов без него (решение #77 — герои
 //! примерно равны). Все четвёрки из героев, все этапы на рекомендуемом уровне, автобой.
-//! Место в отряде важно (фронт и тыл), поэтому каждая четвёрка — в лучшем из 24 порядков,
-//! как её расставит внимательный игрок.
+//! Место в отряде важно (фронт и тыл), поэтому каждая четвёрка — в лучшем из 24 порядков и
+//! трёх построений (1–3, 2–2, 3–1), как её расставит внимательный игрок.
 //!
 //! Запуск: `cargo run -p game-data --example heroes --release -- [боёв на этап] [папка data] [сдвиг уровня]`
 //! Сдвиг уровня (например, −3) делает бои труднее: у порога 100% разница между героями не видна.
@@ -34,7 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
-    let play = |order: &[usize]| -> f64 {
+    let play = |order: &[usize], front: usize| -> f64 {
         let mut wins = 0u64;
         let mut total = 0u64;
         for stage in &data.stages {
@@ -54,6 +54,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     seed,
                 );
                 battle.set_wind(stage.wind);
+                battle.set_front(front);
                 wins += (battle.run_auto(2000) == Some(Outcome::Victory)) as u64;
                 total += 1;
             }
@@ -61,7 +62,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         wins as f64 / total as f64
     };
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let teams: Vec<(Vec<usize>, f64)> = std::thread::scope(|s| {
+    let raw: Vec<(Vec<usize>, usize, f64)> = std::thread::scope(|s| {
         let handles: Vec<_> = sets
             .chunks(sets.len().div_ceil(threads))
             .map(|chunk| {
@@ -72,11 +73,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .map(|team| {
                             permutations(team)
                                 .into_iter()
-                                .map(|o| {
-                                    let wr = play(&o);
-                                    (o, wr)
+                                .flat_map(|o| (1..=3).map(move |f| (o.clone(), f)))
+                                .map(|(o, f)| {
+                                    let wr = play(&o, f);
+                                    (o, f, wr)
                                 })
-                                .max_by(|a, b| a.1.total_cmp(&b.1))
+                                .max_by(|a, b| a.2.total_cmp(&b.2))
                                 .expect("порядки есть")
                         })
                         .collect::<Vec<_>>()
@@ -88,6 +90,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .flat_map(|h| h.join().expect("поток"))
             .collect()
     });
+    // Отряд в лучшем порядке и построении; имя — с построением: «borg, ren | kaya, mei».
+    let label = |order: &[usize], front: usize| {
+        let names: Vec<&str> = order.iter().map(|&i| ids[i]).collect();
+        format!(
+            "{} | {}",
+            names[..front].join(", "),
+            names[front..].join(", ")
+        )
+    };
+    let teams: Vec<(Vec<usize>, f64)> = raw.iter().map(|t| (t.0.clone(), t.2)).collect();
     let all = teams.iter().map(|t| t.1).sum::<f64>() / teams.len() as f64;
     println!(
         "Отрядов: {}, боёв на этап: {runs}; в среднем побед {:.1}%\n",
@@ -121,24 +133,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
     let start = ["borg", "ren", "kaya", "mei"];
-    if let Some((order, wr)) = teams
+    if let Some((order, front, wr)) = raw
         .iter()
         .find(|t| t.0.iter().all(|&i| start.contains(&ids[i])))
     {
-        let names: Vec<&str> = order.iter().map(|&i| ids[i]).collect();
         println!(
-            "\nСтартовый отряд, лучший порядок ({}): {:.1}%",
-            names.join(", "),
+            "\nСтартовый отряд, лучшая расстановка (фронт | тыл: {}): {:.1}%",
+            label(order, *front),
             wr * 100.0
         );
     }
-    let mut best = teams.clone();
-    best.sort_by(|a, b| b.1.total_cmp(&a.1));
-    println!("\nЛучшие и худшие отряды:");
-    for (team, wr) in best.iter().take(3).chain(best.iter().rev().take(3)) {
-        let names: Vec<&str> = team.iter().map(|&i| ids[i]).collect();
-        println!("  {:<28} {:.1}%", names.join(", "), wr * 100.0);
+    let mut best = raw.clone();
+    best.sort_by(|a, b| b.2.total_cmp(&a.2));
+    println!("\nЛучшие и худшие отряды (фронт | тыл):");
+    for (team, front, wr) in best.iter().take(3).chain(best.iter().rev().take(3)) {
+        println!("  {:<32} {:.1}%", label(team, *front), wr * 100.0);
     }
+    let mut shapes = [0usize; 4];
+    for t in &raw {
+        shapes[t.1] += 1;
+    }
+    println!(
+        "\nЛучшее построение у отрядов: 1–3 — {}, 2–2 — {}, 3–1 — {}",
+        shapes[1], shapes[2], shapes[3]
+    );
     Ok(())
 }
 

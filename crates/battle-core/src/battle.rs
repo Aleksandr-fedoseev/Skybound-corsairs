@@ -16,7 +16,7 @@ use crate::unit::{
 use crate::{
     BROADSIDE_MAX, BROADSIDE_PER_ACTION, CHARGE_BREAK, CHARGE_STUN, CHARGE_TIME, CRIT_CHANCE,
     CRIT_MULTIPLIER, DAMAGE_SCALE, ENERGY_BASIC, ENERGY_MAX, ENERGY_ON_HIT, ENERGY_SKILL,
-    FRONT_AIM, FRONT_SLOTS, WEAKNESS_MULTIPLIER, WIND_BONUS, WIND_SHIFT_TURNS,
+    FRONT_SLOTS, FRONT_WEIGHT, WEAKNESS_MULTIPLIER, WIND_BONUS, WIND_SHIFT_TURNS,
 };
 
 /// Корабль игрока в бою. Сила залпа зависит от уровня пушечной палубы.
@@ -205,10 +205,12 @@ pub struct Battle {
     wind: Option<Element>,
     /// Ход, с которого дует текущий ветер.
     wind_since: u32,
-    /// Шанс врага бить во фронт отряда; `None` — линий нет, бьёт по всему отряду.
-    front_aim: Option<f32>,
-    /// Куда враг этого хода бьёт одиночным ударом: во фронт отряда или в тыл.
-    aim_front: bool,
+    /// Сколько первых мест отряда — фронт (построение: 1, 2 или 3).
+    front: usize,
+    /// Во сколько раз чаще враг бьёт бойца фронта; `None` — линий нет, бьёт самого слабого.
+    front_weight: Option<f32>,
+    /// Бросок врага этого хода для удара «по построению» (0..1).
+    aim_roll: f32,
 }
 
 impl Battle {
@@ -285,8 +287,9 @@ impl Battle {
             damage_scale: DAMAGE_SCALE,
             wind: None,
             wind_since: 0,
-            front_aim: Some(FRONT_AIM),
-            aim_front: true,
+            front: FRONT_SLOTS,
+            front_weight: Some(FRONT_WEIGHT),
+            aim_roll: 0.0,
         };
         let mut events = Vec::new();
         battle.check_outcome(&mut events);
@@ -312,20 +315,29 @@ impl Battle {
         self.units[..id.0].iter().filter(|u| u.side == side).count()
     }
 
-    /// Стоит во фронте отряда — враги бьют его чаще (`FRONT_AIM`).
+    /// Герой стоит во фронте отряда — враги бьют его чаще (`FRONT_WEIGHT`).
     pub fn in_front(&self, id: UnitId) -> bool {
-        self.slot(id) < FRONT_SLOTS
+        self.units[id.0].side == Side::Ally && self.slot(id) < self.front
     }
 
-    /// Бьёт ли враг текущего хода во фронт (иначе — в тыл); `None` — линий в этом бою нет.
-    pub fn aim_front(&self) -> Option<bool> {
-        self.front_aim.map(|_| self.aim_front)
+    /// Построение отряда: сколько первых мест — фронт (1–3).
+    pub fn set_front(&mut self, front: usize) {
+        self.front = front.clamp(1, 3);
     }
 
-    /// Другой шанс удара во фронт, чем `FRONT_AIM` (`None` — без линий), — для инструментов
-    /// подбора баланса (`--example retune -- front`).
-    pub fn set_front_aim(&mut self, aim: Option<f32>) {
-        self.front_aim = aim;
+    pub fn front(&self) -> usize {
+        self.front
+    }
+
+    /// Вес фронта и бросок врага этого хода; `None` — линий в этом бою нет.
+    pub fn line_roll(&self) -> Option<(f32, f32)> {
+        self.front_weight.map(|w| (w, self.aim_roll))
+    }
+
+    /// Другой вес фронта, чем `FRONT_WEIGHT` (`None` — без линий), — для инструментов подбора
+    /// баланса.
+    pub fn set_front_weight(&mut self, weight: Option<f32>) {
+        self.front_weight = weight;
     }
 
     pub fn alive(&self, side: Side) -> impl Iterator<Item = &Unit> {
@@ -636,10 +648,8 @@ impl Battle {
                 });
                 self.wind_changed(events);
             }
-            if let Some(aim) = self.front_aim
-                && self.units[next.0].side == Side::Enemy
-            {
-                self.aim_front = self.rng.chance(aim);
+            if self.front_weight.is_some() && self.units[next.0].side == Side::Enemy {
+                self.aim_roll = self.rng.next_f32();
             }
             events.push(Event::TurnStarted { unit: next });
             self.start_turn(next, events);
@@ -876,7 +886,12 @@ impl Battle {
         events: &mut Vec<Event>,
     ) {
         let side = self.units[actor.0].side;
-        let single_enemy = self.resolve_single(actor, side.opposite(), chosen);
+        let aim = ability.aim;
+        let single_enemy = if aim.is_line() {
+            self.resolve_single(actor, side.opposite(), chosen)
+        } else {
+            ai::aim_target(self, actor, aim)
+        };
         let single_ally = self.resolve_single(actor, side, chosen);
 
         for te in &ability.effects {
@@ -894,7 +909,7 @@ impl Battle {
                         if self.units[t.0].is_alive() || !self.units[actor.0].is_alive() {
                             break;
                         }
-                        target = ai::pick_enemy_target(self, actor);
+                        target = ai::aim_target(self, actor, aim);
                     }
                     continue;
                 }
@@ -1067,6 +1082,12 @@ impl Battle {
         }
         if let Some(blind) = a.status(StatusKind::Blind) {
             k *= (1.0 - blind.power).max(0.0);
+        }
+        if let Some(empower) = a.status(StatusKind::Empower) {
+            k *= 1.0 + empower.power;
+        }
+        if let Some(fortify) = t.status(StatusKind::Fortify) {
+            k *= (1.0 - fortify.power).max(0.0);
         }
         if let Some(knocked) = t.status(StatusKind::Knocked) {
             k *= 1.0 + knocked.power;

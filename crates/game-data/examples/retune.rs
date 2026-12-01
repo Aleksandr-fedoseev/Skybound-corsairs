@@ -10,9 +10,11 @@
 //! `-- heroes <папка data со старыми героями> [число боёв]` — то же после переделки героев:
 //! порог считается по старым героям, уровни врагов сдвигаются под новых (темп боя тот же).
 //!
-//! `-- front [число боёв]` — то же после ввода фронта и тыла (`battle_core::FRONT_AIM`):
-//! порог считается без линий, уровни врагов сдвигаются под бой с линиями.
+//! `-- targets <вывод прошлой версии> [число боёв]` — то же после смены правил боя в коде:
+//! пороги берутся из строк «… порог N …», которые напечатал этот инструмент прошлой версии
+//! (например, `-- 2.0`), уровни врагов сдвигаются под нынешние правила.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use battle_core::{Battle, Element, Outcome, Ship, UnitDef};
@@ -38,14 +40,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         None
     };
-    let front_mode = first == "front";
-    let old_scale: f32 = if old_heroes.is_some() || front_mode {
+    // Пороги из вывода прошлой версии: «<имя боя> порог N · …».
+    let targets: Option<HashMap<String, u32>> = if first == "targets" {
+        let path = std::env::args().nth(2).ok_or("укажите файл с выводом")?;
+        let text = std::fs::read_to_string(path)?;
+        Some(
+            text.lines()
+                .filter_map(|l| {
+                    let (name, rest) = l.split_once(" порог ")?;
+                    let n = rest.split_whitespace().next()?.parse().ok()?;
+                    Some((name.trim().to_string(), n))
+                })
+                .collect(),
+        )
+    } else {
+        None
+    };
+    let old_scale: f32 = if old_heroes.is_some() || targets.is_some() {
         new_scale
     } else {
         first.parse()?
     };
     let runs: u64 = std::env::args()
-        .nth(if old_heroes.is_some() { 3 } else { 2 })
+        .nth(if old_heroes.is_some() || targets.is_some() {
+            3
+        } else {
+            2
+        })
         .map(|s| s.parse())
         .transpose()?
         .unwrap_or(150);
@@ -55,11 +76,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         runs,
         old_scale,
         new_scale,
-        old_front: if front_mode {
-            None
-        } else {
-            Some(battle_core::FRONT_AIM)
-        },
+        targets,
     };
 
     // `-- <старый темп> <боёв> abyss` — только Бездна: порог по этажам при старом темпе и сдвиг
@@ -171,12 +188,12 @@ struct Tuner<'a> {
     runs: u64,
     old_scale: f32,
     new_scale: f32,
-    /// Шанс удара во фронт для старого порога (`None` — бой без линий).
-    old_front: Option<f32>,
+    /// Готовые пороги по имени боя (режим `targets`).
+    targets: Option<HashMap<String, u32>>,
 }
 
 impl Tuner<'_> {
-    /// `old` — по старым правилам (старые герои, темп, линии), иначе по нынешним.
+    /// `old` — по старым правилам (старые герои, темп), иначе по нынешним.
     fn win_rate(
         &self,
         old: bool,
@@ -184,10 +201,10 @@ impl Tuner<'_> {
         foes: &[(String, u32)],
         wind: Option<Element>,
     ) -> f64 {
-        let (heroes, scale, front) = if old {
-            (self.old_data, self.old_scale, self.old_front)
+        let (heroes, scale) = if old {
+            (self.old_data, self.old_scale)
         } else {
-            (self.data, self.new_scale, Some(battle_core::FRONT_AIM))
+            (self.data, self.new_scale)
         };
         let team: Vec<UnitDef> = TEAM
             .iter()
@@ -214,7 +231,6 @@ impl Tuner<'_> {
                 );
                 b.set_wind(wind);
                 b.set_damage_scale(scale);
-                b.set_front_aim(front);
                 let mut n = 0;
                 while b.outcome().is_none() && n < 3000 {
                     b.auto_step();
@@ -235,7 +251,10 @@ impl Tuner<'_> {
 
     /// Сдвинуть уровни врагов: при новом темпе порог — как был при старом.
     fn retune(&self, name: &str, foes: &mut [(String, u32)], wind: Option<Element>) {
-        let target = self.threshold(true, foes, wind);
+        let target = match self.targets.as_ref().and_then(|t| t.get(name.trim())) {
+            Some(&t) => t,
+            None => self.threshold(true, foes, wind),
+        };
         let shifted = |d: i32| -> Vec<(String, u32)> {
             foes.iter()
                 .map(|(id, l)| (id.clone(), (*l as i32 + d).max(1) as u32))

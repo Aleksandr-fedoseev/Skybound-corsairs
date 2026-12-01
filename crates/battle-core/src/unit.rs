@@ -57,6 +57,13 @@ pub enum Role {
     WindShaman,
 }
 
+impl Role {
+    /// Поддержка — цель охотников (`Aim::Support`).
+    pub fn supports(self) -> bool {
+        matches!(self, Role::Medic | Role::Navigator | Role::WindShaman)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Stats {
     pub max_hp: u32,
@@ -92,12 +99,19 @@ pub enum StatusKind {
     Knocked,
     /// Регенерация: в начале своего хода лечится на долю здоровья.
     Regen,
+    /// Усиление: бьёт сильнее на долю силы.
+    Empower,
+    /// Защита: получает от ударов меньше урона на долю силы.
+    Fortify,
 }
 
 impl StatusKind {
     /// Вредит тому, на ком висит: такие снимает очищение.
     pub fn harmful(self) -> bool {
-        self != StatusKind::Regen
+        !matches!(
+            self,
+            StatusKind::Regen | StatusKind::Empower | StatusKind::Fortify
+        )
     }
 }
 
@@ -235,6 +249,31 @@ impl Effect {
     }
 }
 
+/// В кого бьёт умение с целью «один враг» (решение #140). Не `Line` — цель выбирается сама,
+/// даже если игрок нажал на другого врага.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Aim {
+    /// По построению: враги чаще бьют фронт отряда (`FRONT_WEIGHT`); герои — как выбрал игрок
+    /// или по умолчанию (замах, слабость, меньше здоровья).
+    #[default]
+    Line,
+    /// Самый раненый (наименьшая доля здоровья).
+    Weakest,
+    /// С самой сильной атакой.
+    Strongest,
+    /// Танк (абордажник); нет — самый крепкий по здоровью.
+    Tank,
+    /// Поддержка (врач, навигатор, шаман ветра); нет — самый раненый.
+    Support,
+}
+
+impl Aim {
+    pub fn is_line(&self) -> bool {
+        *self == Aim::Line
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TargetedEffect {
     pub target: Target,
@@ -257,6 +296,9 @@ pub struct Ability {
     /// Свой порог срыва замаха (доля здоровья); без него — `CHARGE_BREAK`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub break_at: Option<f32>,
+    /// В кого бьют эффекты «один враг».
+    #[serde(default, skip_serializing_if = "Aim::is_line")]
+    pub aim: Aim,
 }
 
 impl Ability {

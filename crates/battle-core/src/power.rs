@@ -55,6 +55,7 @@ fn ability_worth(a: &Ability) -> f32 {
                         StatusKind::Regen => power * turns * HEAL_WORTH,
                         StatusKind::Blind => power * turns * 0.5,
                         StatusKind::Mark | StatusKind::Knocked => power,
+                        StatusKind::Empower | StatusKind::Fortify => power * turns * 0.8,
                     }
                 }
                 Effect::Energy { amount } => amount as f32 / 40.0 * area,

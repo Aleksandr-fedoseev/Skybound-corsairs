@@ -19,8 +19,8 @@ pub use battle::{AbilityKind, Action, ActionKind, Battle, BattleError, Event, Ou
 pub use power::{ship_power, team_power, unit_power};
 pub use rng::Rng;
 pub use unit::{
-    Ability, Effect, Element, Passive, PassiveDef, Role, Side, Stats, Status, StatusKind, Target,
-    TargetedEffect, Unit, UnitDef, UnitId,
+    Ability, Aim, Effect, Element, Passive, PassiveDef, Role, Side, Stats, Status, StatusKind,
+    Target, TargetedEffect, Unit, UnitDef, UnitId,
 };
 
 /// Полная шкала хода. Длина хода бойца = `ACTION_GAUGE / скорость`.
@@ -53,7 +53,7 @@ pub const CHARGE_BREAK: f32 = 0.12;
 pub const CHARGE_TIME: f32 = 1.6;
 /// Сорванный замах оглушает: боец отброшен по шкале ходов на эту долю своего хода.
 pub const CHARGE_STUN: f32 = 0.6;
-/// Фронт отряда — первые столько мест «Расстановки»; остальные — тыл.
+/// Фронт отряда по умолчанию — первые столько мест «Расстановки» (построение «Клин» 2–2).
 pub const FRONT_SLOTS: usize = 2;
-/// Одиночный удар врага идёт во фронт с этим шансом, иначе в тыл (если в линии есть живые).
-pub const FRONT_AIM: f32 = 0.6;
+/// Удар врага «по построению» попадает в бойца фронта во столько раз чаще, чем в бойца тыла.
+pub const FRONT_WEIGHT: f32 = 2.0;

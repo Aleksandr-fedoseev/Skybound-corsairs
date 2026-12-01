@@ -700,6 +700,8 @@ STATUS = {
     "mark": (200, 50, 50),
     "knocked": (226, 182, 60),
     "regen": (70, 180, 90),
+    "empower": (214, 72, 48),
+    "fortify": (70, 130, 200),
 }
 
 
@@ -745,6 +747,19 @@ def status_icon(kind, size=64):
         d.rectangle((s * .2, s * .42, s * .8, s * .58), fill=white)
         d.rectangle((s * .45, s * .24, s * .55, s * .76), fill=col)
         d.rectangle((s * .24, s * .45, s * .76, s * .55), fill=col)
+    elif kind == "empower":
+        # Клинок остриём вверх и стрелка: бьёт сильнее.
+        d.polygon([(s * .42, s * .16), (s * .5, s * .1), (s * .58, s * .16), (s * .56, s * .62), (s * .44, s * .62)], fill=white)
+        d.rectangle((s * .32, s * .62, s * .68, s * .69), fill=(240, 196, 90))
+        d.rectangle((s * .46, s * .69, s * .54, s * .86), fill=(150, 96, 50))
+        d.polygon([(s * .7, s * .3), (s * .84, s * .48), (s * .76, s * .48), (s * .76, s * .62), (s * .64, s * .62), (s * .64, s * .48), (s * .56, s * .48)], fill=(255, 226, 100))
+    elif kind == "fortify":
+        # Щит: меньше урона.
+        pts = [(s * .5, s * .14), (s * .8, s * .26), (s * .76, s * .56), (s * .5, s * .86), (s * .24, s * .56), (s * .2, s * .26)]
+        d.polygon(pts, fill=white)
+        inner = [(s * .5, s * .24), (s * .7, s * .32), (s * .67, s * .54), (s * .5, s * .76), (s * .33, s * .54), (s * .3, s * .32)]
+        d.polygon(inner, fill=col)
+        d.line((s * .5, s * .26, s * .5, s * .74), fill=white, width=w)
     return im.resize((size, size), Image.LANCZOS)
 
 

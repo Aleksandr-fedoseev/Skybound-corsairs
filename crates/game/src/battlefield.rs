@@ -64,6 +64,9 @@ pub struct Layout {
     pub name: String,
     pub model_height: f32,
     pub ally_slots: Vec<[f32; 2]>,
+    /// Места отряда в других построениях: ключ — сколько героев во фронте ("1", "3").
+    #[serde(default)]
+    pub ally_shapes: HashMap<String, Vec<[f32; 2]>>,
     pub enemy_slots: Vec<[f32; 2]>,
     pub decks: Vec<Deck>,
     /// Перспектива общего пола: дальше от камеры (выше) — мельче.
@@ -612,7 +615,7 @@ pub fn spawn_field(
             .and_then(|b| b.enemy_slots.as_ref())
             .unwrap_or(&layout.enemy_slots);
         let (slots, i) = match unit.side {
-            Side::Ally => (&layout.ally_slots, &mut ally_i),
+            Side::Ally => (layout.ally_shapes.get(&screen.battle.front().to_string()).unwrap_or(&layout.ally_slots), &mut ally_i),
             Side::Enemy => (enemy_slots, &mut enemy_i),
         };
         let Some(&[x, y]) = slots.get(*i) else {
