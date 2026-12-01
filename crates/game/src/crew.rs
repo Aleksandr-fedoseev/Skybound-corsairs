@@ -511,9 +511,24 @@ struct Formation {
 #[derive(Component)]
 struct FormationScroll;
 
+/// Архив героев открыт: все герои игры, и те, кто ещё не пришёл в команду.
+#[derive(Resource, Default)]
+struct Archive {
+    open: bool,
+    /// Прокрутка сетки: держится, пока смотрят карточку героя из архива.
+    scroll: f32,
+}
+
+/// Прокручиваемая сетка архива.
+#[derive(Component)]
+struct ArchiveScroll;
+
+/// Что крутит колесо мыши: расстановка или архив.
+type Scrolled = Or<(With<FormationScroll>, With<ArchiveScroll>)>;
+
 fn formation_wheel(
     mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
-    mut lists: Query<&mut ScrollPosition, With<FormationScroll>>,
+    mut lists: Query<&mut ScrollPosition, Scrolled>,
 ) {
     for ev in wheel.read() {
         let step = match ev.unit {
@@ -522,6 +537,17 @@ fn formation_wheel(
         };
         for mut pos in &mut lists {
             pos.0.y = (pos.0.y - step).max(0.0);
+        }
+    }
+}
+
+fn remember_archive_scroll(
+    lists: Query<&ScrollPosition, With<ArchiveScroll>>,
+    mut archive: ResMut<Archive>,
+) {
+    for pos in &lists {
+        if archive.scroll != pos.0.y {
+            archive.scroll = pos.0.y;
         }
     }
 }
@@ -581,14 +607,19 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<Selected>()
         .init_resource::<CrewDirty>()
         .init_resource::<Formation>()
+        .init_resource::<Archive>()
         .init_resource::<Dragging>()
         .init_resource::<CrewTab>()
         .init_resource::<ClassFilter>()
         .init_resource::<SkillOpen>()
         .add_systems(OnEnter(Screen::Crew), spawn_crew)
-        .add_systems(OnExit(Screen::Crew), |mut f: ResMut<Formation>| {
-            *f = Formation::default()
-        })
+        .add_systems(
+            OnExit(Screen::Crew),
+            |mut f: ResMut<Formation>, mut a: ResMut<Archive>| {
+                *f = Formation::default();
+                *a = Archive::default();
+            },
+        )
         .add_systems(
             Update,
             (
@@ -596,6 +627,7 @@ pub fn plugin(app: &mut App) {
                 breathe,
                 formation_wheel,
                 remember_formation_scroll,
+                remember_archive_scroll,
             )
                 .run_if(in_state(Screen::Crew)),
         );
@@ -696,6 +728,7 @@ struct CabinView<'w> {
     filter: Res<'w, ClassFilter>,
     skill_open: Res<'w, SkillOpen>,
     formation: Res<'w, Formation>,
+    archive: Res<'w, Archive>,
     exps: Res<'w, crate::expeditions::Expeditions>,
 }
 
@@ -880,15 +913,9 @@ fn build(
                 spawn_toast(root, fonts);
                 return;
             }
-            let Some(hero) = selected.and_then(|id| data.hero(id)) else {
-                // Сетка героев и отряд в бой.
-                style::title(
-                    root,
-                    fonts,
-                    &format!("Экипаж · отряд {}/{}", roster.team.len(), crew.team_size),
-                    56.0,
-                );
-                hero_grid(
+            let hero = selected.and_then(|id| data.hero(id));
+            if hero.is_none() && cabin.archive.open {
+                archive_view(
                     root,
                     assets,
                     fonts,
@@ -896,8 +923,21 @@ fn build(
                     roster,
                     crew,
                     power,
-                    cabin.filter.0,
+                    (cabin.filter.0, cabin.archive.scroll),
                 );
+                bottom_nav(root, assets, fonts, Screen::Crew);
+                spawn_toast(root, fonts);
+                return;
+            }
+            let Some(hero) = hero else {
+                // Сетка героев и отряд в бой.
+                style::title(
+                    root,
+                    fonts,
+                    &format!("Экипаж · отряд {}/{}", roster.team.len(), crew.team_size),
+                    56.0,
+                );
+                hero_grid(root, assets, fonts, data, roster, power, cabin.filter.0);
                 crate::help::corner(root, fonts, "crew", 60.0, 12.0);
                 bottom_nav(root, assets, fonts, Screen::Crew);
                 spawn_toast(root, fonts);
@@ -905,7 +945,15 @@ fn build(
             };
             style::title(root, fonts, "Экипаж", 56.0);
             crate::help::corner(root, fonts, "hero", 60.0, 12.0);
-            back_button(root, fonts);
+            back_button(
+                root,
+                fonts,
+                if cabin.archive.open {
+                    "« Архив"
+                } else {
+                    "« Экипаж"
+                },
+            );
             {
                 let plan = roster.merge_plan(data, crew, &hero.id);
                 let merge = (
@@ -971,11 +1019,10 @@ fn hero_grid(
     fonts: &Fonts,
     data: &GameData,
     roster: &Roster,
-    crew: &CrewData,
     power: &PowerInfo,
     filter: Option<HeroClass>,
 ) {
-    class_filter_row(root, assets, fonts, filter);
+    class_filter_row(root, assets, fonts, filter, 210.0);
     root.spawn(Node {
         position_type: PositionType::Absolute,
         top: px(260),
@@ -987,49 +1034,24 @@ fn hero_grid(
         ..default()
     })
     .with_children(|grid| {
-        // В сетке — только команда; кто придёт позже, сказано строкой ниже.
+        // В сетке — только команда; кто придёт позже, видно в «Архиве».
         for hero in data
             .heroes
             .iter()
             .filter(|h| roster.owns(&h.id))
             .filter(|h| filter.is_none_or(|c| h.class == c))
         {
-            hero_tile(grid, assets, fonts, hero, roster, power.hero(&hero.id));
+            hero_tile(
+                grid,
+                assets,
+                fonts,
+                hero,
+                roster,
+                power.hero(&hero.id),
+                None,
+            );
         }
     });
-    let mut coming: Vec<(u32, &str)> = data
-        .heroes
-        .iter()
-        .filter(|h| !roster.owns(&h.id))
-        .filter_map(|h| crew.arrivals.get(&h.id).map(|&c| (c, h.name.as_str())))
-        .collect();
-    coming.sort();
-    if !coming.is_empty() {
-        let line = coming
-            .iter()
-            .map(|(c, name)| format!("{name} — за главу {c}"))
-            .collect::<Vec<_>>()
-            .join(" · ");
-        root.spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                top: px(760),
-                left: px(10),
-                right: px(10),
-                padding: UiRect::axes(px(16), px(8)),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            Skin(Look::Tile),
-        ))
-        .with_child(text(
-            fonts,
-            format!("Скоро в команде: {line}"),
-            false,
-            13.0,
-            PARCHMENT,
-        ));
-    }
     // Отряд в бой: четыре медальона — сразу под заголовком.
     root.spawn((
         Node {
@@ -1068,31 +1090,150 @@ fn hero_grid(
                 11.0,
                 MUTED,
             ));
-            let mut open = c.spawn((
-                Node {
-                    margin: UiRect::top(px(4)),
-                    padding: UiRect::axes(px(12), px(6)),
-                    align_self: AlignSelf::FlexStart,
-                    ..default()
-                },
-                Skin(Look::Go),
-            ));
-            open.with_child(style::heading(fonts, "Расстановка", 15.0, Color::WHITE));
-            pressable(&mut open);
-            open.observe(
-                |_: On<PointerClick>,
-                 mut formation: ResMut<Formation>,
-                 mut dirty: ResMut<CrewDirty>| {
-                    *formation = Formation {
-                        open: true,
+            c.spawn(Node {
+                margin: UiRect::top(px(4)),
+                column_gap: px(8),
+                ..default()
+            })
+            .with_children(|buttons| {
+                let mut open = buttons.spawn((
+                    Node {
+                        padding: UiRect::axes(px(12), px(6)),
                         ..default()
-                    };
-                    dirty.0 = true;
-                },
-            );
+                    },
+                    Skin(Look::Go),
+                ));
+                open.with_child(style::heading(fonts, "Расстановка", 15.0, Color::WHITE));
+                pressable(&mut open);
+                open.observe(
+                    |_: On<PointerClick>,
+                     mut formation: ResMut<Formation>,
+                     mut dirty: ResMut<CrewDirty>| {
+                        *formation = Formation {
+                            open: true,
+                            ..default()
+                        };
+                        dirty.0 = true;
+                    },
+                );
+                // Архив: все герои игры — и те, кто ещё не пришёл.
+                let mut archive = buttons.spawn((
+                    Node {
+                        padding: UiRect::axes(px(12), px(6)),
+                        ..default()
+                    },
+                    Skin(Look::Dark),
+                ));
+                archive.with_child(style::heading(fonts, "Архив", 15.0, BRIGHT));
+                pressable(&mut archive);
+                archive.observe(
+                    |_: On<PointerClick>,
+                     mut archive: ResMut<Archive>,
+                     mut dirty: ResMut<CrewDirty>| {
+                        *archive = Archive {
+                            open: true,
+                            ..default()
+                        };
+                        dirty.0 = true;
+                    },
+                );
+            });
         });
         for id in &roster.team {
             row.spawn(style::medallion(assets, id, 58.0, false));
+        }
+    });
+}
+
+/// Архив героев: все герои игры сеткой. Кто ещё не в команде — притушен, с главой, за которую
+/// придёт; тап — карточка героя с умениями и пассивкой.
+#[allow(clippy::too_many_arguments)]
+fn archive_view(
+    root: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    data: &GameData,
+    roster: &Roster,
+    crew: &CrewData,
+    power: &PowerInfo,
+    (filter, scroll): (Option<HeroClass>, f32),
+) {
+    let owned = data.heroes.iter().filter(|h| roster.owns(&h.id)).count();
+    style::title(
+        root,
+        fonts,
+        &format!("Архив героев · {owned}/{}", data.heroes.len()),
+        56.0,
+    );
+    let mut back = root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(58),
+            left: px(10),
+            height: px(42),
+            padding: UiRect::horizontal(px(14)),
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        Skin(Look::Dark),
+    ));
+    back.with_child(style::heading(fonts, "« Экипаж", 16.0, BRIGHT));
+    pressable(&mut back);
+    back.observe(
+        |_: On<PointerClick>, mut archive: ResMut<Archive>, mut dirty: ResMut<CrewDirty>| {
+            *archive = Archive::default();
+            dirty.0 = true;
+        },
+    );
+    class_filter_row(root, assets, fonts, filter, 112.0);
+    // Сначала команда, потом — по главе прихода.
+    let mut heroes: Vec<&HeroDef> = data
+        .heroes
+        .iter()
+        .filter(|h| filter.is_none_or(|c| h.class == c))
+        .collect();
+    heroes.sort_by_key(|h| {
+        (
+            !roster.owns(&h.id),
+            crew.arrivals.get(&h.id).copied().unwrap_or(0),
+        )
+    });
+    let mut list = root.spawn((
+        ArchiveScroll,
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(164),
+            left: px(10),
+            right: px(10),
+            bottom: px(90),
+            flex_wrap: FlexWrap::Wrap,
+            align_content: AlignContent::FlexStart,
+            column_gap: px(10),
+            row_gap: px(12),
+            padding: UiRect::bottom(px(8)),
+            overflow: Overflow::scroll_y(),
+            ..default()
+        },
+        ScrollPosition(Vec2::new(0.0, scroll)),
+    ));
+    list.observe(
+        |ev: On<PointerDrag>, mut lists: Query<&mut ScrollPosition, With<ArchiveScroll>>| {
+            for mut pos in &mut lists {
+                pos.0.y = (pos.0.y - ev.delta.y).max(0.0);
+            }
+        },
+    );
+    list.with_children(|grid| {
+        for hero in heroes {
+            hero_tile(
+                grid,
+                assets,
+                fonts,
+                hero,
+                roster,
+                power.hero(&hero.id),
+                crew.arrivals.get(&hero.id).copied(),
+            );
         }
     });
 }
@@ -1611,6 +1752,7 @@ fn hero_tile(
     hero: &HeroDef,
     roster: &Roster,
     power: u32,
+    arrival: Option<u32>,
 ) {
     let owned = roster.owns(&hero.id);
     let in_team = roster.team.contains(&hero.id);
@@ -1698,7 +1840,8 @@ fn hero_tile(
                     crate::power::badge(row, assets, fonts, power, 13.0, GOLD);
                 });
             } else {
-                info.spawn(text(fonts, "придёт за главу", false, 12.0, MUTED));
+                let when = arrival.map_or("в Таверне".into(), |c| format!("за главу {c}"));
+                info.spawn(text(fonts, when, false, 12.0, MUTED));
             }
         });
         if in_team {
@@ -1749,7 +1892,7 @@ fn hero_tile(
 }
 
 /// «« Экипаж»: со страницы героя — обратно к сетке.
-fn back_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
+fn back_button(root: &mut ChildSpawnerCommands, fonts: &Fonts, label: &str) {
     let mut back = root.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -1762,7 +1905,7 @@ fn back_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
         },
         Skin(Look::Dark),
     ));
-    back.with_child(style::heading(fonts, "« Экипаж", 16.0, BRIGHT));
+    back.with_child(style::heading(fonts, label.to_string(), 16.0, BRIGHT));
     pressable(&mut back);
     back.observe(
         |_: On<PointerClick>,
@@ -2107,6 +2250,8 @@ fn details(
                 );
                 merge_button(buttons, fonts, merge_to);
                 team_button(buttons, fonts, &hero.id, in_team);
+            } else if let Some(&chapter) = crew.arrivals.get(&hero.id) {
+                arrival_plate(buttons, fonts, chapter);
             } else {
                 to_tavern_button(buttons, fonts);
             }
@@ -2839,10 +2984,11 @@ fn class_filter_row(
     assets: &AssetServer,
     fonts: &Fonts,
     on: Option<HeroClass>,
+    top: f32,
 ) {
     root.spawn(Node {
         position_type: PositionType::Absolute,
-        top: px(210),
+        top: px(top),
         left: px(10),
         right: px(10),
         column_gap: px(6),
@@ -3253,6 +3399,37 @@ fn merge_hero(
 }
 
 /// Героя ещё нет — кнопка ведёт в Таверну.
+/// Герой ещё не в команде: когда придёт (решение №76 — сценой после босса главы).
+fn arrival_plate(buttons: &mut ChildSpawnerCommands, fonts: &Fonts, chapter: u32) {
+    buttons
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                height: px(56),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Skin(Look::Dark),
+        ))
+        .with_children(|b| {
+            b.spawn(style::heading(
+                fonts,
+                format!("Придёт в команду за главу {chapter}"),
+                19.0,
+                BRIGHT,
+            ));
+            b.spawn(text(
+                fonts,
+                "вступит сам — после победы над боссом главы",
+                false,
+                12.0,
+                PARCHMENT,
+            ));
+        });
+}
+
 fn to_tavern_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts) {
     let mut button = buttons.spawn((
         Node {
