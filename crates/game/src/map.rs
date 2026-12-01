@@ -916,16 +916,9 @@ fn refresh_card(
                 });
             }
             let reward = &menu.victory_reward;
+            // Лимит побед на сегодня исчерпан — награды нет, кнопка рейда серая: без подписей.
             match supply.percent(wins) {
-                None => {
-                    b.spawn(text(
-                        &fonts,
-                        "на сегодня всё — завтра снова",
-                        false,
-                        13.0,
-                        MUTED,
-                    ));
-                }
+                None => {}
                 Some(p) => {
                     let mut items = vec![
                         ("silver", reward.silver * p / 100),

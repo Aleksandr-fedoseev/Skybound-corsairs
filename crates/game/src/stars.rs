@@ -153,6 +153,7 @@ fn goal_icon(
     fonts: &Fonts,
     goal: &Goal,
     size: f32,
+    numbered: bool,
 ) {
     let (path, label): (String, Option<String>) = match goal {
         Goal::Win => ("ui/goal_win.png".into(), None),
@@ -199,14 +200,27 @@ fn goal_icon(
                     Pickable::IGNORE,
                 ));
             }
-            if let Some(label) = label {
+            // Число — плашкой в нижнем левом углу, а не поверх рисунка.
+            if let Some(label) = label.filter(|_| numbered) {
                 c.spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        bottom: px(-6),
+                        left: px(-6),
+                        bottom: px(-5),
+                        padding: UiRect::axes(px(4), px(0)),
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(7)),
                         ..default()
                     },
-                    style::heading(fonts, label, size * 0.36, Color::WHITE),
+                    BackgroundColor(Color::srgb(0.12, 0.08, 0.05)),
+                    BorderColor::all(GOLD),
+                    Pickable::IGNORE,
+                ))
+                .with_child(style::heading(
+                    fonts,
+                    label,
+                    (size * 0.3).max(12.0),
+                    Color::WHITE,
                 ));
             }
         });
@@ -225,7 +239,7 @@ pub fn goal_row(
 ) {
     parent
         .spawn(Node {
-            column_gap: px(10),
+            column_gap: px(14),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
             ..default()
@@ -248,13 +262,14 @@ pub fn goal_row(
                     Pickable::IGNORE,
                 ))
                 .with_children(|cell| {
-                    goal_icon(cell, assets, fonts, goal, 38.0);
+                    goal_icon(cell, assets, fonts, goal, 46.0, true);
                     let size = if fresh & (1 << i) != 0 { 24.0 } else { 18.0 };
                     cell.spawn((
                         Node {
                             position_type: PositionType::Absolute,
+                            // Звезда — в нижнем правом углу: вверх, на ряд врагов, не лезет.
                             right: px(-8),
-                            top: px(-8),
+                            bottom: px(-6),
                             ..default()
                         },
                         Pickable::IGNORE,
@@ -343,7 +358,8 @@ pub fn open_goals(
                     ..default()
                 })
                 .with_children(|row| {
-                    goal_icon(row, assets, fonts, goal, 46.0);
+                    // Число уже в тексте рядом — на значке его нет.
+                    goal_icon(row, assets, fonts, goal, 46.0, false);
                     let color = match fits(goal, squad) {
                         Some(true) => GOOD,
                         Some(false) => BAD,
@@ -382,19 +398,6 @@ pub fn open_goals(
                     next.set(Screen::Crew);
                 },
             );
-            p.spawn((
-                Node {
-                    align_self: AlignSelf::Center,
-                    ..default()
-                },
-                text(
-                    fonts,
-                    "зелёное — отряд подходит, красное — нет",
-                    false,
-                    12.0,
-                    MUTED,
-                ),
-            ));
         });
     });
 }
