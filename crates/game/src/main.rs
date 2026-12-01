@@ -16,6 +16,7 @@ mod contracts;
 mod convoys;
 mod crew;
 mod dev;
+mod enemy_info;
 mod events;
 mod expeditions;
 mod fx;

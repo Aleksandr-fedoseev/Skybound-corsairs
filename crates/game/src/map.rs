@@ -954,12 +954,13 @@ pub(crate) fn enemies_row(
         })
         .with_children(|row| {
             for (id, n) in groups {
-                row.spawn(Node {
+                // Тап по врагу — окно с его пассивкой и умениями; латунное «i» подсказывает это.
+                let mut group = row.spawn(Node {
                     align_items: AlignItems::Center,
                     column_gap: px(2),
                     ..default()
-                })
-                .with_children(|g| {
+                });
+                group.with_children(|g| {
                     g.spawn((
                         Node {
                             width: px(40),
@@ -967,9 +968,54 @@ pub(crate) fn enemies_row(
                             ..default()
                         },
                         ImageNode::new(assets.load(format!("ui/unit_{id}.png"))),
+                        Pickable::IGNORE,
+                    ))
+                    .with_child((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            right: px(-4),
+                            bottom: px(-3),
+                            width: px(17),
+                            height: px(17),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            border: UiRect::all(px(1.5)),
+                            border_radius: BorderRadius::MAX,
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.2, 0.13, 0.08)),
+                        BorderColor::all(crate::menu::BRASS),
+                        Pickable::IGNORE,
+                        children![crate::style::heading(
+                            fonts,
+                            "i",
+                            12.0,
+                            Color::srgb(1.0, 0.85, 0.45)
+                        )],
                     ));
                     g.spawn(crate::style::heading(fonts, format!("×{n}"), 17.0, color));
                 });
+                pressable(&mut group);
+                let id = id.to_string();
+                group.observe(
+                    move |mut ev: On<PointerClick>,
+                          mut commands: Commands,
+                          screen: Res<BattleScreen>,
+                          assets: Res<AssetServer>,
+                          fonts: Res<Fonts>,
+                          state: Res<State<Screen>>| {
+                        ev.propagate(false);
+                        if let Some(enemy) = screen.data.enemy(&id) {
+                            crate::enemy_info::open(
+                                &mut commands,
+                                &assets,
+                                &fonts,
+                                enemy,
+                                *state.get(),
+                            );
+                        }
+                    },
+                );
             }
             if let Some(w) = wind {
                 let label = format!(
