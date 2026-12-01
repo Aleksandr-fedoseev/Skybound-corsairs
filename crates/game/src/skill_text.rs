@@ -1,7 +1,9 @@
 //! Описание умений для игрока (решение #128): собирается из эффектов умения в `data/`,
 //! поэтому числа всегда совпадают с боем — с учётом уровня умения и звёзд героя.
 
-use battle_core::{Ability, Aim, Effect, Passive, PassiveDef, StatusKind, Target, WIND_BONUS};
+use battle_core::{
+    Ability, Aim, DAMAGE_SCALE, Effect, Passive, PassiveDef, StatusKind, Target, WIND_BONUS,
+};
 
 /// Обычная атака, умение или ульта.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -39,6 +41,12 @@ fn pct(x: f32) -> u32 {
     (x * 100.0).round() as u32
 }
 
+/// Доля здоровья от лечения и щитов: в бою они умножаются на темп (`DAMAGE_SCALE`), как и
+/// урон, — показываем то, что получит игрок. С десятыми, если они есть.
+fn hp_pct(x: f32) -> String {
+    pct_fine(x * DAMAGE_SCALE)
+}
+
 /// Процент с десятыми, если они есть: «2», «2,5» — для малых чисел, где рост звёзд меньше 1%.
 fn pct_fine(x: f32) -> String {
     let tenths = (x * 1000.0).round() as u32;
@@ -70,12 +78,12 @@ pub fn lines(ability: &Ability) -> Vec<String> {
                 Effect::Heal { percent } => format!(
                     "Лечит {} на {}% здоровья",
                     ally(t, "самого раненого союзника"),
-                    pct(percent)
+                    hp_pct(percent)
                 ),
                 Effect::Shield { percent } => format!(
                     "Щит {} — {}% здоровья, поглощает урон",
                     ally_dat(t),
-                    pct(percent)
+                    hp_pct(percent)
                 ),
                 Effect::Advance { fraction } => format!(
                     "Ускоряет {}: следующий ход ближе на {}%",
@@ -144,7 +152,7 @@ pub fn lines(ability: &Ability) -> Vec<String> {
                         ),
                         StatusKind::Regen => format!(
                             "Регенерация {whom} на {turns}: в начале хода +{}% здоровья",
-                            pct(power)
+                            hp_pct(power)
                         ),
                         StatusKind::Empower => format!(
                             "Усиливает {whom} на {turns}: урон больше на {}%",
@@ -176,7 +184,7 @@ pub fn lines(ability: &Ability) -> Vec<String> {
                 Effect::Mend { percent } => format!(
                     "Лечит {} на {}% здоровья, излишек становится щитом",
                     ally(t, "самого раненого союзника"),
-                    pct(percent)
+                    hp_pct(percent)
                 ),
                 Effect::Energy { amount } => format!("+{amount} энергии ульты {}", ally_gen(t)),
                 Effect::BreakCharge => "Срывает замах врагов — их удар не состоится".into(),
@@ -238,7 +246,7 @@ pub fn passive(p: &PassiveDef) -> String {
         ),
         Passive::Guardian { heal } => format!(
             "Раз за бой союзник, получивший смертельный удар, остаётся жив и лечится на {}% здоровья",
-            pct(heal)
+            hp_pct(heal)
         ),
         Passive::WindReader { advance } => format!(
             "Когда ветер боя меняется, весь отряд продвигается по шкале ходов на {}%",
@@ -260,7 +268,7 @@ pub fn passive(p: &PassiveDef) -> String {
         }
         Passive::Hearty { heal } => format!(
             "В начале каждого своего хода восстанавливает {}% здоровья",
-            pct_fine(heal)
+            hp_pct(heal)
         ),
         Passive::Venom { per_stack } => format!(
             "Урон по отравленным больше на {}% за каждый заряд яда",
