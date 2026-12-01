@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::path::Path;
 
-use battle_core::{Ability, Element, Role, Stats, UnitDef};
+use battle_core::{Ability, Element, PassiveDef, Role, Stats, UnitDef};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -23,6 +23,9 @@ pub struct HeroDef {
     pub base_stats: Stats,
     /// Прибавка к характеристикам за каждый уровень после первого.
     pub growth: Stats,
+    /// Пассивка: действует всегда, с 1★ (решения #135, #136).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passive: Option<PassiveDef>,
     pub basic: Ability,
     pub skill: Ability,
     pub ultimate: Ability,
@@ -69,6 +72,7 @@ impl HeroDef {
             basic: self.basic.clone(),
             skill: Some(self.skill.clone()),
             ultimate: Some(self.ultimate.clone()),
+            passive: self.passive.clone(),
         }
     }
 }
@@ -96,6 +100,7 @@ impl EnemyDef {
             basic: self.basic.clone(),
             skill: self.skill.clone(),
             ultimate: None,
+            passive: None,
         }
     }
 }

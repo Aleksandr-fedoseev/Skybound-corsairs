@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use battle_core::{Effect, Element, Role, UnitDef};
+use battle_core::{Element, Role, UnitDef};
 use bevy::prelude::*;
 use game_data::{GameData, HeroClass, HeroDef};
 use serde::{Deserialize, Serialize};
@@ -52,7 +52,21 @@ pub struct CrewData {
     /// С этой звезды перезарядка спецатаки на ход короче (но не меньше минимума).
     pub skill_cut_from_star: u32,
     pub skill_min_cooldown: u32,
+    /// Пассивка сильнее со звёздами (решение #136): «с этой звезды — во столько раз».
+    #[serde(default)]
+    pub passive_boost: Vec<(u32, f32)>,
     pub skills: SkillRules,
+}
+
+impl CrewData {
+    /// Во сколько раз пассивка сильнее на этих звёздах.
+    pub fn passive_power(&self, stars: u32) -> f32 {
+        self.passive_boost
+            .iter()
+            .rev()
+            .find(|(from, _)| stars >= *from)
+            .map_or(1.0, |(_, k)| *k)
+    }
 }
 
 /// Умения: атака, спецатака, ульта — уровни 1–10.
@@ -166,10 +180,13 @@ impl CrewData {
             && let Some(ult) = &mut unit.ultimate
         {
             for e in &mut ult.effects {
-                if let Effect::Damage { multiplier } = &mut e.effect {
+                if let Some(multiplier) = e.effect.damage_mut() {
                     *multiplier *= self.ult_boost;
                 }
             }
+        }
+        if let Some(p) = &mut unit.passive {
+            p.passive.scale(self.passive_power(stars));
         }
         if stars >= self.skill_cut_from_star
             && let Some(skill) = &mut unit.skill
@@ -203,10 +220,11 @@ impl CrewData {
 /// Сила урона и лечения умения растёт в `k` раз.
 fn scale_ability(ability: &mut battle_core::Ability, k: f32) {
     for e in &mut ability.effects {
-        match &mut e.effect {
-            Effect::Damage { multiplier } => *multiplier *= k,
-            Effect::Heal { percent } => *percent *= k,
-            _ => {}
+        if let Some(v) = e.effect.damage_mut() {
+            *v *= k;
+        }
+        if let Some(v) = e.effect.heal_mut() {
+            *v *= k;
         }
     }
 }
@@ -1858,8 +1876,10 @@ fn details(
         }
     });
 
-    if let Some(i) = skill_open {
-        skill_popup(root, assets, fonts, crew, roster, profile, hero, owned, i);
+    match skill_open {
+        Some(PASSIVE_SLOT) => passive_popup(root, assets, fonts, crew, roster, hero),
+        Some(i) => skill_popup(root, assets, fonts, crew, roster, profile, hero, owned, i),
+        None => {}
     }
 }
 
@@ -2410,6 +2430,149 @@ fn skills_row(
             },
         );
     }
+    if hero.passive.is_some() {
+        let mut slot = row.spawn(Node {
+            width: px(84),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(2),
+            ..default()
+        });
+        slot.with_children(|c| {
+            c.spawn((
+                Node {
+                    width: px(SKILL_RING),
+                    height: px(SKILL_RING),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                ImageNode::new(assets.load(format!("ui/passive_{}.png", hero.id))),
+                Pickable::IGNORE,
+            ));
+            c.spawn((
+                Node {
+                    margin: UiRect::top(px(-10)),
+                    padding: UiRect::axes(px(10), px(1)),
+                    border: UiRect::all(px(2)),
+                    border_radius: BorderRadius::all(px(10)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgb(0.16, 0.10, 0.06)),
+                BorderColor::all(Color::srgb(0.72, 0.55, 0.26)),
+                Pickable::IGNORE,
+            ))
+            .with_child(style::heading(fonts, "пассивка", 13.0, BRIGHT));
+        });
+        pressable(&mut slot);
+        slot.observe(
+            |_: On<PointerClick>, mut open: ResMut<SkillOpen>, mut dirty: ResMut<CrewDirty>| {
+                open.0 = Some(PASSIVE_SLOT);
+                dirty.0 = true;
+            },
+        );
+    }
+}
+
+/// `SkillOpen` для окна пассивки (0–2 — умения).
+const PASSIVE_SLOT: usize = 3;
+
+/// Окно пассивки: что делает сейчас и насколько сильнее на следующих звёздах.
+fn passive_popup(
+    root: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    crew: &CrewData,
+    roster: &Roster,
+    hero: &HeroDef,
+) {
+    let Some(def) = &hero.passive else {
+        return;
+    };
+    let stars = roster.stars(&hero.id);
+    let at = |stars: u32| {
+        let mut p = def.clone();
+        p.passive.scale(crew.passive_power(stars));
+        crate::skill_text::passive(&p)
+    };
+    let next = crew
+        .passive_boost
+        .iter()
+        .find(|(from, _)| *from > stars)
+        .map(|(from, _)| (*from, at(*from)));
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(300),
+            left: px(18),
+            right: px(18),
+            padding: UiRect::axes(px(20), px(18)),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(8),
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::all(px(14)),
+            ..default()
+        },
+        Skin(Look::Tile),
+        GlobalZIndex(12),
+    ))
+    .with_children(|p| {
+        p.spawn(Node {
+            column_gap: px(12),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn((
+                Node {
+                    width: px(64),
+                    height: px(64),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                ImageNode::new(assets.load(format!("ui/passive_{}.png", hero.id))),
+            ));
+            row.spawn(Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                flex_direction: FlexDirection::Column,
+                ..default()
+            })
+            .with_children(|c| {
+                c.spawn(style::heading(fonts, def.name.clone(), 21.0, BRIGHT));
+                c.spawn(text(fonts, "Пассивка · действует всегда", true, 13.0, GOLD));
+            });
+            let mut close = row.spawn((
+                Node {
+                    width: px(40),
+                    height: px(36),
+                    flex_shrink: 0.0,
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Skin(Look::Dark),
+            ));
+            close.with_child(style::heading(fonts, "×", 22.0, PARCHMENT));
+            pressable(&mut close);
+            close.observe(
+                |_: On<PointerClick>, mut open: ResMut<SkillOpen>, mut dirty: ResMut<CrewDirty>| {
+                    open.0 = None;
+                    dirty.0 = true;
+                },
+            );
+        });
+        effect_line(p, fonts, &at(stars), PARCHMENT);
+        if let Some((from, line)) = next {
+            p.spawn((
+                Node {
+                    margin: UiRect::top(px(4)),
+                    ..default()
+                },
+                style::heading(fonts, format!("На {from} звёздах"), 14.0, BETTER),
+            ));
+            effect_line(p, fonts, &line, BETTER);
+        }
+    });
 }
 
 /// Значок класса героя (`ui/class_<id>.png`).
@@ -2931,6 +3094,7 @@ fn team_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts, id: &str, in_t
 #[cfg(test)]
 mod tests {
     use super::*;
+    use battle_core::Effect;
 
     fn crew() -> CrewData {
         CrewData::bundled()

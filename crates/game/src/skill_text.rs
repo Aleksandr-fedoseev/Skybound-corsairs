@@ -1,7 +1,7 @@
 //! Описание умений для игрока (решение #128): собирается из эффектов умения в `data/`,
 //! поэтому числа всегда совпадают с боем — с учётом уровня умения и звёзд героя.
 
-use battle_core::{Ability, Effect, Target, WIND_BONUS};
+use battle_core::{Ability, Effect, Passive, PassiveDef, StatusKind, Target, WIND_BONUS};
 
 /// Обычная атака, умение или ульта.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -47,15 +47,9 @@ pub fn lines(ability: &Ability) -> Vec<String> {
         .map(|te| {
             let t = te.target;
             match te.effect {
-                Effect::Damage { multiplier } => format!(
-                    "Урон {}: {}% атаки",
-                    match t {
-                        Target::AllEnemies => "всем врагам",
-                        Target::SingleEnemy => "одному врагу",
-                        _ => "цели",
-                    },
-                    pct(multiplier)
-                ),
+                Effect::Damage { multiplier } => {
+                    format!("Урон {}: {}% атаки", foes(t), pct(multiplier))
+                }
                 Effect::Heal { percent } => format!(
                     "Лечит {} на {}% здоровья",
                     ally(t, "самого раненого союзника"),
@@ -83,6 +77,67 @@ pub fn lines(ability: &Ability) -> Vec<String> {
                     "Разворачивает ветер боя на стихию, которой больше в отряде: она бьёт на {}% сильнее",
                     pct(WIND_BONUS)
                 ),
+                Effect::Blast {
+                    multiplier,
+                    burning,
+                } => format!(
+                    "Урон {}: {}% атаки, по горящим — {}%",
+                    foes(t),
+                    pct(multiplier),
+                    pct(multiplier * burning)
+                ),
+                Effect::Chain { multiplier } => format!(
+                    "Урон одному врагу: {}% атаки; добил — молния перескакивает на следующего с той же силой",
+                    pct(multiplier)
+                ),
+                Effect::Barrage { hits, multiplier } => format!(
+                    "{hits} ударов по случайным врагам: по {}% атаки, по ослеплённым — всегда крит",
+                    pct(multiplier)
+                ),
+                Effect::Status {
+                    status,
+                    turns,
+                    power,
+                } => {
+                    let whom = match t {
+                        Target::AllEnemies => "всех врагов",
+                        Target::SingleEnemy | Target::OtherEnemies => "цель",
+                        Target::AllAllies => "всех союзников",
+                        Target::Myself => "себя",
+                        Target::SingleAlly => "самого раненого союзника",
+                    };
+                    let turns = moves(turns);
+                    match status {
+                        StatusKind::Burn => format!(
+                            "Поджигает {whom} на {turns}: в начале хода горящий теряет {}% атаки",
+                            pct(power)
+                        ),
+                        StatusKind::Blind => format!(
+                            "Ослепляет {whom} на {turns}: бьют на {}% слабее",
+                            pct(power)
+                        ),
+                        StatusKind::Mark => format!(
+                            "Метит {whom} на {turns}: следующий удар по ней сильнее на {}%",
+                            pct(power)
+                        ),
+                        StatusKind::Knocked => format!(
+                            "Сбивает с ног {whom}: до своего хода получает на {}% больше урона",
+                            pct(power)
+                        ),
+                        StatusKind::Regen => format!(
+                            "Регенерация {whom} на {turns}: в начале хода +{}% здоровья",
+                            pct(power)
+                        ),
+                    }
+                }
+                Effect::Cleanse => format!("Снимает с {} горение, ослепление и метки", ally_gen(t)),
+                Effect::Mend { percent } => format!(
+                    "Лечит {} на {}% здоровья, излишек становится щитом",
+                    ally(t, "самого раненого союзника"),
+                    pct(percent)
+                ),
+                Effect::Energy { amount } => format!("+{amount} энергии ульты {}", ally_gen(t)),
+                Effect::BreakCharge => "Срывает замах врагов — их удар не состоится".into(),
             }
         })
         .collect();
@@ -93,6 +148,72 @@ pub fn lines(ability: &Ability) -> Vec<String> {
         );
     }
     out
+}
+
+/// Пассивка — одной строкой (решение #135).
+pub fn passive(p: &PassiveDef) -> String {
+    match p.passive {
+        Passive::Finisher {
+            bonus,
+            below,
+            advance,
+        } => format!(
+            "Урон по врагам ниже {}% здоровья больше на {}%; добил — следующий ход ближе на {}%",
+            pct(below),
+            pct(bonus),
+            pct(advance)
+        ),
+        Passive::Gunner { charge } => {
+            format!("Каждое действие заряжает залп корабля ещё на {charge} — залп копится быстрее")
+        }
+        Passive::Shadow { dodge, counter } => format!(
+            "{}% шанс уклониться от одиночного удара и ответить кинжалом на {}% атаки",
+            pct(dodge),
+            pct(counter)
+        ),
+        Passive::Guardian { heal } => format!(
+            "Раз за бой союзник, получивший смертельный удар, остаётся жив и лечится на {}% здоровья",
+            pct(heal)
+        ),
+        Passive::WindReader { advance } => format!(
+            "Когда ветер боя меняется, весь отряд продвигается по шкале ходов на {}%",
+            pct(advance)
+        ),
+        Passive::Knockdown { bonus } => format!(
+            "Отброшенные враги сбиты с ног: до своего хода получают на {}% больше урона",
+            pct(bonus)
+        ),
+    }
+}
+
+/// Кому урон: «всем врагам», «одному врагу», «остальным врагам».
+fn foes(t: Target) -> &'static str {
+    match t {
+        Target::AllEnemies => "всем врагам",
+        Target::SingleEnemy => "одному врагу",
+        Target::OtherEnemies => "остальным врагам",
+        _ => "цели",
+    }
+}
+
+/// «2 хода», «1 ход», «5 ходов».
+fn moves(n: u32) -> String {
+    let word = match (n % 10, n % 100) {
+        (1, x) if x != 11 => "ход",
+        (2..=4, x) if !(12..=14).contains(&x) => "хода",
+        _ => "ходов",
+    };
+    format!("{n} {word}")
+}
+
+/// Кого из своих в родительном: «всех союзников», «себя», «союзника».
+fn ally_gen(t: Target) -> &'static str {
+    match t {
+        Target::AllAllies => "всех союзников",
+        Target::Myself => "себя",
+        Target::AllEnemies => "всех врагов",
+        _ => "союзника",
+    }
 }
 
 /// Кого из своих: «всех союзников», «себя», `single` — для одиночной цели.

@@ -61,14 +61,14 @@ impl Boost {
         ];
         for ability in abilities.into_iter().flatten() {
             for e in &mut ability.effects {
-                if let battle_core::Effect::Heal { percent } = &mut e.effect {
+                if let Some(percent) = e.effect.heal_mut() {
                     *percent *= heal;
                 }
             }
         }
         if let Some(skill) = unit.skill.as_mut() {
             for e in &mut skill.effects {
-                if let battle_core::Effect::Damage { multiplier } = &mut e.effect {
+                if let Some(multiplier) = e.effect.damage_mut() {
                     *multiplier *= 1.0 + self.skill;
                 }
             }
@@ -186,6 +186,8 @@ pub struct BattleScreen {
     pub shown_hp: Vec<u32>,
     /// Щит, который сейчас видит игрок (серым на полоске здоровья, цепи на бойце).
     pub shown_shield: Vec<u32>,
+    /// Статусы на бойцах, как их видит игрок (значки над полоской здоровья).
+    pub shown_status: Vec<Vec<battle_core::StatusKind>>,
     pub shown_current: Option<UnitId>,
     pub shown_outcome: Option<Outcome>,
     /// Ветер боя, который видит игрок (меняется событием `WindChanged`).
@@ -234,6 +236,7 @@ impl BattleScreen {
             battle,
             shown_hp: Vec::new(),
             shown_shield: Vec::new(),
+            shown_status: Vec::new(),
             shown_current: None,
             shown_outcome: None,
             shown_wind: None,
@@ -299,6 +302,12 @@ impl BattleScreen {
     fn reset_view(&mut self) {
         self.shown_hp = self.battle.units().iter().map(|u| u.hp).collect();
         self.shown_shield = self.battle.units().iter().map(|u| u.shield).collect();
+        self.shown_status = self
+            .battle
+            .units()
+            .iter()
+            .map(|u| u.statuses.iter().map(|s| s.kind).collect())
+            .collect();
         self.shown_current = self.battle.current();
         self.shown_outcome = None;
         self.shown_wind = self.battle.wind();
@@ -351,16 +360,21 @@ impl BattleScreen {
                     }
             }
             Event::Healed { .. }
+            | Event::Burned { .. }
+            | Event::Dodged { .. }
+            | Event::StatusApplied { .. }
             | Event::Advanced { .. }
             | Event::Delayed { .. }
             | Event::Shielded { .. }
             | Event::ShieldBroken { .. } => look.hit_gap,
-            Event::Defeated { .. } => look.defeat_pause,
+            Event::Defeated { .. } | Event::Saved { .. } => look.defeat_pause,
             Event::WindChanged { .. } => look.broadside_windup,
             // Замах — пауза подольше: игрок успевает понять, что пора жать ульты.
             Event::Charging { .. } => look.broadside_windup * 1.5,
             Event::ChargeBroken { .. } => look.defeat_pause,
-            Event::TurnStarted { .. } | Event::BattleEnded { .. } => 0.0,
+            Event::TurnStarted { .. } | Event::StatusEnded { .. } | Event::BattleEnded { .. } => {
+                0.0
+            }
         }
     }
 
@@ -385,7 +399,24 @@ impl BattleScreen {
                 let hp = &mut self.shown_hp[target.0];
                 *hp = (*hp + amount).min(max);
             }
-            Event::Defeated { unit } => self.shown_hp[unit.0] = 0,
+            Event::Burned { unit, amount } => {
+                let hp = &mut self.shown_hp[unit.0];
+                *hp = hp.saturating_sub(amount);
+            }
+            Event::StatusApplied { unit, status, .. } => {
+                let shown = &mut self.shown_status[unit.0];
+                if !shown.contains(&status) {
+                    shown.push(status);
+                    shown.sort();
+                }
+            }
+            Event::StatusEnded { unit, status } => {
+                self.shown_status[unit.0].retain(|s| *s != status)
+            }
+            Event::Defeated { unit } => {
+                self.shown_hp[unit.0] = 0;
+                self.shown_status[unit.0].clear();
+            }
             Event::WindChanged { wind, .. } => self.shown_wind = Some(wind),
             Event::Charging { unit, .. } => self.shown_charging = Some(unit),
             Event::ChargeBroken { unit } if self.shown_charging == Some(unit) => {

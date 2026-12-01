@@ -183,19 +183,19 @@
         "enemies": [
           [
             "storm_ray",
-            10
+            11
           ],
           [
             "storm_ray",
-            10
+            11
           ],
           [
             "storm_ray",
-            10
+            11
           ],
           [
             "storm_ray",
-            10
+            11
           ]
         ],
         "reward": {
@@ -207,19 +207,19 @@
         "enemies": [
           [
             "imperial_marine",
-            12
+            13
           ],
           [
             "imperial_gunner",
-            12
+            13
           ],
           [
             "imperial_gunner",
-            12
+            13
           ],
           [
             "imperial_marine",
-            12
+            13
           ]
         ],
         "reward": {
@@ -231,15 +231,15 @@
         "enemies": [
           [
             "storm_ray",
-            8
+            9
           ],
           [
             "storm_leviathan",
-            8
+            9
           ],
           [
             "storm_ray",
-            8
+            9
           ]
         ],
         "reward": {

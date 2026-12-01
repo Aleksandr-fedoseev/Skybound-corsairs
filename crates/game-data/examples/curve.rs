@@ -298,16 +298,14 @@ fn blockade(data: &GameData, b: &Value, runs: u64) -> Result<(), Box<dyn std::er
                                 .flatten()
                             {
                                 for e in &mut a.effects {
-                                    if let battle_core::Effect::Heal { percent } = &mut e.effect {
+                                    if let Some(percent) = e.effect.heal_mut() {
                                         *percent *= 1.0 + sum("heal");
                                     }
                                 }
                             }
                             if let Some(sk) = u.skill.as_mut() {
                                 for e in &mut sk.effects {
-                                    if let battle_core::Effect::Damage { multiplier } =
-                                        &mut e.effect
-                                    {
+                                    if let Some(multiplier) = e.effect.damage_mut() {
                                         *multiplier *= 1.0 + sum("skill");
                                     }
                                 }

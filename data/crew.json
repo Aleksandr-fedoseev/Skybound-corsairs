@@ -84,6 +84,7 @@
   "ult_boost": 1.2,
   "skill_cut_from_star": 5,
   "skill_min_cooldown": 2,
+  "passive_boost": [[3, 1.25], [5, 1.5]],
   "skills": {
     "bonus_per_level": [
       0.06,

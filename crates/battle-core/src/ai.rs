@@ -1,7 +1,7 @@
 //! Решения автобоя. Те же функции выбирают цель по умолчанию при ручном управлении.
 
 use crate::battle::{Action, Battle};
-use crate::unit::{Effect, Side, UnitId};
+use crate::unit::{Side, UnitId};
 
 /// Лечащее умение используется, если у кого-то из своих здоровья меньше этой доли.
 const HEAL_SKILL_THRESHOLD: f32 = 0.6;
@@ -56,10 +56,7 @@ pub fn should_use_ultimate(battle: &Battle, id: UnitId) -> bool {
     let Some(ult) = &battle.unit(id).def.ultimate else {
         return false;
     };
-    let deals_damage = ult
-        .effects
-        .iter()
-        .any(|e| matches!(e.effect, Effect::Damage { .. }));
+    let deals_damage = ult.effects.iter().any(|e| e.effect.deals_damage());
     if ult.heals() && !deals_damage {
         return most_wounded(battle, battle.unit(id).side)
             .is_some_and(|w| battle.unit(w).hp_ratio() < HEAL_ULT_THRESHOLD);

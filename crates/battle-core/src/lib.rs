@@ -19,7 +19,8 @@ pub use battle::{AbilityKind, Action, ActionKind, Battle, BattleError, Event, Ou
 pub use power::{ship_power, team_power, unit_power};
 pub use rng::Rng;
 pub use unit::{
-    Ability, Effect, Element, Role, Side, Stats, Target, TargetedEffect, Unit, UnitDef, UnitId,
+    Ability, Effect, Element, Passive, PassiveDef, Role, Side, Stats, Status, StatusKind, Target,
+    TargetedEffect, Unit, UnitDef, UnitId,
 };
 
 /// Полная шкала хода. Длина хода бойца = `ACTION_GAUGE / скорость`.

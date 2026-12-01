@@ -898,6 +898,12 @@ fn spawn_model(
         let energy_fill = commands.spawn(EnergyBar(id)).id();
         overhead_children.extend(bar(commands, top - 14.0, 6.0, ENERGY, energy_fill, BarText::Energy(id), None));
     }
+    // Значки статусов — над полоской здоровья (`status_icons`).
+    overhead_children.push(
+        commands
+            .spawn((crate::status_icons::StatusRow(id), Transform::from_xyz(head_x, top + 18.0, 0.04), Visibility::default()))
+            .id(),
+    );
     let overhead = commands
         .spawn((
             Overhead(id),

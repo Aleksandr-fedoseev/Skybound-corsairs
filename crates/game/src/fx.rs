@@ -19,6 +19,8 @@ const HEAL: Color = Color::srgb(0.45, 1.0, 0.55);
 /// Щит — серая сталь, как на полоске здоровья.
 const SHIELD_TEXT: Color = Color::srgb(0.80, 0.83, 0.88);
 const SHIFT: Color = Color::srgb(0.70, 0.85, 1.0);
+const STATUS: Color = Color::srgb(1.0, 0.78, 0.55);
+const BURN: Color = Color::srgb(1.0, 0.55, 0.2);
 const BANNER_ULT: Color = Color::srgb(1.0, 0.85, 0.35);
 const SKILL_LABEL: Color = Color::srgb(0.80, 0.93, 1.0);
 const BAND: Color = Color::srgba(0.03, 0.05, 0.12, 0.7);
@@ -533,7 +535,8 @@ pub fn spawn_effects(
                     );
                 }
             }
-            Event::Healed { target, amount, .. } => {
+            // Лечение впустую (все целы) не показываем: брызги склянки Мэй лечат каждый ход.
+            Event::Healed { target, amount, .. } if *amount > 0 => {
                 if let Some((at, height)) = place(&models, *target) {
                     burst(&mut commands, &assets, "heal", at + Vec2::Y * height * 0.45, height * 0.9, 0.0, false, 0.9, 0.15, height * 0.35);
                     let from = head(at, height, 0.0);
@@ -567,6 +570,34 @@ pub fn spawn_effects(
                         look.float_px * 0.5,
                         1.0,
                     );
+                }
+            }
+            // Статус лёг — короткая подпись его цветом; горение — оранжевая цифра.
+            Event::StatusApplied { unit, status, .. } => {
+                if let Some((at, height)) = place(&models, *unit) {
+                    float(&mut commands, head(at, height * 0.8, 0.0), crate::status_icons::label(*status).into(), STATUS, 16.0, look.float_time, look.float_px * 0.5, 1.0);
+                }
+            }
+            Event::Burned { unit, amount } => {
+                if let Some((at, height)) = place(&models, *unit) {
+                    burst(&mut commands, &assets, "cannon", at + Vec2::Y * height * 0.4, height * 0.7, 0.0, false, 0.45, 0.3, 0.0);
+                    float(&mut commands, head(at, height, 0.0), format!("-{amount}"), BURN, DAMAGE_SIZE * 0.85, look.float_time, look.float_px, look.pop_scale);
+                }
+                if let Some((_, mut anim)) = models.iter_mut().find(|(m, _)| m.id == *unit) {
+                    anim.flash = 1.0;
+                }
+            }
+            Event::Dodged { unit } => {
+                if let Some((at, height)) = place(&models, *unit) {
+                    burst(&mut commands, &assets, "smoke", at + Vec2::Y * height * 0.5, height * 0.8, 0.0, false, 0.5, 0.3, 0.0);
+                    float(&mut commands, head(at, height, 0.0), "уклон!".into(), SHIFT, DAMAGE_SIZE * 0.9, look.float_time, look.float_px, look.pop_scale);
+                }
+            }
+            Event::Saved { unit, by } => {
+                let (who, saved) = (&screen.battle.unit(*by).def.name, &screen.battle.unit(*unit).def.name);
+                set_band(format!("{} — «НЕ СЕГОДНЯ!»\n{} ОСТАЁТСЯ В СТРОЮ", who.to_uppercase(), saved.to_uppercase()), HEAL, look.banner_ult);
+                if let Some((at, h)) = place(&models, *unit) {
+                    burst(&mut commands, &assets, "heal", at + Vec2::Y * h * 0.45, h * 1.3, 0.0, false, 1.0, 0.2, h * 0.35);
                 }
             }
             Event::Defeated { unit } => {

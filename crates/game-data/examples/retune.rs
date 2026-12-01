@@ -6,6 +6,9 @@
 //! уровни всех врагов боя так, чтобы при новом темпе порог остался тем же. Последней строкой
 //! печатает `RESULT {json}` — новые уровни по боям; `tools/apply_retune.py` вписывает их в `data/`,
 //! не трогая формат файлов. Рекомендуемые уровни и прогрессия не меняются.
+//!
+//! `-- heroes <папка data со старыми героями> [число боёв]` — то же после переделки героев:
+//! порог считается по старым героям, уровни врагов сдвигаются под новых (темп боя тот же).
 
 use std::path::Path;
 
@@ -17,20 +20,34 @@ const TEAM: [&str; 4] = ["borg", "ren", "kaya", "mei"];
 const MAX_LEVEL: u32 = 70;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let old_scale: f32 = std::env::args()
+    let first = std::env::args()
         .nth(1)
-        .ok_or("укажите старый темп, например 1.0")?
-        .parse()?;
+        .ok_or("укажите старый темп, например 1.0")?;
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let data = GameData::load_dir(&dir)?;
+    let new_scale = battle_core::DAMAGE_SCALE;
+    // Режим «старые герои → новые»: вторым аргументом — папка data со старыми героями.
+    let old_heroes = if first == "heroes" {
+        let old_dir = std::env::args()
+            .nth(2)
+            .ok_or("укажите папку data со старыми героями")?;
+        Some(GameData::load_dir(Path::new(&old_dir))?)
+    } else {
+        None
+    };
+    let old_scale: f32 = if old_heroes.is_some() {
+        new_scale
+    } else {
+        first.parse()?
+    };
     let runs: u64 = std::env::args()
-        .nth(2)
+        .nth(if old_heroes.is_some() { 3 } else { 2 })
         .map(|s| s.parse())
         .transpose()?
         .unwrap_or(150);
-    let new_scale = battle_core::DAMAGE_SCALE;
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-    let data = GameData::load_dir(&dir)?;
     let tuner = Tuner {
         data: &data,
+        old_data: old_heroes.as_ref().unwrap_or(&data),
         runs,
         old_scale,
         new_scale,
@@ -140,6 +157,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 struct Tuner<'a> {
     data: &'a GameData,
+    /// Герои, по которым считается старый порог (обычно те же, что `data`).
+    old_data: &'a GameData,
     runs: u64,
     old_scale: f32,
     new_scale: f32,
@@ -148,6 +167,7 @@ struct Tuner<'a> {
 impl Tuner<'_> {
     fn win_rate(
         &self,
+        heroes: &GameData,
         level: u32,
         foes: &[(String, u32)],
         wind: Option<Element>,
@@ -155,7 +175,7 @@ impl Tuner<'_> {
     ) -> f64 {
         let team: Vec<UnitDef> = TEAM
             .iter()
-            .map(|id| self.data.hero(id).expect("герой").to_unit(level))
+            .map(|id| heroes.hero(id).expect("герой").to_unit(level))
             .collect();
         let foes: Vec<UnitDef> = foes
             .iter()
@@ -190,15 +210,21 @@ impl Tuner<'_> {
     }
 
     /// Уровень отряда, с которого бой берётся в 80% автобоёв.
-    fn threshold(&self, foes: &[(String, u32)], wind: Option<Element>, scale: f32) -> u32 {
+    fn threshold(
+        &self,
+        heroes: &GameData,
+        foes: &[(String, u32)],
+        wind: Option<Element>,
+        scale: f32,
+    ) -> u32 {
         (1..=MAX_LEVEL)
-            .find(|&l| self.win_rate(l, foes, wind, scale) >= 0.8)
+            .find(|&l| self.win_rate(heroes, l, foes, wind, scale) >= 0.8)
             .unwrap_or(MAX_LEVEL)
     }
 
     /// Сдвинуть уровни врагов: при новом темпе порог — как был при старом.
     fn retune(&self, name: &str, foes: &mut [(String, u32)], wind: Option<Element>) {
-        let target = self.threshold(foes, wind, self.old_scale);
+        let target = self.threshold(self.old_data, foes, wind, self.old_scale);
         let shifted = |d: i32| -> Vec<(String, u32)> {
             foes.iter()
                 .map(|(id, l)| (id.clone(), (*l as i32 + d).max(1) as u32))
@@ -208,7 +234,7 @@ impl Tuner<'_> {
         let (mut lo, mut hi) = (-60i32, 30i32);
         while lo < hi {
             let mid = (lo + hi + 1).div_euclid(2);
-            if self.win_rate(target, &shifted(mid), wind, self.new_scale) >= 0.8 {
+            if self.win_rate(self.data, target, &shifted(mid), wind, self.new_scale) >= 0.8 {
                 lo = mid;
             } else {
                 hi = mid - 1;
@@ -220,7 +246,7 @@ impl Tuner<'_> {
             lo = lo.min(0);
         }
         let new = shifted(lo);
-        let after = self.threshold(&new, wind, self.new_scale);
+        let after = self.threshold(self.data, &new, wind, self.new_scale);
         println!(
             "{name:<28} порог {target:>2} · сдвиг врагов {lo:+} · новый порог {after:>2} · {:?} → {:?}",
             foes.iter().map(|(_, l)| *l).max().unwrap_or(0),

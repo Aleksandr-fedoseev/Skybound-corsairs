@@ -35,6 +35,7 @@ fn unit(id: &str, element: Element, hp: u32, atk: u32, spd: u32) -> UnitDef {
         basic: hit(1.0),
         skill: None,
         ultimate: None,
+        passive: None,
     }
 }
 
@@ -579,4 +580,96 @@ fn shield_takes_damage_before_hp_and_breaks() {
     assert_eq!(battle.unit(UnitId(0)).shield, 0);
     assert_eq!(battle.unit(UnitId(0)).hp, 1000 - (amount - absorbed));
     assert!(events.contains(&Event::ShieldBroken { unit: UnitId(0) }));
+}
+
+fn with_passive(mut u: UnitDef, passive: Passive) -> UnitDef {
+    u.passive = Some(PassiveDef {
+        name: "Пассивка".into(),
+        passive,
+    });
+    u
+}
+
+#[test]
+fn guardian_saves_an_ally_once() {
+    // Враг бьёт насмерть; «Не сегодня» спасает один раз, второй удар убивает.
+    let medic = with_passive(
+        unit("medic", Element::Wind, 1_000_000, 1, 1),
+        Passive::Guardian { heal: 0.0 },
+    );
+    let ally = unit("ally", Element::Wind, 100, 1, 1);
+    let brute = unit("brute", Element::Wind, 1_000_000, 10_000, 1000);
+    let mut b = Battle::new(vec![medic, ally], vec![brute], SHIP, 1);
+    let ally_id = UnitId(1);
+    let mut saved = 0;
+    for _ in 0..20 {
+        if !b.unit(ally_id).is_alive() {
+            break;
+        }
+        let target = Some(ally_id);
+        for e in b.act(Action::basic(target)).unwrap() {
+            if matches!(e, Event::Saved { unit, .. } if unit == ally_id) {
+                saved += 1;
+            }
+        }
+    }
+    assert_eq!(saved, 1);
+    assert!(!b.unit(ally_id).is_alive());
+}
+
+#[test]
+fn burn_ticks_on_own_turn_and_ends() {
+    let mut pyro = unit("pyro", Element::Powder, 1_000_000, 100, 1000);
+    pyro.basic = ability(
+        "Поджог",
+        vec![(
+            Target::SingleEnemy,
+            Effect::Status {
+                status: StatusKind::Burn,
+                turns: 2,
+                power: 1.0,
+            },
+        )],
+    );
+    let dummy = unit("dummy", Element::Steel, 1_000_000, 1, 100);
+    let mut b = Battle::new(vec![pyro], vec![dummy], SHIP, 1);
+    let mut events = b.act(Action::basic(None)).unwrap();
+    // Поджигатель — до хода мишени, потом молчит.
+    let mut guard = 0;
+    while b.current() != Some(UnitId(1)) && guard < 100 {
+        events.extend(b.act(Action::basic(None)).unwrap());
+        guard += 1;
+    }
+    let burns_before = events.iter().filter(|e| matches!(e, Event::Burned { .. })).count();
+    assert_eq!(burns_before, 1, "горение жжёт в начале хода цели");
+    assert!(b.unit(UnitId(1)).status(StatusKind::Burn).is_some());
+}
+
+#[test]
+fn mark_is_spent_by_the_next_hit() {
+    let mut marker = unit("marker", Element::Mist, 1_000_000, 100, 1000);
+    marker.basic = ability(
+        "Метка",
+        vec![
+            (Target::SingleEnemy, Effect::Damage { multiplier: 1.0 }),
+            (
+                Target::SingleEnemy,
+                Effect::Status {
+                    status: StatusKind::Mark,
+                    turns: 2,
+                    power: 0.5,
+                },
+            ),
+        ],
+    );
+    let mut b = Battle::new(vec![marker], vec![sandbag()], SHIP, 1);
+    b.act(Action::basic(None)).unwrap();
+    assert!(b.unit(UnitId(1)).status(StatusKind::Mark).is_some());
+    let events = b.act(Action::basic(None)).unwrap();
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::StatusEnded { status: StatusKind::Mark, .. })),
+        "удар снимает метку"
+    );
 }

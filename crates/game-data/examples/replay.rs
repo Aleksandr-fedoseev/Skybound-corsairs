@@ -96,6 +96,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Some(id) => println!("  {} разворачивает ветер: {wind:?}", name(id)),
                     None => println!("  Ветер меняется: {wind:?}"),
                 },
+                Event::StatusApplied {
+                    unit,
+                    status,
+                    turns,
+                } => println!("    {}: {status:?} на {turns} х.", name(unit)),
+                Event::StatusEnded { unit, status } => {
+                    println!("    {}: {status:?} прошло", name(unit))
+                }
+                Event::Burned { unit, amount } => println!("    {} горит: -{amount}", name(unit)),
+                Event::Dodged { unit } => println!("    {} уклоняется", name(unit)),
+                Event::Saved { unit, by } => println!("    {} спасает {}", name(by), name(unit)),
                 Event::BattleEnded { outcome } => println!("\nИтог: {outcome:?}"),
             }
         }

@@ -34,6 +34,7 @@ mod ship;
 mod skill_text;
 mod softbody;
 mod spells;
+mod status_icons;
 mod storage;
 mod story;
 mod style;
@@ -167,6 +168,8 @@ fn main() {
                 battlefield::refresh_overhead,
                 battlefield::animate_shield_chains,
                 battlefield::refresh_shield_bars,
+                status_icons::spawn_slots,
+                status_icons::refresh,
             ),
             (
                 battlefield::animate_models,
