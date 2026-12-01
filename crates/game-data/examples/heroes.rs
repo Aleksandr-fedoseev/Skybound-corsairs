@@ -62,7 +62,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         wins as f64 / total as f64
     };
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let raw: Vec<(Vec<usize>, usize, f64)> = std::thread::scope(|s| {
+    let per_shape: Vec<Vec<(Vec<usize>, usize, f64)>> = std::thread::scope(|s| {
         let handles: Vec<_> = sets
             .chunks(sets.len().div_ceil(threads))
             .map(|chunk| {
@@ -71,15 +71,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     chunk
                         .iter()
                         .map(|team| {
-                            permutations(team)
-                                .into_iter()
-                                .flat_map(|o| (1..=3).map(move |f| (o.clone(), f)))
-                                .map(|(o, f)| {
-                                    let wr = play(&o, f);
-                                    (o, f, wr)
+                            // Лучший порядок в каждом построении.
+                            (1..=3)
+                                .map(|f| {
+                                    permutations(team)
+                                        .into_iter()
+                                        .map(|o| {
+                                            let wr = play(&o, f);
+                                            (o, f, wr)
+                                        })
+                                        .max_by(|a, b| a.2.total_cmp(&b.2))
+                                        .expect("порядки есть")
                                 })
-                                .max_by(|a, b| a.2.total_cmp(&b.2))
-                                .expect("порядки есть")
+                                .collect::<Vec<_>>()
                         })
                         .collect::<Vec<_>>()
                 })
@@ -90,6 +94,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .flat_map(|h| h.join().expect("поток"))
             .collect()
     });
+    let raw: Vec<(Vec<usize>, usize, f64)> = per_shape
+        .iter()
+        .map(|v| {
+            v.iter()
+                .max_by(|a, b| a.2.total_cmp(&b.2))
+                .expect("построения есть")
+                .clone()
+        })
+        .collect();
     // Отряд в лучшем порядке и построении; имя — с построением: «borg, ren | kaya, mei».
     let label = |order: &[usize], front: usize| {
         let names: Vec<&str> = order.iter().map(|&i| ids[i]).collect();
@@ -156,6 +169,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "\nЛучшее построение у отрядов: 1–3 — {}, 2–2 — {}, 3–1 — {}",
         shapes[1], shapes[2], shapes[3]
+    );
+    let mean = |f: usize| {
+        per_shape.iter().map(|v| v[f - 1].2).sum::<f64>() / per_shape.len() as f64 * 100.0
+    };
+    println!(
+        "Побед в среднем, если все отряды в одном построении: 1–3 — {:.1}%, 2–2 — {:.1}%, 3–1 — {:.1}%",
+        mean(1),
+        mean(2),
+        mean(3)
     );
     Ok(())
 }

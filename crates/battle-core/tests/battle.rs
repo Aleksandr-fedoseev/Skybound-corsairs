@@ -756,3 +756,40 @@ fn aimed_abilities_find_their_target() {
     assert_eq!(first_hit(Aim::Support), Some(UnitId(1)));
     assert_eq!(first_hit(Aim::Strongest), Some(UnitId(2)));
 }
+
+/// Бонусы построений: «Стена» бережёт фронт, «Остриё» усиливает удар тыла (по сравнению с «Клином»).
+#[test]
+fn formation_bonuses_change_damage() {
+    // Первый удар в бою при построении `front`: кто ударил и сколько.
+    let first_hit = |front: usize, ally_first: bool| {
+        let tank = unit("tank", Element::Steel, 100_000, 10, 1);
+        let back = unit(
+            "back",
+            Element::Steel,
+            100_000,
+            1000,
+            if ally_first { 300 } else { 1 },
+        );
+        let foe = unit(
+            "foe",
+            Element::Steel,
+            100_000,
+            1000,
+            if ally_first { 1 } else { 200 },
+        );
+        let mut battle = Battle::new(vec![tank, back], vec![foe], SHIP, 3);
+        battle.set_front(front);
+        battle.set_front_weight(None);
+        battle.auto_step().into_iter().find_map(|e| match e {
+            Event::Damage { amount, .. } => Some(amount as f32),
+            _ => None,
+        })
+    };
+    let ratio = |a: Option<f32>, b: Option<f32>| a.unwrap() / b.unwrap();
+    // Враг бьёт бойца фронта (без линий — самого слабого, это «tank»).
+    let wall = ratio(first_hit(3, false), first_hit(2, false));
+    assert!((wall - (1.0 - WALL_GUARD)).abs() < 0.01, "стена {wall}");
+    // Боец на 2-м месте в «Острие» — в тылу.
+    let spear = ratio(first_hit(1, true), first_hit(2, true));
+    assert!((spear - (1.0 + SPEAR_POWER)).abs() < 0.01, "остриё {spear}");
+}

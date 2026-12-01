@@ -279,6 +279,25 @@ fn default_front() -> usize {
 }
 
 /// Построения отряда: фронт, название, подпись.
+/// Бонус построения — строкой под переключателем (решение #141).
+fn shape_bonus(front: usize) -> String {
+    let pct = |x: f32| (x * 100.0).round() as u32;
+    match front {
+        3 => format!(
+            "Стена: фронт получает на {}% меньше урона от ударов",
+            pct(battle_core::WALL_GUARD)
+        ),
+        1 => format!(
+            "Остриё: тыл бьёт на {}% сильнее",
+            pct(battle_core::SPEAR_POWER)
+        ),
+        _ => format!(
+            "Клин: ульты отряда копятся на {}% быстрее",
+            pct(battle_core::WEDGE_ENERGY)
+        ),
+    }
+}
+
 pub const SHAPES: [(usize, &str, &str); 3] = [
     (3, "Стена", "3–1"),
     (2, "Клин", "2–2"),
@@ -1101,6 +1120,7 @@ fn formation_view(
                         );
                     }
                 });
+            panel.spawn(text(fonts, shape_bonus(roster.front), false, 13.0, GOLD));
             panel
                 .spawn(Node {
                     justify_content: JustifyContent::SpaceEvenly,

@@ -16,7 +16,8 @@ use crate::unit::{
 use crate::{
     BROADSIDE_MAX, BROADSIDE_PER_ACTION, CHARGE_BREAK, CHARGE_STUN, CHARGE_TIME, CRIT_CHANCE,
     CRIT_MULTIPLIER, DAMAGE_SCALE, ENERGY_BASIC, ENERGY_MAX, ENERGY_ON_HIT, ENERGY_SKILL,
-    FRONT_SLOTS, FRONT_WEIGHT, WEAKNESS_MULTIPLIER, WIND_BONUS, WIND_SHIFT_TURNS,
+    FRONT_SLOTS, FRONT_WEIGHT, SPEAR_POWER, WALL_GUARD, WEAKNESS_MULTIPLIER, WEDGE_ENERGY,
+    WIND_BONUS, WIND_SHIFT_TURNS,
 };
 
 /// Корабль игрока в бою. Сила залпа зависит от уровня пушечной палубы.
@@ -852,9 +853,14 @@ impl Battle {
     }
 
     fn gain_energy(&mut self, id: UnitId, amount: u32) {
+        let mut amount = amount * self.energy_rate;
+        // «Клин»: ульты отряда копятся быстрее.
+        if self.units[id.0].side == Side::Ally && self.front == 2 {
+            amount = (amount as f32 * (1.0 + WEDGE_ENERGY)).round() as u32;
+        }
         let unit = &mut self.units[id.0];
         if unit.def.ultimate.is_some() {
-            unit.energy = (unit.energy + amount * self.energy_rate).min(ENERGY_MAX);
+            unit.energy = (unit.energy + amount).min(ENERGY_MAX);
         }
     }
 
@@ -1088,6 +1094,13 @@ impl Battle {
         }
         if let Some(fortify) = t.status(StatusKind::Fortify) {
             k *= (1.0 - fortify.power).max(0.0);
+        }
+        // Бонусы построения отряда (решение #141).
+        if a.side == Side::Ally && self.front == 1 && !self.in_front(actor) {
+            k *= 1.0 + SPEAR_POWER;
+        }
+        if t.side == Side::Ally && self.front == 3 && self.in_front(target) {
+            k *= 1.0 - WALL_GUARD;
         }
         if let Some(knocked) = t.status(StatusKind::Knocked) {
             k *= 1.0 + knocked.power;
