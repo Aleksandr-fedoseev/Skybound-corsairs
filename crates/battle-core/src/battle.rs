@@ -16,8 +16,8 @@ use crate::unit::{
 use crate::{
     BROADSIDE_MAX, BROADSIDE_PER_ACTION, CHARGE_BREAK, CHARGE_STUN, CHARGE_TIME, CRIT_CHANCE,
     CRIT_MULTIPLIER, DAMAGE_SCALE, ENERGY_BASIC, ENERGY_MAX, ENERGY_ON_HIT, ENERGY_SKILL,
-    FRONT_SLOTS, FRONT_WEIGHT, SPEAR_POWER, WALL_GUARD, WEAKNESS_MULTIPLIER, WEDGE_ENERGY,
-    WIND_BONUS, WIND_SHIFT_TURNS,
+    FRONT_SLOTS, FRONT_WEIGHT, POISON_STACKS, SPEAR_POWER, WALL_GUARD, WEAKNESS_MULTIPLIER,
+    WEDGE_ENERGY, WIND_BONUS, WIND_SHIFT_TURNS,
 };
 
 /// Корабль игрока в бою. Сила залпа зависит от уровня пушечной палубы.
@@ -147,6 +147,17 @@ pub enum Event {
     Burned {
         unit: UnitId,
         amount: u32,
+    },
+    /// Яд в начале хода: здоровье теряется мимо щита.
+    Poisoned {
+        unit: UnitId,
+        amount: u32,
+    },
+    /// Павший боец снова в строю (умение бойца `by`), здоровья — `hp`.
+    Revived {
+        unit: UnitId,
+        by: UnitId,
+        hp: u32,
     },
     /// Боец уклонился от удара (пассивка «Тень»).
     Dodged {
@@ -533,6 +544,22 @@ impl Battle {
             name: ultimate.name.clone(),
         }];
         self.apply_ability(unit, &ultimate, target, &mut events);
+        // «Ритм»: ульта союзника даёт остальным своим энергию.
+        let side = self.units[unit.0].side;
+        let rhythm: u32 = self
+            .alive(side)
+            .filter_map(|u| match u.passive() {
+                Some(Passive::Rhythm { energy }) => Some(energy),
+                _ => None,
+            })
+            .sum();
+        if rhythm > 0 {
+            for id in self.alive_ids(side) {
+                if id != unit {
+                    self.gain_energy(id, rhythm);
+                }
+            }
+        }
         self.check_outcome(&mut events);
 
         // Если ульта добила того, чей был ход, ход переходит дальше.
@@ -671,10 +698,7 @@ impl Battle {
             self.heal(regen.source, id, regen.power, false, events);
         }
         if let Some(burn) = self.units[id.0].status(StatusKind::Burn).copied() {
-            let def = self.units[id.0].def.stats.def as f32;
-            let amount = (burn.power * self.damage_scale * 100.0 / (100.0 + def))
-                .round()
-                .max(1.0) as u32;
+            let amount = self.dot_amount(id, burn.power);
             let (lost, saved) = self.lose_hp(id, amount);
             events.push(Event::Burned {
                 unit: id,
@@ -682,6 +706,31 @@ impl Battle {
             });
             self.after_loss(id, saved, events);
         }
+        if let Some(poison) = self.units[id.0].status(StatusKind::Poison).copied()
+            && self.units[id.0].is_alive()
+        {
+            let amount = self.dot_amount(id, poison.power * poison.stacks as f32);
+            let (lost, saved) = self.lose_hp(id, amount);
+            events.push(Event::Poisoned {
+                unit: id,
+                amount: lost,
+            });
+            self.after_loss(id, saved, events);
+        }
+    }
+
+    /// Урон горения и яда по защите цели (сила — урон до защиты).
+    fn dot_amount(&self, id: UnitId, power: f32) -> u32 {
+        (power * self.damage_scale * 100.0 / (100.0 + self.defense(id)))
+            .round()
+            .max(1.0) as u32
+    }
+
+    /// Защита бойца с разрывом брони.
+    fn defense(&self, id: UnitId) -> f32 {
+        let unit = &self.units[id.0];
+        let sunder = unit.status(StatusKind::Sunder).map_or(0.0, |s| s.power);
+        unit.def.stats.def as f32 * (1.0 - sunder).max(0.0)
     }
 
     /// Конец своего хода: статусы стали на ход короче, кончившиеся снимаются.
@@ -710,6 +759,9 @@ impl Battle {
                 old.turns = old.turns.max(status.turns);
                 old.power = old.power.max(status.power);
                 old.source = status.source;
+                if status.kind == StatusKind::Poison {
+                    old.stacks = (old.stacks + status.stacks).min(POISON_STACKS);
+                }
             }
             None => unit.statuses.push(status),
         }
@@ -824,6 +876,57 @@ impl Battle {
     }
 
     /// Сорвать замах: умение на перезарядку, боец отброшен по шкале.
+    /// Павший снова в строю: здоровье — доля `percent`, ход — заново, статусов и щита нет.
+    fn revive(&mut self, by: UnitId, id: UnitId, percent: f32, events: &mut Vec<Event>) {
+        let unit = &mut self.units[id.0];
+        unit.hp = ((unit.def.stats.max_hp as f32 * percent).round() as u32).max(1);
+        unit.shield = 0;
+        unit.energy = 0;
+        unit.charging = None;
+        unit.statuses.clear();
+        unit.action_value = unit.base_action_value();
+        events.push(Event::Revived {
+            unit: id,
+            by,
+            hp: unit.hp,
+        });
+    }
+
+    /// Урон готовым числом (шипы, взрыв яда): сначала щит, потом здоровье; без крита и разброса.
+    fn pure_damage(
+        &mut self,
+        source: UnitId,
+        target: UnitId,
+        amount: u32,
+        events: &mut Vec<Event>,
+    ) {
+        if !self.units[target.0].is_alive() || amount == 0 {
+            return;
+        }
+        let unit = &mut self.units[target.0];
+        let absorbed = amount.min(unit.shield);
+        let had_shield = unit.shield > 0;
+        unit.shield -= absorbed;
+        let shield_broken = had_shield && unit.shield == 0;
+        let (lost, saved) = self.lose_hp(target, amount - absorbed);
+        events.push(Event::Damage {
+            source: Some(source),
+            target,
+            amount: if saved.is_some() {
+                lost + absorbed
+            } else {
+                amount
+            },
+            weakness: false,
+            crit: false,
+            absorbed,
+        });
+        if shield_broken {
+            events.push(Event::ShieldBroken { unit: target });
+        }
+        self.after_loss(target, saved, events);
+    }
+
     fn break_charge(&mut self, id: UnitId, events: &mut Vec<Event>) {
         let unit = &mut self.units[id.0];
         if unit.charging.take().is_none() || !unit.is_alive() {
@@ -919,6 +1022,18 @@ impl Battle {
                     }
                     continue;
                 }
+                Effect::Revive { percent } => {
+                    // Первый павший по месту в отряде; павших нет — эффект пропадает.
+                    let fallen = self
+                        .units
+                        .iter()
+                        .find(|u| u.side == side && !u.is_alive())
+                        .map(|u| u.id);
+                    if let Some(id) = fallen {
+                        self.revive(actor, id, percent, events);
+                    }
+                    continue;
+                }
                 Effect::Barrage { hits, multiplier } => {
                     for _ in 0..hits {
                         let foes = self.alive_ids(side.opposite());
@@ -996,6 +1111,7 @@ impl Battle {
                                 turns: 1,
                                 power: bonus,
                                 source: actor,
+                                stacks: 1,
                             };
                             self.add_status(target, knocked, events);
                         }
@@ -1005,8 +1121,8 @@ impl Battle {
                         turns,
                         power,
                     } => {
-                        // Горение жжёт от атаки поджёгшего на момент поджога.
-                        let power = if status == StatusKind::Burn {
+                        // Горение и яд жгут от атаки наложившего на момент наложения.
+                        let power = if matches!(status, StatusKind::Burn | StatusKind::Poison) {
                             self.units[actor.0].def.stats.atk as f32 * power
                         } else {
                             power
@@ -1016,6 +1132,7 @@ impl Battle {
                             turns,
                             power,
                             source: actor,
+                            stacks: 1,
                         };
                         self.add_status(target, status, events);
                     }
@@ -1032,6 +1149,21 @@ impl Battle {
                     }
                     Effect::Energy { amount } => self.gain_energy(target, amount),
                     Effect::BreakCharge => self.break_charge(target, events),
+                    Effect::Detonate { multiplier } => {
+                        // Весь яд разом: заряды × ходы, что ему осталось, × сила взрыва.
+                        if let Some(poison) =
+                            self.units[target.0].status(StatusKind::Poison).copied()
+                        {
+                            let power = poison.power
+                                * poison.stacks as f32
+                                * poison.turns as f32
+                                * multiplier;
+                            let amount = self.dot_amount(target, power);
+                            self.remove_status(target, StatusKind::Poison, events);
+                            self.pure_damage(actor, target, amount, events);
+                        }
+                    }
+                    Effect::Revive { .. } => {}
                     Effect::SeizeWind => {
                         // Стихия, которой больше всего среди живых своих; при равенстве — своя.
                         let own = self.units[actor.0].def.element;
@@ -1095,6 +1227,20 @@ impl Battle {
         if let Some(fortify) = t.status(StatusKind::Fortify) {
             k *= (1.0 - fortify.power).max(0.0);
         }
+        // Свои под щитом бьют сильнее, если в отряде есть «Гальваника».
+        if a.shield > 0
+            && let Some(bonus) = self.alive(a.side).find_map(|u| match u.passive() {
+                Some(Passive::Galvanic { bonus }) => Some(bonus),
+                _ => None,
+            })
+        {
+            k *= 1.0 + bonus;
+        }
+        if let Some(Passive::Venom { per_stack }) = a.passive()
+            && let Some(poison) = t.status(StatusKind::Poison)
+        {
+            k *= 1.0 + per_stack * poison.stacks as f32;
+        }
         // Бонусы построения отряда (решение #141).
         if a.side == Side::Ally && self.front == 1 && !self.in_front(actor) {
             k *= 1.0 + SPEAR_POWER;
@@ -1111,7 +1257,15 @@ impl Battle {
         if mark.is_some() {
             self.remove_status(target, StatusKind::Mark, events);
         }
-        self.hit(Some(actor), target, raw, weakness, force_crit, events);
+        let dealt = self.hit(Some(actor), target, raw, weakness, force_crit, events);
+        // Шипы: ударивший получает долю урона обратно.
+        if let Some(Passive::Thorns { reflect }) = self.units[target.0].passive()
+            && self.units[actor.0].is_alive()
+            && self.units[actor.0].side != self.units[target.0].side
+        {
+            let back = (dealt as f32 * reflect).round() as u32;
+            self.pure_damage(target, actor, back, events);
+        }
         // Добил — сразу ближе к следующему ходу.
         if !self.units[target.0].is_alive()
             && self.units[actor.0].is_alive()
@@ -1139,10 +1293,10 @@ impl Battle {
         weakness: bool,
         force_crit: bool,
         events: &mut Vec<Event>,
-    ) {
+    ) -> u32 {
         let crit = self.rng.chance(CRIT_CHANCE) || force_crit;
         let variance = self.rng.range_f32(0.95, 1.05);
-        let def = self.units[target.0].def.stats.def as f32;
+        let def = self.defense(target);
         let mut amount = raw * self.damage_scale * 100.0 / (100.0 + def) * variance;
         if weakness {
             amount *= WEAKNESS_MULTIPLIER;
@@ -1197,5 +1351,6 @@ impl Battle {
         if alive && side == Side::Ally {
             self.gain_energy(target, ENERGY_ON_HIT);
         }
+        amount
     }
 }

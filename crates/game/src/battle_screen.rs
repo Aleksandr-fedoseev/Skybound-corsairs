@@ -374,13 +374,16 @@ impl BattleScreen {
             }
             Event::Healed { .. }
             | Event::Burned { .. }
+            | Event::Poisoned { .. }
             | Event::Dodged { .. }
             | Event::StatusApplied { .. }
             | Event::Advanced { .. }
             | Event::Delayed { .. }
             | Event::Shielded { .. }
             | Event::ShieldBroken { .. } => look.hit_gap,
-            Event::Defeated { .. } | Event::Saved { .. } => look.defeat_pause,
+            Event::Defeated { .. } | Event::Saved { .. } | Event::Revived { .. } => {
+                look.defeat_pause
+            }
             Event::WindChanged { .. } => look.broadside_windup,
             // Замах — пауза подольше: игрок успевает понять, что пора жать ульты.
             Event::Charging { .. } => look.broadside_windup * 1.5,
@@ -412,9 +415,14 @@ impl BattleScreen {
                 let hp = &mut self.shown_hp[target.0];
                 *hp = (*hp + amount).min(max);
             }
-            Event::Burned { unit, amount } => {
+            Event::Burned { unit, amount } | Event::Poisoned { unit, amount } => {
                 let hp = &mut self.shown_hp[unit.0];
                 *hp = hp.saturating_sub(amount);
+            }
+            Event::Revived { unit, hp, .. } => {
+                self.shown_hp[unit.0] = hp;
+                self.shown_shield[unit.0] = 0;
+                self.shown_status[unit.0].clear();
             }
             Event::StatusApplied { unit, status, .. } => {
                 let shown = &mut self.shown_status[unit.0];

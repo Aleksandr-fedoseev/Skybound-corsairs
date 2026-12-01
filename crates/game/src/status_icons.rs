@@ -31,6 +31,9 @@ pub fn icon(kind: StatusKind) -> &'static str {
         StatusKind::Regen => "ui/status_regen.png",
         StatusKind::Empower => "ui/status_empower.png",
         StatusKind::Fortify => "ui/status_fortify.png",
+        StatusKind::Poison => "ui/status_poison.png",
+        StatusKind::Sunder => "ui/status_sunder.png",
+        StatusKind::Taunt => "ui/status_taunt.png",
     }
 }
 
@@ -44,6 +47,9 @@ pub fn label(kind: StatusKind) -> &'static str {
         StatusKind::Regen => "регенерация",
         StatusKind::Empower => "усиление",
         StatusKind::Fortify => "защита",
+        StatusKind::Poison => "яд",
+        StatusKind::Sunder => "броня пробита",
+        StatusKind::Taunt => "провокация",
     }
 }
 

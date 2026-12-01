@@ -231,15 +231,15 @@
         "enemies": [
           [
             "storm_ray",
-            9
+            8
           ],
           [
             "storm_leviathan",
-            9
+            8
           ],
           [
             "storm_ray",
-            9
+            8
           ]
         ],
         "reward": {

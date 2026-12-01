@@ -56,9 +56,14 @@ fn ability_worth(a: &Ability) -> f32 {
                         StatusKind::Blind => power * turns * 0.5,
                         StatusKind::Mark | StatusKind::Knocked => power,
                         StatusKind::Empower | StatusKind::Fortify => power * turns * 0.8,
+                        StatusKind::Poison => power * turns * 1.2,
+                        StatusKind::Sunder => power * turns * 0.6,
+                        StatusKind::Taunt => turns * 0.3,
                     }
                 }
                 Effect::Energy { amount } => amount as f32 / 40.0 * area,
+                Effect::Revive { percent } => percent * HEAL_WORTH * 2.0,
+                Effect::Detonate { multiplier } => multiplier * area,
                 _ => 0.0,
             }
         })

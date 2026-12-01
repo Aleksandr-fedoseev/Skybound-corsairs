@@ -71,19 +71,19 @@
     "enemies": [
       {
         "enemy": "imperial_marine",
-        "level": 21
+        "level": 20
       },
       {
         "enemy": "imperial_gunner",
-        "level": 21
+        "level": 20
       },
       {
         "enemy": "imperial_marine",
-        "level": 21
+        "level": 20
       },
       {
         "enemy": "imperial_marine",
-        "level": 21
+        "level": 20
       }
     ]
   },
@@ -94,23 +94,23 @@
     "enemies": [
       {
         "enemy": "storm_ray",
-        "level": 15
+        "level": 14
       },
       {
         "enemy": "storm_ray",
-        "level": 15
+        "level": 14
       },
       {
         "enemy": "storm_ray",
-        "level": 15
+        "level": 14
       },
       {
         "enemy": "storm_ray",
-        "level": 15
+        "level": 14
       },
       {
         "enemy": "storm_ray",
-        "level": 15
+        "level": 14
       }
     ]
   },
@@ -225,15 +225,15 @@
     "enemies": [
       {
         "enemy": "storm_ray",
-        "level": 9
+        "level": 8
       },
       {
         "enemy": "storm_leviathan",
-        "level": 10
+        "level": 9
       },
       {
         "enemy": "storm_ray",
-        "level": 9
+        "level": 8
       }
     ]
   },
@@ -268,23 +268,23 @@
     "enemies": [
       {
         "enemy": "imperial_marine",
-        "level": 27
+        "level": 26
       },
       {
         "enemy": "imperial_gunner",
-        "level": 27
+        "level": 26
       },
       {
         "enemy": "imperial_gunner",
-        "level": 27
+        "level": 26
       },
       {
         "enemy": "imperial_marine",
-        "level": 27
+        "level": 26
       },
       {
         "enemy": "imperial_gunner",
-        "level": 27
+        "level": 26
       }
     ]
   },
@@ -344,23 +344,23 @@
     "enemies": [
       {
         "enemy": "aeromancer",
-        "level": 25
+        "level": 24
       },
       {
         "enemy": "mist_hound",
-        "level": 25
+        "level": 24
       },
       {
         "enemy": "imperial_marine",
-        "level": 25
+        "level": 24
       },
       {
         "enemy": "mist_hound",
-        "level": 25
+        "level": 24
       },
       {
         "enemy": "aeromancer",
-        "level": 25
+        "level": 24
       }
     ]
   },
@@ -500,19 +500,19 @@
     "enemies": [
       {
         "enemy": "cloud_jelly",
-        "level": 50
+        "level": 49
       },
       {
         "enemy": "cloud_jelly",
-        "level": 50
+        "level": 49
       },
       {
         "enemy": "cloud_jelly",
-        "level": 50
+        "level": 49
       },
       {
         "enemy": "cloud_jelly",
-        "level": 50
+        "level": 49
       }
     ]
   },
@@ -548,19 +548,19 @@
     "enemies": [
       {
         "enemy": "cloud_jelly",
-        "level": 38
+        "level": 37
       },
       {
         "enemy": "deep_eel",
-        "level": 38
+        "level": 37
       },
       {
         "enemy": "cloud_jelly",
-        "level": 38
+        "level": 37
       },
       {
         "enemy": "deep_eel",
-        "level": 38
+        "level": 37
       }
     ]
   },
@@ -624,23 +624,23 @@
     "enemies": [
       {
         "enemy": "cloud_jelly",
-        "level": 37
+        "level": 36
       },
       {
         "enemy": "deep_eel",
-        "level": 37
+        "level": 36
       },
       {
         "enemy": "cloud_jelly",
-        "level": 37
+        "level": 36
       },
       {
         "enemy": "deep_eel",
-        "level": 37
+        "level": 36
       },
       {
         "enemy": "cloud_jelly",
-        "level": 37
+        "level": 36
       }
     ]
   },
@@ -652,19 +652,19 @@
     "enemies": [
       {
         "enemy": "rust_automaton",
-        "level": 56
+        "level": 55
       },
       {
         "enemy": "deep_eel",
-        "level": 56
+        "level": 55
       },
       {
         "enemy": "rust_automaton",
-        "level": 56
+        "level": 55
       },
       {
         "enemy": "rust_automaton",
-        "level": 56
+        "level": 55
       }
     ]
   },
@@ -676,23 +676,23 @@
     "enemies": [
       {
         "enemy": "diver_marine",
-        "level": 45
+        "level": 44
       },
       {
         "enemy": "imperial_gunner",
-        "level": 45
+        "level": 44
       },
       {
         "enemy": "aeromancer",
-        "level": 45
+        "level": 44
       },
       {
         "enemy": "imperial_gunner",
-        "level": 45
+        "level": 44
       },
       {
         "enemy": "diver_marine",
-        "level": 45
+        "level": 44
       }
     ]
   },

@@ -702,6 +702,9 @@ STATUS = {
     "regen": (70, 180, 90),
     "empower": (214, 72, 48),
     "fortify": (70, 130, 200),
+    "poison": (110, 190, 60),
+    "sunder": (150, 120, 100),
+    "taunt": (220, 60, 40),
 }
 
 
@@ -760,6 +763,20 @@ def status_icon(kind, size=64):
         inner = [(s * .5, s * .24), (s * .7, s * .32), (s * .67, s * .54), (s * .5, s * .76), (s * .33, s * .54), (s * .3, s * .32)]
         d.polygon(inner, fill=col)
         d.line((s * .5, s * .26, s * .5, s * .74), fill=white, width=w)
+    elif kind == "poison":
+        # Капля яда с пузырьком.
+        d.polygon([(s * .5, s * .14), (s * .7, s * .48), (s * .3, s * .48)], fill=(190, 250, 120))
+        d.ellipse((s * .28, s * .36, s * .72, s * .82), fill=(190, 250, 120))
+        d.ellipse((s * .38, s * .52, s * .5, s * .64), fill=white)
+    elif kind == "sunder":
+        # Треснувший щит.
+        pts = [(s * .5, s * .16), (s * .78, s * .27), (s * .74, s * .56), (s * .5, s * .84), (s * .26, s * .56), (s * .22, s * .27)]
+        d.polygon(pts, fill=(220, 210, 195))
+        d.line([(s * .52, s * .16), (s * .44, s * .4), (s * .58, s * .52), (s * .46, s * .84)], fill=(40, 25, 20), width=w)
+    elif kind == "taunt":
+        # Знак вызова: восклицательный знак.
+        d.rounded_rectangle((s * .43, s * .16, s * .57, s * .62), s // 20, fill=white)
+        d.ellipse((s * .42, s * .68, s * .58, s * .84), fill=white)
     return im.resize((size, size), Image.LANCZOS)
 
 
@@ -815,7 +832,112 @@ def passive_icon(hero, element, kind, size=160):
             cx, cy, r = s * x, s * y, s * .06
             d.polygon([(cx, cy - r), (cx + r * .35, cy), (cx, cy + r), (cx - r * .35, cy)], fill=(255, 226, 100))
             d.polygon([(cx - r, cy), (cx, cy - r * .35), (cx + r, cy), (cx, cy + r * .35)], fill=(255, 226, 100))
+    elif kind == "thorns":
+        # Щит с шипами по краю.
+        for i in range(10):
+            a = i / 10 * 2 * np.pi
+            cx, cy = s * .5 + np.cos(a) * s * .3, s * .5 + np.sin(a) * s * .3
+            tip = (s * .5 + np.cos(a) * s * .4, s * .5 + np.sin(a) * s * .4)
+            side = (np.cos(a + np.pi / 2) * s * .05, np.sin(a + np.pi / 2) * s * .05)
+            d.polygon([tip, (cx + side[0], cy + side[1]), (cx - side[0], cy - side[1])], fill=white, outline=dark)
+        d.ellipse((s * .26, s * .26, s * .74, s * .74), fill=(90, 92, 100), outline=dark, width=w // 2)
+    elif kind == "rhythm":
+        # Барабан с палочками.
+        d.rectangle((s * .26, s * .4, s * .74, s * .7), fill=(170, 60, 50), outline=dark, width=w // 2)
+        d.ellipse((s * .26, s * .32, s * .74, s * .48), fill=(240, 226, 196), outline=dark, width=w // 2)
+        d.line((s * .3, s * .14, s * .5, s * .38), fill=BRASS, width=w)
+        d.line((s * .72, s * .16, s * .56, s * .38), fill=BRASS, width=w)
+    elif kind == "galvanic":
+        # Молния в кольце щита.
+        d.ellipse((s * .22, s * .22, s * .78, s * .78), outline=white, width=w)
+        d.polygon([(s * .56, s * .2), (s * .38, s * .52), (s * .5, s * .52), (s * .42, s * .8), (s * .64, s * .44), (s * .52, s * .44), (s * .62, s * .2)], fill=(255, 236, 120), outline=dark)
+    elif kind == "venom":
+        # Клинок и капля яда.
+        d.polygon([(s * .3, s * .76), (s * .36, s * .8), (s * .72, s * .3), (s * .72, s * .2), (s * .62, s * .24)], fill=(225, 230, 240), outline=dark)
+        d.ellipse((s * .52, s * .5, s * .72, s * .74), fill=(150, 230, 80), outline=dark)
+        d.polygon([(s * .62, s * .4), (s * .7, s * .56), (s * .54, s * .56)], fill=(150, 230, 80))
     return im.resize((size, size), Image.LANCZOS)
+
+
+def placeholder_figure(element, letter, h=600):
+    """Временная фигура героя без рисунка: тёмный силуэт с каймой цвета стихии и буквой имени."""
+    w = int(h * 0.46)
+    k = 2
+    W, H = w * k, h * k
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    col = ELEMENT[element]
+    body = (38, 34, 52)
+    edge = max(6, W // 40)
+
+    def shape(fill, grow):
+        g = grow
+        d.ellipse((W * .32 - g, H * .02 - g, W * .68 + g, H * .17 + g), fill=fill)
+        d.rectangle((W * .44 - g, H * .15, W * .56 + g, H * .2), fill=fill)
+        d.polygon([(W * .14 - g, H * .2 - g), (W * .86 + g, H * .2 - g), (W * .76 + g, H * .56), (W * .24 - g, H * .56)], fill=fill)
+        d.polygon([(W * .14 - g, H * .2 - g), (W * .02 - g, H * .5), (W * .12 + g, H * .52), (W * .24 + g, H * .28)], fill=fill)
+        d.polygon([(W * .86 + g, H * .2 - g), (W * .98 + g, H * .5), (W * .88 - g, H * .52), (W * .76 - g, H * .28)], fill=fill)
+        d.polygon([(W * .24 - g, H * .55), (W * .49 + g, H * .55), (W * .46 + g, H * .99 + g), (W * .26 - g, H * .99 + g)], fill=fill)
+        d.polygon([(W * .51 - g, H * .55), (W * .76 + g, H * .55), (W * .74 + g, H * .99 + g), (W * .54 - g, H * .99 + g)], fill=fill)
+
+    shape(col, edge)
+    shape(body, 0)
+    font = ImageFont.truetype(FONT, int(W * 0.34))
+    d.text((W * .5, H * .36), letter, font=font, fill=col, anchor="mm")
+    return im.resize((w, h), Image.LANCZOS)
+
+
+def placeholder_card(element, letter, w=200, h=244):
+    """Карточка героя в бою без рисунка: бюст силуэта на фоне цвета стихии."""
+    fig = placeholder_figure(element, letter, h=int(h * 2.1))
+    bust = fig.crop((0, 0, fig.width, int(fig.height * 0.5)))
+    bust = bust.resize((int(bust.width * w * 0.95 / bust.width), int(bust.height * w * 0.95 / bust.width)), Image.LANCZOS)
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    im.alpha_composite(bust, ((w - bust.width) // 2, h - bust.height))
+    return im
+
+
+def placeholder_skill(element, slot, size=128):
+    """Значок умения без рисунка: круг стихии в латунном кольце, знак — по месту (удар, умение, ульта)."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 22
+    col = ELEMENT[element]
+    d.ellipse((0, 0, s, s), fill=BRASS_DARK)
+    d.ellipse((w, w, s - w, s - w), fill=BRASS)
+    d.ellipse((w * 2, w * 2, s - w * 2, s - w * 2), fill=tuple(int(c * .55) for c in col))
+    white = (255, 248, 230)
+    if slot == 0:
+        d.polygon([(s * .3, s * .74), (s * .36, s * .8), (s * .74, s * .32), (s * .74, s * .22), (s * .64, s * .26)], fill=white)
+    elif slot == 1:
+        pts = []
+        for i in range(10):
+            a = -np.pi / 2 + i * np.pi / 5
+            r = s * (.3 if i % 2 == 0 else .13)
+            pts.append((s * .5 + np.cos(a) * r, s * .5 + np.sin(a) * r))
+        d.polygon(pts, fill=white)
+    else:
+        for i in range(12):
+            a = i * np.pi / 6
+            d.line((s * .5 + np.cos(a) * s * .12, s * .5 + np.sin(a) * s * .12, s * .5 + np.cos(a) * s * .32, s * .5 + np.sin(a) * s * .32), fill=white, width=w)
+        d.ellipse((s * .38, s * .38, s * .62, s * .62), fill=white)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def placeholders():
+    """Заглушки героев без рисунка: `python3 tools/make_ui.py placeholders`. Рисованные не трогает."""
+    anim = json.load(open("data/animated.json"))
+    for h in json.load(open("data/heroes.json")):
+        hid = h["id"]
+        if hid in anim:
+            continue
+        letter = h["name"][0]
+        save(f"hero_{hid}.png", medallion(hid, h["element"], "HERO", h["name"], anim))
+        save(f"full_{hid}.png", placeholder_figure(h["element"], letter))
+        save(f"battle/card_{hid}.png", placeholder_card(h["element"], letter))
+        for slot in range(3):
+            save(f"skill_{hid}_{slot}.png", placeholder_skill(h["element"], slot))
 
 
 def passive_icons():
@@ -872,6 +994,10 @@ def main():
 if __name__ == "__main__":
     if sys.argv[1:] == ["passives"]:
         OUT.mkdir(parents=True, exist_ok=True)
+        passive_icons()
+    elif sys.argv[1:] == ["placeholders"]:
+        OUT.mkdir(parents=True, exist_ok=True)
+        placeholders()
         passive_icons()
     elif sys.argv[1:] == ["loot"]:
         OUT.mkdir(parents=True, exist_ok=True)

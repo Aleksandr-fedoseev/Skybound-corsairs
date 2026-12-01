@@ -144,6 +144,22 @@ pub fn lines(ability: &Ability) -> Vec<String> {
                             "Защищает {whom} на {turns}: от ударов на {}% меньше урона",
                             pct(power)
                         ),
+                        StatusKind::Poison => format!(
+                            "Яд на {whom} на {turns}: в начале хода −{}% атаки за заряд, заряды копятся до {}",
+                            pct(power),
+                            battle_core::POISON_STACKS
+                        ),
+                        StatusKind::Sunder => format!(
+                            "Разрывает броню {} на {turns}: защита меньше на {}%",
+                            match t {
+                                Target::AllEnemies => "всем врагам",
+                                _ => "цели",
+                            },
+                            pct(power)
+                        ),
+                        StatusKind::Taunt => format!(
+                            "Провокация на {turns}: обычные удары врагов идут в {whom}"
+                        ),
                     }
                 }
                 Effect::Cleanse => format!("Снимает с {} горение, ослепление и метки", ally_gen(t)),
@@ -154,6 +170,18 @@ pub fn lines(ability: &Ability) -> Vec<String> {
                 ),
                 Effect::Energy { amount } => format!("+{amount} энергии ульты {}", ally_gen(t)),
                 Effect::BreakCharge => "Срывает замах врагов — их удар не состоится".into(),
+                Effect::Revive { percent } => format!(
+                    "Поднимает павшего союзника с {}% здоровья",
+                    pct(percent)
+                ),
+                Effect::Detonate { multiplier } => format!(
+                    "Взрывает яд на {}: весь его оставшийся урон сразу, ×{}%",
+                    match t {
+                        Target::AllEnemies => "всех врагах",
+                        _ => "цели",
+                    },
+                    pct(multiplier)
+                ),
             }
         })
         .collect();
@@ -209,6 +237,20 @@ pub fn passive(p: &PassiveDef) -> String {
         Passive::Knockdown { bonus } => format!(
             "Отброшенные враги сбиты с ног: до своего хода получают на {}% больше урона",
             pct(bonus)
+        ),
+        Passive::Thorns { reflect } => format!(
+            "Ударивший получает обратно {}% урона, что нанёс",
+            pct(reflect)
+        ),
+        Passive::Rhythm { energy } => {
+            format!("Союзник жмёт ульту — остальные получают +{energy} энергии ульты")
+        }
+        Passive::Galvanic { bonus } => {
+            format!("Союзники под щитом бьют на {}% сильнее", pct(bonus))
+        }
+        Passive::Venom { per_stack } => format!(
+            "Урон по отравленным больше на {}% за каждый заряд яда",
+            pct(per_stack)
         ),
     }
 }

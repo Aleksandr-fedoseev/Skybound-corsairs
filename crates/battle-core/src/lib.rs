@@ -61,5 +61,7 @@ pub const FRONT_WEIGHT: f32 = 2.0;
 pub const WALL_GUARD: f32 = 0.08;
 /// «Клин» (2–2): энергия ульт отряда копится быстрее на эту долю.
 pub const WEDGE_ENERGY: f32 = 0.1;
+/// Сколько зарядов яда может висеть на бойце.
+pub const POISON_STACKS: u32 = 5;
 /// «Остриё» (1–3): бойцы тыла бьют сильнее на эту долю.
 pub const SPEAR_POWER: f32 = 0.15;

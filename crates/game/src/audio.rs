@@ -192,7 +192,7 @@ fn battle_sounds(
                     Outcome::Defeat => "defeat",
                 }));
             }
-            Event::Burned { .. } => {
+            Event::Burned { .. } | Event::Poisoned { .. } => {
                 if now - *last_hit >= data.hit_gap {
                     *last_hit = now;
                     sfx.write(Sfx("hit_1"));
@@ -202,7 +202,7 @@ fn battle_sounds(
             Event::Dodged { .. } => {
                 sfx.write(Sfx("flip"));
             }
-            Event::Saved { .. } => {
+            Event::Saved { .. } | Event::Revived { .. } => {
                 sfx.write(Sfx("levelup"));
             }
             Event::TurnStarted { .. }

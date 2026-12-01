@@ -132,8 +132,7 @@
     "basic": {
       "name": "Едкая склянка",
       "effects": [
-        { "target": "single_enemy", "type": "damage", "multiplier": 1.0 },
-        { "target": "single_ally", "type": "heal", "percent": 0.02 }
+        { "target": "single_enemy", "type": "damage", "multiplier": 1.0 }
       ]
     },
     "skill": {
@@ -208,6 +207,125 @@
     "ultimate": {
       "name": "Тысяча теней",
       "effects": [{ "target": "all_enemies", "type": "barrage", "hits": 5, "multiplier": 0.55 }]
+    }
+  },
+  {
+    "id": "drake",
+    "name": "Дрейк",
+    "title": "Живая баррикада",
+    "role": "boarder",
+    "class": "tank",
+    "element": "powder",
+    "base_stats": { "max_hp": 1350, "atk": 70, "def": 75, "spd": 95 },
+    "growth": { "max_hp": 80, "atk": 3, "def": 4, "spd": 0 },
+    "passive": { "name": "Шипы", "type": "thorns", "reflect": 0.25 },
+    "basic": {
+      "name": "Мушкетон в упор",
+      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
+    },
+    "skill": {
+      "name": "Вызов",
+      "cooldown": 3,
+      "effects": [
+        { "target": "myself", "type": "status", "status": "taunt", "turns": 2, "power": 1.0 },
+        { "target": "myself", "type": "shield", "percent": 0.12 }
+      ]
+    },
+    "ultimate": {
+      "name": "Пороховая бочка",
+      "effects": [
+        { "target": "all_enemies", "type": "damage", "multiplier": 1.0 },
+        { "target": "myself", "type": "status", "status": "taunt", "turns": 2, "power": 1.0 },
+        { "target": "myself", "type": "shield", "percent": 0.2 }
+      ]
+    }
+  },
+  {
+    "id": "iva",
+    "name": "Ива",
+    "title": "Искра жизни",
+    "role": "medic",
+    "class": "support",
+    "element": "lightning",
+    "base_stats": { "max_hp": 920, "atk": 62, "def": 55, "spd": 108 },
+    "growth": { "max_hp": 52, "atk": 3, "def": 3, "spd": 0 },
+    "passive": { "name": "Гальваника", "type": "galvanic", "bonus": 0.15 },
+    "basic": {
+      "name": "Разряд",
+      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
+    },
+    "skill": {
+      "name": "Оберег",
+      "cooldown": 3,
+      "effects": [{ "target": "all_allies", "type": "shield", "percent": 0.12 }]
+    },
+    "ultimate": {
+      "name": "Второе дыхание",
+      "effects": [
+        { "target": "single_ally", "type": "revive", "percent": 0.35 },
+        { "target": "all_allies", "type": "heal", "percent": 0.1 }
+      ]
+    }
+  },
+  {
+    "id": "vik",
+    "name": "Вик",
+    "title": "Тихая отрава",
+    "role": "saboteur",
+    "class": "damage",
+    "element": "steel",
+    "base_stats": { "max_hp": 1000, "atk": 92, "def": 45, "spd": 112 },
+    "growth": { "max_hp": 52, "atk": 4, "def": 3, "spd": 0 },
+    "passive": { "name": "Токсины", "type": "venom", "per_stack": 0.1 },
+    "basic": {
+      "name": "Отравленный клинок",
+      "effects": [
+        { "target": "single_enemy", "type": "damage", "multiplier": 1.0 },
+        { "target": "single_enemy", "type": "status", "status": "poison", "turns": 3, "power": 0.45 }
+      ]
+    },
+    "skill": {
+      "name": "Разрыв брони",
+      "cooldown": 3,
+      "effects": [
+        { "target": "single_enemy", "type": "damage", "multiplier": 1.5 },
+        { "target": "single_enemy", "type": "status", "status": "sunder", "turns": 2, "power": 0.3 }
+      ]
+    },
+    "ultimate": {
+      "name": "Чума на борту",
+      "effects": [
+        { "target": "all_enemies", "type": "damage", "multiplier": 0.6 },
+        { "target": "all_enemies", "type": "status", "status": "poison", "turns": 3, "power": 0.35 },
+        { "target": "all_enemies", "type": "detonate", "multiplier": 1.0 }
+      ]
+    }
+  },
+  {
+    "id": "yuna",
+    "name": "Юна",
+    "title": "Сердце абордажа",
+    "role": "drummer",
+    "class": "support",
+    "element": "powder",
+    "base_stats": { "max_hp": 1000, "atk": 74, "def": 50, "spd": 118 },
+    "growth": { "max_hp": 52, "atk": 3, "def": 3, "spd": 0 },
+    "passive": { "name": "Ритм", "type": "rhythm", "energy": 15 },
+    "basic": {
+      "name": "Сигнальный барабан",
+      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
+    },
+    "skill": {
+      "name": "Боевой барабан",
+      "cooldown": 3,
+      "effects": [{ "target": "all_allies", "type": "energy", "amount": 30 }]
+    },
+    "ultimate": {
+      "name": "Абордажный марш",
+      "effects": [
+        { "target": "all_allies", "type": "advance", "fraction": 0.4 },
+        { "target": "all_allies", "type": "status", "status": "empower", "turns": 2, "power": 0.3 }
+      ]
     }
   }
 ]

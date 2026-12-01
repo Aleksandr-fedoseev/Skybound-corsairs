@@ -21,6 +21,7 @@ const SHIELD_TEXT: Color = Color::srgb(0.80, 0.83, 0.88);
 const SHIFT: Color = Color::srgb(0.70, 0.85, 1.0);
 const STATUS: Color = Color::srgb(1.0, 0.78, 0.55);
 const BURN: Color = Color::srgb(1.0, 0.55, 0.2);
+const POISON: Color = Color::srgb(0.6, 0.95, 0.3);
 const BANNER_ULT: Color = Color::srgb(1.0, 0.85, 0.35);
 const SKILL_LABEL: Color = Color::srgb(0.80, 0.93, 1.0);
 const BAND: Color = Color::srgba(0.03, 0.05, 0.12, 0.7);
@@ -585,6 +586,26 @@ pub fn spawn_effects(
                 }
                 if let Some((_, mut anim)) = models.iter_mut().find(|(m, _)| m.id == *unit) {
                     anim.flash = 1.0;
+                }
+            }
+            Event::Poisoned { unit, amount } => {
+                if let Some((at, height)) = place(&models, *unit) {
+                    float(&mut commands, head(at, height, 0.0), format!("-{amount}"), POISON, DAMAGE_SIZE * 0.85, look.float_time, look.float_px, look.pop_scale);
+                }
+                if let Some((_, mut anim)) = models.iter_mut().find(|(m, _)| m.id == *unit) {
+                    anim.flash = 1.0;
+                }
+            }
+            Event::Revived { unit, by, .. } => {
+                let (who, up) = (&screen.battle.unit(*by).def.name, &screen.battle.unit(*unit).def.name);
+                set_band(format!("{} — «ВТОРОЕ ДЫХАНИЕ!»\n{} СНОВА В СТРОЮ", who.to_uppercase(), up.to_uppercase()), HEAL, look.banner_ult);
+                if let Some((at, h)) = place(&models, *unit) {
+                    burst(&mut commands, &assets, "heal", at + Vec2::Y * h * 0.45, h * 1.3, 0.0, false, 1.0, 0.2, h * 0.35);
+                }
+                // Поза поражения сбрасывается: боец снова стоит.
+                if let Some((_, mut anim)) = models.iter_mut().find(|(m, _)| m.id == *unit) {
+                    anim.clip = Clip::Idle;
+                    anim.elapsed = 0.0;
                 }
             }
             Event::Dodged { unit } => {

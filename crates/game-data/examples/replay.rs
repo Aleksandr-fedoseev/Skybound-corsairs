@@ -1,6 +1,7 @@
 //! Один автобой текстом: кто ходит, что делает, сколько урона.
 //!
-//! Запуск: `cargo run -p game-data --example replay -- [этап] [уровень] [seed]`
+//! Запуск: `cargo run -p game-data --example replay -- [этап] [уровень] [seed] [отряд]`
+//! Отряд — через запятую по местам, например `drake,iva,vik,yuna`.
 
 use std::path::Path;
 
@@ -16,7 +17,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let seed: u64 = args.next().map(|s| s.parse()).transpose()?.unwrap_or(1);
 
     let data = GameData::load_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"))?;
-    let team = TEAM
+    let ids: Vec<String> = args
+        .next()
+        .map(|t| t.split(',').map(String::from).collect())
+        .unwrap_or_else(|| TEAM.map(String::from).to_vec());
+    let team = ids
         .iter()
         .map(|id| {
             data.hero(id)
@@ -105,6 +110,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     println!("    {}: {status:?} прошло", name(unit))
                 }
                 Event::Burned { unit, amount } => println!("    {} горит: -{amount}", name(unit)),
+                Event::Poisoned { unit, amount } => {
+                    println!("    {} отравлен: -{amount}", name(unit))
+                }
+                Event::Revived { unit, by, hp } => {
+                    println!("    {} поднимает {} ({hp})", name(by), name(unit))
+                }
                 Event::Dodged { unit } => println!("    {} уклоняется", name(unit)),
                 Event::Saved { unit, by } => println!("    {} спасает {}", name(by), name(unit)),
                 Event::BattleEnded { outcome } => println!("\nИтог: {outcome:?}"),
