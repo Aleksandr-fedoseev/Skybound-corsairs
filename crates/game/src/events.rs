@@ -73,23 +73,6 @@ pub struct Bundle {
 }
 
 impl Bundle {
-    fn fields(&self) -> [(u32, &'static str); 13] {
-        [
-            (self.silver, "серебра"),
-            (self.planks, "досок"),
-            (self.ether, "эфира"),
-            (self.journals, "журналов"),
-            (self.details, "деталей"),
-            (self.doubloons, "дублонов"),
-            (self.charts, "лоции"),
-            (self.storm_cores, "буревых ядер"),
-            (self.supplies, "припасов"),
-            (self.figureheads, "носовые фигуры"),
-            (self.letters, "вербовочных листов"),
-            (self.copies, "копия героя"),
-            (self.chest.map_or(0, |c| c.n), "сундук"),
-        ]
-    }
 
     /// Первый ненулевой ресурс: имя иконки (`ui/icon_<имя>.png`) и сколько.
     pub fn main(&self) -> Option<(&'static str, u32)> {
@@ -157,15 +140,6 @@ impl Bundle {
                 .chest
                 .map(|c| crate::chests::ChestDrop { n: c.n * k, ..c }),
         }
-    }
-
-    pub fn line(&self) -> String {
-        self.fields()
-            .iter()
-            .filter(|(n, _)| *n > 0)
-            .map(|(n, name)| format!("{n} {name}"))
-            .collect::<Vec<_>>()
-            .join(" · ")
     }
 
     fn affordable(&self, p: &Profile) -> bool {
@@ -696,7 +670,6 @@ fn trade_act(
     mut week_events: ResMut<WeekEvents>,
     mut profile: ResMut<Profile>,
     mut roster: ResMut<crate::crew::Roster>,
-    mut toast: ResMut<crate::menu::Toast>,
     mut dirty: ResMut<crate::abyss::ActivitiesDirty>,
     mut sfx: MessageWriter<crate::audio::Sfx>,
 ) {
@@ -713,7 +686,6 @@ fn trade_act(
         roster.recruit(hero);
     }
     *week_events.bought.entry(offer.id.clone()).or_insert(0) += 1;
-    toast.show(&format!("Сделка: +{}", offer.get.line()));
     sfx.write(crate::audio::Sfx("coin"));
     dirty.0 = true;
 }

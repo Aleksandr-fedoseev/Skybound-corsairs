@@ -1036,7 +1036,6 @@ fn ether_bubble(parent: &mut ChildSpawnerCommands, fonts: &Fonts, left: Val, top
                 profile.ether_pending -= got as f32;
                 sfx.write(Sfx("coin"));
                 deeds.write(Deed("ether"));
-                toast.show(&format!("Ветроловы: +{got} эфира"));
             }
         },
     );

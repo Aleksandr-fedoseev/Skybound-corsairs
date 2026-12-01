@@ -924,12 +924,25 @@ def element_icon(element, size=96):
         d.polygon([(s * .58, s * .12), (s * .3, s * .54), (s * .48, s * .54), (s * .4, s * .88),
                    (s * .72, s * .42), (s * .54, s * .42), (s * .66, s * .12)], fill=col, outline=white)
     elif element == "powder":
-        flame(d, s, s * .5, s * .54, s * .66, col, (255, 226, 120))
+        # Бомба с запалом (пламя — значок горения, меч — класса «урон»: их не повторяем).
+        d.ellipse((s * .24, s * .32, s * .7, s * .78), fill=col, outline=white, width=w // 2)
+        d.ellipse((s * .33, s * .42, s * .43, s * .52), fill=(255, 220, 170))
+        d.rectangle((s * .52, s * .26, s * .62, s * .36), fill=(120, 80, 50))
+        d.line((s * .57, s * .26, s * .66, s * .16), fill=(200, 170, 120), width=w)
+        for a in range(0, 360, 45):
+            r = np.radians(a)
+            d.line((s * .7, s * .13, s * .7 + np.cos(r) * s * .07, s * .13 + np.sin(r) * s * .07), fill=(255, 226, 120), width=w // 2)
     elif element == "steel":
-        # Клинок остриём вверх.
-        d.polygon([(s * .44, s * .66), (s * .44, s * .24), (s * .5, s * .12), (s * .56, s * .24), (s * .56, s * .66)], fill=col, outline=white)
-        d.rectangle((s * .3, s * .64, s * .7, s * .71), fill=(226, 182, 90))
-        d.rectangle((s * .46, s * .71, s * .54, s * .86), fill=(130, 88, 50))
+        # Шестерня (меч — уже значок класса «урон»).
+        cx, cy, ro, ri = s * .5, s * .5, s * .32, s * .24
+        pts = []
+        for i in range(16):
+            a = i * np.pi / 8 + np.pi / 16
+            r = ro if i % 2 == 0 else ri
+            for da in (-np.pi / 24, np.pi / 24):
+                pts.append((cx + np.cos(a + da) * r, cy + np.sin(a + da) * r))
+        d.polygon(pts, fill=col, outline=white)
+        d.ellipse((cx - s * .1, cy - s * .1, cx + s * .1, cy + s * .1), fill=tuple(int(c * .4) for c in col))
     elif element == "mist":
         for x, y, r in ((.36, .5, .16), (.56, .44, .2), (.68, .54, .13)):
             d.ellipse((s * (x - r), s * (y - r), s * (x + r), s * (y + r)), fill=col)

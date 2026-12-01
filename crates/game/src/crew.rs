@@ -2369,7 +2369,7 @@ fn details(
         Some(PASSIVE_SLOT) => passive_popup(root, assets, fonts, crew, roster, hero),
         Some(MERGE_SLOT) => {
             if let Some(view) = &merge {
-                merge_popup(root, assets, fonts, crew, roster, hero, view);
+                merge_popup(root, assets, fonts, crew, roster, hero, view, hero_power);
             }
         }
         Some(i) => skill_popup(root, assets, fonts, crew, roster, profile, hero, owned, i),
@@ -3574,8 +3574,13 @@ fn merge_popup(
     roster: &Roster,
     hero: &HeroDef,
     view: &MergeView,
+    hero_power: u32,
 ) {
     let stars = roster.stars(&hero.id);
+    // Насколько герой станет сильнее: мощь сейчас и после слияния (уровень и умения те же).
+    let (lvl, skills) = (roster.level(&hero.id), roster.skills(&hero.id));
+    let power_at = |stars: u32| battle_core::unit_power(&crew.hero_unit(hero, lvl, stars, skills));
+    let power_next = hero_power + power_at(view.to).saturating_sub(power_at(stars));
     let (now, next) = (crew.rule(stars), crew.rule(view.to));
     let ready = view.ready();
     root.spawn((
@@ -3715,20 +3720,43 @@ fn merge_popup(
                 }
             });
         }
-        // Что даст звезда: потолок уровня, прибавка к характеристикам, потолок умений и
-        // усиления, что включаются на этой звезде.
+        // Что даст звезда. Главное — мощь героя: «сейчас › будет». Ниже — потолки уровня и
+        // умений и усиления, что включаются на этой звезде.
+        p.spawn(Node {
+            align_items: AlignItems::Center,
+            column_gap: px(8),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn(style::icon(assets, "power", 36.0));
+            row.spawn(style::heading(
+                fonts,
+                crate::power::format(hero_power),
+                22.0,
+                PARCHMENT,
+            ));
+            row.spawn(style::heading(fonts, "›", 26.0, GOLD));
+            row.spawn(style::heading(
+                fonts,
+                crate::power::format(power_next),
+                26.0,
+                BETTER,
+            ));
+        });
         p.spawn(Node {
             flex_wrap: FlexWrap::Wrap,
             justify_content: JustifyContent::Center,
-            column_gap: px(14),
+            align_items: AlignItems::Center,
+            column_gap: px(16),
             row_gap: px(6),
-            padding: UiRect::axes(px(10), px(8)),
+            padding: UiRect::axes(px(12), px(8)),
             border_radius: BorderRadius::all(px(10)),
             ..default()
         })
         .insert(BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.3)))
         .with_children(|gains| {
-            let gain = |gains: &mut ChildSpawnerCommands, image: String, line: String| {
+            // Значок (или ничего) и строка: «ур. 20 › 30», «+25%».
+            let gain = |gains: &mut ChildSpawnerCommands, image: Option<String>, line: String| {
                 gains
                     .spawn(Node {
                         align_items: AlignItems::Center,
@@ -3736,37 +3764,32 @@ fn merge_popup(
                         ..default()
                     })
                     .with_children(|g| {
-                        g.spawn((
-                            Node {
-                                width: px(30),
-                                height: px(30),
-                                ..default()
-                            },
-                            ImageNode::new(assets.load(image)),
-                            Pickable::IGNORE,
-                        ));
+                        if let Some(image) = image {
+                            g.spawn((
+                                Node {
+                                    width: px(32),
+                                    height: px(32),
+                                    ..default()
+                                },
+                                ImageNode::new(assets.load(image)),
+                                Pickable::IGNORE,
+                            ));
+                        }
                         g.spawn(style::heading(fonts, line, 17.0, BETTER));
                     });
             };
+            // Потолок уровня — как «Уровень 1 / 20» в карточке.
             gain(
                 gains,
-                "ui/icon_journals.png".into(),
-                format!("{} › {}", now.level_cap, next.level_cap),
+                None,
+                format!("ур. {} › {}", now.level_cap, next.level_cap),
             );
-            gain(
-                gains,
-                "ui/icon_power.png".into(),
-                format!(
-                    "+{}% › +{}%",
-                    (now.stat_bonus * 100.0).round(),
-                    (next.stat_bonus * 100.0).round()
-                ),
-            );
+            // Потолок умений — как «ур. 1» под кольцами умений.
             if next.skill_cap > now.skill_cap {
                 gain(
                     gains,
-                    "ui/icon_charts.png".into(),
-                    format!("{} › {}", now.skill_cap, next.skill_cap),
+                    Some(format!("ui/skill_{}_0.png", hero.id)),
+                    format!("ур. {} › {}", now.skill_cap, next.skill_cap),
                 );
             }
             if hero.passive.is_some()
@@ -3774,19 +3797,23 @@ fn merge_popup(
             {
                 gain(
                     gains,
-                    format!("ui/passive_{}.png", hero.id),
+                    Some(format!("ui/passive_{}.png", hero.id)),
                     format!("+{}%", ((k - 1.0) * 100.0).round()),
                 );
             }
             if view.to == crew.ult_boost_from_star {
                 gain(
                     gains,
-                    format!("ui/skill_{}_2.png", hero.id),
+                    Some(format!("ui/skill_{}_2.png", hero.id)),
                     format!("+{}%", ((crew.ult_boost - 1.0) * 100.0).round()),
                 );
             }
             if view.to == crew.skill_cut_from_star {
-                gain(gains, format!("ui/skill_{}_1.png", hero.id), "−1".into());
+                gain(
+                    gains,
+                    Some(format!("ui/skill_{}_1.png", hero.id)),
+                    "−1 ход".into(),
+                );
             }
         });
         p.spawn(Node {

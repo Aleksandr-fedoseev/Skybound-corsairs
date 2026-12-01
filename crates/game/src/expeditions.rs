@@ -59,24 +59,6 @@ impl Loot {
         .chain(crate::chests::ChestDrop::item(self.chest))
         .collect()
     }
-
-    fn line(&self) -> String {
-        let mut parts = Vec::new();
-        for (n, name) in [
-            (self.planks, "досок"),
-            (self.silver, "серебра"),
-            (self.ether, "эфира"),
-            (self.charts, "лоции"),
-            (self.details, "деталей"),
-            (self.figureheads, "носовая фигура"),
-            (self.chest.map_or(0, |c| c.n), "сундук"),
-        ] {
-            if n > 0 {
-                parts.push(format!("+{n} {name}"));
-            }
-        }
-        parts.join(" · ")
-    }
 }
 
 impl ExpeditionData {
@@ -328,7 +310,6 @@ fn act(
         p.figureheads += loot.figureheads;
         p.details += loot.details;
         crate::chests::ChestDrop::put(loot.chest, p);
-        toast.show(&format!("Экспедиция вернулась: {}", loot.line()));
         sfx.write(Sfx("coin"));
     } else {
         let boats = data.base_boats + ship.0.extra_boats(&ship.1);

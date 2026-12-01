@@ -535,7 +535,6 @@ fn claim_button(card: &mut ChildSpawnerCommands, fonts: &Fonts, label: &str) {
          data: Res<ArenaData>,
          mut arena: ResMut<Arena>,
          mut profile: ResMut<Profile>,
-         mut toast: ResMut<Toast>,
          mut dirty: ResMut<crate::abyss::ActivitiesDirty>| {
             arena.roll(&data, crate::cabins::today());
             profile.doubloons += arena.pending;
@@ -544,14 +543,6 @@ fn claim_button(card: &mut ChildSpawnerCommands, fonts: &Fonts, label: &str) {
                 crate::chests::ChestDrop::new(crate::chests::Chest::Arena, chests),
                 &mut profile,
             );
-            if chests > 0 {
-                toast.show(&format!(
-                    "+{} дублонов · сундуков Арены: {chests} — на Складе",
-                    arena.pending
-                ));
-            } else {
-                toast.show(&format!("+{} дублонов", arena.pending));
-            }
             arena.pending = 0;
             arena.pending_chests = 0;
             dirty.0 = true;

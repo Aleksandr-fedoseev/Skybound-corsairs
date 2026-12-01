@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use crate::audio::Sfx;
-use crate::menu::{Profile, Progress, Toast, pressable, text};
+use crate::menu::{Profile, Progress, pressable, text};
 use crate::ship::{Ship, ShipData};
 use crate::view::Fonts;
 
@@ -142,16 +142,12 @@ pub fn galley_bubble(parent: &mut ChildSpawnerCommands, fonts: &Fonts, left: Val
     bubble.with_child(text(fonts, "", true, 14.0, Color::WHITE));
     pressable(&mut bubble);
     bubble.observe(
-        |_: On<PointerClick>,
-         mut profile: ResMut<Profile>,
-         mut toast: ResMut<Toast>,
-         mut sfx: MessageWriter<Sfx>| {
+        |_: On<PointerClick>, mut profile: ResMut<Profile>, mut sfx: MessageWriter<Sfx>| {
             let got = profile.supplies_pending.floor() as u32;
             if got > 0 {
                 profile.supplies += got;
                 profile.supplies_pending -= got as f32;
                 sfx.write(Sfx("coin"));
-                toast.show(&format!("Камбуз: +{got} припасов"));
             }
         },
     );
