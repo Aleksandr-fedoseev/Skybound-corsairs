@@ -143,15 +143,17 @@ pub enum Event {
         unit: UnitId,
         status: StatusKind,
     },
-    /// Горение в начале хода: здоровье теряется мимо щита.
+    /// Горение в начале хода: здоровье теряется мимо щита; `source` — кто поджёг.
     Burned {
         unit: UnitId,
         amount: u32,
+        source: UnitId,
     },
-    /// Яд в начале хода: здоровье теряется мимо щита.
+    /// Яд в начале хода: здоровье теряется мимо щита; `source` — кто отравил.
     Poisoned {
         unit: UnitId,
         amount: u32,
+        source: UnitId,
     },
     /// Павший боец снова в строю (умение бойца `by`), здоровья — `hp`.
     Revived {
@@ -706,6 +708,7 @@ impl Battle {
             events.push(Event::Burned {
                 unit: id,
                 amount: lost,
+                source: burn.source,
             });
             self.after_loss(id, saved, events);
         }
@@ -717,6 +720,7 @@ impl Battle {
             events.push(Event::Poisoned {
                 unit: id,
                 amount: lost,
+                source: poison.source,
             });
             self.after_loss(id, saved, events);
         }

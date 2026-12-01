@@ -793,3 +793,64 @@ fn formation_bonuses_change_damage() {
     let spear = ratio(first_hit(1, true), first_hit(2, true));
     assert!((spear - (1.0 + SPEAR_POWER)).abs() < 0.01, "остриё {spear}");
 }
+
+#[test]
+fn battle_stats_add_up_without_overkill() {
+    // Щитоносец вешает щит всем своим, поджигатель жжёт: щит, горение и залп — в счёт.
+    let mut shielder = unit("shielder", Element::Steel, 3000, 60, 100);
+    shielder.basic = ability(
+        "Щит",
+        vec![
+            (Target::SingleEnemy, Effect::Damage { multiplier: 0.5 }),
+            (Target::AllAllies, Effect::Shield { percent: 0.1 }),
+        ],
+    );
+    let mut burner = unit("burner", Element::Powder, 2500, 90, 110);
+    burner.basic = ability(
+        "Огонь",
+        vec![
+            (Target::SingleEnemy, Effect::Damage { multiplier: 1.0 }),
+            (
+                Target::SingleEnemy,
+                Effect::Status {
+                    status: StatusKind::Burn,
+                    turns: 2,
+                    power: 0.3 * 90.0,
+                },
+            ),
+        ],
+    );
+    let foes = vec![
+        unit("a", Element::Wind, 1500, 80, 95),
+        unit("b", Element::Wind, 1200, 90, 105),
+    ];
+    let foe_hp: u32 = foes.iter().map(|f| f.stats.max_hp).sum();
+    let mut battle = Battle::new(vec![shielder, burner], foes, SHIP, 7);
+    let mut stats = BattleStats::new(&battle);
+    let mut n = 0;
+    while battle.outcome().is_none() && n < 2000 {
+        for e in battle.auto_step() {
+            stats.record(&e);
+        }
+        n += 1;
+    }
+    assert_eq!(battle.outcome(), Some(Outcome::Victory));
+    let ids = |side: Side| -> Vec<UnitId> {
+        battle
+            .units()
+            .iter()
+            .filter(|u| u.side == side)
+            .map(|u| u.id)
+            .collect()
+    };
+    let sum = |ids: &[UnitId], f: fn(UnitStats) -> u32| -> u32 {
+        ids.iter().map(|&id| f(stats.get(id))).sum()
+    };
+    let (allies, enemies) = (ids(Side::Ally), ids(Side::Enemy));
+    // Врагов никто не лечит и не прикрывает: приняли ровно своё здоровье, без перебора.
+    assert_eq!(sum(&enemies, |s| s.taken), foe_hp);
+    assert_eq!(sum(&allies, |s| s.dealt) + stats.broadside, foe_hp);
+    assert_eq!(sum(&enemies, |s| s.dealt), sum(&allies, |s| s.taken));
+    assert!(stats.get(allies[0]).healed > 0, "щиты что-то поглотили");
+    assert!(stats.get(allies[1]).dealt > 0);
+}

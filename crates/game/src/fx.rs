@@ -579,7 +579,7 @@ pub fn spawn_effects(
                     float(&mut commands, head(at, height * 0.8, 0.0), crate::status_icons::label(*status).into(), STATUS, 16.0, look.float_time, look.float_px * 0.5, 1.0);
                 }
             }
-            Event::Burned { unit, amount } => {
+            Event::Burned { unit, amount, .. } => {
                 if let Some((at, height)) = place(&models, *unit) {
                     burst(&mut commands, &assets, "cannon", at + Vec2::Y * height * 0.4, height * 0.7, 0.0, false, 0.45, 0.3, 0.0);
                     float(&mut commands, head(at, height, 0.0), format!("-{amount}"), BURN, DAMAGE_SIZE * 0.85, look.float_time, look.float_px, look.pop_scale);
@@ -588,7 +588,7 @@ pub fn spawn_effects(
                     anim.flash = 1.0;
                 }
             }
-            Event::Poisoned { unit, amount } => {
+            Event::Poisoned { unit, amount, .. } => {
                 if let Some((at, height)) = place(&models, *unit) {
                     float(&mut commands, head(at, height, 0.0), format!("-{amount}"), POISON, DAMAGE_SIZE * 0.85, look.float_time, look.float_px, look.pop_scale);
                 }

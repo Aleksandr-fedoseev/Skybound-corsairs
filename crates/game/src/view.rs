@@ -393,6 +393,8 @@ fn spawn_hud(
                     BorderColor::all(SILVER),
                 ))
                 .with_children(|o| {
+                    // Итоги по героям: кто сколько нанёс, вылечил и принял.
+                    crate::battle_stats::button(o, assets);
                     o.spawn((
                         ResultText,
                         Text::new(""),

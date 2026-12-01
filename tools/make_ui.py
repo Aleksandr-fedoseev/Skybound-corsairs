@@ -903,6 +903,64 @@ def placeholder_card(element, letter, w=200, h=244):
     return im
 
 
+def element_icon(element, size=96):
+    """Значок стихии: знак стихии на круге её цвета в латунном кольце (пустые места корма в слиянии)."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 22
+    col = ELEMENT[element]
+    d.ellipse((0, 0, s, s), fill=BRASS_DARK)
+    d.ellipse((w, w, s - w, s - w), fill=BRASS)
+    d.ellipse((w * 2, w * 2, s - w * 2, s - w * 2), fill=tuple(int(c * .4) for c in col))
+    white = (255, 248, 230)
+    if element == "wind":
+        # Три завитка ветра.
+        for y, x0, x1 in ((.34, .2, .72), (.5, .16, .84), (.66, .24, .66)):
+            d.line((s * x0, s * y, s * x1, s * y), fill=col, width=w * 2)
+            r = s * .07
+            d.arc((s * x1 - r, s * y - r * 2, s * x1 + r, s * y), 270, 180, fill=col, width=w * 2)
+    elif element == "lightning":
+        d.polygon([(s * .58, s * .12), (s * .3, s * .54), (s * .48, s * .54), (s * .4, s * .88),
+                   (s * .72, s * .42), (s * .54, s * .42), (s * .66, s * .12)], fill=col, outline=white)
+    elif element == "powder":
+        flame(d, s, s * .5, s * .54, s * .66, col, (255, 226, 120))
+    elif element == "steel":
+        # Клинок остриём вверх.
+        d.polygon([(s * .44, s * .66), (s * .44, s * .24), (s * .5, s * .12), (s * .56, s * .24), (s * .56, s * .66)], fill=col, outline=white)
+        d.rectangle((s * .3, s * .64, s * .7, s * .71), fill=(226, 182, 90))
+        d.rectangle((s * .46, s * .71, s * .54, s * .86), fill=(130, 88, 50))
+    elif element == "mist":
+        for x, y, r in ((.36, .5, .16), (.56, .44, .2), (.68, .54, .13)):
+            d.ellipse((s * (x - r), s * (y - r), s * (x + r), s * (y + r)), fill=col)
+        d.rectangle((s * .22, s * .54, s * .8, s * .64), fill=col)
+        for y, x0, x1 in ((.74, .26, .62), (.82, .38, .76)):
+            d.line((s * x0, s * y, s * x1, s * y), fill=col, width=w)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def stats_icon(size=96):
+    """Кнопка итогов боя: три столбика — урон, лечение, принятое — на латунном круге."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 22
+    d.ellipse((0, 0, s, s), fill=BRASS_DARK)
+    d.ellipse((w, w, s - w, s - w), fill=BRASS)
+    d.ellipse((w * 2, w * 2, s - w * 2, s - w * 2), fill=WOOD_DARK)
+    for x, h, col in ((.3, .44, (226, 84, 60)), (.5, .3, (90, 200, 110)), (.7, .38, (90, 150, 230))):
+        d.rounded_rectangle((s * (x - .07), s * (.74 - h), s * (x + .07), s * .74), s // 40, fill=col)
+    d.line((s * .2, s * .76, s * .8, s * .76), fill=PARCHMENT, width=w)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def symbol_icons():
+    """Значки стихий и итогов боя: `python3 tools/make_ui.py symbols`."""
+    for element in ELEMENT:
+        save(f"element_{element}.png", element_icon(element))
+    save("icon_stats.png", stats_icon())
+
+
 def placeholder_skill(element, slot, size=128):
     """Значок умения без рисунка: круг стихии в латунном кольце, знак — по месту (удар, умение, ульта)."""
     s = size * 4
@@ -1005,6 +1063,9 @@ if __name__ == "__main__":
         OUT.mkdir(parents=True, exist_ok=True)
         placeholders()
         passive_icons()
+    elif sys.argv[1:] == ["symbols"]:
+        OUT.mkdir(parents=True, exist_ok=True)
+        symbol_icons()
     elif sys.argv[1:] == ["loot"]:
         OUT.mkdir(parents=True, exist_ok=True)
         loot_icons()
@@ -1012,3 +1073,4 @@ if __name__ == "__main__":
         main()
         loot_icons()
         passive_icons()
+        symbol_icons()

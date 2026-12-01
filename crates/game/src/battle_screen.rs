@@ -184,6 +184,8 @@ pub struct BattleScreen {
     pub broadside_power: u32,
     pub seed: u64,
     pub battle: Battle,
+    /// Итоги боя по бойцам: урон, лечение, принятое — по уже показанным событиям.
+    pub stats: battle_core::BattleStats,
     /// Здоровье, которое сейчас видит игрок.
     pub shown_hp: Vec<u32>,
     /// Щит, который сейчас видит игрок (серым на полоске здоровья, цепи на бойце).
@@ -246,6 +248,7 @@ impl BattleScreen {
             gym_bonus: 0,
             broadside_power: BASE_BROADSIDE,
             seed,
+            stats: battle_core::BattleStats::new(&battle),
             battle,
             shown_hp: Vec::new(),
             shown_shield: Vec::new(),
@@ -326,6 +329,7 @@ impl BattleScreen {
         self.shown_wind = self.battle.wind();
         self.shown_charging = None;
         self.queue.clear();
+        self.stats = battle_core::BattleStats::new(&self.battle);
         self.spell = None;
         self.wait = self.look.step_pause;
         self.rebuild = true;
@@ -415,7 +419,7 @@ impl BattleScreen {
                 let hp = &mut self.shown_hp[target.0];
                 *hp = (*hp + amount).min(max);
             }
-            Event::Burned { unit, amount } | Event::Poisoned { unit, amount } => {
+            Event::Burned { unit, amount, .. } | Event::Poisoned { unit, amount, .. } => {
                 let hp = &mut self.shown_hp[unit.0];
                 *hp = hp.saturating_sub(amount);
             }
@@ -637,6 +641,7 @@ pub fn play_events(
         }
         if let Some(event) = screen.queue.pop_front() {
             screen.apply_shown(&event);
+            screen.stats.record(&event);
             match &event {
                 Event::AbilityUsed { unit, kind, .. } => {
                     let id = screen.battle.unit(*unit).def.id.clone();

@@ -103,6 +103,33 @@ pub struct MergePlan {
     pub fodder: Vec<(String, u32)>,
 }
 
+/// Слияние на следующую звезду глазами игрока: сколько мест и чем они заполнены.
+#[derive(Debug, Clone)]
+pub struct MergeView {
+    pub to: u32,
+    /// Своих копий нужно и есть.
+    pub own_need: u32,
+    pub own_have: u32,
+    /// Мест под корм и кто их займёт (id героя на каждую копию; лишние свои — тоже).
+    pub fodder_need: u32,
+    pub fodder: Vec<String>,
+    pub element: Element,
+}
+
+impl MergeView {
+    pub fn ready(&self) -> bool {
+        self.own_have >= self.own_need && self.fodder.len() as u32 >= self.fodder_need
+    }
+
+    /// Сколько мест заполнено и сколько всего: «3/5».
+    pub fn progress(&self) -> (u32, u32) {
+        (
+            self.own_have.min(self.own_need) + self.fodder.len() as u32,
+            self.own_need + self.fodder_need,
+        )
+    }
+}
+
 /// Цена перехода на следующий уровень.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LevelCost {
@@ -414,24 +441,16 @@ impl Roster {
 
     /// Что нужно для следующей звезды. Корм: сначала копии R-героев той же стихии, потом
     /// реже, потом лишние свои копии.
-    pub fn merge_plan(
-        &self,
-        data: &GameData,
-        crew: &CrewData,
-        id: &str,
-    ) -> Result<MergePlan, String> {
-        let hero = data.hero(id).ok_or("нет такого героя")?;
+    /// Что нужно на следующую звезду и что из этого уже есть: места под свои копии и под корм
+    /// (копии героев той же стихии, нехватку закрывают лишние свои). `None` — звёзд больше нет.
+    pub fn merge_view(&self, data: &GameData, crew: &CrewData, id: &str) -> Option<MergeView> {
+        let hero = data.hero(id)?;
         let stars = self.stars(id);
         if stars >= crew.max_stars() {
-            return Err("Максимум звёзд".into());
+            return None;
         }
         let rule = crew.rule(stars + 1);
         let own = self.copies(id);
-        if own < rule.copies {
-            return Err(format!("Нужно копий героя: {}, есть {own}", rule.copies));
-        }
-        let mut spare = own - rule.copies;
-        let mut need = rule.fodder;
         let mut others: Vec<(&String, u32)> = data
             .heroes
             .iter()
@@ -444,26 +463,64 @@ impl Roster {
         others.sort_by_key(|(id, copies)| (u32::MAX - copies, (*id).clone()));
         let mut fodder = Vec::new();
         for (other, copies) in others {
-            if need == 0 {
-                break;
+            for _ in 0..copies {
+                if fodder.len() < rule.fodder as usize {
+                    fodder.push(other.clone());
+                }
             }
-            let take = copies.min(need);
-            fodder.push((other.clone(), take));
-            need -= take;
         }
-        let from_spare = spare.min(need);
-        spare -= from_spare;
-        need -= from_spare;
-        let _ = spare;
-        if need > 0 {
+        let spare = own.saturating_sub(rule.copies);
+        for _ in 0..spare {
+            if fodder.len() < rule.fodder as usize {
+                fodder.push(id.to_string());
+            }
+        }
+        Some(MergeView {
+            to: stars + 1,
+            own_need: rule.copies,
+            own_have: own,
+            fodder_need: rule.fodder,
+            fodder,
+            element: hero.element,
+        })
+    }
+
+    pub fn merge_plan(
+        &self,
+        data: &GameData,
+        crew: &CrewData,
+        id: &str,
+    ) -> Result<MergePlan, String> {
+        let view = self
+            .merge_view(data, crew, id)
+            .ok_or("Максимум звёзд или нет такого героя")?;
+        if view.own_have < view.own_need {
             return Err(format!(
-                "Не хватает корма: ещё {need} копий героев стихии «{}» или своих",
-                element_label(hero.element)
+                "Нужно копий героя: {}, есть {}",
+                view.own_need, view.own_have
             ));
         }
+        if !view.ready() {
+            return Err(format!(
+                "Не хватает корма: ещё {} копий героев стихии «{}» или своих",
+                view.fodder_need - view.fodder.len() as u32,
+                element_label(view.element)
+            ));
+        }
+        let mut fodder: Vec<(String, u32)> = Vec::new();
+        let mut own = view.own_need;
+        for f in &view.fodder {
+            if f == id {
+                own += 1;
+            } else if let Some((_, n)) = fodder.iter_mut().find(|(g, _)| g == f) {
+                *n += 1;
+            } else {
+                fodder.push((f.clone(), 1));
+            }
+        }
         Ok(MergePlan {
-            to: stars + 1,
-            own: rule.copies + from_spare,
+            to: view.to,
+            own,
             fodder,
         })
     }
@@ -937,7 +994,16 @@ fn build(
                     &format!("Экипаж · отряд {}/{}", roster.team.len(), crew.team_size),
                     56.0,
                 );
-                hero_grid(root, assets, fonts, data, roster, power, cabin.filter.0);
+                hero_grid(
+                    root,
+                    assets,
+                    fonts,
+                    data,
+                    roster,
+                    crew,
+                    power,
+                    cabin.filter.0,
+                );
                 crate::help::corner(root, fonts, "crew", 60.0, 12.0);
                 bottom_nav(root, assets, fonts, Screen::Crew);
                 spawn_toast(root, fonts);
@@ -955,13 +1021,7 @@ fn build(
                 },
             );
             {
-                let plan = roster.merge_plan(data, crew, &hero.id);
-                let merge = (
-                    plan.as_ref().ok().map(|p| p.to),
-                    plan.as_ref()
-                        .map(|p| merge_line(p, data, hero))
-                        .map_err(|e| e.clone()),
-                );
+                let merge = roster.merge_view(data, crew, &hero.id);
                 let gear = gear_info(cabin, profile, &hero.id);
                 let skill_open = cabin.skill_open.0;
                 let cabin = cabin_info(cabin, roster, data, &hero.id);
@@ -1019,6 +1079,7 @@ fn hero_grid(
     fonts: &Fonts,
     data: &GameData,
     roster: &Roster,
+    crew: &CrewData,
     power: &PowerInfo,
     filter: Option<HeroClass>,
 ) {
@@ -1049,6 +1110,9 @@ fn hero_grid(
                 roster,
                 power.hero(&hero.id),
                 None,
+                roster
+                    .merge_view(data, crew, &hero.id)
+                    .is_some_and(|v| v.ready()),
             );
         }
     });
@@ -1233,6 +1297,10 @@ fn archive_view(
                 roster,
                 power.hero(&hero.id),
                 crew.arrivals.get(&hero.id).copied(),
+                roster.owns(&hero.id)
+                    && roster
+                        .merge_view(data, crew, &hero.id)
+                        .is_some_and(|v| v.ready()),
             );
         }
     });
@@ -1745,6 +1813,7 @@ fn put_in_slot(team: &mut Vec<String>, size: usize, id: &str, slot: usize) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn hero_tile(
     grid: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -1753,6 +1822,7 @@ fn hero_tile(
     roster: &Roster,
     power: u32,
     arrival: Option<u32>,
+    merge_ready: bool,
 ) {
     let owned = roster.owns(&hero.id);
     let in_team = roster.team.contains(&hero.id);
@@ -1857,6 +1927,27 @@ fn hero_tile(
                 Pickable::IGNORE,
             ))
             .with_child(style::heading(fonts, "в отряде", 11.0, Color::WHITE));
+        }
+        // Звезда собрана — светящаяся звезда в углу портрета: пора на слияние.
+        if merge_ready {
+            t.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(126),
+                    right: px(6),
+                    width: px(34),
+                    height: px(34),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(2)),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(Color::srgb(0.86, 0.45, 0.12)),
+                BorderColor::all(Color::srgb(1.0, 0.85, 0.45)),
+                Pickable::IGNORE,
+            ))
+            .with_child(star_icon(assets, 24.0, true));
         }
         // Значок класса в тёмном кружке — читается на любом фоне стихии.
         t.spawn((
@@ -1995,13 +2086,12 @@ fn details(
     roster: &Roster,
     profile: &Profile,
     hero: &HeroDef,
-    merge: (Option<u32>, Result<String, String>),
+    merge: Option<MergeView>,
     cabin: CabinInfo,
     gear: GearInfo,
     hero_power: u32,
     skill_open: Option<usize>,
 ) {
-    let (merge_to, merge_info) = merge;
     let level = roster.level(&hero.id);
     let stars = roster.stars(&hero.id);
     let cap = crew.level_cap(stars);
@@ -2248,7 +2338,7 @@ fn details(
                 level_button(
                     buttons, assets, fonts, cost, profile, at_cap, affordable, cap,
                 );
-                merge_button(buttons, fonts, merge_to);
+                merge_button(buttons, assets, fonts, merge.as_ref());
                 team_button(buttons, fonts, &hero.id, in_team);
             } else if let Some(&chapter) = crew.arrivals.get(&hero.id) {
                 arrival_plate(buttons, fonts, chapter);
@@ -2256,17 +2346,15 @@ fn details(
                 to_tavern_button(buttons, fonts);
             }
         });
-        if owned {
-            let (line, color) = match &merge_info {
-                Ok(text) => (text.clone(), BETTER),
-                Err(reason) => (reason.clone(), PARCHMENT),
-            };
-            col.spawn(text(fonts, line, false, 12.0, color));
-        }
     });
 
     match skill_open {
         Some(PASSIVE_SLOT) => passive_popup(root, assets, fonts, crew, roster, hero),
+        Some(MERGE_SLOT) => {
+            if let Some(view) = &merge {
+                merge_popup(root, assets, fonts, crew, roster, hero, view);
+            }
+        }
         Some(i) => skill_popup(root, assets, fonts, crew, roster, profile, hero, owned, i),
         None => {}
     }
@@ -2864,6 +2952,8 @@ fn skills_row(
 
 /// `SkillOpen` для окна пассивки (0–2 — умения).
 const PASSIVE_SLOT: usize = 3;
+/// Окно слияния открыто (то же место, что окна умений).
+const MERGE_SLOT: usize = 4;
 
 /// Окно пассивки: что делает сейчас и насколько сильнее на следующих звёздах.
 fn passive_popup(
@@ -3328,17 +3418,14 @@ fn stars_row(parent: &mut ChildSpawnerCommands, assets: &AssetServer, stars: u32
         });
 }
 
-fn merge_line(plan: &MergePlan, data: &GameData, hero: &HeroDef) -> String {
-    let mut parts = vec![format!("копии {} ×{}", hero.name, plan.own)];
-    for (id, n) in &plan.fodder {
-        let name = data.hero(id).map_or(id.as_str(), |h| h.name.as_str());
-        parts.push(format!("копии {name} ×{n}"));
-    }
-    format!("Слияние до {} звёзд: уйдут {}", plan.to, parts.join(", "))
-}
-
-fn merge_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts, to: Option<u32>) {
-    let ready = to.is_some();
+/// Кнопка слияния: звезда и сколько мест заполнено («3/5»); всё собрано — горит.
+fn merge_button(
+    buttons: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    view: Option<&MergeView>,
+) {
+    let ready = view.is_some_and(MergeView::ready);
     let mut button = buttons.spawn((
         Node {
             width: px(108),
@@ -3346,22 +3433,380 @@ fn merge_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts, to: Option<u3
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
+            row_gap: px(2),
             ..default()
         },
         Skin(if ready { Look::Go } else { Look::TabOff }),
     ));
     button.with_children(|b| {
-        b.spawn(style::heading(fonts, "Слияние", 18.0, Color::WHITE));
-        b.spawn(text(
-            fonts,
-            to.map_or("звезда".to_string(), |t| format!("до {t} звёзд")),
-            false,
-            12.0,
-            PARCHMENT,
-        ));
+        b.spawn(Node {
+            align_items: AlignItems::Center,
+            column_gap: px(4),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn(star_icon(assets, 30.0, true));
+            row.spawn(style::heading(
+                fonts,
+                view.map_or("6".into(), |v| format!("{}", v.to)),
+                22.0,
+                Color::WHITE,
+            ));
+        });
+        let line = match view {
+            Some(v) => {
+                let (have, need) = v.progress();
+                format!("{have}/{need}")
+            }
+            None => "макс".into(),
+        };
+        b.spawn(style::heading(fonts, line, 15.0, PARCHMENT));
     });
     pressable(&mut button);
-    button.observe(merge_hero);
+    if view.is_some() {
+        button.observe(
+            |_: On<PointerClick>, mut open: ResMut<SkillOpen>, mut dirty: ResMut<CrewDirty>| {
+                open.0 = Some(MERGE_SLOT);
+                dirty.0 = true;
+            },
+        );
+    }
+}
+
+/// Звезда-картинка (в шрифте нет «★»).
+fn star_icon(assets: &AssetServer, size: f32, lit: bool) -> impl Bundle {
+    (
+        Node {
+            width: px(size),
+            height: px(size),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        ImageNode::new(assets.load(if lit {
+            "ui/star.png"
+        } else {
+            "ui/star_empty.png"
+        })),
+        Pickable::IGNORE,
+    )
+}
+
+/// Имя файла значка стихии: `ui/element_<id>.png`.
+fn element_id(element: Element) -> &'static str {
+    match element {
+        Element::Wind => "wind",
+        Element::Lightning => "lightning",
+        Element::Powder => "powder",
+        Element::Steel => "steel",
+        Element::Mist => "mist",
+    }
+}
+
+/// Место под копию в окне слияния: медальон героя, который уйдёт, или пустое — значок
+/// того, кто нужен (сам герой притушен, корм — значок стихии).
+fn merge_slot(parent: &mut ChildSpawnerCommands, assets: &AssetServer, fill: Result<&str, String>) {
+    const SLOT: f32 = 58.0;
+    parent
+        .spawn((
+            Node {
+                width: px(SLOT + 8.0),
+                height: px(SLOT + 8.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.35)),
+            BorderColor::all(match fill {
+                Ok(_) => GOLD,
+                Err(_) => Color::srgba(1.0, 1.0, 1.0, 0.18),
+            }),
+            Pickable::IGNORE,
+        ))
+        .with_children(|slot| match fill {
+            Ok(id) => {
+                slot.spawn(style::medallion(assets, id, SLOT, false));
+            }
+            Err(image) => {
+                slot.spawn((
+                    Node {
+                        width: px(SLOT),
+                        height: px(SLOT),
+                        ..default()
+                    },
+                    ImageNode {
+                        image: assets.load(image),
+                        color: Color::srgba(0.5, 0.5, 0.55, 0.45),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+            }
+        });
+}
+
+/// Окно слияния — без слов: звёзды «сейчас › будет», места под свои копии и корм (заполненные —
+/// медальонами), что прибавит звезда, Таверна (откуда копии) и кнопка слияния.
+#[allow(clippy::too_many_arguments)]
+fn merge_popup(
+    root: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    crew: &CrewData,
+    roster: &Roster,
+    hero: &HeroDef,
+    view: &MergeView,
+) {
+    let stars = roster.stars(&hero.id);
+    let (now, next) = (crew.rule(stars), crew.rule(view.to));
+    let ready = view.ready();
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(220),
+            left: px(18),
+            right: px(18),
+            padding: UiRect::axes(px(18), px(16)),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(12),
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::all(px(14)),
+            ..default()
+        },
+        Skin(Look::Tile),
+        GlobalZIndex(12),
+    ))
+    .with_children(|p| {
+        // Звёзды: сейчас › будет.
+        p.spawn(Node {
+            width: percent(100),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            column_gap: px(10),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn(style::medallion(assets, &hero.id, 52.0, false));
+            stars_row(row, assets, stars, 20.0);
+            row.spawn(style::heading(fonts, "›", 30.0, GOLD));
+            stars_row(row, assets, view.to, 20.0);
+            let mut close = row.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(0),
+                    width: px(40),
+                    height: px(36),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Skin(Look::Dark),
+            ));
+            close.with_child(style::heading(fonts, "×", 22.0, PARCHMENT));
+            pressable(&mut close);
+            close.observe(
+                |_: On<PointerClick>, mut open: ResMut<SkillOpen>, mut dirty: ResMut<CrewDirty>| {
+                    open.0 = None;
+                    dirty.0 = true;
+                },
+            );
+        });
+        // Места: свои копии, потом корм той же стихии. Справа — сколько есть из скольких.
+        let own_image = format!("ui/hero_{}.png", hero.id);
+        let element_image = format!("ui/element_{}.png", element_id(view.element));
+        let rows = [
+            (
+                view.own_have.min(view.own_need),
+                view.own_need,
+                (0..view.own_need)
+                    .map(|i| {
+                        if i < view.own_have {
+                            Ok(hero.id.as_str())
+                        } else {
+                            Err(own_image.clone())
+                        }
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+            (
+                view.fodder.len() as u32,
+                view.fodder_need,
+                (0..view.fodder_need as usize)
+                    .map(|i| match view.fodder.get(i) {
+                        Some(id) => Ok(id.as_str()),
+                        None => Err(element_image.clone()),
+                    })
+                    .collect(),
+            ),
+        ];
+        for (i, (have, need, slots)) in rows.into_iter().enumerate() {
+            if need == 0 {
+                continue;
+            }
+            p.spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                ..default()
+            })
+            .with_children(|row| {
+                // Корм — «+» и значок стихии: годится любой герой этой стихии.
+                if i == 1 {
+                    row.spawn(style::heading(fonts, "+", 26.0, GOLD));
+                    row.spawn((
+                        Node {
+                            width: px(34),
+                            height: px(34),
+                            ..default()
+                        },
+                        ImageNode::new(assets.load(element_image.clone())),
+                        Pickable::IGNORE,
+                    ));
+                }
+                for fill in slots {
+                    merge_slot(row, assets, fill);
+                }
+                row.spawn(style::heading(
+                    fonts,
+                    format!("{have}/{need}"),
+                    20.0,
+                    if have >= need {
+                        BETTER
+                    } else {
+                        Color::srgb(1.0, 0.6, 0.5)
+                    },
+                ));
+            });
+        }
+        // Что даст звезда: потолок уровня, прибавка к характеристикам, потолок умений и
+        // усиления, что включаются на этой звезде.
+        p.spawn(Node {
+            flex_wrap: FlexWrap::Wrap,
+            justify_content: JustifyContent::Center,
+            column_gap: px(14),
+            row_gap: px(6),
+            padding: UiRect::axes(px(10), px(8)),
+            border_radius: BorderRadius::all(px(10)),
+            ..default()
+        })
+        .insert(BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.3)))
+        .with_children(|gains| {
+            let gain = |gains: &mut ChildSpawnerCommands, image: String, line: String| {
+                gains
+                    .spawn(Node {
+                        align_items: AlignItems::Center,
+                        column_gap: px(5),
+                        ..default()
+                    })
+                    .with_children(|g| {
+                        g.spawn((
+                            Node {
+                                width: px(30),
+                                height: px(30),
+                                ..default()
+                            },
+                            ImageNode::new(assets.load(image)),
+                            Pickable::IGNORE,
+                        ));
+                        g.spawn(style::heading(fonts, line, 17.0, BETTER));
+                    });
+            };
+            gain(
+                gains,
+                "ui/icon_journals.png".into(),
+                format!("{} › {}", now.level_cap, next.level_cap),
+            );
+            gain(
+                gains,
+                "ui/icon_power.png".into(),
+                format!(
+                    "+{}% › +{}%",
+                    (now.stat_bonus * 100.0).round(),
+                    (next.stat_bonus * 100.0).round()
+                ),
+            );
+            if next.skill_cap > now.skill_cap {
+                gain(
+                    gains,
+                    "ui/icon_charts.png".into(),
+                    format!("{} › {}", now.skill_cap, next.skill_cap),
+                );
+            }
+            if hero.passive.is_some()
+                && let Some((_, k)) = crew.passive_boost.iter().find(|(from, _)| *from == view.to)
+            {
+                gain(
+                    gains,
+                    format!("ui/passive_{}.png", hero.id),
+                    format!("+{}%", ((k - 1.0) * 100.0).round()),
+                );
+            }
+            if view.to == crew.ult_boost_from_star {
+                gain(
+                    gains,
+                    format!("ui/skill_{}_2.png", hero.id),
+                    format!("+{}%", ((crew.ult_boost - 1.0) * 100.0).round()),
+                );
+            }
+            if view.to == crew.skill_cut_from_star {
+                gain(gains, format!("ui/skill_{}_1.png", hero.id), "−1".into());
+            }
+        });
+        p.spawn(Node {
+            column_gap: px(12),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|row| {
+            // Откуда копии — в Таверну.
+            let mut tavern = row.spawn((
+                Node {
+                    width: px(64),
+                    height: px(58),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Skin(Look::Dark),
+            ));
+            tavern.with_child((
+                Node {
+                    width: px(44),
+                    height: px(44),
+                    ..default()
+                },
+                ImageNode::new(assets.load("ui/nav_tavern.png")),
+                Pickable::IGNORE,
+            ));
+            pressable(&mut tavern);
+            tavern.observe(|_: On<PointerClick>, mut next: ResMut<NextState<Screen>>| {
+                next.set(Screen::Tavern);
+            });
+            let mut go = row.spawn((
+                Node {
+                    width: px(200),
+                    height: px(58),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    column_gap: px(6),
+                    ..default()
+                },
+                Skin(if ready { Look::Go } else { Look::Off }),
+            ));
+            go.with_children(|b| {
+                b.spawn(star_icon(assets, 34.0, ready));
+                b.spawn(style::heading(
+                    fonts,
+                    format!("{}", view.to),
+                    26.0,
+                    Color::WHITE,
+                ));
+            });
+            pressable(&mut go);
+            go.observe(merge_hero);
+        });
+    });
 }
 
 /// Слить копии в звезду героя из карточки.
@@ -3372,33 +3817,23 @@ fn merge_hero(
     selected: Res<Selected>,
     screen: Res<BattleScreen>,
     mut roster: ResMut<Roster>,
-    mut toast: ResMut<Toast>,
     mut dirty: ResMut<CrewDirty>,
     mut sfx: MessageWriter<Sfx>,
+    mut open: ResMut<SkillOpen>,
 ) {
     let Some(id) = selected.0.clone() else {
         return;
     };
-    match roster.merge_plan(&screen.data, &crew, &id) {
-        Err(reason) => toast.show(&reason),
-        Ok(plan) => {
-            roster.merge(&id, &plan);
-            let name = screen
-                .data
-                .hero(&id)
-                .map_or(id.as_str(), |h| h.name.as_str());
-            toast.show(&format!(
-                "{name}: {} звёзд! Потолок уровня {}",
-                plan.to,
-                crew.level_cap(plan.to)
-            ));
-            sfx.write(Sfx("ssr"));
-            dirty.0 = true;
-        }
+    // Не собрано — кнопка серая, а чего не хватает, видно по пустым местам.
+    // Готово — звёзды в карточке прибавятся сами, звук — как у редкого найма.
+    if let Ok(plan) = roster.merge_plan(&screen.data, &crew, &id) {
+        roster.merge(&id, &plan);
+        open.0 = None;
+        sfx.write(Sfx("ssr"));
+        dirty.0 = true;
     }
 }
 
-/// Героя ещё нет — кнопка ведёт в Таверну.
 /// Герой ещё не в команде: когда придёт (решение №76 — сценой после босса главы).
 fn arrival_plate(buttons: &mut ChildSpawnerCommands, fonts: &Fonts, chapter: u32) {
     buttons
@@ -3430,6 +3865,7 @@ fn arrival_plate(buttons: &mut ChildSpawnerCommands, fonts: &Fonts, chapter: u32
         });
 }
 
+/// Героя ещё нет — кнопка ведёт в Таверну.
 fn to_tavern_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts) {
     let mut button = buttons.spawn((
         Node {

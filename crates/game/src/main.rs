@@ -7,6 +7,7 @@ mod abyss;
 mod arena;
 mod audio;
 mod battle_screen;
+mod battle_stats;
 mod battlefield;
 mod blockade;
 mod cabins;

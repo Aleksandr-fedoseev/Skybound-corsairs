@@ -109,8 +109,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Event::StatusEnded { unit, status } => {
                     println!("    {}: {status:?} прошло", name(unit))
                 }
-                Event::Burned { unit, amount } => println!("    {} горит: -{amount}", name(unit)),
-                Event::Poisoned { unit, amount } => {
+                Event::Burned { unit, amount, .. } => println!("    {} горит: -{amount}", name(unit)),
+                Event::Poisoned { unit, amount, .. } => {
                     println!("    {} отравлен: -{amount}", name(unit))
                 }
                 Event::Revived { unit, by, hp } => {
