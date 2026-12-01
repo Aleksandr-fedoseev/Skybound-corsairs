@@ -746,7 +746,11 @@ fn refresh_card(
     menu: Res<MenuData>,
     power: crate::power::Power,
     last_raid: Res<LastRaid>,
-    supply: (Res<crate::supplies::SupplyData>, Res<crate::menu::Profile>),
+    supply: (
+        Res<crate::supplies::SupplyData>,
+        Res<crate::menu::Profile>,
+        Res<crate::crew::Roster>,
+    ),
     mut cards: Query<&mut Visibility, With<Card>>,
     bodies: Query<(Entity, Option<&Children>), With<CardBody>>,
     mut spots: Query<(&MapSpot, &mut Visibility), Without<Card>>,
@@ -763,7 +767,7 @@ fn refresh_card(
     }
     let (assets, fonts, events) = look;
     let (data, convoys) = convoy;
-    let (supply, profile) = supply;
+    let (supply, profile, roster) = supply;
     // Мощь отряда против рекомендуемой: ниже — бой, скорее всего, не выиграть.
     let team_level = power.team();
     let key = if pick.0 {
@@ -850,18 +854,40 @@ fn refresh_card(
                 format!("{} · {}", def.id, def.name)
             };
             b.spawn(crate::style::heading(&fonts, title, 22.0, TITLE));
-            // Цели звёзд: что уже взято — горит.
-            crate::stars::goal_row(
-                b,
-                &assets,
-                &fonts,
-                progress.stars.get(&def.id).copied().unwrap_or(0),
-                0,
-                def.star_turns,
-            );
             let ids: Vec<String> = def.enemies.iter().map(|e| e.enemy.clone()).collect();
             enemies_row(b, &assets, &fonts, &ids, def.wind, PARCHMENT);
+            // Цели звёзд и мощь — одной строкой. Кольцо цели на состав: зелёное — нынешний
+            // отряд подходит, красное — нет. Тап по целям — окно целей с расстановкой.
+            let have = progress.stars.get(&def.id).copied().unwrap_or(0);
+            let squad = crate::stars::Squad::new(&screen.data, &roster.team, roster.front);
             chips(b, |row| {
+                let mut goals = row.spawn(Node::default());
+                goals.with_children(|g| {
+                    crate::stars::goal_row(g, &assets, &fonts, &def.goals, (have, 0), Some(&squad));
+                });
+                pressable(&mut goals);
+                goals.observe(
+                    move |_: On<PointerClick>,
+                          mut commands: Commands,
+                          screen: Res<BattleScreen>,
+                          roster: Res<crate::crew::Roster>,
+                          progress: Res<Progress>,
+                          look: (Res<AssetServer>, Res<Fonts>)| {
+                        let def = &screen.data.stages[stage];
+                        let squad =
+                            crate::stars::Squad::new(&screen.data, &roster.team, roster.front);
+                        crate::stars::open_goals(
+                            &mut commands,
+                            &look.0,
+                            &look.1,
+                            &screen.data,
+                            &def.goals,
+                            progress.stars.get(&def.id).copied().unwrap_or(0),
+                            &squad,
+                            Screen::Map,
+                        );
+                    },
+                );
                 crate::power::need_chip(
                     row,
                     &assets,
@@ -869,20 +895,6 @@ fn refresh_card(
                     power.recommended(def.recommended_level),
                     team,
                 );
-                // Счётчик побед за день — только на пройденном этапе: лимит касается повторов.
-                if stage < progress.cleared {
-                    chip(
-                        row,
-                        &fonts,
-                        &format!("сегодня {wins}/{}", supply.daily_limit()),
-                        if wins < supply.daily_limit() {
-                            PLAIN_BG
-                        } else {
-                            WEAK_BG
-                        },
-                        None,
-                    );
-                }
             });
             // Только что был рейд — его добыча иконками.
             if let Some((_, spent, items)) = last_raid.0.as_ref().filter(|(s, ..)| *s == stage) {
@@ -923,8 +935,9 @@ fn refresh_card(
                     if stage >= progress.cleared {
                         items.push(("doubloons", menu.first_clear_doubloons));
                     }
-                    let note = if p < 100 {
-                        format!("повтор {p}%")
+                    // Повтор — сколько процентов добычи и сколько побед сегодня из лимита.
+                    let note = if stage < progress.cleared {
+                        format!("{p}% · {wins}/{}", supply.daily_limit())
                     } else {
                         String::new()
                     };
@@ -956,7 +969,6 @@ fn refresh_card_timer(
 const TITLE: Color = Color::srgb(1.0, 0.93, 0.78);
 const READY_BG: Color = Color::srgb(0.18, 0.42, 0.22);
 const WEAK_BG: Color = Color::srgb(0.55, 0.16, 0.12);
-const PLAIN_BG: Color = Color::srgba(1.0, 1.0, 1.0, 0.10);
 
 /// Враги медальонами с числом, рядом — плашка ветра боя.
 pub(crate) fn enemies_row(
@@ -1047,26 +1059,36 @@ pub(crate) fn enemies_row(
                     },
                 );
             }
+            // Ветер боя: значок стихии и прибавка — эта стихия бьёт сильнее.
             if let Some(w) = wind {
-                let label = format!(
-                    "ветер боя: {} +{}%",
-                    crate::crew::element_label(w),
-                    (battle_core::WIND_BONUS * 100.0).round()
-                );
                 row.spawn((
                     Node {
-                        padding: UiRect::axes(px(10), px(4)),
-                        border_radius: BorderRadius::all(px(12)),
+                        padding: UiRect::new(px(4), px(10), px(2), px(2)),
+                        column_gap: px(4),
+                        align_items: AlignItems::Center,
+                        border_radius: BorderRadius::all(px(16)),
                         ..default()
                     },
-                    BackgroundColor(crate::view::element_color(w).with_alpha(0.85)),
+                    BackgroundColor(crate::view::element_color(w).with_alpha(0.3)),
                 ))
-                .with_child(crate::style::heading(
-                    fonts,
-                    label,
-                    14.0,
-                    Color::srgb(0.08, 0.06, 0.05),
-                ));
+                .with_children(|chip| {
+                    chip.spawn((
+                        Node {
+                            width: px(30),
+                            height: px(30),
+                            ..default()
+                        },
+                        ImageNode::new(
+                            assets.load(format!("ui/element_{}.png", crate::crew::element_id(w))),
+                        ),
+                    ));
+                    chip.spawn(crate::style::heading(
+                        fonts,
+                        format!("+{}%", (battle_core::WIND_BONUS * 100.0).round()),
+                        16.0,
+                        color,
+                    ));
+                });
             }
         });
 }
@@ -1130,7 +1152,6 @@ fn rewards(
             ..default()
         })
         .with_children(|row| {
-            row.spawn(text(fonts, "награда", false, 13.0, MUTED));
             crate::style::costs(row, assets, fonts, items, 15.0, PARCHMENT);
             if !note.is_empty() {
                 row.spawn(text(fonts, note.to_string(), false, 13.0, MUTED));

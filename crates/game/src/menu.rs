@@ -167,8 +167,8 @@ pub struct Progress {
     /// Побед за этот день по этапам — для убывающей награды и дневного лимита.
     #[serde(default)]
     pub wins: Vec<u32>,
-    /// Звёзды этапов (решение #155): id этапа → цели, что уже выполнены (`crate::stars`).
-    #[serde(default)]
+    /// Звёзды этапов (решения #155, #156): id этапа → цели, что уже выполнены (бит на цель).
+    #[serde(default, rename = "goal_stars")]
     pub stars: std::collections::HashMap<String, u8>,
     /// Открытые сундуки звёзд глав: «глава:ступень».
     #[serde(default)]
@@ -2582,10 +2582,12 @@ fn count_victory(
             let first = screen.stage == progress.cleared;
             // Звёзды этапа: лучший результат остаётся, новые — крупнее в итоге.
             let def = &screen.data.stages[screen.stage];
-            let got = crate::stars::earned(&screen.battle, def);
+            let ids: Vec<String> = screen.team.iter().map(|m| m.id.clone()).collect();
+            let squad = crate::stars::Squad::new(&screen.data, &ids, screen.front);
+            let got = crate::stars::earned(&def.goals, &screen.battle, &squad);
             let before = progress.stars.get(&def.id).copied().unwrap_or(0);
             progress.stars.insert(def.id.clone(), before | got);
-            let star_line = (before | got, got & !before, def.star_turns);
+            let star_line = (before | got, got & !before, def.goals.clone());
             let win = stage_win(
                 screen.stage,
                 first,

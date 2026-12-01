@@ -1042,12 +1042,28 @@ def goal_icon(kind, size=96):
         for x, y, r in ((.3, .7, .16), (.7, .7, .16), (.5, .66, .19)):
             d.pieslice((s * (x - r), s * (y - r * .8), s * (x + r), s * (y + r * 1.2)), 180, 360, fill=green)
         d.line((s * .2, s * .76, s * .8, s * .76), fill=green, width=w // 2)
+    elif kind == "squad":
+        # Один боец: «не больше N героев в отряде».
+        green = (110, 210, 120)
+        d.ellipse((s * .38, s * .22, s * .62, s * .46), fill=green)
+        d.pieslice((s * .26, s * .48, s * .74, s * .96), 180, 360, fill=green)
     elif kind == "turns":
         d.polygon([(s * .3, s * .2), (s * .7, s * .2), (s * .52, s * .5), (s * .7, s * .8), (s * .3, s * .8), (s * .48, s * .5)], fill=light)
         d.polygon([(s * .38, s * .3), (s * .62, s * .3), (s * .5, s * .45)], fill=(230, 190, 90))
         d.polygon([(s * .5, s * .58), (s * .64, s * .76), (s * .36, s * .76)], fill=(230, 190, 90))
         d.rectangle((s * .26, s * .16, s * .74, s * .22), fill=(150, 100, 50))
         d.rectangle((s * .26, s * .78, s * .74, s * .84), fill=(150, 100, 50))
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def no_icon(size=96):
+    """Запрет поверх значка класса: красное кольцо с косой чертой."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 11
+    d.ellipse((w, w, s - w, s - w), outline=(220, 50, 40), width=w)
+    d.line((s * .27, s * .27, s * .73, s * .73), fill=(220, 50, 40), width=w)
     return im.resize((size, size), Image.LANCZOS)
 
 
@@ -1061,8 +1077,9 @@ def symbol_icons():
     save("icon_energy.png", energy_icon())
     save("icon_talk.png", talk_icon())
     save("icon_lock.png", lock_icon())
-    for kind in ("win", "alive", "turns"):
+    for kind in ("win", "alive", "turns", "squad"):
         save(f"goal_{kind}.png", goal_icon(kind))
+    save("goal_no.png", no_icon())
 
 
 def placeholder_skill(element, slot, size=128):

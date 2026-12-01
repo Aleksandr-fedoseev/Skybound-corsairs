@@ -571,11 +571,21 @@ struct CrewDirty(bool);
 
 /// Экран расстановки открыт; `slot` — выбранное место в отряде (0–3).
 #[derive(Resource, Default)]
-struct Formation {
+pub(crate) struct Formation {
     open: bool,
     slot: Option<usize>,
     /// Прокрутка экрана: держится, пока экран пересобирается после перестановки.
     scroll: f32,
+}
+
+impl Formation {
+    /// Открыть расстановку (с карты — из окна целей этапа).
+    pub(crate) fn open_now(&mut self) {
+        *self = Formation {
+            open: true,
+            ..default()
+        };
+    }
 }
 
 /// Прокручиваемая область расстановки.
@@ -1616,7 +1626,7 @@ fn deck_tag(parent: &mut ChildSpawnerCommands, fonts: &Fonts, label: &str, color
 }
 
 /// Схема построения на кнопке: ряд фронта сверху (золотом), ряд тыла снизу.
-fn shape_dots(parent: &mut ChildSpawnerCommands, front: usize) {
+pub(crate) fn shape_dots(parent: &mut ChildSpawnerCommands, front: usize) {
     parent
         .spawn(Node {
             flex_direction: FlexDirection::Column,
@@ -3448,7 +3458,7 @@ fn star_icon(assets: &AssetServer, size: f32, lit: bool) -> impl Bundle {
 }
 
 /// Имя файла значка стихии: `ui/element_<id>.png`.
-fn element_id(element: Element) -> &'static str {
+pub(crate) fn element_id(element: Element) -> &'static str {
     match element {
         Element::Wind => "wind",
         Element::Lightning => "lightning",

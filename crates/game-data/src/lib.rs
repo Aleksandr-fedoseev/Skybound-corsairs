@@ -128,9 +128,44 @@ pub struct StageDef {
     #[serde(default)]
     pub wind: Option<Element>,
     pub enemies: Vec<StageEnemy>,
-    /// Третья звезда этапа: победить до этого хода (число в кристалле боя).
+    /// Цели звёзд этапа (решение #156): обычно победа и две особые — каждая даёт звезду.
     #[serde(default)]
-    pub star_turns: Option<u32>,
+    pub goals: Vec<Goal>,
+}
+
+/// Цель звезды этапа. Одни проверяются по бою (павшие, ходы), другие — по составу отряда и
+/// построению: их видно ещё до боя, и они подталкивают менять отряд.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "goal", rename_all = "snake_case")]
+pub enum Goal {
+    Win,
+    /// Никто из героев не пал.
+    NoLosses,
+    /// Победить до этого хода (число в кристалле боя).
+    Turns {
+        n: u32,
+    },
+    /// Не меньше `n` героев этой стихии в отряде.
+    Element {
+        element: Element,
+        n: u32,
+    },
+    /// Без героев этого класса.
+    Without {
+        class: HeroClass,
+    },
+    /// Не больше `n` героев в отряде.
+    MaxHeroes {
+        n: u32,
+    },
+    /// Построение: сколько героев во фронте (3 — Стена, 1 — Остриё).
+    Formation {
+        front: usize,
+    },
+    /// Этот герой в отряде.
+    Hero {
+        id: String,
+    },
 }
 
 fn first_level() -> u32 {

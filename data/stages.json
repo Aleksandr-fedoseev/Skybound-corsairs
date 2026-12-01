@@ -3,7 +3,7 @@
     "id": "1-1",
     "name": "Первый абордаж",
     "recommended_level": 1,
-    "star_turns": 20,
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 20}],
     "enemies": [
       {
         "enemy": "imperial_marine",
@@ -23,7 +23,7 @@
     "id": "1-2",
     "name": "Стая грозовых скатов",
     "recommended_level": 1,
-    "star_turns": 30,
+    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "turns", "n": 30}],
     "enemies": [
       {
         "enemy": "storm_ray",
@@ -47,7 +47,7 @@
     "id": "1-3",
     "name": "Имперский патруль",
     "recommended_level": 2,
-    "star_turns": 45,
+    "goals": [{"goal": "win"}, {"goal": "formation", "front": 3}, {"goal": "no_losses"}],
     "enemies": [
       {
         "enemy": "imperial_marine",
@@ -71,7 +71,7 @@
     "id": "1-4",
     "name": "Сторожевой бриг",
     "recommended_level": 3,
-    "star_turns": 40,
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "tank"}, {"goal": "turns", "n": 40}],
     "enemies": [
       {
         "enemy": "imperial_marine",
@@ -95,7 +95,7 @@
     "id": "1-5",
     "name": "Грозовой фронт",
     "recommended_level": 4,
-    "star_turns": 35,
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "support"}, {"goal": "turns", "n": 35}],
     "enemies": [
       {
         "enemy": "storm_ray",
@@ -123,7 +123,7 @@
     "id": "1-6",
     "name": "Канонерская лодка",
     "recommended_level": 5,
-    "star_turns": 55,
+    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "formation", "front": 1}],
     "enemies": [
       {
         "enemy": "imperial_gunner",
@@ -151,7 +151,7 @@
     "id": "1-7",
     "name": "Гнездо скатов",
     "recommended_level": 6,
-    "star_turns": 35,
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "formation", "front": 3}],
     "enemies": [
       {
         "enemy": "storm_ray",
@@ -175,7 +175,7 @@
     "id": "1-8",
     "name": "Имперский заслон",
     "recommended_level": 7,
-    "star_turns": 65,
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "support"}, {"goal": "turns", "n": 65}],
     "enemies": [
       {
         "enemy": "imperial_marine",
@@ -203,7 +203,7 @@
     "id": "1-9",
     "name": "Перед бурей",
     "recommended_level": 8,
-    "star_turns": 45,
+    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "no_losses"}],
     "enemies": [
       {
         "enemy": "storm_ray",
@@ -231,7 +231,7 @@
     "id": "1-boss",
     "name": "Грозовой левиафан",
     "recommended_level": 10,
-    "star_turns": 40,
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 40}],
     "enemies": [
       {
         "enemy": "storm_ray",
@@ -251,7 +251,7 @@
     "id": "2-1",
     "name": "Подход к городу",
     "recommended_level": 11,
-    "star_turns": 75,
+    "goals": [{"goal": "win"}, {"goal": "hero", "id": "drake"}, {"goal": "no_losses"}],
     "enemies": [
       {
         "enemy": "imperial_marine",
@@ -275,7 +275,7 @@
     "id": "2-2",
     "name": "Таможенные доки",
     "recommended_level": 12,
-    "star_turns": 95,
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "powder", "n": 2}, {"goal": "turns", "n": 95}],
     "wind": "powder",
     "enemies": [
       {
@@ -304,7 +304,7 @@
     "id": "2-3",
     "name": "Ветряные башни",
     "recommended_level": 13,
-    "star_turns": 40,
+    "goals": [{"goal": "win"}, {"goal": "formation", "front": 1}, {"goal": "turns", "n": 40}],
     "wind": "wind",
     "enemies": [
       {
@@ -329,7 +329,7 @@
     "id": "2-4",
     "name": "Крыши квартала",
     "recommended_level": 14,
-    "star_turns": 45,
+    "goals": [{"goal": "win"}, {"goal": "hero", "id": "drake"}, {"goal": "without", "class": "support"}],
     "wind": "mist",
     "enemies": [
       {
@@ -354,7 +354,7 @@
     "id": "2-5",
     "name": "Площадь гарнизона",
     "recommended_level": 15,
-    "star_turns": 35,
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "formation", "front": 3}],
     "wind": "wind",
     "enemies": [
       {
@@ -383,7 +383,7 @@
     "id": "2-6",
     "name": "Сточные каналы",
     "recommended_level": 15,
-    "star_turns": 30,
+    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "turns", "n": 30}],
     "wind": "mist",
     "enemies": [
       {
@@ -412,7 +412,7 @@
     "id": "2-7",
     "name": "Шпиль маяка",
     "recommended_level": 16,
-    "star_turns": 40,
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "tank"}, {"goal": "no_losses"}],
     "wind": "lightning",
     "enemies": [
       {
@@ -437,7 +437,7 @@
     "id": "2-8",
     "name": "Ворота архива",
     "recommended_level": 17,
-    "star_turns": 130,
+    "goals": [{"goal": "win"}, {"goal": "formation", "front": 1}, {"goal": "turns", "n": 130}],
     "wind": "steel",
     "enemies": [
       {
@@ -466,7 +466,7 @@
     "id": "2-9",
     "name": "Зал карт",
     "recommended_level": 18,
-    "star_turns": 30,
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "support"}, {"goal": "turns", "n": 30}],
     "wind": "mist",
     "enemies": [
       {
@@ -495,7 +495,7 @@
     "id": "2-boss",
     "name": "Страж архива",
     "recommended_level": 19,
-    "star_turns": 50,
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "hero", "id": "drake"}],
     "wind": "steel",
     "enemies": [
       {
@@ -516,7 +516,7 @@
     "id": "3-1",
     "name": "Сквозь облачное море",
     "recommended_level": 20,
-    "star_turns": 85,
+    "goals": [{"goal": "win"}, {"goal": "hero", "id": "lira"}, {"goal": "no_losses"}],
     "wind": "mist",
     "enemies": [
       {
@@ -541,7 +541,7 @@
     "id": "3-2",
     "name": "Кладбище кораблей",
     "recommended_level": 21,
-    "star_turns": 40,
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "powder", "n": 2}, {"goal": "turns", "n": 40}],
     "wind": "powder",
     "enemies": [
       {
@@ -566,7 +566,7 @@
     "id": "3-3",
     "name": "Огни внизу",
     "recommended_level": 22,
-    "star_turns": 45,
+    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "no_losses"}],
     "wind": "lightning",
     "enemies": [
       {
@@ -591,7 +591,7 @@
     "id": "3-4",
     "name": "Утонувший город",
     "recommended_level": 23,
-    "star_turns": 45,
+    "goals": [{"goal": "win"}, {"goal": "hero", "id": "lira"}, {"goal": "formation", "front": 3}],
     "wind": "steel",
     "enemies": [
       {
@@ -616,7 +616,7 @@
     "id": "3-5",
     "name": "Рынок подоблачников",
     "recommended_level": 24,
-    "star_turns": 45,
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "powder", "n": 2}, {"goal": "without", "class": "support"}],
     "wind": "powder",
     "enemies": [
       {
@@ -645,7 +645,7 @@
     "id": "3-6",
     "name": "Сад медуз",
     "recommended_level": 25,
-    "star_turns": 45,
+    "goals": [{"goal": "win"}, {"goal": "hero", "id": "lira"}, {"goal": "turns", "n": 45}],
     "wind": "mist",
     "enemies": [
       {
@@ -674,7 +674,7 @@
     "id": "3-7",
     "name": "Ржавые врата",
     "recommended_level": 26,
-    "star_turns": 65,
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "tank"}, {"goal": "no_losses"}],
     "wind": "steel",
     "enemies": [
       {
@@ -699,7 +699,7 @@
     "id": "3-8",
     "name": "Тень «Неумолимого»",
     "recommended_level": 27,
-    "star_turns": 65,
+    "goals": [{"goal": "win"}, {"goal": "formation", "front": 1}, {"goal": "turns", "n": 65}],
     "wind": "wind",
     "enemies": [
       {
@@ -728,7 +728,7 @@
     "id": "3-9",
     "name": "Подножие маяка",
     "recommended_level": 28,
-    "star_turns": 40,
+    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "turns", "n": 40}],
     "wind": "lightning",
     "enemies": [
       {
@@ -757,7 +757,7 @@
     "id": "3-boss",
     "name": "Мать глубин",
     "recommended_level": 29,
-    "star_turns": 75,
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 75}],
     "wind": "mist",
     "enemies": [
       {

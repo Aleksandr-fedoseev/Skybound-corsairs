@@ -1,26 +1,21 @@
-//! Звёзды этапов (решение #155): у каждого этапа три цели — победа, без павших и победа до хода
-//! `star_turns` (число в кристалле боя). Звёзды копятся, лучший результат остаётся. Звёзды главы
-//! открывают её сундуки (`data/stars.json`). Всё значками: цель, звезда и число.
+//! Звёзды этапов (решения #155, #156): у каждого этапа три цели (`goals` в `data/stages.json`) —
+//! победа и две особые: без павших, до хода N, стихия, без класса, мало героев, построение, герой
+//! в отряде. Цели на состав видно до боя — они подталкивают менять отряд и качать разных героев.
+//! Звёзды копятся, лучший результат остаётся; звёзды главы открывают её сундуки (`data/stars.json`).
 
 use battle_core::{Battle, Side};
 use bevy::prelude::*;
-use game_data::StageDef;
+use game_data::{GameData, Goal, HeroDef};
 use serde::Deserialize;
 
+use crate::Screen;
 use crate::events::Bundle as Reward;
-use crate::menu::{GOLD, MUTED, PARCHMENT, Profile, Progress, pressable};
+use crate::menu::{GOLD, MUTED, PARCHMENT, Profile, Progress, pressable, text};
 use crate::style::{self, Look, Skin};
 use crate::view::Fonts;
 
-/// Цели: победа, без павших, до хода N.
-pub const WIN: u8 = 1;
-pub const ALIVE: u8 = 2;
-pub const FAST: u8 = 4;
-const GOALS: [(u8, &str); 3] = [
-    (WIN, "ui/goal_win.png"),
-    (ALIVE, "ui/goal_alive.png"),
-    (FAST, "ui/goal_turns.png"),
-];
+const GOOD: Color = Color::srgb(0.45, 0.85, 0.45);
+const BAD: Color = Color::srgb(0.95, 0.4, 0.35);
 
 #[derive(Resource, Deserialize)]
 pub struct StarData {
@@ -40,21 +35,52 @@ pub fn plugin(app: &mut App) {
     );
 }
 
-/// Что выполнено в этом бою (после победы).
-pub fn earned(battle: &Battle, stage: &StageDef) -> u8 {
-    let mut got = WIN;
-    if battle
-        .units()
+/// Отряд для проверки целей: герои и сколько их во фронте.
+pub struct Squad<'a> {
+    pub heroes: Vec<&'a HeroDef>,
+    pub front: usize,
+}
+
+impl<'a> Squad<'a> {
+    pub fn new(data: &'a GameData, ids: &[String], front: usize) -> Self {
+        Self {
+            heroes: ids.iter().filter_map(|id| data.hero(id)).collect(),
+            front,
+        }
+    }
+}
+
+/// Цель на состав: выполнена ли этим отрядом. `None` — цель проверяет сам бой.
+pub fn fits(goal: &Goal, squad: &Squad) -> Option<bool> {
+    let h = &squad.heroes;
+    match goal {
+        Goal::Element { element, n } => {
+            Some(h.iter().filter(|x| x.element == *element).count() as u32 >= *n)
+        }
+        Goal::Without { class } => Some(h.iter().all(|x| x.class != *class)),
+        Goal::MaxHeroes { n } => Some(h.len() as u32 <= *n),
+        Goal::Formation { front } => Some(squad.front.min(h.len()) == *front),
+        Goal::Hero { id } => Some(h.iter().any(|x| x.id == *id)),
+        Goal::Win | Goal::NoLosses | Goal::Turns { .. } => None,
+    }
+}
+
+/// Какие цели выполнены этой победой: бит на цель, по порядку.
+pub fn earned(goals: &[Goal], battle: &Battle, squad: &Squad) -> u8 {
+    goals
         .iter()
-        .filter(|u| u.side == Side::Ally)
-        .all(|u| u.is_alive())
-    {
-        got |= ALIVE;
-    }
-    if stage.star_turns.is_some_and(|n| battle.turn() <= n) {
-        got |= FAST;
-    }
-    got
+        .enumerate()
+        .filter(|(_, g)| match g {
+            Goal::Win => true,
+            Goal::NoLosses => battle
+                .units()
+                .iter()
+                .filter(|u| u.side == Side::Ally)
+                .all(|u| u.is_alive()),
+            Goal::Turns { n } => battle.turn() <= *n,
+            other => fits(other, squad).unwrap_or(false),
+        })
+        .fold(0, |mask, (i, _)| mask | 1 << i)
 }
 
 pub fn count(mask: u8) -> u32 {
@@ -68,7 +94,33 @@ pub fn chapter_stars(progress: &Progress, ids: &[&str]) -> u32 {
         .sum()
 }
 
-fn star(assets: &AssetServer, lit: bool, size: f32) -> impl Bundle {
+/// Цель словами — для окна целей.
+pub fn describe(goal: &Goal, data: &GameData) -> String {
+    match goal {
+        Goal::Win => "Победа".into(),
+        Goal::NoLosses => "Никто из героев не пал".into(),
+        Goal::Turns { n } => format!("Победа до хода {n} — число в кристалле боя"),
+        Goal::Element { element, n } => format!(
+            "Героев стихии «{}» в отряде — не меньше {n}",
+            crate::crew::element_label(*element)
+        ),
+        Goal::Without { class } => format!("Без героев класса «{}»", class.label()),
+        Goal::MaxHeroes { n } => format!("В отряде не больше {n} героев"),
+        Goal::Formation { front } => {
+            let name = crate::crew::SHAPES
+                .iter()
+                .find(|(f, _, _)| f == front)
+                .map_or("", |(_, name, _)| name);
+            format!("Построение «{name}»")
+        }
+        Goal::Hero { id } => format!(
+            "{} в отряде",
+            data.hero(id).map_or(id.as_str(), |h| h.name.as_str())
+        ),
+    }
+}
+
+fn image(assets: &AssetServer, path: String, size: f32) -> impl Bundle {
     (
         Node {
             width: px(size),
@@ -76,72 +128,138 @@ fn star(assets: &AssetServer, lit: bool, size: f32) -> impl Bundle {
             flex_shrink: 0.0,
             ..default()
         },
-        ImageNode::new(assets.load(if lit {
-            "ui/star.png"
-        } else {
-            "ui/star_empty.png"
-        })),
+        ImageNode::new(assets.load(path)),
         Pickable::IGNORE,
     )
 }
 
-/// Три цели этапа: значок, звезда и (у третьей) «≤ N». `fresh` — звёзды, взятые только что:
-/// они крупнее.
+fn star(assets: &AssetServer, lit: bool, size: f32) -> impl Bundle {
+    image(
+        assets,
+        if lit {
+            "ui/star.png"
+        } else {
+            "ui/star_empty.png"
+        }
+        .into(),
+        size,
+    )
+}
+
+/// Значок цели: картинка и (если есть) число поверх, у построения — схема рядов.
+fn goal_icon(
+    parent: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    goal: &Goal,
+    size: f32,
+) {
+    let (path, label): (String, Option<String>) = match goal {
+        Goal::Win => ("ui/goal_win.png".into(), None),
+        Goal::NoLosses => ("ui/goal_alive.png".into(), None),
+        Goal::Turns { n } => ("ui/goal_turns.png".into(), Some(format!("≤{n}"))),
+        Goal::Element { element, n } => (
+            format!("ui/element_{}.png", crate::crew::element_id(*element)),
+            Some(format!("×{n}")),
+        ),
+        Goal::Without { class } => (format!("ui/class_{}.png", class.id()), None),
+        Goal::MaxHeroes { n } => ("ui/goal_squad.png".into(), Some(format!("≤{n}"))),
+        Goal::Formation { .. } => (String::new(), None),
+        Goal::Hero { id } => (format!("ui/hero_{id}.png"), None),
+    };
+    parent
+        .spawn((
+            Node {
+                width: px(size),
+                height: px(size),
+                flex_shrink: 0.0,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(Color::srgb(0.16, 0.11, 0.07)),
+            Pickable::IGNORE,
+        ))
+        .with_children(|c| {
+            if let Goal::Formation { front } = goal {
+                crate::crew::shape_dots(c, *front);
+                return;
+            }
+            c.spawn(image(assets, path, size));
+            if let Goal::Without { .. } = goal {
+                c.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        width: px(size),
+                        height: px(size),
+                        ..default()
+                    },
+                    ImageNode::new(assets.load("ui/goal_no.png")),
+                    Pickable::IGNORE,
+                ));
+            }
+            if let Some(label) = label {
+                c.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        bottom: px(-6),
+                        ..default()
+                    },
+                    style::heading(fonts, label, size * 0.36, Color::WHITE),
+                ));
+            }
+        });
+}
+
+/// Цели этапа в ряд: значок цели и звезда в углу (горит — взята). `fresh` — взятые только что
+/// (звезда крупнее). `fit` — как цели на состав подходят нынешнему отряду: зелёное или красное
+/// кольцо.
 pub fn goal_row(
     parent: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
-    have: u8,
-    fresh: u8,
-    turns: Option<u32>,
+    goals: &[Goal],
+    (have, fresh): (u8, u8),
+    fit: Option<&Squad>,
 ) {
     parent
         .spawn(Node {
-            column_gap: px(14),
+            column_gap: px(10),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
             ..default()
         })
         .with_children(|row| {
-            for (goal, icon) in GOALS {
-                if goal == FAST && turns.is_none() {
-                    continue;
-                }
-                let lit = have & goal != 0;
-                row.spawn(Node {
-                    align_items: AlignItems::Center,
-                    column_gap: px(3),
-                    ..default()
-                })
+            for (i, goal) in goals.iter().enumerate() {
+                let lit = have & (1 << i) != 0;
+                let ring = match fit.and_then(|s| fits(goal, s)) {
+                    Some(true) => GOOD,
+                    Some(false) => BAD,
+                    None => Color::srgba(1.0, 1.0, 1.0, 0.2),
+                };
+                row.spawn((
+                    Node {
+                        border: UiRect::all(px(2)),
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    },
+                    BorderColor::all(ring),
+                    Pickable::IGNORE,
+                ))
                 .with_children(|cell| {
+                    goal_icon(cell, assets, fonts, goal, 38.0);
+                    let size = if fresh & (1 << i) != 0 { 24.0 } else { 18.0 };
                     cell.spawn((
                         Node {
-                            width: px(30),
-                            height: px(30),
-                            ..default()
-                        },
-                        ImageNode {
-                            image: assets.load(icon),
-                            color: Color::WHITE.with_alpha(if lit { 1.0 } else { 0.6 }),
+                            position_type: PositionType::Absolute,
+                            right: px(-8),
+                            top: px(-8),
                             ..default()
                         },
                         Pickable::IGNORE,
-                    ));
-                    if goal == FAST
-                        && let Some(n) = turns
-                    {
-                        cell.spawn(style::heading(
-                            fonts,
-                            format!("≤{n}"),
-                            14.0,
-                            if lit { GOLD } else { PARCHMENT },
-                        ));
-                    }
-                    cell.spawn(star(
-                        assets,
-                        lit,
-                        if fresh & goal != 0 { 28.0 } else { 22.0 },
-                    ));
+                    ))
+                    .with_child(star(assets, lit, size));
                 });
             }
         });
@@ -154,16 +272,131 @@ pub fn node_stars(parent: &mut ChildSpawnerCommands, assets: &AssetServer, have:
             Node {
                 position_type: PositionType::Absolute,
                 bottom: px(-9),
-                column_gap: px(0),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .with_children(|row| {
-            for (goal, _) in GOALS {
-                row.spawn(star(assets, have & goal != 0, 16.0));
+            for i in 0..3 {
+                row.spawn(star(assets, have & (1 << i) != 0, 16.0));
             }
         });
+}
+
+#[derive(Component)]
+struct GoalsOverlay;
+
+/// Окно целей этапа: каждая цель — значок, словами, подходит ли нынешний отряд, взята ли звезда.
+/// Внизу — «Отряд»: сразу в расстановку, поменять состав и построение.
+#[allow(clippy::too_many_arguments)]
+pub fn open_goals(
+    commands: &mut Commands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    data: &GameData,
+    goals: &[Goal],
+    have: u8,
+    squad: &Squad,
+    screen: Screen,
+) {
+    let mut overlay = commands.spawn((
+        GoalsOverlay,
+        DespawnOnExit(screen),
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.55)),
+        GlobalZIndex(40),
+    ));
+    overlay.observe(
+        |_: On<PointerClick>, mut commands: Commands, all: Query<Entity, With<GoalsOverlay>>| {
+            for o in &all {
+                commands.entity(o).despawn();
+            }
+        },
+    );
+    overlay.with_children(|o| {
+        let mut panel = o.spawn((
+            Node {
+                width: px(470),
+                padding: UiRect::all(px(18)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(12),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::all(px(16)),
+                ..default()
+            },
+            Skin(Look::Tile),
+        ));
+        panel.observe(|mut ev: On<PointerClick>| ev.propagate(false));
+        panel.with_children(|p| {
+            for (i, goal) in goals.iter().enumerate() {
+                let lit = have & (1 << i) != 0;
+                p.spawn(Node {
+                    column_gap: px(12),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|row| {
+                    goal_icon(row, assets, fonts, goal, 46.0);
+                    let color = match fits(goal, squad) {
+                        Some(true) => GOOD,
+                        Some(false) => BAD,
+                        None => PARCHMENT,
+                    };
+                    row.spawn((
+                        Node {
+                            flex_grow: 1.0,
+                            flex_shrink: 1.0,
+                            ..default()
+                        },
+                        text(fonts, describe(goal, data), false, 16.0, color),
+                    ));
+                    row.spawn(star(assets, lit, 28.0));
+                });
+            }
+            let mut team = p.spawn((
+                Node {
+                    height: px(50),
+                    margin: UiRect::top(px(4)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Skin(Look::Go),
+            ));
+            team.with_child(style::heading(fonts, "Расстановка", 20.0, Color::WHITE));
+            pressable(&mut team);
+            team.observe(
+                |_: On<PointerClick>,
+                 mut selected: ResMut<crate::crew::Selected>,
+                 mut formation: ResMut<crate::crew::Formation>,
+                 mut next: ResMut<NextState<Screen>>| {
+                    selected.0 = None;
+                    formation.open_now();
+                    next.set(Screen::Crew);
+                },
+            );
+            p.spawn((
+                Node {
+                    align_self: AlignSelf::Center,
+                    ..default()
+                },
+                text(
+                    fonts,
+                    "зелёное — отряд подходит, красное — нет",
+                    false,
+                    12.0,
+                    MUTED,
+                ),
+            ));
+        });
+    });
 }
 
 /// Полоса звёзд главы внизу карты: «12/30» и сундуки на ступенях. Сундук, до которого
@@ -424,13 +657,13 @@ fn open_chest(
 mod tests {
     use super::*;
     use battle_core::{Outcome, Ship};
-    use game_data::GameData;
 
     #[test]
     fn strong_team_takes_all_three_stars() {
         let data = GameData::bundled().unwrap();
         let stage = &data.stages[0];
-        let team = ["borg", "ren", "kaya", "mei"]
+        let ids: Vec<String> = ["borg", "ren", "kaya", "mei"].map(String::from).to_vec();
+        let team = ids
             .iter()
             .map(|id| data.hero(id).unwrap().to_unit(30))
             .collect();
@@ -447,7 +680,61 @@ mod tests {
             b.auto_step();
         }
         assert_eq!(b.outcome(), Some(Outcome::Victory));
-        assert_eq!(earned(&b, stage), WIN | ALIVE | FAST);
-        assert_eq!(count(WIN | FAST), 2);
+        let squad = Squad::new(&data, &ids, 2);
+        assert_eq!(count(earned(&stage.goals, &b, &squad)), 3);
+    }
+
+    #[test]
+    fn team_goals_check_the_squad() {
+        let data = GameData::bundled().unwrap();
+        let ids: Vec<String> = ["borg", "ren", "kaya"].map(String::from).to_vec();
+        let squad = Squad::new(&data, &ids, 3);
+        let yes = |g: Goal| fits(&g, &squad);
+        assert_eq!(yes(Goal::MaxHeroes { n: 3 }), Some(true));
+        assert_eq!(
+            yes(Goal::Without {
+                class: game_data::HeroClass::Support
+            }),
+            Some(true)
+        );
+        assert_eq!(
+            yes(Goal::Without {
+                class: game_data::HeroClass::Tank
+            }),
+            Some(false)
+        );
+        assert_eq!(yes(Goal::Formation { front: 3 }), Some(true));
+        assert_eq!(yes(Goal::Hero { id: "mei".into() }), Some(false));
+        assert_eq!(yes(Goal::NoLosses), None);
+    }
+
+    /// Каждая цель этапа выполнима теми героями, что есть к этому этапу: стартовые и пришедшие за
+    /// прошлые главы.
+    #[test]
+    fn stage_goals_are_reachable_in_time() {
+        let data = GameData::bundled().unwrap();
+        let crew = crate::crew::CrewData::bundled();
+        for stage in &data.stages {
+            let chapter: u32 = stage.id.split('-').next().unwrap().parse().unwrap();
+            let have: Vec<&HeroDef> = data
+                .heroes
+                .iter()
+                .filter(|h| {
+                    crew.start_team.contains(&h.id)
+                        || crew.arrivals.get(&h.id).is_some_and(|c| *c < chapter)
+                })
+                .collect();
+            assert_eq!(stage.goals.len(), 3, "{}", stage.id);
+            for goal in &stage.goals {
+                let ok = match goal {
+                    Goal::Element { element, n } => {
+                        have.iter().filter(|h| h.element == *element).count() as u32 >= *n
+                    }
+                    Goal::Hero { id } => have.iter().any(|h| h.id == *id),
+                    _ => true,
+                };
+                assert!(ok, "{}: {goal:?}", stage.id);
+            }
+        }
     }
 }

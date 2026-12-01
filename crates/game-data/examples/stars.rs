@@ -3,7 +3,7 @@
 //! Запуск: `cargo run -p game-data --example stars --release -- [число боёв] [прибавка уровня]`
 //! Стартовый отряд на рекомендуемом уровне этапа (+ прибавка), автобой. Для каждого этапа:
 //! доля побед, медиана и 75-й процентиль хода победы (число в кристалле боя) и доля побед без
-//! павших. `star_turns` в `data/stages.json` — по медиане: на рекомендуемом уровне третья звезда
+//! павших. Цель «до хода N» (`goals` в `data/stages.json`) — по медиане: на рекомендуемом уровне третья звезда
 //! выходит в половине побед, сильнее отряд — чаще.
 
 use std::path::Path;
@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or(0);
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let data = GameData::load_dir(&dir)?;
-    println!("этап          побед  медиана  75%  без павших  star_turns");
+    println!("этап          побед  медиана  75%  без павших  до хода");
     for stage in &data.stages {
         let level = stage.recommended_level + plus;
         let team: Vec<UnitDef> = TEAM
@@ -59,7 +59,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         turns.sort_unstable();
-        let at = |q: f32| turns.get(((turns.len() as f32 - 1.0) * q) as usize).copied();
+        let at = |q: f32| {
+            turns
+                .get(((turns.len() as f32 - 1.0) * q) as usize)
+                .copied()
+        };
         println!(
             "{:<12} {:>5.0}%  {:>7}  {:>3}  {:>9.0}%  {:?}",
             stage.id,
@@ -67,7 +71,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             at(0.5).unwrap_or(0),
             at(0.75).unwrap_or(0),
             clean as f32 / runs as f32 * 100.0,
-            stage.star_turns,
+            stage.goals.iter().find_map(|g| match g {
+                game_data::Goal::Turns { n } => Some(*n),
+                _ => None,
+            }),
         );
     }
     Ok(())
