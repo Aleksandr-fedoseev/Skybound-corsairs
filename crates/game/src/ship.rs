@@ -918,7 +918,7 @@ fn effect_line(effect: &Effect, level: u32) -> String {
         Effect::Boats { values } => {
             format!("Шлюпок для экспедиций: +{}", at(values, level))
         }
-        Effect::Cabins { values } => format!("Кают для соседей: {}", at(values, level)),
+        Effect::Cabins { values } => format!("Кают для боевых товарищей: {}", at(values, level)),
         Effect::Workshop { values } => {
             let name = ["обычное", "редкое", "эпическое"]
                 .get(at(values, level).saturating_sub(1) as usize)

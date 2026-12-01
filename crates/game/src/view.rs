@@ -861,8 +861,8 @@ fn spawn_ult_button(
                 Pickable::IGNORE,
             ))
             .with_child((Text::new(""), fonts.display(16.0), TextColor(Color::WHITE)));
-            // Сосед по каюте тоже в отряде — сердце: атака выше (решение #152).
-            if screen.team.iter().any(|m| m.id == unit.def.id && m.atk_bonus > 0.0) {
+            // Боевой товарищ тоже в отряде — знак сцепки: на ульту он ударит вместе (решение #154).
+            if screen.battle_bonded(id) {
                 f.spawn((
                     Node {
                         position_type: PositionType::Absolute,
@@ -872,7 +872,7 @@ fn spawn_ult_button(
                         height: px(SKILL_BADGE),
                         ..default()
                     },
-                    ImageNode::new(assets.load("ui/heart.png")),
+                    ImageNode::new(assets.load("ui/bond.png")),
                     Pickable::IGNORE,
                 ));
             }

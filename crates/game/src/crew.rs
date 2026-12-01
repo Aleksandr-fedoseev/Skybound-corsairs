@@ -286,8 +286,6 @@ pub struct Member {
     pub level: u32,
     pub stars: u32,
     pub skills: [u32; 3],
-    /// Прибавка к атаке от соседа по каюте в отряде.
-    pub atk_bonus: f32,
     /// Прибавка от надетого снаряжения.
     pub gear: battle_core::Stats,
     /// Прибавка от корабля, если стихия героя — его.
@@ -430,7 +428,6 @@ impl Roster {
                 level: self.level(id),
                 stars: self.stars(id),
                 skills: self.skills(id),
-                atk_bonus: 0.0,
                 gear: battle_core::Stats {
                     max_hp: 0,
                     atk: 0,
@@ -1002,7 +999,7 @@ fn build(
                     &roster
                         .team
                         .iter()
-                        .filter(|id| cabin.cabins.atk_bonus(id, &roster.team, &cabin.data) > 0.0)
+                        .filter(|id| cabin.cabins.bonded(id, &roster.team))
                         .cloned()
                         .collect::<Vec<_>>(),
                 );
@@ -1206,7 +1203,7 @@ fn hero_grid(
                 );
             });
         });
-        // Соседи по каюте, оба в отряде, — с сердцем: их атака выше.
+        // Боевые товарищи, оба в отряде, — со звеньями: на ульту одного второй бьёт вместе.
         for id in &roster.team {
             row.spawn(Node::default()).with_children(|m| {
                 m.spawn(style::medallion(assets, id, 58.0, false));
@@ -1217,7 +1214,7 @@ fn hero_grid(
                         bottom: px(-2),
                         ..default()
                     })
-                    .with_child(heart_icon(assets, true, 22.0));
+                    .with_child(bond_icon(assets, true, 22.0));
                 }
             });
         }
@@ -2590,7 +2587,7 @@ fn hero_gear_act(
 }
 
 /// Раздел «Каюта»: сосед, близость и бонус, или кого поселить рядом.
-/// Каюта героя во вкладке снаряжения: сосед медальоном и сердечки близости или кнопка «Каюты»;
+/// Каюта героя во вкладке снаряжения: товарищ медальоном и звенья сработанности или кнопка «Каюты»;
 /// тап — экран кают (решение #152).
 fn cabin_row(
     panel: &mut ChildSpawnerCommands,
@@ -2623,10 +2620,10 @@ fn cabin_row(
                     Skin(Look::Dark),
                 ));
                 b.with_children(|c| {
-                    c.spawn(heart_icon(assets, true, 24.0));
+                    c.spawn(bond_icon(assets, true, 24.0));
                     c.spawn(style::medallion(assets, &partner, 44.0, false));
                     for k in 0..max {
-                        c.spawn(heart_icon(assets, k < level, 16.0));
+                        c.spawn(bond_icon(assets, k < level, 16.0));
                     }
                 });
                 pressable(&mut b);
@@ -2639,8 +2636,8 @@ fn cabin_row(
         });
 }
 
-/// Сердце близости: полное или пустое.
-fn heart_icon(assets: &AssetServer, full: bool, size: f32) -> impl Bundle {
+/// Звено сработанности боевых товарищей: полное или пустое.
+fn bond_icon(assets: &AssetServer, full: bool, size: f32) -> impl Bundle {
     (
         Node {
             width: px(size),
@@ -2649,9 +2646,9 @@ fn heart_icon(assets: &AssetServer, full: bool, size: f32) -> impl Bundle {
             ..default()
         },
         ImageNode::new(assets.load(if full {
-            "ui/heart.png"
+            "ui/bond.png"
         } else {
-            "ui/heart_empty.png"
+            "ui/bond_empty.png"
         })),
         Pickable::IGNORE,
     )

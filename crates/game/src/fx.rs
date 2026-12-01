@@ -608,6 +608,11 @@ pub fn spawn_effects(
                     anim.elapsed = 0.0;
                 }
             }
+            Event::Assist { unit, .. } => {
+                if let Some((at, height)) = place(&models, *unit) {
+                    float(&mut commands, head(at, height, 0.0), "вместе!".into(), WEAKNESS, DAMAGE_SIZE * 0.9, look.float_time, look.float_px, look.pop_scale);
+                }
+            }
             Event::Dodged { unit } => {
                 if let Some((at, height)) = place(&models, *unit) {
                     burst(&mut commands, &assets, "smoke", at + Vec2::Y * height * 0.5, height * 0.8, 0.0, false, 0.5, 0.3, 0.0);

@@ -1,6 +1,6 @@
-//! Экран кают (решение #152): каюты картинками поверх любого экрана. В каюте — два медальона
-//! соседей, сердечки близости с полоской до следующего, бонус к атаке (яркий, когда оба в
-//! отряде), «поговорить» и «выселить». Пустое место — тап, и внизу герои без каюты; закрытые
+//! Экран кают (решения #152, #154): каюты картинками поверх любого экрана. В каюте — два
+//! медальона боевых товарищей, звенья сработанности с полоской до следующего, отклик на ульту
+//! (энергия и удар вместе; горит, когда оба в отряде), «поговорить» и «выселить». Пустое место — тап, и внизу герои без каюты; закрытые
 //! каюты — замок и уровень отсека, который их откроет.
 
 use bevy::prelude::*;
@@ -157,14 +157,14 @@ fn header(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, dat
     })
     .with_children(|row| {
         row.spawn(style::heading(fonts, "Каюты", 26.0, BRIGHT));
-        // Сердце растёт: победа вместе +1, разговор +3.
+        // Сработанность растёт: победа вместе +1, разговор +3.
         row.spawn(Node {
             align_items: AlignItems::Center,
             column_gap: px(5),
             ..default()
         })
         .with_children(|legend| {
-            legend.spawn(image(assets, "ui/heart.png", 22.0));
+            legend.spawn(image(assets, "ui/bond.png", 22.0));
             legend.spawn(image(assets, "ui/icon_chest_voyage.png", 26.0));
             legend.spawn(style::heading(
                 fonts,
@@ -211,7 +211,7 @@ fn image(assets: &AssetServer, path: &'static str, size: f32) -> impl Bundle {
     )
 }
 
-/// Каюта-карточка: два места, сердечки, бонус, разговор и выселение.
+/// Каюта-карточка: два места, звенья сработанности, отклик на ульту, разговор и выселение.
 #[allow(clippy::too_many_arguments)]
 fn cabin(
     p: &mut ChildSpawnerCommands,
@@ -246,7 +246,7 @@ fn cabin(
             Some(pair) => {
                 let together = roster.team.contains(&pair.a) && roster.team.contains(&pair.b);
                 slot(row, assets, fonts, Some(&pair.a), false, None);
-                row.spawn(image(assets, "ui/heart.png", 26.0));
+                row.spawn(image(assets, "ui/bond.png", 26.0));
                 slot(row, assets, fonts, Some(&pair.b), false, None);
                 closeness(row, assets, fonts, data, pair.points, together);
                 // Поговорить — раз в день; сегодня уже говорили — притушено.
@@ -314,7 +314,7 @@ fn cabin(
                         ..default()
                     },
                     ImageNode {
-                        image: assets.load("ui/heart_empty.png"),
+                        image: assets.load("ui/bond_empty.png"),
                         color: Color::WHITE.with_alpha(0.5),
                         ..default()
                     },
@@ -378,7 +378,7 @@ fn slot(
     }
 }
 
-/// Сердечки близости, полоска до следующего и бонус к атаке (яркий — оба в отряде).
+/// Звенья сработанности, полоска до следующего и отклик на ульту (яркий — оба в отряде).
 fn closeness(
     row: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -405,14 +405,14 @@ fn closeness(
             column_gap: px(1),
             ..default()
         })
-        .with_children(|hearts| {
+        .with_children(|links| {
             for k in 0..data.max_level {
-                hearts.spawn(image(
+                links.spawn(image(
                     assets,
                     if k < level {
-                        "ui/heart.png"
+                        "ui/bond.png"
                     } else {
-                        "ui/heart_empty.png"
+                        "ui/bond_empty.png"
                     },
                     18.0,
                 ));
@@ -443,31 +443,33 @@ fn closeness(
             ..default()
         })
         .with_children(|b| {
-            b.spawn((
-                Node {
-                    width: px(24),
-                    height: px(24),
-                    ..default()
-                },
-                ImageNode {
-                    image: assets.load("ui/status_empower.png"),
-                    color: Color::WHITE.with_alpha(if together { 1.0 } else { 0.4 }),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ));
-            let pct = data.bonus(points) * 100.0;
-            let pct = if pct.fract().abs() < 0.05 {
-                format!("+{pct:.0}%")
-            } else {
-                format!("+{pct:.1}%").replace('.', ",")
-            };
-            b.spawn(style::heading(
-                fonts,
-                pct,
-                16.0,
-                if together { GOLD } else { MUTED },
-            ));
+            // Отклик товарища на ульту: энергия ульты и удар вместе (доля атаки). Оба в
+            // отряде — горит, иначе притушено.
+            let (energy, power) = data.assist(points);
+            let alpha = if together { 1.0 } else { 0.4 };
+            let color = if together { GOLD } else { MUTED };
+            for (icon, line) in [
+                ("ui/icon_energy.png", format!("+{energy}")),
+                (
+                    "ui/status_empower.png",
+                    format!("{}%", (power * 100.0).round()),
+                ),
+            ] {
+                b.spawn((
+                    Node {
+                        width: px(22),
+                        height: px(22),
+                        ..default()
+                    },
+                    ImageNode {
+                        image: assets.load(icon),
+                        color: Color::WHITE.with_alpha(alpha),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+                b.spawn(style::heading(fonts, line, 15.0, color));
+            }
         });
     });
 }
@@ -582,7 +584,7 @@ pub fn open_button(parent: &mut ChildSpawnerCommands, assets: &AssetServer, font
         Skin(Look::Go),
     ));
     b.with_children(|c| {
-        c.spawn(image(assets, "ui/heart.png", 28.0));
+        c.spawn(image(assets, "ui/bond.png", 28.0));
         c.spawn(style::heading(fonts, "Каюты", 20.0, Color::WHITE));
     });
     pressable(&mut b);

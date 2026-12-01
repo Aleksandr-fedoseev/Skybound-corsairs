@@ -1,5 +1,6 @@
-//! «Соседи по каюте»: два героя в одной каюте получают парный бонус к атаке, если оба в
-//! отряде. Бонус растёт с близостью: совместные победы и разговор раз в день.
+//! «Боевые товарищи» (решение #154): два героя в одной каюте — пара. Когда один жмёт ульту, другой,
+//! если он в отряде, получает энергию ульты и сразу бьёт вместе с ним. Сила отклика растёт со
+//! сработанностью: совместные победы и разговор раз в день.
 //!
 //! Кают столько, сколько даёт отсек «Каюты». Числа — `data/cabins.json`.
 
@@ -14,8 +15,12 @@ const SECONDS_PER_DAY: u64 = 86_400;
 
 #[derive(Resource, Deserialize)]
 pub struct CabinData {
-    pub bonus_first: f32,
-    pub bonus_per_level: f32,
+    /// Энергия ульты товарищу: на 1-й ступени сработанности и прибавка за ступень.
+    pub assist_energy_first: u32,
+    pub assist_energy_per_level: u32,
+    /// Удар товарища вместе с ультой (доля атаки): на 1-й ступени и прибавка за ступень.
+    pub assist_power_first: f32,
+    pub assist_power_per_level: f32,
     pub max_level: u32,
     pub points_per_level: u32,
     pub points_per_win: u32,
@@ -32,8 +37,13 @@ impl CabinData {
         (1 + points / self.points_per_level).min(self.max_level)
     }
 
-    pub fn bonus(&self, points: u32) -> f32 {
-        self.bonus_first + self.bonus_per_level * (self.level(points) - 1) as f32
+    /// Отклик товарища: энергия ульты и сила удара.
+    pub fn assist(&self, points: u32) -> (u32, f32) {
+        let step = self.level(points) - 1;
+        (
+            self.assist_energy_first + self.assist_energy_per_level * step,
+            self.assist_power_first + self.assist_power_per_level * step as f32,
+        )
     }
 }
 
@@ -109,12 +119,28 @@ impl Cabins {
         true
     }
 
-    /// Прибавка к атаке героя, если его сосед тоже в отряде.
-    pub fn atk_bonus(&self, hero: &str, team: &[String], data: &CabinData) -> f32 {
-        match self.pair_of(hero) {
-            Some(p) if team.iter().any(|t| t == p.partner(hero)) => data.bonus(p.points),
-            _ => 0.0,
-        }
+    /// Товарищ героя тоже в отряде — пара сработает в бою.
+    pub fn bonded(&self, hero: &str, team: &[String]) -> bool {
+        self.pair_of(hero)
+            .is_some_and(|p| team.iter().any(|t| t == p.partner(hero)))
+    }
+
+    /// Пары отряда для боя: места в отряде (они же номера бойцов) и сила отклика.
+    pub fn bonds(&self, team: &[String], data: &CabinData) -> Vec<battle_core::Bond> {
+        let at = |id: &str| team.iter().position(|t| t == id);
+        self.pairs
+            .iter()
+            .filter_map(|p| {
+                let (a, b) = (at(&p.a)?, at(&p.b)?);
+                let (energy, power) = data.assist(p.points);
+                Some(battle_core::Bond {
+                    a: battle_core::UnitId(a),
+                    b: battle_core::UnitId(b),
+                    energy,
+                    power,
+                })
+            })
+            .collect()
     }
 }
 
@@ -152,14 +178,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bonus_only_with_partner_in_team() {
+    fn bond_only_with_partner_in_team() {
         let data = CabinData::bundled();
         let mut c = Cabins::default();
         c.settle("ren", "borg", 1).unwrap();
-        let both = vec!["ren".to_string(), "borg".to_string()];
+        let both = vec!["kaya".to_string(), "ren".to_string(), "borg".to_string()];
         let alone = vec!["ren".to_string()];
-        assert!(c.atk_bonus("ren", &both, &data) > 0.0);
-        assert_eq!(c.atk_bonus("ren", &alone, &data), 0.0);
+        assert!(c.bonded("ren", &both));
+        assert!(!c.bonded("ren", &alone));
+        let bonds = c.bonds(&both, &data);
+        assert_eq!(bonds.len(), 1);
+        assert_eq!((bonds[0].a.0, bonds[0].b.0), (1, 2));
+        assert!(c.bonds(&alone, &data).is_empty());
     }
 
     #[test]
@@ -171,8 +201,8 @@ mod tests {
         assert!(c.talk("ren", &data, 7));
         assert!(!c.talk("borg", &data, 7));
         assert!(c.talk("borg", &data, 8));
-        let before = data.bonus(0);
+        let before = data.assist(0);
         let pair = c.pair_of("ren").unwrap();
-        assert!(data.bonus(pair.points) >= before);
+        assert!(data.assist(pair.points).1 >= before.1);
     }
 }

@@ -117,6 +117,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     println!("    {} поднимает {} ({hp})", name(by), name(unit))
                 }
                 Event::Dodged { unit } => println!("    {} уклоняется", name(unit)),
+                Event::Assist { unit, by } => {
+                    println!("    {} откликается на ульту {}", name(unit), name(by))
+                }
                 Event::Saved { unit, by } => println!("    {} спасает {}", name(by), name(unit)),
                 Event::BattleEnded { outcome } => println!("\nИтог: {outcome:?}"),
             }

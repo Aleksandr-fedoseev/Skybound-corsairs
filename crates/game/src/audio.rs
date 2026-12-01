@@ -202,6 +202,10 @@ fn battle_sounds(
             Event::Dodged { .. } => {
                 sfx.write(Sfx("flip"));
             }
+            // Боевой товарищ откликнулся на ульту.
+            Event::Assist { .. } => {
+                sfx.write(Sfx("coin"));
+            }
             Event::Saved { .. } | Event::Revived { .. } => {
                 sfx.write(Sfx("levelup"));
             }

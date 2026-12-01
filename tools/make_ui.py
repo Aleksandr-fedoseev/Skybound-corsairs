@@ -967,35 +967,34 @@ def stats_icon(size=96):
     return im.resize((size, size), Image.LANCZOS)
 
 
-def heart(d, cx, cy, r, fill, outline=None, width=0):
-    """Сердце: два круга и треугольник."""
-    d.ellipse((cx - r, cy - r * .7, cx, cy + r * .3), fill=fill)
-    d.ellipse((cx, cy - r * .7, cx + r, cy + r * .3), fill=fill)
-    d.polygon([(cx - r * .97, cy - r * .05), (cx + r * .97, cy - r * .05), (cx, cy + r * 1.05)], fill=fill)
-    if outline:
-        d.arc((cx - r, cy - r * .7, cx, cy + r * .3), 140, 360, fill=outline, width=width)
-        d.arc((cx, cy - r * .7, cx + r, cy + r * .3), 180, 40, fill=outline, width=width)
-        d.line((cx - r * .93, cy + r * .02, cx, cy + r * 1.05), fill=outline, width=width)
-        d.line((cx + r * .93, cy + r * .02, cx, cy + r * 1.05), fill=outline, width=width)
-
-
-def heart_icon(full, size=64):
-    """Сердце близости соседей по каюте: полное — красное, пустое — тёмное с обводкой."""
+def bond_icon(full, size=64):
+    """Сработанность боевых товарищей: два сцепленных звена; пустое — тёмные звенья."""
     s = size * 4
     im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    if full:
-        heart(d, s * .5, s * .45, s * .44, (120, 20, 30))
-        heart(d, s * .5, s * .45, s * .36, (232, 64, 72))
-        d.ellipse((s * .26, s * .26, s * .38, s * .36), fill=(255, 170, 170))
-    else:
-        heart(d, s * .5, s * .45, s * .44, (230, 200, 170))
-        heart(d, s * .5, s * .45, s * .34, (50, 36, 30))
+    w = s // 9
+    col, rim = ((240, 190, 80), (120, 82, 28)) if full else ((90, 76, 64), (200, 180, 150))
+    for box in ((s * .06, s * .26, s * .62, s * .74), (s * .38, s * .26, s * .94, s * .74)):
+        d.rounded_rectangle(box, s // 4, outline=rim, width=w + s // 30)
+        d.rounded_rectangle(box, s // 4, outline=col, width=w)
+    # Правое звено поверх левого сверху — сцепка.
+    d.arc((s * .06, s * .26, s * .62, s * .74), 300, 360, fill=col, width=w)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def energy_icon(size=96):
+    """Энергия ульты: молния на голубом круге (как полоса энергии в бою)."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse((0, 0, s, s), fill=(30, 70, 120), outline=(150, 220, 255), width=s // 18)
+    d.polygon([(s * .58, s * .12), (s * .3, s * .54), (s * .48, s * .54), (s * .4, s * .88),
+               (s * .72, s * .42), (s * .54, s * .42), (s * .66, s * .12)], fill=(150, 230, 255))
     return im.resize((size, size), Image.LANCZOS)
 
 
 def talk_icon(size=96):
-    """Разговор соседей: облачко речи с сердцем."""
+    """Разговор товарищей: облачко речи с тремя точками."""
     s = size * 4
     im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -1003,7 +1002,8 @@ def talk_icon(size=96):
     d.polygon([(s * .26, s * .66), (s * .44, s * .66), (s * .22, s * .9)], fill=PARCHMENT)
     d.line((s * .26, s * .7, s * .22, s * .9), fill=INK, width=s // 30)
     d.line((s * .44, s * .7, s * .22, s * .9), fill=INK, width=s // 30)
-    heart(d, s * .5, s * .38, s * .18, (232, 64, 72))
+    for x in (.32, .5, .68):
+        d.ellipse((s * (x - .06), s * .36, s * (x + .06), s * .48), fill=INK)
     return im.resize((size, size), Image.LANCZOS)
 
 
@@ -1027,8 +1027,9 @@ def symbol_icons():
     for element in ELEMENT:
         save(f"element_{element}.png", element_icon(element))
     save("icon_stats.png", stats_icon())
-    save("heart.png", heart_icon(True))
-    save("heart_empty.png", heart_icon(False))
+    save("bond.png", bond_icon(True))
+    save("bond_empty.png", bond_icon(False))
+    save("icon_energy.png", energy_icon())
     save("icon_talk.png", talk_icon())
     save("icon_lock.png", lock_icon())
 

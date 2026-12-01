@@ -854,3 +854,33 @@ fn battle_stats_add_up_without_overkill() {
     assert!(stats.get(allies[0]).healed > 0, "щиты что-то поглотили");
     assert!(stats.get(allies[1]).dealt > 0);
 }
+
+#[test]
+fn bonded_partner_answers_the_ultimate() {
+    let mut hero = unit("hero", Element::Wind, 1000, 10, 1000);
+    hero.ultimate = Some(hit(1.0));
+    let mut partner = unit("partner", Element::Steel, 1000, 50, 1);
+    partner.ultimate = Some(hit(1.0));
+    let mut battle = Battle::new(vec![hero, partner], vec![sandbag()], SHIP, 1);
+    let (id, mate) = (UnitId(0), UnitId(1));
+    battle.set_bonds(vec![Bond {
+        a: mate,
+        b: id,
+        energy: 25,
+        power: 0.8,
+    }]);
+    for _ in 0..(ENERGY_MAX / ENERGY_BASIC) {
+        battle.act(Action::basic(None)).unwrap();
+    }
+    let before = battle.unit(mate).energy;
+    let events = battle.use_ultimate(id, None).unwrap();
+    assert!(events.contains(&Event::Assist { unit: mate, by: id }));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Damage { source: Some(s), .. } if *s == mate)),
+        "товарищ бьёт вместе"
+    );
+    // Энергия — с прибавкой построения («Клин» +10%).
+    assert!(battle.unit(mate).energy >= before + 25);
+}
