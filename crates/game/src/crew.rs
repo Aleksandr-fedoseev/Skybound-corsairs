@@ -503,6 +503,38 @@ struct CrewDirty(bool);
 struct Formation {
     open: bool,
     slot: Option<usize>,
+    /// Прокрутка экрана: держится, пока экран пересобирается после перестановки.
+    scroll: f32,
+}
+
+/// Прокручиваемая область расстановки.
+#[derive(Component)]
+struct FormationScroll;
+
+fn formation_wheel(
+    mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
+    mut lists: Query<&mut ScrollPosition, With<FormationScroll>>,
+) {
+    for ev in wheel.read() {
+        let step = match ev.unit {
+            bevy::input::mouse::MouseScrollUnit::Line => ev.y * 40.0,
+            bevy::input::mouse::MouseScrollUnit::Pixel => ev.y,
+        };
+        for mut pos in &mut lists {
+            pos.0.y = (pos.0.y - step).max(0.0);
+        }
+    }
+}
+
+fn remember_formation_scroll(
+    lists: Query<&ScrollPosition, With<FormationScroll>>,
+    mut formation: ResMut<Formation>,
+) {
+    for pos in &lists {
+        if formation.scroll != pos.0.y {
+            formation.scroll = pos.0.y;
+        }
+    }
 }
 
 #[derive(Component)]
@@ -559,7 +591,13 @@ pub fn plugin(app: &mut App) {
         })
         .add_systems(
             Update,
-            (rebuild_crew, breathe).run_if(in_state(Screen::Crew)),
+            (
+                rebuild_crew,
+                breathe,
+                formation_wheel,
+                remember_formation_scroll,
+            )
+                .run_if(in_state(Screen::Crew)),
         );
 }
 
@@ -827,7 +865,15 @@ fn build(
                 ],
             );
             if formation.open {
-                formation_view(root, assets, fonts, data, roster, formation.slot, away);
+                formation_view(
+                    root,
+                    assets,
+                    fonts,
+                    data,
+                    roster,
+                    (formation.slot, formation.scroll),
+                    away,
+                );
                 bottom_nav(root, assets, fonts, Screen::Crew);
                 spawn_toast(root, fonts);
                 return;
@@ -1037,7 +1083,7 @@ fn hero_grid(
                  mut dirty: ResMut<CrewDirty>| {
                     *formation = Formation {
                         open: true,
-                        slot: None,
+                        ..default()
                     };
                     dirty.0 = true;
                 },
@@ -1056,23 +1102,45 @@ fn formation_view(
     fonts: &Fonts,
     data: &GameData,
     roster: &Roster,
-    picked: Option<usize>,
+    (picked, scroll): (Option<usize>, f32),
     away: &dyn Fn(&str) -> bool,
 ) {
     style::title(root, fonts, "Расстановка отряда", 56.0);
     crate::help::corner(root, fonts, "formation", 60.0, 12.0);
-    root.spawn(Node {
-        position_type: PositionType::Absolute,
-        top: px(124),
-        left: px(10),
-        right: px(10),
-        flex_direction: FlexDirection::Column,
-        row_gap: px(10),
-        ..default()
-    })
-    .with_children(|col| {
+    // Прокрутка колесом и пальцем: со скамейкой и кнопкой экран выше телефона. Пока тащат
+    // героя, палец двигает героя, а не экран.
+    let mut list = root.spawn((
+        FormationScroll,
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(124),
+            left: px(10),
+            right: px(10),
+            bottom: px(90),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(10),
+            padding: UiRect::bottom(px(8)),
+            overflow: Overflow::scroll_y(),
+            ..default()
+        },
+        ScrollPosition(Vec2::new(0.0, scroll)),
+    ));
+    list.observe(
+        |ev: On<PointerDrag>,
+         dragging: Res<Dragging>,
+         mut lists: Query<&mut ScrollPosition, With<FormationScroll>>| {
+            if dragging.0.is_some() {
+                return;
+            }
+            for mut pos in &mut lists {
+                pos.0.y = (pos.0.y - ev.delta.y).max(0.0);
+            }
+        },
+    );
+    list.with_children(|col| {
         col.spawn((
             Node {
+                flex_shrink: 0.0,
                 padding: UiRect::axes(px(8), px(12)),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(8),
@@ -1093,12 +1161,12 @@ fn formation_view(
                         let on = roster.front == front;
                         let mut b = row.spawn((
                             Node {
-                                height: px(58),
+                                height: px(52),
                                 flex_grow: 1.0,
-                                flex_direction: FlexDirection::Column,
+                                flex_basis: px(0),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
-                                row_gap: px(3),
+                                column_gap: px(8),
                                 ..default()
                             },
                             Skin(if on { Look::TabOn } else { Look::TabOff }),
@@ -1118,7 +1186,12 @@ fn formation_view(
                         );
                     }
                 });
-            panel.spawn(text(fonts, shape_bonus(roster.front), false, 13.0, GOLD));
+            panel
+                .spawn(Node {
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                })
+                .with_child(text(fonts, shape_bonus(roster.front), false, 13.0, GOLD));
             // Палуба: нос корабля и враги — сверху, фронт ближе к носу, тыл — к нам.
             // Удары врагов «по построению» чаще идут во фронт (`FRONT_WEIGHT`).
             panel
@@ -1181,6 +1254,7 @@ fn formation_view(
         // Скамейка: все герои команды. Героя из отряда можно бросить сюда — он уйдёт из отряда.
         let mut bench_panel = col.spawn((
             Node {
+                flex_shrink: 0.0,
                 padding: UiRect::axes(px(12), px(10)),
                 flex_wrap: FlexWrap::Wrap,
                 justify_content: JustifyContent::SpaceEvenly,
@@ -1277,6 +1351,7 @@ fn formation_view(
         });
         let mut done = col.spawn((
             Node {
+                flex_shrink: 0.0,
                 height: px(58),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
