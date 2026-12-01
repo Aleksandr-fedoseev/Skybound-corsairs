@@ -161,7 +161,7 @@ fn goal_icon(
         Goal::Turns { n } => ("ui/goal_turns.png".into(), Some(n.to_string())),
         Goal::Element { element, n } => (
             format!("ui/element_{}.png", crate::crew::element_id(*element)),
-            Some(format!("×{n}")),
+            Some(n.to_string()),
         ),
         Goal::Without { class } => (format!("ui/class_{}.png", class.id()), None),
         Goal::MaxHeroes { n } => ("ui/goal_squad.png".into(), Some(n.to_string())),

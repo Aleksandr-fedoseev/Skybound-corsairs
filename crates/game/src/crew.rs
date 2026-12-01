@@ -1159,9 +1159,9 @@ fn hero_grid(
             });
             c.spawn(text(
                 fonts,
-                format!("с кораблём: залп +{}", crate::power::format(power.ship)),
+                format!("с кораблём +{}", crate::power::format(power.ship)),
                 false,
-                11.0,
+                14.0,
                 MUTED,
             ));
             c.spawn(Node {
