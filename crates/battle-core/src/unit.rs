@@ -175,6 +175,8 @@ pub enum Passive {
     Galvanic { bonus: f32 },
     /// Урон по отравленным больше на `per_stack` за каждый заряд яда.
     Venom { per_stack: f32 },
+    /// В начале своего хода лечится на долю `heal` здоровья.
+    Hearty { heal: f32 },
 }
 
 impl Passive {
@@ -197,6 +199,7 @@ impl Passive {
             Passive::Rhythm { energy } => *energy = (*energy as f32 * k).round() as u32,
             Passive::Galvanic { bonus } => *bonus *= k,
             Passive::Venom { per_stack } => *per_stack *= k,
+            Passive::Hearty { heal } => *heal *= k,
         }
     }
 }

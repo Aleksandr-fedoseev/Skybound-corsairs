@@ -39,6 +39,16 @@ fn pct(x: f32) -> u32 {
     (x * 100.0).round() as u32
 }
 
+/// Процент с десятыми, если они есть: «2», «2,5» — для малых чисел, где рост звёзд меньше 1%.
+fn pct_fine(x: f32) -> String {
+    let tenths = (x * 1000.0).round() as u32;
+    if tenths.is_multiple_of(10) {
+        (tenths / 10).to_string()
+    } else {
+        format!("{},{}", tenths / 10, tenths % 10)
+    }
+}
+
 /// Что делает умение — по строке на эффект.
 pub fn lines(ability: &Ability) -> Vec<String> {
     let foes = |t: Target| match (t, ability.aim) {
@@ -248,6 +258,10 @@ pub fn passive(p: &PassiveDef) -> String {
         Passive::Galvanic { bonus } => {
             format!("Союзники под щитом бьют на {}% сильнее", pct(bonus))
         }
+        Passive::Hearty { heal } => format!(
+            "В начале каждого своего хода восстанавливает {}% здоровья",
+            pct_fine(heal)
+        ),
         Passive::Venom { per_stack } => format!(
             "Урон по отравленным больше на {}% за каждый заряд яда",
             pct(per_stack)

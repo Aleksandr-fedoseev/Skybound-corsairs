@@ -697,6 +697,9 @@ impl Battle {
         if let Some(regen) = self.units[id.0].status(StatusKind::Regen).copied() {
             self.heal(regen.source, id, regen.power, false, events);
         }
+        if let Some(Passive::Hearty { heal }) = self.units[id.0].passive() {
+            self.heal(id, id, heal, false, events);
+        }
         if let Some(burn) = self.units[id.0].status(StatusKind::Burn).copied() {
             let amount = self.dot_amount(id, burn.power);
             let (lost, saved) = self.lose_hp(id, amount);

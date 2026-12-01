@@ -160,6 +160,7 @@
     "element": "steel",
     "base_stats": { "max_hp": 1500, "atk": 65, "def": 90, "spd": 92 },
     "growth": { "max_hp": 90, "atk": 3, "def": 5, "spd": 0 },
+    "passive": { "name": "Хороший обед", "type": "hearty", "heal": 0.02 },
     "basic": {
       "name": "Абордажный крюк",
       "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]

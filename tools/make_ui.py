@@ -851,6 +851,12 @@ def passive_icon(hero, element, kind, size=160):
         # Молния в кольце щита.
         d.ellipse((s * .22, s * .22, s * .78, s * .78), outline=white, width=w)
         d.polygon([(s * .56, s * .2), (s * .38, s * .52), (s * .5, s * .52), (s * .42, s * .8), (s * .64, s * .44), (s * .52, s * .44), (s * .62, s * .2)], fill=(255, 236, 120), outline=dark)
+    elif kind == "hearty":
+        # Миска похлёбки с паром.
+        for x in (.38, .5, .62):
+            d.arc((s * (x - .06), s * .14, s * (x + .06), s * .42), 100, 260, fill=white, width=w // 2)
+        d.chord((s * .2, s * .3, s * .8, s * .82), 0, 180, fill=(150, 96, 50), outline=dark, width=w // 2)
+        d.rectangle((s * .2, s * .54, s * .8, s * .57), fill=(240, 200, 120))
     elif kind == "venom":
         # Клинок и капля яда.
         d.polygon([(s * .3, s * .76), (s * .36, s * .8), (s * .72, s * .3), (s * .72, s * .2), (s * .62, s * .24)], fill=(225, 230, 240), outline=dark)
