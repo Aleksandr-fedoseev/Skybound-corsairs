@@ -770,8 +770,8 @@ fn spawn_crew(
 
 /// Мощь для экрана Экипажа: отряд с кораблём, корабль и каждый нанятый герой.
 struct PowerInfo {
+    /// Сила отряда — уже вместе с кораблём.
     team: u32,
-    ship: u32,
     heroes: HashMap<String, u32>,
 }
 
@@ -779,7 +779,6 @@ impl PowerInfo {
     fn new(power: &crate::power::Power, roster: &Roster) -> Self {
         Self {
             team: power.team(),
-            ship: power.ship(),
             heroes: roster
                 .owned()
                 .into_iter()
@@ -1157,13 +1156,6 @@ fn hero_grid(
                 line.spawn(style::heading(fonts, "Отряд", 19.0, BRIGHT));
                 crate::power::badge(line, assets, fonts, power.team, 20.0, GOLD);
             });
-            c.spawn(text(
-                fonts,
-                format!("с кораблём +{}", crate::power::format(power.ship)),
-                false,
-                14.0,
-                MUTED,
-            ));
             c.spawn(Node {
                 margin: UiRect::top(px(4)),
                 column_gap: px(8),
