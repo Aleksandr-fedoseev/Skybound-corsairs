@@ -508,8 +508,8 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 Node {
                     position_type: PositionType::Absolute,
                     top: px(76),
-                    left: px(140),
-                    width: px(260),
+                    left: px(100),
+                    width: px(340),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
                     ..default()
@@ -517,11 +517,12 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 Pickable::IGNORE,
             ))
             .with_children(|title| {
-                title.spawn(crate::style::heading(
-                    fonts,
-                    format!("«{}»", ship.current(ship_data).name),
-                    32.0,
-                    Color::WHITE,
+                // Имя в одну строку: длинное («Золотой сокол») — мельче, а не в две строки.
+                let name = format!("«{}»", ship.current(ship_data).name);
+                let size = if name.chars().count() > 12 { 27.0 } else { 32.0 };
+                title.spawn((
+                    crate::style::heading(fonts, name, size, Color::WHITE),
+                    TextLayout::no_wrap(),
                 ));
                 title.spawn(text(
                     fonts,
