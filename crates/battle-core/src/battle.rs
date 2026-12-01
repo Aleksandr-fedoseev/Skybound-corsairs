@@ -16,7 +16,7 @@ use crate::unit::{
 use crate::{
     BROADSIDE_MAX, BROADSIDE_PER_ACTION, CHARGE_BREAK, CHARGE_STUN, CHARGE_TIME, CRIT_CHANCE,
     CRIT_MULTIPLIER, DAMAGE_SCALE, ENERGY_BASIC, ENERGY_MAX, ENERGY_ON_HIT, ENERGY_SKILL,
-    WEAKNESS_MULTIPLIER, WIND_BONUS, WIND_SHIFT_TURNS,
+    FRONT_AIM, FRONT_SLOTS, WEAKNESS_MULTIPLIER, WIND_BONUS, WIND_SHIFT_TURNS,
 };
 
 /// Корабль игрока в бою. Сила залпа зависит от уровня пушечной палубы.
@@ -205,6 +205,10 @@ pub struct Battle {
     wind: Option<Element>,
     /// Ход, с которого дует текущий ветер.
     wind_since: u32,
+    /// Шанс врага бить во фронт отряда; `None` — линий нет, бьёт по всему отряду.
+    front_aim: Option<f32>,
+    /// Куда враг этого хода бьёт одиночным ударом: во фронт отряда или в тыл.
+    aim_front: bool,
 }
 
 impl Battle {
@@ -281,6 +285,8 @@ impl Battle {
             damage_scale: DAMAGE_SCALE,
             wind: None,
             wind_since: 0,
+            front_aim: Some(FRONT_AIM),
+            aim_front: true,
         };
         let mut events = Vec::new();
         battle.check_outcome(&mut events);
@@ -298,6 +304,28 @@ impl Battle {
 
     pub fn unit(&self, id: UnitId) -> &Unit {
         &self.units[id.0]
+    }
+
+    /// Место бойца в своём отряде (0 — первое в «Расстановке»).
+    pub fn slot(&self, id: UnitId) -> usize {
+        let side = self.units[id.0].side;
+        self.units[..id.0].iter().filter(|u| u.side == side).count()
+    }
+
+    /// Стоит во фронте отряда — враги бьют его чаще (`FRONT_AIM`).
+    pub fn in_front(&self, id: UnitId) -> bool {
+        self.slot(id) < FRONT_SLOTS
+    }
+
+    /// Бьёт ли враг текущего хода во фронт (иначе — в тыл); `None` — линий в этом бою нет.
+    pub fn aim_front(&self) -> Option<bool> {
+        self.front_aim.map(|_| self.aim_front)
+    }
+
+    /// Другой шанс удара во фронт, чем `FRONT_AIM` (`None` — без линий), — для инструментов
+    /// подбора баланса (`--example retune -- front`).
+    pub fn set_front_aim(&mut self, aim: Option<f32>) {
+        self.front_aim = aim;
     }
 
     pub fn alive(&self, side: Side) -> impl Iterator<Item = &Unit> {
@@ -607,6 +635,11 @@ impl Battle {
                     by: None,
                 });
                 self.wind_changed(events);
+            }
+            if let Some(aim) = self.front_aim
+                && self.units[next.0].side == Side::Enemy
+            {
+                self.aim_front = self.rng.chance(aim);
             }
             events.push(Event::TurnStarted { unit: next });
             self.start_turn(next, events);

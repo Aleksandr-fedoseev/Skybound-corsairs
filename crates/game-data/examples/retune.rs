@@ -9,6 +9,9 @@
 //!
 //! `-- heroes <папка data со старыми героями> [число боёв]` — то же после переделки героев:
 //! порог считается по старым героям, уровни врагов сдвигаются под новых (темп боя тот же).
+//!
+//! `-- front [число боёв]` — то же после ввода фронта и тыла (`battle_core::FRONT_AIM`):
+//! порог считается без линий, уровни врагов сдвигаются под бой с линиями.
 
 use std::path::Path;
 
@@ -35,7 +38,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         None
     };
-    let old_scale: f32 = if old_heroes.is_some() {
+    let front_mode = first == "front";
+    let old_scale: f32 = if old_heroes.is_some() || front_mode {
         new_scale
     } else {
         first.parse()?
@@ -51,6 +55,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         runs,
         old_scale,
         new_scale,
+        old_front: if front_mode {
+            None
+        } else {
+            Some(battle_core::FRONT_AIM)
+        },
     };
 
     // `-- <старый темп> <боёв> abyss` — только Бездна: порог по этажам при старом темпе и сдвиг
@@ -162,17 +171,24 @@ struct Tuner<'a> {
     runs: u64,
     old_scale: f32,
     new_scale: f32,
+    /// Шанс удара во фронт для старого порога (`None` — бой без линий).
+    old_front: Option<f32>,
 }
 
 impl Tuner<'_> {
+    /// `old` — по старым правилам (старые герои, темп, линии), иначе по нынешним.
     fn win_rate(
         &self,
-        heroes: &GameData,
+        old: bool,
         level: u32,
         foes: &[(String, u32)],
         wind: Option<Element>,
-        scale: f32,
     ) -> f64 {
+        let (heroes, scale, front) = if old {
+            (self.old_data, self.old_scale, self.old_front)
+        } else {
+            (self.data, self.new_scale, Some(battle_core::FRONT_AIM))
+        };
         let team: Vec<UnitDef> = TEAM
             .iter()
             .map(|id| heroes.hero(id).expect("герой").to_unit(level))
@@ -198,6 +214,7 @@ impl Tuner<'_> {
                 );
                 b.set_wind(wind);
                 b.set_damage_scale(scale);
+                b.set_front_aim(front);
                 let mut n = 0;
                 while b.outcome().is_none() && n < 3000 {
                     b.auto_step();
@@ -210,21 +227,15 @@ impl Tuner<'_> {
     }
 
     /// Уровень отряда, с которого бой берётся в 80% автобоёв.
-    fn threshold(
-        &self,
-        heroes: &GameData,
-        foes: &[(String, u32)],
-        wind: Option<Element>,
-        scale: f32,
-    ) -> u32 {
+    fn threshold(&self, old: bool, foes: &[(String, u32)], wind: Option<Element>) -> u32 {
         (1..=MAX_LEVEL)
-            .find(|&l| self.win_rate(heroes, l, foes, wind, scale) >= 0.8)
+            .find(|&l| self.win_rate(old, l, foes, wind) >= 0.8)
             .unwrap_or(MAX_LEVEL)
     }
 
     /// Сдвинуть уровни врагов: при новом темпе порог — как был при старом.
     fn retune(&self, name: &str, foes: &mut [(String, u32)], wind: Option<Element>) {
-        let target = self.threshold(self.old_data, foes, wind, self.old_scale);
+        let target = self.threshold(true, foes, wind);
         let shifted = |d: i32| -> Vec<(String, u32)> {
             foes.iter()
                 .map(|(id, l)| (id.clone(), (*l as i32 + d).max(1) as u32))
@@ -234,7 +245,7 @@ impl Tuner<'_> {
         let (mut lo, mut hi) = (-60i32, 30i32);
         while lo < hi {
             let mid = (lo + hi + 1).div_euclid(2);
-            if self.win_rate(self.data, target, &shifted(mid), wind, self.new_scale) >= 0.8 {
+            if self.win_rate(false, target, &shifted(mid), wind) >= 0.8 {
                 lo = mid;
             } else {
                 hi = mid - 1;
@@ -246,7 +257,7 @@ impl Tuner<'_> {
             lo = lo.min(0);
         }
         let new = shifted(lo);
-        let after = self.threshold(self.data, &new, wind, self.new_scale);
+        let after = self.threshold(false, &new, wind);
         println!(
             "{name:<28} порог {target:>2} · сдвиг врагов {lo:+} · новый порог {after:>2} · {:?} → {:?}",
             foes.iter().map(|(_, l)| *l).max().unwrap_or(0),

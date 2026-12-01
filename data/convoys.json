@@ -11,12 +11,12 @@
     },
     {
       "from_cleared": 4, "name": "Имперский галеон", "recommended_level": 3,
-      "enemies": [["imperial_marine", 13], ["imperial_gunner", 13], ["imperial_gunner", 13], ["imperial_marine", 13]],
+      "enemies": [["imperial_marine", 15], ["imperial_gunner", 15], ["imperial_gunner", 15], ["imperial_marine", 15]],
       "silver": 160, "planks": 100
     },
     {
       "from_cleared": 8, "name": "Караван под охраной", "recommended_level": 6,
-      "enemies": [["imperial_marine", 17], ["imperial_gunner", 17], ["imperial_marine", 17], ["imperial_gunner", 17]],
+      "enemies": [["imperial_marine", 19], ["imperial_gunner", 19], ["imperial_marine", 19], ["imperial_gunner", 19]],
       "silver": 240, "planks": 150
     },
     {
@@ -26,7 +26,7 @@
     },
     {
       "from_cleared": 16, "name": "Казначейский галеон", "recommended_level": 15,
-      "enemies": [["imperial_marine", 25], ["aeromancer", 25], ["imperial_gunner", 25], ["imperial_marine", 25]],
+      "enemies": [["imperial_marine", 30], ["aeromancer", 30], ["imperial_gunner", 30], ["imperial_marine", 30]],
       "silver": 460, "planks": 280
     }
   ]

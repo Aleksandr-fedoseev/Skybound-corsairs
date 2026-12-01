@@ -565,13 +565,26 @@ fn shield_takes_damage_before_hp_and_breaks() {
     assert_eq!(battle.unit(UnitId(0)).shield, 100);
 
     let mut events = Vec::new();
-    while !events.iter().any(|e| matches!(e, Event::Damage { target: UnitId(0), .. })) {
+    while !events.iter().any(|e| {
+        matches!(
+            e,
+            Event::Damage {
+                target: UnitId(0),
+                ..
+            }
+        )
+    }) {
         events.extend(battle.auto_step());
     }
     let (amount, absorbed) = events
         .iter()
         .find_map(|e| match e {
-            Event::Damage { target: UnitId(0), amount, absorbed, .. } => Some((*amount, *absorbed)),
+            Event::Damage {
+                target: UnitId(0),
+                amount,
+                absorbed,
+                ..
+            } => Some((*amount, *absorbed)),
             _ => None,
         })
         .unwrap();
@@ -640,7 +653,10 @@ fn burn_ticks_on_own_turn_and_ends() {
         events.extend(b.act(Action::basic(None)).unwrap());
         guard += 1;
     }
-    let burns_before = events.iter().filter(|e| matches!(e, Event::Burned { .. })).count();
+    let burns_before = events
+        .iter()
+        .filter(|e| matches!(e, Event::Burned { .. }))
+        .count();
     assert_eq!(burns_before, 1, "горение жжёт в начале хода цели");
     assert!(b.unit(UnitId(1)).status(StatusKind::Burn).is_some());
 }
@@ -667,9 +683,49 @@ fn mark_is_spent_by_the_next_hit() {
     assert!(b.unit(UnitId(1)).status(StatusKind::Mark).is_some());
     let events = b.act(Action::basic(None)).unwrap();
     assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, Event::StatusEnded { status: StatusKind::Mark, .. })),
+        events.iter().any(|e| matches!(
+            e,
+            Event::StatusEnded {
+                status: StatusKind::Mark,
+                ..
+            }
+        )),
         "удар снимает метку"
     );
+}
+
+/// Враг бьёт фронт отряда (места 1–2) с шансом `FRONT_AIM`, хотя слабее всех стоят в тылу;
+/// без линий — всегда самого слабого.
+#[test]
+fn enemies_aim_at_the_front_line() {
+    let share = |aim: Option<f32>| {
+        let (mut front, mut all) = (0u32, 0u32);
+        for seed in 0..20 {
+            let mut allies = Vec::new();
+            for (i, hp) in [100_000, 100_000, 90_000, 90_000].into_iter().enumerate() {
+                allies.push(unit(&format!("a{i}"), Element::Steel, hp, 1, 1));
+            }
+            let foe = unit("foe", Element::Steel, 1_000_000, 10, 200);
+            let mut battle = Battle::new(allies, vec![foe], SHIP, seed);
+            battle.set_front_aim(aim);
+            for _ in 0..100 {
+                for e in battle.auto_step() {
+                    if let Event::Damage {
+                        source: Some(s),
+                        target,
+                        ..
+                    } = e
+                        && s == UnitId(4)
+                    {
+                        all += 1;
+                        front += (target.0 < FRONT_SLOTS) as u32;
+                    }
+                }
+            }
+        }
+        front as f32 / all as f32
+    };
+    let lines = share(Some(FRONT_AIM));
+    assert!((lines - FRONT_AIM).abs() < 0.05, "во фронт {lines}");
+    assert_eq!(share(None), 0.0);
 }

@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use battle_core::{Element, Role, UnitDef};
+use battle_core::{Element, FRONT_SLOTS, Role, UnitDef};
 use bevy::prelude::*;
 use game_data::{GameData, HeroClass, HeroDef};
 use serde::{Deserialize, Serialize};
@@ -486,7 +486,11 @@ struct Alive {
 impl Alive {
     fn new(id: &str, height: f32, owned: bool) -> Self {
         let phase = id.bytes().map(f32::from).sum::<f32>() * 0.37;
-        Self { phase, height, still: !owned }
+        Self {
+            phase,
+            height,
+            still: !owned,
+        }
     }
 }
 
@@ -1050,16 +1054,34 @@ fn formation_view(
                     ..default()
                 })
                 .with_children(|row| {
-                    for slot in 0..4 {
-                        formation_slot(
-                            row,
-                            assets,
-                            fonts,
-                            data,
-                            roster,
-                            slot,
-                            picked == Some(slot),
-                        );
+                    // Фронт и тыл: одиночные удары врагов чаще идут во фронт (`FRONT_AIM`).
+                    let lines = [
+                        ("Фронт", "бьют чаще", 0..FRONT_SLOTS),
+                        ("Тыл", "бьют реже", FRONT_SLOTS..4),
+                    ];
+                    for (line, hint, slots) in lines {
+                        row.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|group| {
+                            group.spawn(style::heading(fonts, line, 16.0, GOLD));
+                            group.spawn(text(fonts, hint, false, 12.0, MUTED));
+                            group.spawn(Node::default()).with_children(|pair| {
+                                for slot in slots {
+                                    formation_slot(
+                                        pair,
+                                        assets,
+                                        fonts,
+                                        data,
+                                        roster,
+                                        slot,
+                                        picked == Some(slot),
+                                    );
+                                }
+                            });
+                        });
                     }
                 });
         });

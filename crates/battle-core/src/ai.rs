@@ -1,7 +1,7 @@
 //! Решения автобоя. Те же функции выбирают цель по умолчанию при ручном управлении.
 
 use crate::battle::{Action, Battle};
-use crate::unit::{Side, UnitId};
+use crate::unit::{Side, Unit, UnitId};
 
 /// Лечащее умение используется, если у кого-то из своих здоровья меньше этой доли.
 const HEAL_SKILL_THRESHOLD: f32 = 0.6;
@@ -28,11 +28,15 @@ pub fn choose_action(battle: &Battle, actor: UnitId) -> Action {
 }
 
 /// Цель атаки: сначала тот, кто замахивается (его удар можно сорвать), затем те, у кого слабость
-/// к стихии атакующего, затем с наименьшим здоровьем.
+/// к стихии атакующего, затем с наименьшим здоровьем. Враг выбирает так внутри одной линии
+/// отряда: фронта или тыла — смотря куда бьёт в этот ход (`Battle::aim_front`).
 pub fn pick_enemy_target(battle: &Battle, actor: UnitId) -> Option<UnitId> {
     let attacker = battle.unit(actor);
-    battle
-        .alive(attacker.side.opposite())
+    let foes = || battle.alive(attacker.side.opposite());
+    let aimed = |u: &&Unit| Some(battle.in_front(u.id)) == battle.aim_front();
+    let by_line = attacker.side == Side::Enemy && foes().any(|u| aimed(&u));
+    foes()
+        .filter(|u| !by_line || aimed(u))
         .min_by_key(|u| {
             (
                 u.charging.is_none(),
