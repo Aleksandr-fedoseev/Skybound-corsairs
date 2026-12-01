@@ -1082,32 +1082,30 @@ fn formation_view(
         ))
         .with_children(|panel| {
             panel.spawn(style::heading(fonts, "Отряд в бой", 22.0, BRIGHT));
-            // Построение: сколько героев во фронте.
+            // Построение: кнопки со схемой рядов (сверху фронт, снизу тыл).
             panel
                 .spawn(Node {
                     column_gap: px(6),
                     ..default()
                 })
                 .with_children(|row| {
-                    for (front, name, shape) in SHAPES {
+                    for (front, name, _) in SHAPES {
+                        let on = roster.front == front;
                         let mut b = row.spawn((
                             Node {
-                                height: px(44),
+                                height: px(58),
                                 flex_grow: 1.0,
                                 flex_direction: FlexDirection::Column,
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
+                                row_gap: px(3),
                                 ..default()
                             },
-                            Skin(if roster.front == front {
-                                Look::TabOn
-                            } else {
-                                Look::TabOff
-                            }),
+                            Skin(if on { Look::TabOn } else { Look::TabOff }),
                         ));
                         b.with_children(|c| {
                             c.spawn(style::heading(fonts, name, 15.0, PARCHMENT));
-                            c.spawn(text(fonts, shape, false, 12.0, PARCHMENT));
+                            shape_dots(c, front);
                         });
                         pressable(&mut b);
                         b.observe(
@@ -1121,36 +1119,57 @@ fn formation_view(
                     }
                 });
             panel.spawn(text(fonts, shape_bonus(roster.front), false, 13.0, GOLD));
+            // Палуба: нос корабля и враги — сверху, фронт ближе к носу, тыл — к нам.
+            // Удары врагов «по построению» чаще идут во фронт (`FRONT_WEIGHT`).
             panel
-                .spawn(Node {
-                    justify_content: JustifyContent::SpaceEvenly,
-                    ..default()
-                })
-                .with_children(|row| {
-                    // Фронт и тыл: удары врагов «по построению» чаще идут во фронт (`FRONT_WEIGHT`).
+                .spawn((
+                    Node {
+                        height: px(DECK_H),
+                        flex_direction: FlexDirection::Column,
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        padding: UiRect {
+                            top: px(10),
+                            bottom: px(6),
+                            ..UiRect::horizontal(px(6))
+                        },
+                        ..default()
+                    },
+                    ImageNode {
+                        image: assets.load("battle/deck.jpg"),
+                        rect: Some(Rect::new(0.0, 1250.0, 1080.0, 1920.0)),
+                        ..default()
+                    },
+                ))
+                .with_children(|deck| {
+                    deck_tag(deck, fonts, "Враги — впереди, по курсу", ENEMY_TAG);
                     let front = roster.front;
                     let lines = [
-                        ("Фронт", "бьют чаще", 0..front),
-                        ("Тыл", "бьют реже", front..4),
+                        ("Фронт · бьют чаще", 0..front, 74.0),
+                        ("Тыл · бьют реже", front..4, 84.0),
                     ];
-                    for (line, hint, slots) in lines {
-                        row.spawn(Node {
+                    for (label, slots, size) in lines {
+                        deck.spawn(Node {
                             flex_direction: FlexDirection::Column,
                             align_items: AlignItems::Center,
+                            row_gap: px(2),
                             ..default()
                         })
-                        .with_children(|group| {
-                            group.spawn(style::heading(fonts, line, 16.0, GOLD));
-                            group.spawn(text(fonts, hint, false, 12.0, MUTED));
-                            group.spawn(Node::default()).with_children(|pair| {
+                        .with_children(|line| {
+                            deck_tag(line, fonts, label, GOLD);
+                            line.spawn(Node {
+                                column_gap: px(4),
+                                ..default()
+                            })
+                            .with_children(|row| {
                                 for slot in slots {
                                     formation_slot(
-                                        pair,
+                                        row,
                                         assets,
                                         fonts,
                                         data,
                                         roster,
-                                        slot,
+                                        (slot, size),
                                         picked == Some(slot),
                                     );
                                 }
@@ -1278,6 +1297,58 @@ fn formation_view(
     });
 }
 
+/// Подпись «враги» на палубе — красноватая.
+const ENEMY_TAG: Color = Color::srgb(1.0, 0.6, 0.5);
+
+/// Высота палубы на экране расстановки.
+const DECK_H: f32 = 318.0;
+
+/// Подпись на палубе: тёмная плашка, чтобы текст читался поверх досок.
+fn deck_tag(parent: &mut ChildSpawnerCommands, fonts: &Fonts, label: &str, color: Color) {
+    parent
+        .spawn((
+            Node {
+                padding: UiRect::axes(px(8), px(2)),
+                border_radius: BorderRadius::all(px(8)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.1, 0.06, 0.03, 0.78)),
+        ))
+        .with_child(style::heading(fonts, label.to_string(), 13.0, color));
+}
+
+/// Схема построения на кнопке: ряд фронта сверху (золотом), ряд тыла снизу.
+fn shape_dots(parent: &mut ChildSpawnerCommands, front: usize) {
+    parent
+        .spawn(Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(3),
+            ..default()
+        })
+        .with_children(|rows| {
+            for (count, color) in [(front, GOLD), (4 - front, PARCHMENT)] {
+                rows.spawn(Node {
+                    column_gap: px(4),
+                    ..default()
+                })
+                .with_children(|row| {
+                    for _ in 0..count {
+                        row.spawn((
+                            Node {
+                                width: px(8),
+                                height: px(8),
+                                border_radius: BorderRadius::MAX,
+                                ..default()
+                            },
+                            BackgroundColor(color),
+                        ));
+                    }
+                });
+            }
+        });
+}
+
 /// Место в расстановке: медальон и имя героя или пустой круг.
 #[allow(clippy::too_many_arguments)]
 fn formation_slot(
@@ -1286,14 +1357,14 @@ fn formation_slot(
     fonts: &Fonts,
     data: &GameData,
     roster: &Roster,
-    slot: usize,
+    (slot, size): (usize, f32),
     picked: bool,
 ) {
     let hero = roster.team.get(slot).and_then(|id| data.hero(id));
     let mut cell = row.spawn((
         Node {
-            width: px(118),
-            padding: UiRect::all(px(4)),
+            width: px(size + 34.0),
+            padding: UiRect::all(px(3)),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             row_gap: px(4),
@@ -1309,25 +1380,25 @@ fn formation_slot(
     ));
     cell.with_children(|c| match hero {
         Some(h) => {
-            c.spawn(style::medallion(assets, &h.id, 88.0, false));
-            c.spawn(style::heading(fonts, h.name.clone(), 17.0, BRIGHT));
-            c.spawn(text(fonts, role_label(h.role), false, 12.0, MUTED));
+            c.spawn(style::medallion(assets, &h.id, size, false));
+            deck_tag(c, fonts, &h.name, BRIGHT);
         }
         None => {
             c.spawn((
                 Node {
-                    width: px(88),
-                    height: px(88),
+                    width: px(size),
+                    height: px(size),
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
                     border: UiRect::all(px(3)),
                     border_radius: BorderRadius::MAX,
                     ..default()
                 },
-                BorderColor::all(Color::srgba(1.0, 0.9, 0.7, 0.4)),
+                BorderColor::all(Color::srgba(1.0, 0.9, 0.7, 0.6)),
+                BackgroundColor(Color::srgba(0.08, 0.05, 0.03, 0.55)),
             ))
-            .with_child(style::heading(fonts, "+", 40.0, MUTED));
-            c.spawn(text(fonts, "пусто", false, 13.0, MUTED));
+            .with_child(style::heading(fonts, "+", 40.0, PARCHMENT));
+            deck_tag(c, fonts, "пусто", MUTED);
         }
     });
     pressable(&mut cell);
