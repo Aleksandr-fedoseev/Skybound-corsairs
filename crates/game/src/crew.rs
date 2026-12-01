@@ -114,6 +114,9 @@ pub struct MergeView {
     pub fodder_need: u32,
     pub fodder: Vec<String>,
     pub element: Element,
+    /// Кем можно кормить: герои той же стихии и сколько копий каждый отдаст (сам герой —
+    /// лишними сверх своих мест).
+    pub candidates: Vec<(String, u32)>,
 }
 
 impl MergeView {
@@ -475,6 +478,19 @@ impl Roster {
                 fodder.push(id.to_string());
             }
         }
+        let candidates = data
+            .heroes
+            .iter()
+            .filter(|h| h.element == hero.element)
+            .map(|h| {
+                let n = if h.id == id {
+                    spare
+                } else {
+                    self.copies(&h.id)
+                };
+                (h.id.clone(), n)
+            })
+            .collect();
         Some(MergeView {
             to: stars + 1,
             own_need: rule.copies,
@@ -482,6 +498,7 @@ impl Roster {
             fodder_need: rule.fodder,
             fodder,
             element: hero.element,
+            candidates,
         })
     }
 
@@ -3641,7 +3658,7 @@ fn merge_popup(
                     .collect(),
             ),
         ];
-        for (i, (have, need, slots)) in rows.into_iter().enumerate() {
+        for (have, need, slots) in rows {
             if need == 0 {
                 continue;
             }
@@ -3651,19 +3668,6 @@ fn merge_popup(
                 ..default()
             })
             .with_children(|row| {
-                // Корм — «+» и значок стихии: годится любой герой этой стихии.
-                if i == 1 {
-                    row.spawn(style::heading(fonts, "+", 26.0, GOLD));
-                    row.spawn((
-                        Node {
-                            width: px(34),
-                            height: px(34),
-                            ..default()
-                        },
-                        ImageNode::new(assets.load(element_image.clone())),
-                        Pickable::IGNORE,
-                    ));
-                }
                 for fill in slots {
                     merge_slot(row, assets, fill);
                 }
@@ -3677,6 +3681,38 @@ fn merge_popup(
                         Color::srgb(1.0, 0.6, 0.5)
                     },
                 ));
+            });
+        }
+        // Под местами корма — кем кормить: герои той же стихии и их копии.
+        if view.fodder_need > 0 {
+            p.spawn(Node {
+                column_gap: px(10),
+                align_items: AlignItems::Center,
+                padding: UiRect::axes(px(10), px(4)),
+                border_radius: BorderRadius::all(px(18)),
+                ..default()
+            })
+            .insert(BackgroundColor(
+                crate::view::element_color(view.element).with_alpha(0.15),
+            ))
+            .with_children(|strip| {
+                for (id, n) in &view.candidates {
+                    strip
+                        .spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: px(2),
+                            ..default()
+                        })
+                        .with_children(|c| {
+                            c.spawn(style::medallion(assets, id, 34.0, *n == 0));
+                            c.spawn(style::heading(
+                                fonts,
+                                format!("×{n}"),
+                                15.0,
+                                if *n > 0 { PARCHMENT } else { MUTED },
+                            ));
+                        });
+                }
             });
         }
         // Что даст звезда: потолок уровня, прибавка к характеристикам, потолок умений и
