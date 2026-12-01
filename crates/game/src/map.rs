@@ -110,7 +110,7 @@ pub struct MapChapter(pub usize);
 
 /// Карту надо собрать заново (переключили главу).
 #[derive(Resource, Default)]
-struct MapDirty(bool);
+pub(crate) struct MapDirty(pub bool);
 
 #[derive(Component)]
 struct MapRoot;
@@ -215,6 +215,7 @@ fn rebuild_map(
     screen: Res<BattleScreen>,
     convoy: Res<ConvoyData>,
     profile: Res<crate::menu::Profile>,
+    star_data: Res<crate::stars::StarData>,
 ) {
     if !dirty.0 {
         return;
@@ -233,6 +234,7 @@ fn rebuild_map(
         &screen,
         &convoy,
         &profile,
+        &star_data,
     );
 }
 
@@ -247,6 +249,7 @@ fn spawn_map(
     screen: &BattleScreen,
     convoy: &ConvoyData,
     profile: &crate::menu::Profile,
+    star_data: &crate::stars::StarData,
 ) {
     let stages = &screen.data.stages;
     let next = progress.next_stage(stages.len());
@@ -311,14 +314,28 @@ fn spawn_map(
                 };
                 stage_node(
                     root,
-                    fonts,
+                    (assets, fonts),
                     spot,
                     index,
                     &stages[index].name,
-                    progress.cleared,
-                    next,
+                    (progress.cleared, next),
+                    progress.stars.get(&spot.id).copied(),
                 );
             }
+            // Звёзды главы и её сундуки — внизу, под карточкой этапа.
+            let ids: Vec<&str> = page.stages.iter().map(|s| s.id.as_str()).collect();
+            crate::stars::chest_bar(
+                root,
+                assets,
+                fonts,
+                star_data,
+                chapter,
+                (
+                    crate::stars::chapter_stars(progress, &ids),
+                    ids.len() as u32 * 3,
+                ),
+                progress,
+            );
             card(root, fonts);
             bottom_nav(root, assets, fonts, Screen::Map);
             spawn_toast(root, fonts);
@@ -494,12 +511,12 @@ fn locked(root: &mut ChildSpawnerCommands, fonts: &Fonts, spot: &LockedSpot, ope
 
 fn stage_node(
     root: &mut ChildSpawnerCommands,
-    fonts: &Fonts,
+    (assets, fonts): (&AssetServer, &Fonts),
     spot: &StageSpot,
     index: usize,
     name: &str,
-    cleared: usize,
-    next: usize,
+    (cleared, next): (usize, usize),
+    stars: Option<u8>,
 ) {
     let boss = spot.id.ends_with("boss");
     let size = if boss { BOSS_NODE } else { NODE };
@@ -548,6 +565,10 @@ fn stage_node(
             ));
             if index == next && open {
                 node.insert(Pulse);
+            }
+            // Пройденный этап — три звёздочки на нижнем краю кружка.
+            if index < cleared {
+                node.with_children(|n| crate::stars::node_stars(n, assets, stars.unwrap_or(0)));
             }
             pressable(&mut node);
             node.observe(
@@ -829,6 +850,15 @@ fn refresh_card(
                 format!("{} · {}", def.id, def.name)
             };
             b.spawn(crate::style::heading(&fonts, title, 22.0, TITLE));
+            // Цели звёзд: что уже взято — горит.
+            crate::stars::goal_row(
+                b,
+                &assets,
+                &fonts,
+                progress.stars.get(&def.id).copied().unwrap_or(0),
+                0,
+                def.star_turns,
+            );
             let ids: Vec<String> = def.enemies.iter().map(|e| e.enemy.clone()).collect();
             enemies_row(b, &assets, &fonts, &ids, def.wind, PARCHMENT);
             chips(b, |row| {

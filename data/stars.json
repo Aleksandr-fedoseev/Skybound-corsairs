@@ -1,0 +1,7 @@
+{
+  "chests": [
+    { "stars": 10, "reward": { "doubloons": 100, "journals": 300 } },
+    { "stars": 20, "reward": { "doubloons": 150, "charts": 2, "letters": 1 } },
+    { "stars": 30, "reward": { "doubloons": 300, "letters": 2, "chest": { "kind": "voyage" } } }
+  ]
+}

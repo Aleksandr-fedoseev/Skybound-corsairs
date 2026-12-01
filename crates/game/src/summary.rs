@@ -36,6 +36,8 @@ pub struct Summary {
     pub chips: Vec<(String, Tone)>,
     /// Здоровье героев (доля, 0 — пал) — для боёв с продолжением.
     pub team: Vec<(String, f32)>,
+    /// Звёзды этапа: все взятые, взятые в этом бою впервые и порог ходов третьей цели.
+    pub stars: Option<(u8, u8, Option<u32>)>,
 }
 
 impl Summary {

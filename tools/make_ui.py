@@ -1022,6 +1022,35 @@ def lock_icon(size=96):
     return im.resize((size, size), Image.LANCZOS)
 
 
+def goal_icon(kind, size=96):
+    """Цели звёзд этапа: флаг — победа, трое бойцов — без павших, песочные часы — до хода N."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 22
+    d.ellipse((0, 0, s, s), fill=BRASS_DARK)
+    d.ellipse((w, w, s - w, s - w), fill=BRASS)
+    d.ellipse((w * 2, w * 2, s - w * 2, s - w * 2), fill=WOOD_DARK)
+    light = (250, 236, 200)
+    if kind == "win":
+        d.rectangle((s * .3, s * .2, s * .35, s * .82), fill=light)
+        d.polygon([(s * .35, s * .22), (s * .74, s * .32), (s * .35, s * .5)], fill=(220, 70, 60))
+    elif kind == "alive":
+        green = (110, 210, 120)
+        for x, y, r in ((.3, .42, .1), (.7, .42, .1), (.5, .36, .12)):
+            d.ellipse((s * (x - r), s * (y - r), s * (x + r), s * (y + r)), fill=green)
+        for x, y, r in ((.3, .7, .16), (.7, .7, .16), (.5, .66, .19)):
+            d.pieslice((s * (x - r), s * (y - r * .8), s * (x + r), s * (y + r * 1.2)), 180, 360, fill=green)
+        d.line((s * .2, s * .76, s * .8, s * .76), fill=green, width=w // 2)
+    elif kind == "turns":
+        d.polygon([(s * .3, s * .2), (s * .7, s * .2), (s * .52, s * .5), (s * .7, s * .8), (s * .3, s * .8), (s * .48, s * .5)], fill=light)
+        d.polygon([(s * .38, s * .3), (s * .62, s * .3), (s * .5, s * .45)], fill=(230, 190, 90))
+        d.polygon([(s * .5, s * .58), (s * .64, s * .76), (s * .36, s * .76)], fill=(230, 190, 90))
+        d.rectangle((s * .26, s * .16, s * .74, s * .22), fill=(150, 100, 50))
+        d.rectangle((s * .26, s * .78, s * .74, s * .84), fill=(150, 100, 50))
+    return im.resize((size, size), Image.LANCZOS)
+
+
 def symbol_icons():
     """Значки стихий, итогов боя и кают: `python3 tools/make_ui.py symbols`."""
     for element in ELEMENT:
@@ -1032,6 +1061,8 @@ def symbol_icons():
     save("icon_energy.png", energy_icon())
     save("icon_talk.png", talk_icon())
     save("icon_lock.png", lock_icon())
+    for kind in ("win", "alive", "turns"):
+        save(f"goal_{kind}.png", goal_icon(kind))
 
 
 def placeholder_skill(element, slot, size=128):

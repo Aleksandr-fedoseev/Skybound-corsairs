@@ -37,6 +37,7 @@ mod ship;
 mod skill_text;
 mod softbody;
 mod spells;
+mod stars;
 mod status_icons;
 mod storage;
 mod story;
@@ -132,6 +133,7 @@ fn main() {
     ))
     .add_plugins(hire_reveal::plugin)
     .add_plugins(cabin_screen::plugin)
+    .add_plugins(stars::plugin)
     .add_plugins(style::plugin)
     .add_message::<Shown>()
     .init_resource::<summary::ResultSummary>()

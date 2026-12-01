@@ -167,6 +167,12 @@ pub struct Progress {
     /// Побед за этот день по этапам — для убывающей награды и дневного лимита.
     #[serde(default)]
     pub wins: Vec<u32>,
+    /// Звёзды этапов (решение #155): id этапа → цели, что уже выполнены (`crate::stars`).
+    #[serde(default)]
+    pub stars: std::collections::HashMap<String, u8>,
+    /// Открытые сундуки звёзд глав: «глава:ступень».
+    #[serde(default)]
+    pub star_chests: Vec<String>,
 }
 
 impl Progress {
@@ -2574,6 +2580,12 @@ fn count_victory(
         }
         (Outcome::Victory, None) => {
             let first = screen.stage == progress.cleared;
+            // Звёзды этапа: лучший результат остаётся, новые — крупнее в итоге.
+            let def = &screen.data.stages[screen.stage];
+            let got = crate::stars::earned(&screen.battle, def);
+            let before = progress.stars.get(&def.id).copied().unwrap_or(0);
+            progress.stars.insert(def.id.clone(), before | got);
+            let star_line = (before | got, got & !before, def.star_turns);
             let win = stage_win(
                 screen.stage,
                 first,
@@ -2617,6 +2629,7 @@ fn count_victory(
                 )
                 .gain(chest_icon, chests as i64)
                 .gain("supplies", -(cost as i64));
+            sum.stars = Some(star_line);
             if percent < 100 {
                 sum = sum.chip(format!("повтор: {percent}% добычи"), Tone::Info);
             }

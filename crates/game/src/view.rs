@@ -1184,6 +1184,10 @@ pub fn draw_summary(
     for entity in &boxes {
         commands.entity(entity).despawn_children();
         commands.entity(entity).with_children(|col| {
+            // Звёзды этапа: три цели, взятые сейчас впервые — крупнее.
+            if let Some((have, fresh, turns)) = sum.stars {
+                crate::stars::goal_row(col, &assets, &fonts, have, fresh, turns);
+            }
             if !sum.gains.is_empty() {
                 col.spawn(Node {
                     column_gap: px(10),

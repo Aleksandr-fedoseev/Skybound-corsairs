@@ -128,6 +128,9 @@ pub struct StageDef {
     #[serde(default)]
     pub wind: Option<Element>,
     pub enemies: Vec<StageEnemy>,
+    /// Третья звезда этапа: победить до этого хода (число в кристалле боя).
+    #[serde(default)]
+    pub star_turns: Option<u32>,
 }
 
 fn first_level() -> u32 {
