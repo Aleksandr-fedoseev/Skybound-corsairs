@@ -10,7 +10,7 @@ use serde::Deserialize;
 
 use crate::Screen;
 use crate::events::Bundle as Reward;
-use crate::menu::{GOLD, MUTED, PARCHMENT, Profile, Progress, pressable, text};
+use crate::menu::{GOLD, PARCHMENT, Profile, Progress, pressable, text};
 use crate::style::{self, Look, Skin};
 use crate::view::Fonts;
 
@@ -158,13 +158,13 @@ fn goal_icon(
     let (path, label): (String, Option<String>) = match goal {
         Goal::Win => ("ui/goal_win.png".into(), None),
         Goal::NoLosses => ("ui/goal_alive.png".into(), None),
-        Goal::Turns { n } => ("ui/goal_turns.png".into(), Some(format!("≤{n}"))),
+        Goal::Turns { n } => ("ui/goal_turns.png".into(), Some(n.to_string())),
         Goal::Element { element, n } => (
             format!("ui/element_{}.png", crate::crew::element_id(*element)),
             Some(format!("×{n}")),
         ),
         Goal::Without { class } => (format!("ui/class_{}.png", class.id()), None),
-        Goal::MaxHeroes { n } => ("ui/goal_squad.png".into(), Some(format!("≤{n}"))),
+        Goal::MaxHeroes { n } => ("ui/goal_squad.png".into(), Some(n.to_string())),
         Goal::Formation { .. } => (String::new(), None),
         Goal::Hero { id } => (format!("ui/hero_{id}.png"), None),
     };
@@ -606,7 +606,8 @@ fn open_chest(
             .with_children(|row| {
                 style::costs(row, assets, fonts, &chest.reward.items(), 22.0, GOLD);
             });
-            if opened {
+            // Открыть можно, только когда звёзд хватает; иначе окно лишь показывает, что внутри.
+            if opened || !ready {
                 return;
             }
             let mut go = p.spawn((
@@ -617,41 +618,30 @@ fn open_chest(
                     align_items: AlignItems::Center,
                     ..default()
                 },
-                Skin(if ready { Look::Go } else { Look::Off }),
+                Skin(Look::Go),
             ));
-            go.with_child(style::heading(
-                fonts,
-                if ready {
-                    "Открыть"
-                } else {
-                    "Мало звёзд"
+            go.with_child(style::heading(fonts, "Открыть", 20.0, Color::WHITE));
+            pressable(&mut go);
+            go.observe(
+                move |_: On<PointerClick>,
+                      mut commands: Commands,
+                      mut progress: ResMut<Progress>,
+                      mut profile: ResMut<Profile>,
+                      mut dirty: ResMut<crate::map::MapDirty>,
+                      mut sfx: MessageWriter<crate::audio::Sfx>,
+                      all: Query<Entity, With<ChestOverlay>>| {
+                    if progress.star_chests.contains(&key) {
+                        return;
+                    }
+                    progress.star_chests.push(key.clone());
+                    chest.reward.put(&mut profile);
+                    sfx.write(crate::audio::Sfx("done"));
+                    dirty.0 = true;
+                    for o in &all {
+                        commands.entity(o).despawn();
+                    }
                 },
-                20.0,
-                if ready { Color::WHITE } else { MUTED },
-            ));
-            if ready {
-                pressable(&mut go);
-                go.observe(
-                    move |_: On<PointerClick>,
-                          mut commands: Commands,
-                          mut progress: ResMut<Progress>,
-                          mut profile: ResMut<Profile>,
-                          mut dirty: ResMut<crate::map::MapDirty>,
-                          mut sfx: MessageWriter<crate::audio::Sfx>,
-                          all: Query<Entity, With<ChestOverlay>>| {
-                        if progress.star_chests.contains(&key) {
-                            return;
-                        }
-                        progress.star_chests.push(key.clone());
-                        chest.reward.put(&mut profile);
-                        sfx.write(crate::audio::Sfx("done"));
-                        dirty.0 = true;
-                        for o in &all {
-                            commands.entity(o).despawn();
-                        }
-                    },
-                );
-            }
+            );
         });
     });
 }

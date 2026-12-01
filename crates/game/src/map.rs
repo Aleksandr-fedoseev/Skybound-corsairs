@@ -928,13 +928,9 @@ fn refresh_card(
                     if stage >= progress.cleared {
                         items.push(("doubloons", menu.first_clear_doubloons));
                     }
-                    // Повтор — сколько процентов добычи и сколько побед сегодня из лимита.
-                    let note = if stage < progress.cleared {
-                        format!("{p}% · {wins}/{}", supply.daily_limit())
-                    } else {
-                        String::new()
-                    };
-                    rewards(b, &assets, &fonts, &items, &note);
+                    // Награда уже посчитана с учётом повторов, а сколько побед осталось на
+                    // сегодня, видно на кнопке рейда, — без подписей.
+                    rewards(b, &assets, &fonts, &items, "");
                 }
             }
         }
