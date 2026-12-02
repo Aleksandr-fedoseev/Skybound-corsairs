@@ -189,6 +189,12 @@ def portrait_crop(hero, anim):
     if not box:
         return None
     x0, y0, x1, y1 = box
+    if "head" in info:
+        # Голова отмечена (рядом с ней оружие, см. tools/sprites/heads.py).
+        cx, y0 = round(info["head"][0] * fw), round(info["head"][1] * fh)
+        side = int((y1 - y0) * 0.36)
+        left = cx - side // 2
+        return frame.crop((left, y0 - side // 12, left + side, y0 - side // 12 + side))
     height = y1 - y0
     side = int(height * 0.36)
     # Центр головы — по непрозрачным пикселям верхней части фигуры.
@@ -259,7 +265,9 @@ def medallion(hero, element, rarity, name, anim, size=192):
 def figure(hero, anim):
     """Фигура героя во весь рост, обрезанная по рисунку. Есть исходный рисунок стойки
     (art/2d/<id>/idle.png, не в git) — из него в высоту 600: чётче кадра боевого листа."""
-    art = Path("art/2d") / hero / "idle.png"
+    art = Path("art/2d") / hero / "design.png"
+    if not art.exists():
+        art = Path("art/2d") / hero / "idle.png"
     if art.exists():
         sys.path.insert(0, str(Path(__file__).parent / "sprites"))
         from painted_frames import cutout
@@ -414,9 +422,11 @@ SHEETS = {
         "status_fortify", "status_poison", "status_sunder", "status_taunt", None, None,
     ], (64, 64)),
     "ui": (3, 3, [
-        "icon_supplies", "icon_letters", None, "icon_hold", "icon_settings",
+        None, "icon_letters", None, "icon_hold", "icon_settings",
         "icon_ladder", "icon_energy", "icon_stats", "bond",
     ], (96, 96)),
+    # Девять вариантов припасов; в игре — окорок: в верхней панели читается лучше всех.
+    "supplies": (3, 3, [None, "icon_supplies"] + [None] * 7, (96, 96)),
     "gear": (3, 3, [
         "icon_gear_weapon", "icon_gear_coat", "icon_gear_boots", "icon_gear_charm",
         "class_tank", "class_damage", "class_support", "icon_lock", "icon_talk",
@@ -1297,6 +1307,14 @@ def main():
 if __name__ == "__main__":
     if sys.argv[1:2] == ["sheets"]:
         cut_sheets(sys.argv[2:])
+        sys.exit()
+    if sys.argv[1:2] == ["heroes"]:
+        # Портрет и фигура только названных героев: остальных не трогаем.
+        anim = json.load(open("data/animated.json"))
+        for h in json.load(open("data/heroes.json")):
+            if h["id"] in sys.argv[2:]:
+                save(f"hero_{h['id']}.png", medallion(h["id"], h["element"], "HERO", h["name"], anim))
+                save(f"full_{h['id']}.png", figure(h["id"], anim))
         sys.exit()
     if sys.argv[1:] == ["passives"]:
         OUT.mkdir(parents=True, exist_ok=True)

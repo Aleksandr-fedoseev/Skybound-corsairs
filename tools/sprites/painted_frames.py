@@ -29,6 +29,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from heads import GAPS  # noqa: E402
 from keypose import mask_of  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -64,7 +65,7 @@ def pose3d(src, names, out):
 def cutout(path):
     img = Image.open(path).convert("RGB")
     rgba = img.convert("RGBA")
-    rgba.putalpha(mask_of(img))
+    rgba.putalpha(mask_of(img, Path(path).parent.name in GAPS))
     return rgba
 
 
