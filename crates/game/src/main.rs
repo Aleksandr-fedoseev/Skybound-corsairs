@@ -50,6 +50,7 @@ mod tavern;
 mod tutorial;
 mod view;
 mod weekly;
+mod window_icon;
 
 use bevy::prelude::*;
 use game_data::GameData;
@@ -79,6 +80,8 @@ fn main() {
     // (например, niri) растягивает его, и раскладка уже не та, что на телефоне.
     let window = Window {
         title: "Skybound Corsairs".into(),
+        // По этому имени Linux находит ярлык с иконкой (tools/desktop_entry.sh).
+        name: Some("skybound-corsairs".into()),
         resolution: (WIDTH as u32, HEIGHT as u32).into(),
         resizable: false,
         resize_constraints: WindowResizeConstraints {
@@ -99,7 +102,7 @@ fn main() {
         primary_window: Some(window),
         ..default()
     }))
-    .add_plugins(dev::plugin)
+    .add_plugins((dev::plugin, window_icon::plugin))
     .insert_state(match std::env::var(SCREEN_VAR).as_deref() {
         Ok("battle") => Screen::Battle,
         Ok("crew") => Screen::Crew,

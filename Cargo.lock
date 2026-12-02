@@ -2947,6 +2947,7 @@ dependencies = [
  "game-data",
  "serde",
  "serde_json",
+ "winit",
 ]
 
 [[package]]

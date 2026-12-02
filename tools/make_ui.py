@@ -389,7 +389,7 @@ SHEETS = {
         "icon_silver", "icon_doubloons", "icon_planks", "icon_ether", "icon_journals",
         "icon_charts", "icon_details", "icon_storm_cores", "icon_figureheads",
     ], (96, 96)),
-    "activities": (2, 2, ["act_event", "act_abyss", "act_expeditions", "act_contracts"], (240, 228)),
+    "activities": (2, 2, [None, "act_abyss", "act_expeditions", "act_contracts"], (240, 228)),
     "skills_1": (3, 3, [
         "skill_ren_0", "skill_ren_1", "skill_ren_2", "skill_sora_0", "skill_sora_1",
         "skill_sora_2", "skill_kaya_0", "skill_kaya_1", "skill_kaya_2",
@@ -402,14 +402,47 @@ SHEETS = {
         "stat_hp", "stat_atk", "stat_def", "stat_spd", "star", "star_empty",
         "badge_r", "badge_sr", "badge_ssr",
     ], (96, 96)),
+    "skills_3": (3, 3, [f"skill_{h}_{i}" for h in ("drake", "iva", "vik") for i in range(3)], (128, 128)),
+    "skills_4": (3, 3, [f"skill_{h}_{i}" for h in ("yuna", "zara", "taras") for i in range(3)], (128, 128)),
+    "passives_1": (3, 3, [f"passive_{h}" for h in ("drake", "iva", "vik", "yuna", "zara", "taras")], (160, 160)),
+    "badges": (3, 3, [
+        "element_wind", "element_lightning", "element_powder", "element_steel", "element_mist",
+        "goal_win", "goal_alive", "goal_squad", "goal_turns",
+    ], (96, 96)),
+    "status": (3, 4, [
+        "status_burn", "status_blind", "status_mark", "status_knocked", "status_regen", "status_empower",
+        "status_fortify", "status_poison", "status_sunder", "status_taunt", None, None,
+    ], (64, 64)),
+    "ui": (3, 3, [
+        "icon_supplies", "icon_letters", None, "icon_hold", "icon_settings",
+        "icon_ladder", "icon_energy", "icon_stats", "bond",
+    ], (96, 96)),
+    "gear": (3, 3, [
+        "icon_gear_weapon", "icon_gear_coat", "icon_gear_boots", "icon_gear_charm",
+        "class_tank", "class_damage", "class_support", "icon_lock", "icon_talk",
+    ], (96, 96)),
+    "chests_1": (2, 2, [f"icon_chest_{k}{o}" for k in ("voyage", "arena") for o in ("", "_open")], (160, 160)),
+    "chests_2": (2, 2, [f"icon_chest_{k}{o}" for k in ("event", "contracts") for o in ("", "_open")], (160, 160)),
+    "chests_3": (2, 3, [f"icon_chest_{k}{o}" for k in ("expedition", "abyss", "ruins") for o in ("", "_open")], (160, 160)),
+    "act_event": (1, 1, ["act_event"], (240, 228)),
 }
 
 
-def cut_cell(sheet, col, row, cols, rows, size):
+# Предметы на плитках темнее фона: отступ от края ячейки больше, чтобы резать внутри плитки.
+INSET = {"gear": 34}
+# Предметы с замкнутыми просветами (дужка, звенья, гарда, спицы): фон вырезается и внутри, ниже
+# этой доли ячейки. У сабель — только у гарды: клинок того же серого цвета.
+HOLES = {
+    "icon_lock": 0, "bond": 0, "icon_gear_boots": 0, "icon_gear_charm": 0, "icon_settings": 0,
+    "icon_ladder": 0, "icon_gear_weapon": .7, "class_damage": .7,
+}
+
+
+def cut_cell(sheet, col, row, cols, rows, inset=10, holes=None):
     """Ячейка листа: серый фон, связанный с краем ячейки, — прозрачный; обрезка по рисунку."""
     w, h = sheet.size
     cw, ch = w / cols, h / rows
-    inset = 10  # отступ от границы ячейки: на некоторых листах есть линии сетки
+    # inset — отступ от границы ячейки: на некоторых листах есть линии сетки.
     box = (round(col * cw) + inset, round(row * ch) + inset, round((col + 1) * cw) - inset, round((row + 1) * ch) - inset)
     im = sheet.crop(box).convert("RGBA")
     a = np.asarray(im).astype(int)
@@ -421,25 +454,81 @@ def cut_cell(sheet, col, row, cols, rows, size):
     for x, y in seeds:
         if mask.getpixel((x, y)) == 255:
             ImageDraw.floodfill(mask, (x, y), 128)
-    alpha = np.where(np.asarray(mask) == 128, 0, 255).astype(np.uint8)
+    outside = np.asarray(mask) == 128
+    if holes is not None:
+        # Ровные пятна точно цвета фона; тонкие блики той же яркости отсеивает размер.
+        flat = np.abs(a[:, :, :3] - np.median(edge, axis=0)).max(axis=2) < 9
+        spot = Image.fromarray((flat * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(9))
+        low = np.arange(hh)[:, None] >= hh * holes
+        outside = outside | ((np.asarray(spot) > 0) & near & low)
+    alpha = np.where(outside, 0, 255).astype(np.uint8)
     # Мягкий край без серой каймы.
     alpha = np.asarray(Image.fromarray(alpha).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.7)))
     a[:, :, 3] = alpha
     icon = Image.fromarray(a.astype(np.uint8))
-    icon = icon.crop(icon.getbbox())
-    return fit(icon, size)
+    return icon.crop(icon.getbbox())
 
 
-def cut_sheets():
-    for name, (cols, rows, cells, size) in SHEETS.items():
+def chest_pair(closed, opened, size):
+    """Закрытый и открытый сундук в одном масштабе, дном на одной линии: при открытии не прыгает."""
+    w, h = size
+    out = []
+    k = min(min(w / i.width, h / i.height) for i in (closed, opened))
+    for im in (closed, opened):
+        im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+        canvas = Image.new("RGBA", size, (0, 0, 0, 0))
+        canvas.alpha_composite(im, ((w - im.width) // 2, h - im.height))
+        out.append(canvas)
+    return out
+
+
+def small_badge(im, size):
+    """Значок статуса в бою — около 22 px: кольцо срезано, символ крупнее и ярче, кромка светлая."""
+    s = size[0] * 4
+    w, h = im.size
+    cut = .135  # толщина кольца
+    im = im.crop((round(w * cut), round(h * cut), round(w * (1 - cut)), round(h * (1 - cut)))).resize((s, s), Image.LANCZOS)
+    a = np.asarray(im.convert("RGB")).astype(float)
+    # Светлое и цветное — ярче, тёмный фон остаётся тёмным.
+    peak = a.max(axis=2, keepdims=True) / 255
+    a = np.clip(a * (1 + .45 * np.clip((peak - .3) / .4, 0, 1)), 0, 255)
+    rim = round(s * .07)
+    mask = Image.new("L", (s, s), 0)
+    ImageDraw.Draw(mask).ellipse((rim, rim, s - rim, s - rim), fill=255)
+    out = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    ImageDraw.Draw(out).ellipse((0, 0, s - 1, s - 1), fill=(250, 240, 215, 255))
+    out.paste(Image.fromarray(a.astype(np.uint8)), (0, 0), mask)
+    return out.resize(size, Image.LANCZOS)
+
+
+def cut_sheets(names=()):
+    """Листы из Gemini поверх временных иконок; `python3 tools/make_ui.py sheets [лист…]` — только они."""
+    for name in names or SHEETS:
+        cols, rows, cells, size = SHEETS[name]
         path = SRC / "sheets" / f"{name}.png"
         if not path.exists():
             continue
         sheet = Image.open(path).convert("RGB")
-        for i, out in enumerate(cells):
-            if out:
-                cut_cell(sheet, i % cols, i // cols, cols, rows, size).save(OUT / f"{out}.png")
-                print("  ", f"{out}.png", "(лист)")
+        icons = {
+            out: cut_cell(sheet, i % cols, i // cols, cols, rows, INSET.get(name, 10), HOLES.get(out))
+            for i, out in enumerate(cells) if out
+        }
+        for out, im in icons.items():
+            if out + "_open" in icons:
+                done = {out: 0, out + "_open": 1}
+                pair = chest_pair(im, icons[out + "_open"], size)
+                for key, i in done.items():
+                    pair[i].save(OUT / f"{key}.png")
+            elif out.startswith("status_"):
+                small_badge(im, size).save(OUT / f"{out}.png")
+            elif not out.endswith("_open"):
+                fit(im, size).save(OUT / f"{out}.png")
+            print("  ", f"{out}.png", "(лист)")
+        if "bond" in icons:
+            # Пустое звено — то же самое, потемневшее.
+            a = np.asarray(fit(icons["bond"], size)).astype(float)
+            a[:, :, :3] = a[:, :, :3].mean(axis=2, keepdims=True) * np.array([.5, .46, .42])
+            Image.fromarray(a.astype(np.uint8)).save(OUT / "bond_empty.png")
 
 
 def ink_icon(kind, size=48):
@@ -1203,11 +1292,12 @@ def main():
     # Враги в очереди ходов — медальоны в красном кольце.
     for e in json.load(open("data/enemies.json")):
         save(f"unit_{e['id']}.png", medallion(e["id"], e["element"], "ENEMY", e["name"], anim))
-    # Листы из Gemini — поверх временных иконок.
-    cut_sheets()
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["sheets"]:
+        cut_sheets(sys.argv[2:])
+        sys.exit()
     if sys.argv[1:] == ["passives"]:
         OUT.mkdir(parents=True, exist_ok=True)
         passive_icons()
@@ -1228,3 +1318,5 @@ if __name__ == "__main__":
         loot_icons()
         passive_icons()
         symbol_icons()
+    # Последними: рисованное не должно затираться временным.
+    cut_sheets()
