@@ -505,6 +505,679 @@ def save(name, im):
     print("  ", name, im.size)
 
 
+# Сундуки по источнику (решение #126): цвет корпуса, оковки, эмблемы.
+CHESTS = {
+    "voyage": ((150, 96, 52), (90, 92, 100), (90, 160, 220)),
+    "contracts": ((196, 150, 92), (120, 84, 44), (190, 50, 40)),
+    "expedition": ((70, 120, 74), (120, 84, 44), (226, 190, 110)),
+    "abyss": ((92, 56, 130), (200, 205, 215), (190, 140, 255)),
+    "ruins": ((120, 124, 120), (170, 120, 60), (90, 220, 210)),
+    "arena": ((170, 40, 36), (232, 182, 70), (240, 230, 220)),
+    "event": ((44, 64, 120), (210, 160, 70), (255, 226, 90)),
+}
+
+
+def chest_icon(kind, size=96):
+    """Временный сундук: корпус, крышка-полукруг, оковки, замок и эмблема своего цвета."""
+    body, band, mark = CHESTS[kind]
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    edge = tuple(int(c * 0.45) for c in body)
+    lid = tuple(min(255, int(c * 1.15)) for c in body)
+    w = s // 28
+    # Тень под сундуком.
+    d.ellipse((s * .1, s * .84, s * .9, s * .96), fill=(0, 0, 0, 70))
+    d.rounded_rectangle((s * .1, s * .44, s * .9, s * .88), s // 22, fill=body, outline=edge, width=w)
+    d.pieslice((s * .1, s * .14, s * .9, s * .74), 180, 360, fill=lid, outline=edge, width=w)
+    d.rectangle((s * .1, s * .42, s * .9, s * .48), fill=band, outline=edge, width=w // 2)
+    for x in (.2, .74):
+        d.rectangle((s * x, s * .2, s * (x + .07), s * .88), fill=band)
+    if kind == "contracts":
+        # Бечёвка крест-накрест и сургуч.
+        d.line((s * .1, s * .3, s * .9, s * .86), fill=(150, 110, 60), width=w)
+        d.line((s * .9, s * .3, s * .1, s * .86), fill=(150, 110, 60), width=w)
+    d.rounded_rectangle((s * .42, s * .4, s * .58, s * .6), s // 40, fill=band, outline=edge, width=w // 2)
+    d.ellipse((s * .47, s * .47, s * .53, s * .53), fill=edge)
+    # Эмблема на крышке.
+    cx, cy = s * .5, s * .29
+    if kind == "voyage":
+        d.polygon([(cx, cy - s * .09), (cx + s * .03, cy), (cx, cy + s * .09), (cx - s * .03, cy)], fill=mark)
+        d.polygon([(cx - s * .09, cy), (cx, cy - s * .03), (cx + s * .09, cy), (cx, cy + s * .03)], fill=mark)
+    elif kind == "event":
+        d.polygon([(cx + s * .03, cy - s * .11), (cx - s * .05, cy + s * .01), (cx, cy + s * .01),
+                   (cx - s * .03, cy + s * .11), (cx + s * .06, cy - s * .02), (cx + s * .01, cy - s * .02)], fill=mark)
+    elif kind == "arena":
+        d.line((cx - s * .08, cy - s * .08, cx + s * .08, cy + s * .08), fill=mark, width=w)
+        d.line((cx + s * .08, cy - s * .08, cx - s * .08, cy + s * .08), fill=mark, width=w)
+    elif kind == "ruins":
+        d.ellipse((cx - s * .07, cy - s * .07, cx + s * .07, cy + s * .07), outline=mark, width=w)
+        d.line((cx, cy - s * .04, cx, cy + s * .04), fill=mark, width=w // 2)
+    elif kind == "abyss":
+        d.arc((cx - s * .08, cy - s * .07, cx + s * .08, cy + s * .07), 200, 520, fill=mark, width=w)
+        d.ellipse((cx - s * .025, cy - s * .025, cx + s * .025, cy + s * .025), fill=mark)
+    elif kind == "expedition":
+        d.rounded_rectangle((cx - s * .14, cy - s * .025, cx + s * .14, cy + s * .025), s // 60, fill=mark, outline=edge, width=w // 2)
+    else:
+        d.ellipse((cx - s * .045, cy - s * .045, cx + s * .045, cy + s * .045), fill=mark)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def gear_icon(kind, size=96):
+    """Временные иконки слотов снаряжения, классов героев и Склада."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 28
+    dark = (50, 34, 22)
+    steel, brass = (200, 208, 220), (214, 164, 70)
+
+    def saber(flip=False, hilt=(140, 40, 34)):
+        pts = [(.18, .86), (.24, .9), (.86, .22), (.86, .1), (.74, .14)]
+        if flip:
+            pts = [(1 - x, y) for x, y in pts]
+        d.polygon([(s * x, s * y) for x, y in pts], fill=steel, outline=dark)
+        hx, hy = (.26, .8) if not flip else (.74, .8)
+        d.ellipse((s * (hx - .09), s * (hy - .09), s * (hx + .09), s * (hy + .09)), outline=brass, width=w)
+        ex, ey = (.12, .94) if not flip else (.88, .94)
+        d.line((s * hx, s * hy, s * ex, s * ey), fill=hilt, width=w * 2)
+
+    if kind == "gear_weapon":
+        saber(hilt=(90, 58, 30))
+    elif kind == "gear_coat":
+        pts = [(.3, .1), (.42, .1), (.5, .3), (.58, .1), (.7, .1), (.9, .3), (.82, .48), (.74, .42),
+               (.76, .92), (.24, .92), (.26, .42), (.18, .48), (.1, .3)]
+        d.polygon([(s * x, s * y) for x, y in pts], fill=(44, 62, 112), outline=dark)
+        d.line((s * .5, s * .3, s * .5, s * .92), fill=dark, width=w // 2)
+        for y in (.42, .56, .7):
+            d.ellipse((s * .53, s * y, s * .59, s * (y + .06)), fill=brass)
+        for x in (.12, .78):
+            d.rectangle((s * x, s * .38, s * (x + .1), s * .46), fill=brass)
+    elif kind == "gear_boots":
+        for dx in (0, .3):
+            pts = [(.14 + dx, .12), (.36 + dx, .12), (.36 + dx, .7), (.5 + dx, .76), (.5 + dx, .9), (.1 + dx, .9), (.14 + dx, .66)]
+            d.polygon([(s * x, s * y) for x, y in pts], fill=(124, 80, 46), outline=dark)
+            d.rectangle((s * (.14 + dx), s * .4, s * (.36 + dx), s * .46), fill=brass)
+            d.rectangle((s * (.12 + dx), s * .12, s * (.38 + dx), s * .2), fill=(96, 60, 34))
+    elif kind == "gear_charm":
+        d.arc((s * .28, s * .02, s * .72, s * .5), 200, 340, fill=brass, width=w)
+        d.ellipse((s * .2, s * .3, s * .8, s * .9), fill=brass, outline=dark, width=w)
+        d.polygon([(s * .5, s * .38), (s * .66, s * .6), (s * .5, s * .82), (s * .34, s * .6)], fill=(95, 211, 201), outline=(30, 120, 115))
+        d.ellipse((s * .42, s * .48, s * .5, s * .56), fill=(220, 255, 250))
+    elif kind == "class_tank":
+        # Гербовый щит: латунная кайма, сталь, латунная полоса крест-накрест.
+        outer = [(.12, .1), (.88, .1), (.88, .46), (.5, .94), (.12, .46)]
+        inner = [(.2, .17), (.8, .17), (.8, .45), (.5, .84), (.2, .45)]
+        d.polygon([(s * x, s * y) for x, y in outer], fill=brass, outline=dark)
+        d.polygon([(s * x, s * y) for x, y in inner], fill=(150, 160, 175))
+        d.rectangle((s * .45, s * .17, s * .55, s * .8), fill=brass)
+        d.rectangle((s * .2, s * .36, s * .8, s * .45), fill=brass)
+    elif kind == "class_damage":
+        saber()
+        saber(flip=True)
+    elif kind == "class_support":
+        for side in (-1, 1):
+            cx = s * (.5 + side * .3)
+            d.ellipse((cx - s * .16, s * .36, cx + s * .16, s * .58), fill=(245, 245, 250), outline=(150, 160, 175), width=w // 2)
+        d.rectangle((s * .42, s * .08, s * .58, s * .3), fill=(200, 230, 225), outline=dark, width=w // 2)
+        d.rectangle((s * .4, s * .06, s * .6, s * .12), fill=(140, 96, 56))
+        d.ellipse((s * .24, s * .26, s * .76, s * .92), fill=(110, 220, 120), outline=dark, width=w)
+        d.ellipse((s * .34, s * .4, s * .46, s * .52), fill=(230, 255, 230))
+    elif kind == "icon_hold":
+        d.rounded_rectangle((s * .1, s * .46, s * .9, s * .9), s // 22, fill=(150, 96, 52), outline=dark, width=w)
+        d.polygon([(s * .1, s * .46), (s * .2, s * .1), (s * .9, s * .1), (s * .9, s * .46)], fill=(120, 76, 40), outline=dark)
+        for x, y in ((.3, .4), (.45, .36), (.6, .4), (.38, .46), (.53, .45), (.68, .46)):
+            d.ellipse((s * (x - .08), s * (y - .06), s * (x + .08), s * (y + .06)), fill=(246, 200, 80), outline=(150, 100, 20), width=w // 2)
+        for x in (.2, .74):
+            d.rectangle((s * x, s * .46, s * (x + .07), s * .9), fill=(90, 92, 100))
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def chest_open_icon(kind, size=96):
+    """Открытый сундук для показа открытия: крышка откинута, изнутри бьёт золотой свет."""
+    body, band, mark = CHESTS[kind]
+    s = size * 4
+    edge = tuple(int(c * 0.45) for c in body)
+    inside = tuple(int(c * 0.6) for c in body)
+    w = s // 28
+    # Свет из сундука — мягкое пятно, размытое отдельно.
+    light = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(light)
+    ld.ellipse((s * .14, s * .02, s * .86, s * .62), fill=(255, 226, 120, 150))
+    ld.ellipse((s * .26, s * .14, s * .74, s * .54), fill=(255, 246, 200, 210))
+    light = light.filter(ImageFilter.GaussianBlur(s * .06))
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    im.alpha_composite(light)
+    d = ImageDraw.Draw(im)
+    d.ellipse((s * .1, s * .84, s * .9, s * .96), fill=(0, 0, 0, 70))
+    # Крышка откинута назад: видна изнанка.
+    d.polygon([(s * .12, s * .45), (s * .88, s * .45), (s * .82, s * .16), (s * .18, s * .16)],
+              fill=inside, outline=edge, width=w)
+    for x in (.24, .7):
+        d.polygon([(s * x, s * .45), (s * (x + .07), s * .45), (s * (x + .06), s * .16), (s * (x + .01), s * .16)], fill=band)
+    # Проём, полный золота.
+    d.rounded_rectangle((s * .12, s * .42, s * .88, s * .52), s // 40, fill=(255, 214, 90), outline=edge, width=w // 2)
+    for cx in (.3, .45, .6, .72):
+        d.ellipse((s * (cx - .05), s * .38, s * (cx + .05), s * .47), fill=(255, 236, 150), outline=(200, 150, 50), width=w // 3)
+    # Корпус.
+    d.rounded_rectangle((s * .1, s * .5, s * .9, s * .88), s // 22, fill=body, outline=edge, width=w)
+    d.rectangle((s * .1, s * .5, s * .9, s * .56), fill=band, outline=edge, width=w // 2)
+    for x in (.2, .74):
+        d.rectangle((s * x, s * .5, s * (x + .07), s * .88), fill=band)
+    d.rounded_rectangle((s * .42, s * .52, s * .58, s * .7), s // 40, fill=band, outline=edge, width=w // 2)
+    d.ellipse((s * .47, s * .58, s * .53, s * .64), fill=edge)
+    # Искры над проёмом.
+    for x, y, r in ((.3, .2, .05), (.68, .12, .04), (.52, .05, .03), (.82, .3, .03)):
+        cx, cy, r = s * x, s * y, s * r
+        d.polygon([(cx, cy - r), (cx + r * .3, cy), (cx, cy + r), (cx - r * .3, cy)], fill=(255, 250, 220))
+        d.polygon([(cx - r, cy), (cx, cy - r * .3), (cx + r, cy), (cx, cy + r * .3)], fill=(255, 250, 220))
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def letters_icon(size=96):
+    """Вербовочный лист: свиток с сургучной печатью и лентой."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 28
+    ink, paper, roll = (90, 60, 34), (240, 222, 178), (214, 186, 132)
+    d.rectangle((s * .22, s * .16, s * .78, s * .82), fill=paper, outline=ink, width=w)
+    for y in (.12, .8):
+        d.rounded_rectangle((s * .16, s * y, s * .84, s * (y + .1)), s // 20, fill=roll, outline=ink, width=w)
+    for y in (.3, .4, .5):
+        d.line((s * .3, s * y, s * .7, s * y), fill=(150, 120, 80), width=w // 2)
+    # Лента и печать.
+    d.polygon([(s * .52, s * .66), (s * .6, s * .66), (s * .58, s * .94), (s * .54, s * .88), (s * .5, s * .94)], fill=(170, 40, 36))
+    d.polygon([(s * .62, s * .66), (s * .7, s * .66), (s * .72, s * .92), (s * .67, s * .87), (s * .63, s * .92)], fill=(150, 30, 30))
+    d.ellipse((s * .48, s * .54, s * .72, s * .78), fill=(190, 40, 36), outline=(110, 20, 20), width=w)
+    d.ellipse((s * .54, s * .6, s * .66, s * .72), outline=(240, 170, 150), width=w // 2)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+STATUS = {
+    "burn": (236, 110, 40),
+    "blind": (120, 96, 170),
+    "mark": (200, 50, 50),
+    "knocked": (226, 182, 60),
+    "regen": (70, 180, 90),
+    "empower": (214, 72, 48),
+    "fortify": (70, 130, 200),
+    "poison": (110, 190, 60),
+    "sunder": (150, 120, 100),
+    "taunt": (220, 60, 40),
+}
+
+
+def flame(d, s, cx, cy, h, outer, inner):
+    """Язык пламени: внешний и внутренний."""
+    for k, col in ((1.0, outer), (0.55, inner)):
+        hh, ww = h * k, h * k * .62
+        pts = [(cx, cy - hh * .55), (cx + ww * .5, cy + hh * .05), (cx + ww * .38, cy + hh * .4),
+               (cx, cy + hh * .5), (cx - ww * .38, cy + hh * .4), (cx - ww * .5, cy + hh * .05)]
+        d.polygon(pts, fill=col)
+
+
+def status_icon(kind, size=64):
+    """Значок статуса над полоской здоровья в бою: цветной кружок с рисунком."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 18
+    col = STATUS[kind]
+    dark = tuple(int(c * .45) for c in col)
+    d.ellipse((w // 2, w // 2, s - w // 2, s - w // 2), fill=dark, outline=(250, 236, 200), width=w)
+    white = (255, 250, 236)
+    if kind == "burn":
+        flame(d, s, s * .5, s * .52, s * .62, col, (255, 220, 110))
+    elif kind == "blind":
+        d.ellipse((s * .18, s * .34, s * .82, s * .66), fill=white)
+        d.ellipse((s * .4, s * .38, s * .6, s * .62), fill=col)
+        d.line((s * .22, s * .78, s * .78, s * .22), fill=(30, 20, 40), width=w * 2)
+        d.line((s * .22, s * .78, s * .78, s * .22), fill=white, width=w // 2)
+    elif kind == "mark":
+        for r, c in ((.32, white), (.22, col), (.12, white), (.05, col)):
+            d.ellipse((s * (.5 - r), s * (.5 - r), s * (.5 + r), s * (.5 + r)), fill=c)
+        for a, b in (((.5, .1), (.5, .26)), ((.5, .74), (.5, .9)), ((.1, .5), (.26, .5)), ((.74, .5), (.9, .5))):
+            d.line((s * a[0], s * a[1], s * b[0], s * b[1]), fill=white, width=w)
+    elif kind == "knocked":
+        # Звёздочки над головой: сбит с ног.
+        for x, y, r in ((.32, .4, .14), (.66, .36, .12), (.5, .66, .13)):
+            cx, cy, r = s * x, s * y, s * r
+            d.polygon([(cx, cy - r), (cx + r * .3, cy - r * .3), (cx + r, cy), (cx + r * .3, cy + r * .3),
+                       (cx, cy + r), (cx - r * .3, cy + r * .3), (cx - r, cy), (cx - r * .3, cy - r * .3)], fill=col, outline=white)
+    elif kind == "regen":
+        d.rectangle((s * .42, s * .2, s * .58, s * .8), fill=white)
+        d.rectangle((s * .2, s * .42, s * .8, s * .58), fill=white)
+        d.rectangle((s * .45, s * .24, s * .55, s * .76), fill=col)
+        d.rectangle((s * .24, s * .45, s * .76, s * .55), fill=col)
+    elif kind == "empower":
+        # Клинок остриём вверх и стрелка: бьёт сильнее.
+        d.polygon([(s * .42, s * .16), (s * .5, s * .1), (s * .58, s * .16), (s * .56, s * .62), (s * .44, s * .62)], fill=white)
+        d.rectangle((s * .32, s * .62, s * .68, s * .69), fill=(240, 196, 90))
+        d.rectangle((s * .46, s * .69, s * .54, s * .86), fill=(150, 96, 50))
+        d.polygon([(s * .7, s * .3), (s * .84, s * .48), (s * .76, s * .48), (s * .76, s * .62), (s * .64, s * .62), (s * .64, s * .48), (s * .56, s * .48)], fill=(255, 226, 100))
+    elif kind == "fortify":
+        # Щит: меньше урона.
+        pts = [(s * .5, s * .14), (s * .8, s * .26), (s * .76, s * .56), (s * .5, s * .86), (s * .24, s * .56), (s * .2, s * .26)]
+        d.polygon(pts, fill=white)
+        inner = [(s * .5, s * .24), (s * .7, s * .32), (s * .67, s * .54), (s * .5, s * .76), (s * .33, s * .54), (s * .3, s * .32)]
+        d.polygon(inner, fill=col)
+        d.line((s * .5, s * .26, s * .5, s * .74), fill=white, width=w)
+    elif kind == "poison":
+        # Капля яда с пузырьком.
+        d.polygon([(s * .5, s * .14), (s * .7, s * .48), (s * .3, s * .48)], fill=(190, 250, 120))
+        d.ellipse((s * .28, s * .36, s * .72, s * .82), fill=(190, 250, 120))
+        d.ellipse((s * .38, s * .52, s * .5, s * .64), fill=white)
+    elif kind == "sunder":
+        # Треснувший щит.
+        pts = [(s * .5, s * .16), (s * .78, s * .27), (s * .74, s * .56), (s * .5, s * .84), (s * .26, s * .56), (s * .22, s * .27)]
+        d.polygon(pts, fill=(220, 210, 195))
+        d.line([(s * .52, s * .16), (s * .44, s * .4), (s * .58, s * .52), (s * .46, s * .84)], fill=(40, 25, 20), width=w)
+    elif kind == "taunt":
+        # Знак вызова: восклицательный знак.
+        d.rounded_rectangle((s * .43, s * .16, s * .57, s * .62), s // 20, fill=white)
+        d.ellipse((s * .42, s * .68, s * .58, s * .84), fill=white)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def passive_icon(hero, element, kind, size=160):
+    """Кольцо пассивки в карточке героя: круг цвета стихии и рисунок пассивки в латунном кольце."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 22
+    el = ELEMENT[element]
+    deep = tuple(int(c * .35) for c in el)
+    d.ellipse((0, 0, s, s), fill=BRASS_DARK)
+    d.ellipse((w, w, s - w, s - w), fill=BRASS)
+    d.ellipse((w * 2, w * 2, s - w * 2, s - w * 2), fill=deep)
+    d.ellipse((s * .2, s * .2, s * .8, s * .8), fill=tuple(int(c * .6) for c in el))
+    white, dark = (255, 248, 230), (40, 28, 20)
+    if kind == "finisher":
+        # Клинок и молния: добивание.
+        d.polygon([(s * .3, s * .76), (s * .36, s * .8), (s * .76, s * .3), (s * .76, s * .2), (s * .66, s * .24)], fill=(225, 230, 240), outline=dark)
+        d.line((s * .3, s * .7, s * .4, s * .82), fill=BRASS, width=w)
+        d.polygon([(s * .56, s * .14), (s * .4, s * .46), (s * .52, s * .46), (s * .42, s * .74), (s * .66, s * .38), (s * .54, s * .38), (s * .64, s * .14)], fill=(255, 236, 120), outline=dark)
+    elif kind == "gunner":
+        # Пушка на лафете.
+        d.rounded_rectangle((s * .2, s * .38, s * .74, s * .56), s // 30, fill=(70, 72, 80), outline=dark, width=w // 2)
+        d.ellipse((s * .66, s * .36, s * .8, s * .58), fill=(50, 52, 58), outline=dark, width=w // 2)
+        d.ellipse((s * .3, s * .5, s * .5, s * .7), fill=(130, 84, 44), outline=dark, width=w // 2)
+        flame(d, s, s * .84, s * .3, s * .22, (255, 150, 50), (255, 230, 120))
+    elif kind == "shadow":
+        # Полумесяц и кинжал.
+        d.ellipse((s * .22, s * .2, s * .7, s * .68), fill=(220, 230, 250))
+        d.ellipse((s * .32, s * .16, s * .8, s * .64), fill=tuple(int(c * .6) for c in el))
+        d.polygon([(s * .5, s * .84), (s * .56, s * .84), (s * .62, s * .4), (s * .53, s * .3), (s * .46, s * .4)], fill=(225, 230, 240), outline=dark)
+        d.rectangle((s * .42, s * .66, s * .66, s * .7), fill=BRASS)
+    elif kind == "guardian":
+        # Сердце с крыльями: спасение.
+        for side in (-1, 1):
+            cx = s * (.5 + side * .26)
+            d.polygon([(s * .5, s * .5), (cx + side * s * .16, s * .3), (cx + side * s * .1, s * .5), (cx + side * s * .14, s * .56), (s * .5, s * .62)], fill=white, outline=dark)
+        d.ellipse((s * .34, s * .32, s * .52, s * .5), fill=(220, 60, 70))
+        d.ellipse((s * .48, s * .32, s * .66, s * .5), fill=(220, 60, 70))
+        d.polygon([(s * .35, s * .45), (s * .65, s * .45), (s * .5, s * .7)], fill=(220, 60, 70))
+    elif kind == "wind_reader":
+        # Роза ветров.
+        for (x, y) in ((.5, .16), (.84, .5), (.5, .84), (.16, .5)):
+            d.polygon([(s * x, s * y), (s * (.5 + (y - .5) * .25), s * (.5 - (x - .5) * .25)), (s * .5, s * .5), (s * (.5 - (y - .5) * .25), s * (.5 + (x - .5) * .25))], fill=white, outline=dark)
+        d.polygon([(s * .5, s * .16), (s * .56, s * .44), (s * .5, s * .5), (s * .44, s * .44)], fill=(220, 60, 60))
+        d.ellipse((s * .44, s * .44, s * .56, s * .56), fill=BRASS, outline=dark)
+    elif kind == "knockdown":
+        # Вихрь и звёздочки.
+        for i, r in enumerate((.3, .22, .14)):
+            d.arc((s * (.5 - r), s * (.46 - r), s * (.5 + r), s * (.46 + r)), 200 + i * 40, 520 + i * 40, fill=white, width=w)
+        for x, y in ((.3, .76), (.5, .82), (.7, .76)):
+            cx, cy, r = s * x, s * y, s * .06
+            d.polygon([(cx, cy - r), (cx + r * .35, cy), (cx, cy + r), (cx - r * .35, cy)], fill=(255, 226, 100))
+            d.polygon([(cx - r, cy), (cx, cy - r * .35), (cx + r, cy), (cx, cy + r * .35)], fill=(255, 226, 100))
+    elif kind == "thorns":
+        # Щит с шипами по краю.
+        for i in range(10):
+            a = i / 10 * 2 * np.pi
+            cx, cy = s * .5 + np.cos(a) * s * .3, s * .5 + np.sin(a) * s * .3
+            tip = (s * .5 + np.cos(a) * s * .4, s * .5 + np.sin(a) * s * .4)
+            side = (np.cos(a + np.pi / 2) * s * .05, np.sin(a + np.pi / 2) * s * .05)
+            d.polygon([tip, (cx + side[0], cy + side[1]), (cx - side[0], cy - side[1])], fill=white, outline=dark)
+        d.ellipse((s * .26, s * .26, s * .74, s * .74), fill=(90, 92, 100), outline=dark, width=w // 2)
+    elif kind == "rhythm":
+        # Барабан с палочками.
+        d.rectangle((s * .26, s * .4, s * .74, s * .7), fill=(170, 60, 50), outline=dark, width=w // 2)
+        d.ellipse((s * .26, s * .32, s * .74, s * .48), fill=(240, 226, 196), outline=dark, width=w // 2)
+        d.line((s * .3, s * .14, s * .5, s * .38), fill=BRASS, width=w)
+        d.line((s * .72, s * .16, s * .56, s * .38), fill=BRASS, width=w)
+    elif kind == "galvanic":
+        # Молния в кольце щита.
+        d.ellipse((s * .22, s * .22, s * .78, s * .78), outline=white, width=w)
+        d.polygon([(s * .56, s * .2), (s * .38, s * .52), (s * .5, s * .52), (s * .42, s * .8), (s * .64, s * .44), (s * .52, s * .44), (s * .62, s * .2)], fill=(255, 236, 120), outline=dark)
+    elif kind == "hearty":
+        # Миска похлёбки с паром.
+        for x in (.38, .5, .62):
+            d.arc((s * (x - .06), s * .14, s * (x + .06), s * .42), 100, 260, fill=white, width=w // 2)
+        d.chord((s * .2, s * .3, s * .8, s * .82), 0, 180, fill=(150, 96, 50), outline=dark, width=w // 2)
+        d.rectangle((s * .2, s * .54, s * .8, s * .57), fill=(240, 200, 120))
+    elif kind == "venom":
+        # Клинок и капля яда.
+        d.polygon([(s * .3, s * .76), (s * .36, s * .8), (s * .72, s * .3), (s * .72, s * .2), (s * .62, s * .24)], fill=(225, 230, 240), outline=dark)
+        d.ellipse((s * .52, s * .5, s * .72, s * .74), fill=(150, 230, 80), outline=dark)
+        d.polygon([(s * .62, s * .4), (s * .7, s * .56), (s * .54, s * .56)], fill=(150, 230, 80))
+    elif kind == "breaker":
+        # Расколотый щит и гарпун.
+        pts = [(s * .42, s * .2), (s * .7, s * .3), (s * .66, s * .58), (s * .42, s * .8), (s * .2, s * .58), (s * .16, s * .3)]
+        d.polygon(pts, fill=(200, 205, 215), outline=dark)
+        d.line([(s * .44, s * .2), (s * .36, s * .46), (s * .48, s * .56), (s * .4, s * .8)], fill=dark, width=w)
+        d.line((s * .48, s * .6, s * .84, s * .22), fill=(150, 100, 50), width=w)
+        d.polygon([(s * .84, s * .16), (s * .9, s * .3), (s * .76, s * .24)], fill=white, outline=dark)
+    elif kind == "last_stand":
+        # Сердце-щит: держится раненым.
+        pts = [(s * .5, s * .18), (s * .78, s * .28), (s * .74, s * .58), (s * .5, s * .84), (s * .26, s * .58), (s * .22, s * .28)]
+        d.polygon(pts, fill=(120, 140, 200), outline=dark)
+        d.rectangle((s * .45, s * .32, s * .55, s * .62), fill=(240, 80, 70))
+        d.rectangle((s * .34, s * .42, s * .66, s * .52), fill=(240, 80, 70))
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def placeholder_figure(element, letter, h=600):
+    """Временная фигура героя без рисунка: тёмный силуэт с каймой цвета стихии и буквой имени."""
+    w = int(h * 0.46)
+    k = 2
+    W, H = w * k, h * k
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    col = ELEMENT[element]
+    body = (38, 34, 52)
+    edge = max(6, W // 40)
+
+    def shape(fill, grow):
+        g = grow
+        d.ellipse((W * .32 - g, H * .02 - g, W * .68 + g, H * .17 + g), fill=fill)
+        d.rectangle((W * .44 - g, H * .15, W * .56 + g, H * .2), fill=fill)
+        d.polygon([(W * .14 - g, H * .2 - g), (W * .86 + g, H * .2 - g), (W * .76 + g, H * .56), (W * .24 - g, H * .56)], fill=fill)
+        d.polygon([(W * .14 - g, H * .2 - g), (W * .02 - g, H * .5), (W * .12 + g, H * .52), (W * .24 + g, H * .28)], fill=fill)
+        d.polygon([(W * .86 + g, H * .2 - g), (W * .98 + g, H * .5), (W * .88 - g, H * .52), (W * .76 - g, H * .28)], fill=fill)
+        d.polygon([(W * .24 - g, H * .55), (W * .49 + g, H * .55), (W * .46 + g, H * .99 + g), (W * .26 - g, H * .99 + g)], fill=fill)
+        d.polygon([(W * .51 - g, H * .55), (W * .76 + g, H * .55), (W * .74 + g, H * .99 + g), (W * .54 - g, H * .99 + g)], fill=fill)
+
+    shape(col, edge)
+    shape(body, 0)
+    font = ImageFont.truetype(FONT, int(W * 0.34))
+    d.text((W * .5, H * .36), letter, font=font, fill=col, anchor="mm")
+    return im.resize((w, h), Image.LANCZOS)
+
+
+def placeholder_card(element, letter, w=200, h=244):
+    """Карточка героя в бою без рисунка: бюст силуэта на фоне цвета стихии."""
+    fig = placeholder_figure(element, letter, h=int(h * 2.1))
+    bust = fig.crop((0, 0, fig.width, int(fig.height * 0.5)))
+    bust = bust.resize((int(bust.width * w * 0.95 / bust.width), int(bust.height * w * 0.95 / bust.width)), Image.LANCZOS)
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    im.alpha_composite(bust, ((w - bust.width) // 2, h - bust.height))
+    return im
+
+
+def element_icon(element, size=96):
+    """Значок стихии: знак стихии на круге её цвета в латунном кольце (пустые места корма в слиянии)."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 22
+    col = ELEMENT[element]
+    d.ellipse((0, 0, s, s), fill=BRASS_DARK)
+    d.ellipse((w, w, s - w, s - w), fill=BRASS)
+    d.ellipse((w * 2, w * 2, s - w * 2, s - w * 2), fill=tuple(int(c * .4) for c in col))
+    white = (255, 248, 230)
+    if element == "wind":
+        # Три завитка ветра.
+        for y, x0, x1 in ((.34, .2, .72), (.5, .16, .84), (.66, .24, .66)):
+            d.line((s * x0, s * y, s * x1, s * y), fill=col, width=w * 2)
+            r = s * .07
+            d.arc((s * x1 - r, s * y - r * 2, s * x1 + r, s * y), 270, 180, fill=col, width=w * 2)
+    elif element == "lightning":
+        d.polygon([(s * .58, s * .12), (s * .3, s * .54), (s * .48, s * .54), (s * .4, s * .88),
+                   (s * .72, s * .42), (s * .54, s * .42), (s * .66, s * .12)], fill=col, outline=white)
+    elif element == "powder":
+        # Бомба с запалом (пламя — значок горения, меч — класса «урон»: их не повторяем).
+        d.ellipse((s * .24, s * .32, s * .7, s * .78), fill=col, outline=white, width=w // 2)
+        d.ellipse((s * .33, s * .42, s * .43, s * .52), fill=(255, 220, 170))
+        d.rectangle((s * .52, s * .26, s * .62, s * .36), fill=(120, 80, 50))
+        d.line((s * .57, s * .26, s * .66, s * .16), fill=(200, 170, 120), width=w)
+        for a in range(0, 360, 45):
+            r = np.radians(a)
+            d.line((s * .7, s * .13, s * .7 + np.cos(r) * s * .07, s * .13 + np.sin(r) * s * .07), fill=(255, 226, 120), width=w // 2)
+    elif element == "steel":
+        # Шестерня (меч — уже значок класса «урон»).
+        cx, cy, ro, ri = s * .5, s * .5, s * .32, s * .24
+        pts = []
+        for i in range(16):
+            a = i * np.pi / 8 + np.pi / 16
+            r = ro if i % 2 == 0 else ri
+            for da in (-np.pi / 24, np.pi / 24):
+                pts.append((cx + np.cos(a + da) * r, cy + np.sin(a + da) * r))
+        d.polygon(pts, fill=col, outline=white)
+        d.ellipse((cx - s * .1, cy - s * .1, cx + s * .1, cy + s * .1), fill=tuple(int(c * .4) for c in col))
+    elif element == "mist":
+        for x, y, r in ((.36, .5, .16), (.56, .44, .2), (.68, .54, .13)):
+            d.ellipse((s * (x - r), s * (y - r), s * (x + r), s * (y + r)), fill=col)
+        d.rectangle((s * .22, s * .54, s * .8, s * .64), fill=col)
+        for y, x0, x1 in ((.74, .26, .62), (.82, .38, .76)):
+            d.line((s * x0, s * y, s * x1, s * y), fill=col, width=w)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def stats_icon(size=96):
+    """Кнопка итогов боя: три столбика — урон, лечение, принятое — на латунном круге."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 22
+    d.ellipse((0, 0, s, s), fill=BRASS_DARK)
+    d.ellipse((w, w, s - w, s - w), fill=BRASS)
+    d.ellipse((w * 2, w * 2, s - w * 2, s - w * 2), fill=WOOD_DARK)
+    for x, h, col in ((.3, .44, (226, 84, 60)), (.5, .3, (90, 200, 110)), (.7, .38, (90, 150, 230))):
+        d.rounded_rectangle((s * (x - .07), s * (.74 - h), s * (x + .07), s * .74), s // 40, fill=col)
+    d.line((s * .2, s * .76, s * .8, s * .76), fill=PARCHMENT, width=w)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def bond_icon(full, size=64):
+    """Сработанность боевых товарищей: два сцепленных звена; пустое — тёмные звенья."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 9
+    col, rim = ((240, 190, 80), (120, 82, 28)) if full else ((90, 76, 64), (200, 180, 150))
+    for box in ((s * .06, s * .26, s * .62, s * .74), (s * .38, s * .26, s * .94, s * .74)):
+        d.rounded_rectangle(box, s // 4, outline=rim, width=w + s // 30)
+        d.rounded_rectangle(box, s // 4, outline=col, width=w)
+    # Правое звено поверх левого сверху — сцепка.
+    d.arc((s * .06, s * .26, s * .62, s * .74), 300, 360, fill=col, width=w)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def energy_icon(size=96):
+    """Энергия ульты: молния на голубом круге (как полоса энергии в бою)."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse((0, 0, s, s), fill=(30, 70, 120), outline=(150, 220, 255), width=s // 18)
+    d.polygon([(s * .58, s * .12), (s * .3, s * .54), (s * .48, s * .54), (s * .4, s * .88),
+               (s * .72, s * .42), (s * .54, s * .42), (s * .66, s * .12)], fill=(150, 230, 255))
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def talk_icon(size=96):
+    """Разговор товарищей: облачко речи с тремя точками."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((s * .08, s * .14, s * .92, s * .7), s // 8, fill=PARCHMENT, outline=INK, width=s // 30)
+    d.polygon([(s * .26, s * .66), (s * .44, s * .66), (s * .22, s * .9)], fill=PARCHMENT)
+    d.line((s * .26, s * .7, s * .22, s * .9), fill=INK, width=s // 30)
+    d.line((s * .44, s * .7, s * .22, s * .9), fill=INK, width=s // 30)
+    for x in (.32, .5, .68):
+        d.ellipse((s * (x - .06), s * .36, s * (x + .06), s * .48), fill=INK)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def lock_icon(size=96):
+    """Замок закрытой каюты."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 14
+    d.arc((s * .28, s * .1, s * .72, s * .6), 180, 360, fill=(200, 200, 210), width=w)
+    d.line((s * .28 + w / 2, s * .35, s * .28 + w / 2, s * .48), fill=(200, 200, 210), width=w)
+    d.line((s * .72 - w / 2, s * .35, s * .72 - w / 2, s * .48), fill=(200, 200, 210), width=w)
+    d.rounded_rectangle((s * .18, s * .44, s * .82, s * .9), s // 14, fill=BRASS, outline=BRASS_DARK, width=s // 40)
+    d.ellipse((s * .44, s * .56, s * .56, s * .68), fill=WOOD_DARK)
+    d.rectangle((s * .475, s * .64, s * .525, s * .78), fill=WOOD_DARK)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def goal_icon(kind, size=96):
+    """Цели звёзд этапа: флаг — победа, трое бойцов — без павших, песочные часы — до хода N."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 22
+    d.ellipse((0, 0, s, s), fill=BRASS_DARK)
+    d.ellipse((w, w, s - w, s - w), fill=BRASS)
+    d.ellipse((w * 2, w * 2, s - w * 2, s - w * 2), fill=WOOD_DARK)
+    light = (250, 236, 200)
+    if kind == "win":
+        d.rectangle((s * .3, s * .2, s * .35, s * .82), fill=light)
+        d.polygon([(s * .35, s * .22), (s * .74, s * .32), (s * .35, s * .5)], fill=(220, 70, 60))
+    elif kind == "alive":
+        green = (110, 210, 120)
+        for x, y, r in ((.3, .42, .1), (.7, .42, .1), (.5, .36, .12)):
+            d.ellipse((s * (x - r), s * (y - r), s * (x + r), s * (y + r)), fill=green)
+        for x, y, r in ((.3, .7, .16), (.7, .7, .16), (.5, .66, .19)):
+            d.pieslice((s * (x - r), s * (y - r * .8), s * (x + r), s * (y + r * 1.2)), 180, 360, fill=green)
+        d.line((s * .2, s * .76, s * .8, s * .76), fill=green, width=w // 2)
+    elif kind == "squad":
+        # Один боец: «не больше N героев в отряде».
+        green = (110, 210, 120)
+        d.ellipse((s * .38, s * .22, s * .62, s * .46), fill=green)
+        d.pieslice((s * .26, s * .48, s * .74, s * .96), 180, 360, fill=green)
+    elif kind == "turns":
+        d.polygon([(s * .3, s * .2), (s * .7, s * .2), (s * .52, s * .5), (s * .7, s * .8), (s * .3, s * .8), (s * .48, s * .5)], fill=light)
+        d.polygon([(s * .38, s * .3), (s * .62, s * .3), (s * .5, s * .45)], fill=(230, 190, 90))
+        d.polygon([(s * .5, s * .58), (s * .64, s * .76), (s * .36, s * .76)], fill=(230, 190, 90))
+        d.rectangle((s * .26, s * .16, s * .74, s * .22), fill=(150, 100, 50))
+        d.rectangle((s * .26, s * .78, s * .74, s * .84), fill=(150, 100, 50))
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def no_icon(size=96):
+    """Запрет поверх значка класса: красное кольцо с косой чертой."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 11
+    d.ellipse((w, w, s - w, s - w), outline=(220, 50, 40), width=w)
+    d.line((s * .27, s * .27, s * .73, s * .73), fill=(220, 50, 40), width=w)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def tinted_enemies():
+    """Медальоны врагов на рисунке прежних (`tint` в data/animated.json): готовый медальон
+    исходного врага, перекрашенный внутри кольца. `python3 tools/make_ui.py tinted`."""
+    anim = json.load(open("data/animated.json"))
+    for unit, art in anim.items():
+        if "tint" not in art:
+            continue
+        base = Path(art["sheet"]).stem
+        im = Image.open(OUT / f"unit_{base}.png").convert("RGBA")
+        a = np.asarray(im).astype(float)
+        h, w = a.shape[:2]
+        yy, xx = np.mgrid[0:h, 0:w]
+        inner = (np.hypot(xx - w / 2, yy - h / 2) / (w / 2) < 0.86)[:, :, None]
+        a[:, :, :3] = np.where(inner, a[:, :, :3] * np.array(art["tint"])[None, None, :], a[:, :, :3])
+        Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA").save(OUT / f"unit_{unit}.png")
+        print("  ", f"unit_{unit}.png")
+
+
+def symbol_icons():
+    """Значки стихий, итогов боя и кают: `python3 tools/make_ui.py symbols`."""
+    for element in ELEMENT:
+        save(f"element_{element}.png", element_icon(element))
+    save("icon_stats.png", stats_icon())
+    save("bond.png", bond_icon(True))
+    save("bond_empty.png", bond_icon(False))
+    save("icon_energy.png", energy_icon())
+    save("icon_talk.png", talk_icon())
+    save("icon_lock.png", lock_icon())
+    for kind in ("win", "alive", "turns", "squad"):
+        save(f"goal_{kind}.png", goal_icon(kind))
+    save("goal_no.png", no_icon())
+
+
+def placeholder_skill(element, slot, size=128):
+    """Значок умения без рисунка: круг стихии в латунном кольце, знак — по месту (удар, умение, ульта)."""
+    s = size * 4
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = s // 22
+    col = ELEMENT[element]
+    d.ellipse((0, 0, s, s), fill=BRASS_DARK)
+    d.ellipse((w, w, s - w, s - w), fill=BRASS)
+    d.ellipse((w * 2, w * 2, s - w * 2, s - w * 2), fill=tuple(int(c * .55) for c in col))
+    white = (255, 248, 230)
+    if slot == 0:
+        d.polygon([(s * .3, s * .74), (s * .36, s * .8), (s * .74, s * .32), (s * .74, s * .22), (s * .64, s * .26)], fill=white)
+    elif slot == 1:
+        pts = []
+        for i in range(10):
+            a = -np.pi / 2 + i * np.pi / 5
+            r = s * (.3 if i % 2 == 0 else .13)
+            pts.append((s * .5 + np.cos(a) * r, s * .5 + np.sin(a) * r))
+        d.polygon(pts, fill=white)
+    else:
+        for i in range(12):
+            a = i * np.pi / 6
+            d.line((s * .5 + np.cos(a) * s * .12, s * .5 + np.sin(a) * s * .12, s * .5 + np.cos(a) * s * .32, s * .5 + np.sin(a) * s * .32), fill=white, width=w)
+        d.ellipse((s * .38, s * .38, s * .62, s * .62), fill=white)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def placeholders():
+    """Заглушки героев без рисунка: `python3 tools/make_ui.py placeholders`. Рисованные не трогает."""
+    anim = json.load(open("data/animated.json"))
+    for h in json.load(open("data/heroes.json")):
+        hid = h["id"]
+        if hid in anim:
+            continue
+        letter = h["name"][0]
+        save(f"hero_{hid}.png", medallion(hid, h["element"], "HERO", h["name"], anim))
+        save(f"full_{hid}.png", placeholder_figure(h["element"], letter))
+        save(f"battle/card_{hid}.png", placeholder_card(h["element"], letter))
+        for slot in range(3):
+            save(f"skill_{hid}_{slot}.png", placeholder_skill(h["element"], slot))
+
+
+def passive_icons():
+    """Значки статусов и пассивок героев: `python3 tools/make_ui.py passives`."""
+    for kind in STATUS:
+        save(f"status_{kind}.png", status_icon(kind))
+    for h in json.load(open("data/heroes.json")):
+        if "passive" in h:
+            save(f"passive_{h['id']}.png", passive_icon(h["id"], h["element"], h["passive"]["type"]))
+
+
+def loot_icons():
+    """Сундуки, слоты снаряжения, классы и Склад: `python3 tools/make_ui.py loot`."""
+    for kind in CHESTS:
+        save(f"icon_chest_{kind}.png", chest_icon(kind, 160))
+        save(f"icon_chest_{kind}_open.png", chest_open_icon(kind, 160))
+    save("icon_letters.png", letters_icon())
+    for kind in ("gear_weapon", "gear_coat", "gear_boots", "gear_charm"):
+        save(f"icon_{kind}.png", gear_icon(kind))
+    for kind in ("tank", "damage", "support"):
+        save(f"class_{kind}.png", gear_icon(f"class_{kind}"))
+    save("icon_hold.png", gear_icon("icon_hold"))
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     save("card.png", parchment())
@@ -535,4 +1208,23 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["passives"]:
+        OUT.mkdir(parents=True, exist_ok=True)
+        passive_icons()
+    elif sys.argv[1:] == ["placeholders"]:
+        OUT.mkdir(parents=True, exist_ok=True)
+        placeholders()
+        passive_icons()
+    elif sys.argv[1:] == ["tinted"]:
+        tinted_enemies()
+    elif sys.argv[1:] == ["symbols"]:
+        OUT.mkdir(parents=True, exist_ok=True)
+        symbol_icons()
+    elif sys.argv[1:] == ["loot"]:
+        OUT.mkdir(parents=True, exist_ok=True)
+        loot_icons()
+    else:
+        main()
+        loot_icons()
+        passive_icons()
+        symbol_icons()

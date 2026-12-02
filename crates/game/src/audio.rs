@@ -170,8 +170,8 @@ fn battle_sounds(
                     sfx.write(Sfx(["hit_1", "hit_2", "hit_3"][*next_hit]));
                 }
             }
-            Event::Healed { .. } => {
-                if now - *last_heal >= data.heal_gap {
+            Event::Healed { amount, .. } => {
+                if *amount > 0 && now - *last_heal >= data.heal_gap {
                     *last_heal = now;
                     sfx.write(Sfx("heal"));
                 }
@@ -192,7 +192,28 @@ fn battle_sounds(
                     Outcome::Defeat => "defeat",
                 }));
             }
-            Event::TurnStarted { .. } | Event::Advanced { .. } | Event::Delayed { .. } => {}
+            Event::Burned { .. } | Event::Poisoned { .. } => {
+                if now - *last_hit >= data.hit_gap {
+                    *last_hit = now;
+                    sfx.write(Sfx("hit_1"));
+                }
+            }
+            // Уклонение — свист мимо; «Не сегодня» — звон спасения.
+            Event::Dodged { .. } => {
+                sfx.write(Sfx("flip"));
+            }
+            // Боевой товарищ откликнулся на ульту.
+            Event::Assist { .. } => {
+                sfx.write(Sfx("coin"));
+            }
+            Event::Saved { .. } | Event::Revived { .. } => {
+                sfx.write(Sfx("levelup"));
+            }
+            Event::TurnStarted { .. }
+            | Event::Advanced { .. }
+            | Event::Delayed { .. }
+            | Event::StatusApplied { .. }
+            | Event::StatusEnded { .. } => {}
         }
     }
 }

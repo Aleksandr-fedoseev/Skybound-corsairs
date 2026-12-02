@@ -1,5 +1,5 @@
 {
-  "arrivals": { "lira": 2, "sora": 4, "tess": 6 },
+  "arrivals": { "drake": 1, "lira": 2, "iva": 3, "sora": 4, "vik": 5, "tess": 6, "yuna": 7 },
   "start_team": [
     "borg",
     "ren",
@@ -84,6 +84,7 @@
   "ult_boost": 1.2,
   "skill_cut_from_star": 5,
   "skill_min_cooldown": 2,
+  "passive_boost": [[3, 1.25], [5, 1.5]],
   "skills": {
     "bonus_per_level": [
       0.06,

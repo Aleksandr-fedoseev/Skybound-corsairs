@@ -26,6 +26,7 @@ pub struct ActivitiesPage(pub Option<Page>);
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     Event,
+    Boss,
     Abyss,
     Ruins,
     Arena,
@@ -132,6 +133,8 @@ impl AbyssData {
             charged: false,
             boost: Default::default(),
             wind: None,
+            enemy_hp: 1.0,
+            turn_limit: None,
         }
     }
 }
@@ -189,7 +192,11 @@ struct View<'w> {
     ship: Res<'w, Ship>,
     ship_data: Res<'w, ShipData>,
     event_data: Res<'w, crate::events::EventData>,
-    storm: Res<'w, crate::events::StormEvent>,
+    boss: (
+        Res<'w, crate::boss::BossData>,
+        Res<'w, crate::boss::WeeklyBoss>,
+    ),
+    weekly: Res<'w, crate::weekly::WeeklyRules>,
     scroll: Res<'w, ScrollY>,
     week_events: Res<'w, crate::events::WeekEvents>,
     profile: Res<'w, crate::menu::Profile>,
@@ -298,6 +305,7 @@ fn build(commands: &mut Commands, view: &View) {
             let title = match view.page.0 {
                 None => "Активности".to_string(),
                 Some(Page::Event) => view.event_data.current_name().to_string(),
+                Some(Page::Boss) => view.boss.0.name.clone(),
                 Some(Page::Abyss) => "Бездна облаков".to_string(),
                 Some(Page::Ruins) => view.ruins.0.name.clone(),
                 Some(Page::Arena) => view.arena.0.name.clone(),
@@ -307,6 +315,7 @@ fn build(commands: &mut Commands, view: &View) {
             if let Some(page) = view.page.0 {
                 let id = match page {
                     Page::Event => view.event_data.current(),
+                    Page::Boss => "boss",
                     Page::Abyss => "abyss",
                     Page::Ruins => "ruins",
                     Page::Arena => "arena",
@@ -347,6 +356,13 @@ fn hub(root: &mut ChildSpawnerCommands, view: &View, floor: u32, boats: u32) {
                 crate::events::days_left(crate::events::week_left())
             ),
             Page::Event,
+        ),
+        (
+            "boss",
+            view.boss.0.name.clone(),
+            "Каждую неделю — новый босс, урон копится за неделю".to_string(),
+            crate::boss::status(&view.boss.0, &view.boss.1),
+            Page::Boss,
         ),
         (
             "abyss",
@@ -578,19 +594,26 @@ fn section_page(root: &mut ChildSpawnerCommands, view: &View, page: Page, floor:
                 &view.assets,
                 fonts,
                 &view.event_data,
-                &view.storm,
                 &view.week_events,
                 &view.profile,
                 &owned,
                 (view.progress.cleared, &view.roster.team),
             );
         }
-        Page::Abyss => abyss_card(col, &view.assets, fonts, data, floor),
+        Page::Boss => crate::boss::card(
+            col,
+            &view.assets,
+            fonts,
+            (&view.boss.0, &view.boss.1),
+            &screen.data,
+            &view.progress,
+        ),
+        Page::Abyss => abyss_card(col, &view.assets, fonts, (data, &view.weekly), floor),
         Page::Ruins => crate::ruins::section(
             col,
             &view.assets,
             fonts,
-            &view.ruins.0,
+            (&view.ruins.0, view.weekly.chip(crate::weekly::Mode::Ruins)),
             &view.ruins.1,
             screen,
             view.progress.cleared,
@@ -627,18 +650,18 @@ fn abyss_card(
     col: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
-    data: &AbyssData,
+    (data, weekly): (&AbyssData, &crate::weekly::WeeklyRules),
     floor: u32,
 ) {
     let ids: Vec<String> = data.enemies(floor).into_iter().map(|(id, _)| id).collect();
-    let mut chips = Vec::new();
+    let mut chips = vec![weekly.chip(crate::weekly::Mode::Abyss)];
     if data.is_boss(floor) {
         chips.push(("БОСС".to_string(), Color::srgb(0.62, 0.2, 0.16)));
     }
     style::banner(col, assets, fonts, "abyss", format!("Этаж {floor}"), &chips);
     tile(col).with_children(|card| {
         crate::map::enemies_row(card, assets, fonts, &ids, None, PARCHMENT);
-        style::reward_row(card, assets, fonts, "за этаж", &floor_items(data, floor));
+        style::reward_row(card, assets, fonts, "", &floor_items(data, floor));
         let mut go = card.spawn((
             Node {
                 height: px(54),
@@ -655,11 +678,14 @@ fn abyss_card(
         go.observe(
             move |_: On<PointerClick>,
                   data: Res<AbyssData>,
+                  weekly: Res<crate::weekly::WeeklyRules>,
                   mut voyage: ResMut<Voyage>,
                   mut requests: MessageWriter<VoyageRequest>| {
+                let mut fight = data.fight(floor);
+                weekly.apply(crate::weekly::Mode::Abyss, &mut fight);
                 *voyage = Voyage {
                     stage: None,
-                    custom: Some(data.fight(floor)),
+                    custom: Some(fight),
                     from: Screen::Activities,
                 };
                 requests.write(VoyageRequest);

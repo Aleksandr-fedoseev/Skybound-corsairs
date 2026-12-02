@@ -140,6 +140,8 @@ impl BlockadeData {
             charged: true,
             boost,
             wind: w.wind,
+            enemy_hp: 1.0,
+            turn_limit: None,
         }
     }
 

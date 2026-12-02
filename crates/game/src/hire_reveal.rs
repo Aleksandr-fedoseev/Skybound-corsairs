@@ -41,8 +41,10 @@ const RAYS_TURN: f32 = 0.03;
 pub struct Pulled {
     /// Герой копии; у добычи из сундука пусто.
     pub id: String,
-    /// Эта копия добрала героя до следующей звезды.
+    /// Эта копия добрала героя до следующей звезды (или герой новый — тоже золотом).
     pub star: bool,
+    /// Герой, которого раньше не было в команде.
+    pub new: bool,
     /// Ресурсы из сундука вместо копии.
     pub loot: Option<crate::events::Bundle>,
 }
@@ -558,6 +560,14 @@ fn showcase(
         Pickable::IGNORE,
     ))
     .with_children(|info| {
+        if p.new {
+            info.spawn((
+                Text::new("НОВЫЙ ГЕРОЙ!"),
+                fonts.display(26.0),
+                TextColor(GOLD),
+                TextShadow::default(),
+            ));
+        }
         info.spawn((
             Text::new(hero.name.clone()),
             fonts.display(46.0),
@@ -596,9 +606,12 @@ fn summary(
     data: &GameData,
     list: &[Pulled],
 ) {
-    let any_star = list.iter().any(|p| p.star);
+    let any_star = list.iter().any(|p| p.star && !p.new);
+    let any_new = list.iter().any(|p| p.new);
     root.spawn((
-        Text::new(if any_star {
+        Text::new(if any_new {
+            "Новый герой в команде!"
+        } else if any_star {
             "Звезда ждёт слияния!"
         } else {
             "Итоги найма"

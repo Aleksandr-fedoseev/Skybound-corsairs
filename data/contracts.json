@@ -50,6 +50,9 @@
   ],
   "all_done": {
     "doubloons": 50,
-    "supplies": 30
+    "supplies": 30,
+    "chest": {
+      "kind": "contracts"
+    }
   }
 }

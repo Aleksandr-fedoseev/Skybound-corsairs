@@ -33,6 +33,10 @@ pub struct CustomFight {
     pub boost: Boost,
     /// Ветер боя.
     pub wind: Option<battle_core::Element>,
+    /// Во сколько раз больше здоровья у врагов (босс недели; 1 — как обычно).
+    pub enemy_hp: f32,
+    /// Бой не дольше стольких ходов (босс недели).
+    pub turn_limit: Option<u32>,
 }
 
 /// Усиления героев: доли прибавки к здоровью, атаке, скорости, лечению, урону умений и залпу.
@@ -61,14 +65,14 @@ impl Boost {
         ];
         for ability in abilities.into_iter().flatten() {
             for e in &mut ability.effects {
-                if let battle_core::Effect::Heal { percent } = &mut e.effect {
+                if let Some(percent) = e.effect.heal_mut() {
                     *percent *= heal;
                 }
             }
         }
         if let Some(skill) = unit.skill.as_mut() {
             for e in &mut skill.effects {
-                if let battle_core::Effect::Damage { multiplier } = &mut e.effect {
+                if let Some(multiplier) = e.effect.damage_mut() {
                     *multiplier *= 1.0 + self.skill;
                 }
             }
@@ -82,8 +86,8 @@ pub enum FightKind {
     Convoy,
     /// Этаж Бездны облаков.
     Abyss(u32),
-    /// Буревая тварь ивента «Буря»: счёт — урон.
-    Storm,
+    /// Босс недели: счёт — урон.
+    Boss,
     /// Этап трассы «Небесной регаты».
     Regatta(usize),
     /// Волна «Имперской блокады».
@@ -174,18 +178,26 @@ pub struct BattleScreen {
     pub custom: Option<CustomFight>,
     /// Отряд: герои, уровни и звёзды (собирается на экране «Экипаж»).
     pub team: Vec<crate::crew::Member>,
+    /// Боевые товарищи отряда (соседи по каюте): ульта одного зовёт другого.
+    pub bonds: Vec<battle_core::Bond>,
     /// Правила звёзд — чтобы собрать бойцов с бонусами звёзд.
     pub crew: crate::crew::CrewData,
+    /// Построение отряда: сколько первых мест — фронт.
+    pub front: usize,
     /// Прибавка к уровню всех героев в тестовой сцене (клавиши [ и ]).
     pub gym_bonus: u32,
     /// Сила залпа: от уровня Пушечной палубы.
     pub broadside_power: u32,
     pub seed: u64,
     pub battle: Battle,
+    /// Итоги боя по бойцам: урон, лечение, принятое — по уже показанным событиям.
+    pub stats: battle_core::BattleStats,
     /// Здоровье, которое сейчас видит игрок.
     pub shown_hp: Vec<u32>,
     /// Щит, который сейчас видит игрок (серым на полоске здоровья, цепи на бойце).
     pub shown_shield: Vec<u32>,
+    /// Статусы на бойцах, как их видит игрок (значки над полоской здоровья).
+    pub shown_status: Vec<Vec<battle_core::StatusKind>>,
     pub shown_current: Option<UnitId>,
     pub shown_outcome: Option<Outcome>,
     /// Ветер боя, который видит игрок (меняется событием `WindChanged`).
@@ -200,6 +212,8 @@ pub struct BattleScreen {
     pub loading: bool,
     /// АВТО: ульты нажимаются сами. Без него ульты — только по тапу игрока.
     pub auto: bool,
+    /// Первый бой игры: автобой выключен, готовую ульту подсвечивает подсказка (`tutorial.rs`).
+    pub tutorial: bool,
     /// Экран надо собрать заново (новый бой с другим составом).
     pub rebuild: bool,
     /// Темп умения, которое сейчас показывается (свой эффект — свои паузы между попаданиями).
@@ -218,7 +232,17 @@ impl BattleScreen {
         crew: crate::crew::CrewData,
     ) -> Self {
         let seed = random_seed();
-        let battle = new_battle(&data, &crew, 0, None, &team, 0, BASE_BROADSIDE, seed);
+        let front = battle_core::FRONT_SLOTS;
+        let battle = new_battle(
+            &data,
+            &crew,
+            0,
+            None,
+            (&team, front, &[]),
+            0,
+            BASE_BROADSIDE,
+            seed,
+        );
         let mut screen = Self {
             data,
             look,
@@ -227,13 +251,17 @@ impl BattleScreen {
             stage: 0,
             custom: None,
             team,
+            bonds: Vec::new(),
             crew,
+            front,
             gym_bonus: 0,
             broadside_power: BASE_BROADSIDE,
             seed,
+            stats: battle_core::BattleStats::new(&battle),
             battle,
             shown_hp: Vec::new(),
             shown_shield: Vec::new(),
+            shown_status: Vec::new(),
             shown_current: None,
             shown_outcome: None,
             shown_wind: None,
@@ -244,12 +272,18 @@ impl BattleScreen {
             paused: false,
             loading: false,
             auto: true,
+            tutorial: false,
             rebuild: true,
             spell: None,
             notice: None,
         };
         screen.reset_view();
         screen
+    }
+
+    /// У бойца есть боевой товарищ в этом бою.
+    pub fn battle_bonded(&self, id: UnitId) -> bool {
+        self.bonds.iter().any(|b| b.a == id || b.b == id)
     }
 
     pub fn stage_id(&self) -> &str {
@@ -283,11 +317,15 @@ impl BattleScreen {
             &self.crew,
             self.stage,
             self.custom.as_ref(),
-            &self.team,
+            (&self.team, self.front, &self.bonds),
             self.gym_bonus,
             self.broadside_power,
             self.seed,
         );
+        // Обучение: у первого героя ульта готова сразу — подсказка зовёт нажать.
+        if self.tutorial && !self.team.is_empty() {
+            self.battle.fill_energy(UnitId(0));
+        }
         self.reset_view();
     }
 
@@ -299,11 +337,18 @@ impl BattleScreen {
     fn reset_view(&mut self) {
         self.shown_hp = self.battle.units().iter().map(|u| u.hp).collect();
         self.shown_shield = self.battle.units().iter().map(|u| u.shield).collect();
+        self.shown_status = self
+            .battle
+            .units()
+            .iter()
+            .map(|u| u.statuses.iter().map(|s| s.kind).collect())
+            .collect();
         self.shown_current = self.battle.current();
         self.shown_outcome = None;
         self.shown_wind = self.battle.wind();
         self.shown_charging = None;
         self.queue.clear();
+        self.stats = battle_core::BattleStats::new(&self.battle);
         self.spell = None;
         self.wait = self.look.step_pause;
         self.rebuild = true;
@@ -351,16 +396,25 @@ impl BattleScreen {
                     }
             }
             Event::Healed { .. }
+            | Event::Burned { .. }
+            | Event::Poisoned { .. }
+            | Event::Dodged { .. }
+            | Event::Assist { .. }
+            | Event::StatusApplied { .. }
             | Event::Advanced { .. }
             | Event::Delayed { .. }
             | Event::Shielded { .. }
             | Event::ShieldBroken { .. } => look.hit_gap,
-            Event::Defeated { .. } => look.defeat_pause,
+            Event::Defeated { .. } | Event::Saved { .. } | Event::Revived { .. } => {
+                look.defeat_pause
+            }
             Event::WindChanged { .. } => look.broadside_windup,
             // Замах — пауза подольше: игрок успевает понять, что пора жать ульты.
             Event::Charging { .. } => look.broadside_windup * 1.5,
             Event::ChargeBroken { .. } => look.defeat_pause,
-            Event::TurnStarted { .. } | Event::BattleEnded { .. } => 0.0,
+            Event::TurnStarted { .. } | Event::StatusEnded { .. } | Event::BattleEnded { .. } => {
+                0.0
+            }
         }
     }
 
@@ -385,7 +439,29 @@ impl BattleScreen {
                 let hp = &mut self.shown_hp[target.0];
                 *hp = (*hp + amount).min(max);
             }
-            Event::Defeated { unit } => self.shown_hp[unit.0] = 0,
+            Event::Burned { unit, amount, .. } | Event::Poisoned { unit, amount, .. } => {
+                let hp = &mut self.shown_hp[unit.0];
+                *hp = hp.saturating_sub(amount);
+            }
+            Event::Revived { unit, hp, .. } => {
+                self.shown_hp[unit.0] = hp;
+                self.shown_shield[unit.0] = 0;
+                self.shown_status[unit.0].clear();
+            }
+            Event::StatusApplied { unit, status, .. } => {
+                let shown = &mut self.shown_status[unit.0];
+                if !shown.contains(&status) {
+                    shown.push(status);
+                    shown.sort();
+                }
+            }
+            Event::StatusEnded { unit, status } => {
+                self.shown_status[unit.0].retain(|s| *s != status)
+            }
+            Event::Defeated { unit } => {
+                self.shown_hp[unit.0] = 0;
+                self.shown_status[unit.0].clear();
+            }
             Event::WindChanged { wind, .. } => self.shown_wind = Some(wind),
             Event::Charging { unit, .. } => self.shown_charging = Some(unit),
             Event::ChargeBroken { unit } if self.shown_charging == Some(unit) => {
@@ -424,7 +500,6 @@ pub fn member_unit(
     unit.stats.atk += m.gear.atk;
     unit.stats.def += m.gear.def;
     unit.stats.spd += m.gear.spd;
-    unit.stats.atk = (unit.stats.atk as f32 * (1.0 + m.atk_bonus)).round() as u32;
     m.ship_boost.apply(&mut unit.stats);
     unit
 }
@@ -435,7 +510,7 @@ fn new_battle(
     crew: &crate::crew::CrewData,
     stage: usize,
     custom: Option<&CustomFight>,
-    team: &[crate::crew::Member],
+    (team, front, bonds): (&[crate::crew::Member], usize, &[battle_core::Bond]),
     bonus: u32,
     broadside_power: u32,
     seed: u64,
@@ -464,7 +539,16 @@ fn new_battle(
             .stage_enemies(&data.stages[stage].id)
             .expect("этап есть в data/stages.json"),
     };
+    let mut enemies: Vec<battle_core::UnitDef> = enemies;
+    if let Some(fight) = custom.filter(|f| f.enemy_hp != 1.0) {
+        for e in &mut enemies {
+            e.stats.max_hp = (e.stats.max_hp as f32 * fight.enemy_hp).round() as u32;
+        }
+    }
     let mut battle = Battle::new(team, enemies, Ship { broadside_power }, seed);
+    battle.set_front(front);
+    battle.set_turn_limit(custom.and_then(|f| f.turn_limit));
+    battle.set_bonds(bonds.to_vec());
     match custom {
         None => battle.set_wind(data.stages[stage].wind),
         Some(fight) => battle.set_wind(fight.wind),
@@ -509,24 +593,42 @@ pub fn enter(
         _ => roster.team.clone(),
     };
     screen.team = roster.members(&ids);
+    screen.front = roster.front;
     // Корабль усиливает героев своих стихий (специализация под отряд).
     let bonus = &ship.current(&ship_data).bonus;
     let BattleScreen { team, data, .. } = &mut *screen;
     for m in team.iter_mut() {
-        m.atk_bonus = cabins.0.atk_bonus(&m.id, &ids, &cabins.1);
         m.gear = gear.0.bonus(&m.id, &gear.1);
         if let Some(hero) = data.hero(&m.id) {
             m.ship_boost = bonus.boost_for(hero.element);
         }
     }
+    screen.bonds = cabins.0.bonds(&ids, &cabins.1);
     screen.broadside_power = (ship.broadside(&ship_data) as f32 * bonus.broadside).round() as u32;
     let next = progress.next_stage(screen.data.stages.len());
     screen.stage = voyage.stage.unwrap_or(next);
+    // Самый первый бой — без автобоя: игрок сам жмёт ульты (подсказка — `tutorial.rs`). Дальше
+    // автобой снова включён, его можно выключить кнопкой.
+    let first = progress.cleared == 0 && screen.stage == 0 && screen.custom.is_none();
+    if first {
+        screen.auto = false;
+        screen.tutorial = true;
+    } else if screen.tutorial {
+        screen.auto = true;
+        screen.tutorial = false;
+    }
     // Кадры боя нужного этапа: `SKYBOUND_STAGE=1-7 SKYBOUND_SCREEN=battle …`.
     if let Ok(id) = std::env::var("SKYBOUND_STAGE")
         && let Some(i) = screen.data.stages.iter().position(|s| s.id == id)
     {
         screen.stage = i;
+    }
+    // И построения: `SKYBOUND_FRONT=1` — один герой во фронте.
+    if let Some(front) = std::env::var("SKYBOUND_FRONT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        screen.front = front;
     }
     screen.paused = false;
     screen.restart_with_new_seed();
@@ -576,6 +678,7 @@ pub fn play_events(
         }
         if let Some(event) = screen.queue.pop_front() {
             screen.apply_shown(&event);
+            screen.stats.record(&event);
             match &event {
                 Event::AbilityUsed { unit, kind, .. } => {
                     let id = screen.battle.unit(*unit).def.id.clone();

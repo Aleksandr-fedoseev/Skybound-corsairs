@@ -67,6 +67,9 @@ pub struct RewardRule {
     pub charts: u32,
     pub boss_figureheads: u32,
     pub last_doubloons: u32,
+    /// Сундуков Руин за зал стража.
+    #[serde(default)]
+    pub boss_chests: u32,
 }
 
 impl RuinsData {
@@ -122,6 +125,11 @@ impl RuinsData {
             } else {
                 0
             },
+            chest: if def.boss.is_some() {
+                crate::chests::ChestDrop::new(crate::chests::Chest::Ruins, r.boss_chests)
+            } else {
+                None
+            },
             ..default()
         }
     }
@@ -176,6 +184,8 @@ impl RuinsData {
             charged: room.charged,
             boost: Default::default(),
             wind: None,
+            enemy_hp: 1.0,
+            turn_limit: None,
         }
     }
 }
@@ -314,7 +324,7 @@ pub fn section(
     col: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
-    data: &RuinsData,
+    (data, rule): (&RuinsData, (String, Color)),
     ruins: &Ruins,
     screen: &BattleScreen,
     cleared: usize,
@@ -329,10 +339,13 @@ pub fn section(
         fonts,
         "ruins",
         format!("Глубина {best} из {}", data.depth()),
-        &[(
-            format!("новые залы через {}", days_left(week_left())),
-            Color::srgb(0.45, 0.18, 0.14),
-        )],
+        &[
+            rule,
+            (
+                format!("новые залы через {}", days_left(week_left())),
+                Color::srgb(0.45, 0.18, 0.14),
+            ),
+        ],
     );
     if cleared < data.unlock_cleared {
         tile(col).with_children(|card| {
@@ -473,6 +486,7 @@ fn enter_button(
               data: Res<RuinsData>,
               mut ruins: ResMut<Ruins>,
               progress: Res<crate::menu::Progress>,
+              weekly: Res<crate::weekly::WeeklyRules>,
               mut voyage: ResMut<Voyage>,
               mut requests: MessageWriter<VoyageRequest>| {
             // Первый зал — это и начало спуска.
@@ -483,9 +497,11 @@ fn enter_button(
                     hp: hp.clone(),
                 });
             }
+            let mut fight = data.fight(progress.cleared, ruins.week, floor, choice, &hp);
+            weekly.apply(crate::weekly::Mode::Ruins, &mut fight);
             *voyage = Voyage {
                 stage: None,
-                custom: Some(data.fight(progress.cleared, ruins.week, floor, choice, &hp)),
+                custom: Some(fight),
                 from: Screen::Activities,
             };
             requests.write(VoyageRequest);

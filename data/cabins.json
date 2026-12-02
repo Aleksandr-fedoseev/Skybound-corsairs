@@ -1,6 +1,8 @@
 {
-  "bonus_first": 0.05,
-  "bonus_per_level": 0.025,
+  "assist_energy_first": 15,
+  "assist_energy_per_level": 5,
+  "assist_power_first": 0.5,
+  "assist_power_per_level": 0.125,
   "max_level": 5,
   "points_per_level": 10,
   "points_per_win": 1,

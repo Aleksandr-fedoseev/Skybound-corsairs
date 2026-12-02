@@ -62,7 +62,177 @@ HEROES = {
             "victory": "Laughing happily with one fist raised high, the other hand patting his "
                        "belly, hook hanging from his shoulder.",
         },
-    }
+    },
+    "zara": {
+        "who": (
+            "Zara, a young sky-pirate harpooner girl of about twenty, lean and athletic, sun-"
+            "tanned, wind-tousled teal-green hair in a high ponytail with a few braids and "
+            "feathers, sharp amber eyes, a cocky half smile. Wears a short sleeveless sea-green "
+            "jacket with wind-whipped tails, a cropped linen shirt, a wide leather belt with "
+            "brass hooks and coiled rope, fitted trousers tucked into tall boots, fingerless "
+            "gloves, goggles pushed up on her head. Her weapon is a long brass harpoon gun with "
+            "a barbed harpoon on a rope. Wind-green, sand and brass palette. Fearless, loves "
+            "ripping the armour off big targets."
+        ),
+        "poses": {
+            "design": "Calm standing pose, the harpoon gun resting on her shoulder, confident smile.",
+            "idle": "Light battle stance, knees bent, harpoon gun held at the hip pointing right, "
+                    "rope loop in her other hand.",
+            "attack": "Firing the harpoon gun to the right, the barbed harpoon flying out with its "
+                      "rope uncoiling, a puff of air at the muzzle.",
+            "skill": "Yanking the harpoon rope back with both hands, leaning back, as if tearing "
+                     "a shield off an enemy on the right; metal shards flying.",
+            "ult": "Firing a huge glowing harpoon that punches a hole in an enemy ship hull to "
+                   "the right, wind blast behind her, planks flying.",
+            "hit": "Knocked back by a hit, one arm thrown up, wincing.",
+            "death": "Defeated: sitting on the floor, harpoon gun dropped beside her, head low.",
+            "victory": "Spinning the harpoon gun and resting it on her shoulders behind her neck, "
+                       "winking at the viewer.",
+        },
+    },
+    "taras": {
+        "who": (
+            "Taras, a towering grim sky-pirate brawler in his forties, broad and heavy but not "
+            "a giant, long black hair tied back, thick black moustache, pale blue eyes that "
+            "glow faintly with static, small lightning-shaped scars on his neck. Wears a long "
+            "dark storm-grey leather coat with high collar over a chain-mail shirt, copper "
+            "coils wrapped around his forearms, heavy boots with iron toe caps. His weapon is a "
+            "big iron flail: a spiked ball on a chain, crackling with blue electricity. Storm-"
+            "grey, copper and electric-violet palette. Quiet, stubborn, gets stronger the more "
+            "he bleeds."
+        ),
+        "poses": {
+            "design": "Calm standing pose, the flail chain wrapped around his fist, ball hanging low.",
+            "idle": "Heavy battle stance, feet wide, flail swinging slowly at his side, sparks "
+                    "running along the chain.",
+            "attack": "Swinging the electrified flail in an overhead arc at an enemy on the right, "
+                      "chain stretched, blue sparks trailing.",
+            "skill": "Pulling glowing violet energy out of an enemy on the right with his open "
+                     "palm, the energy streaming into his chest, flail held back.",
+            "ult": "Throwing his chain forward to the right, it splits into crackling lightning "
+                   "shackles that bind several enemies, glowing target marks above them.",
+            "hit": "Taking a hit with gritted teeth, barely moving, one shoulder pushed back.",
+            "death": "Defeated: kneeling, one hand on the ground, flail lying beside him.",
+            "victory": "Standing tall, flail resting on his shoulder, a rare faint smile.",
+        },
+    },
+    "drake": {
+        "who": (
+            "Drake, a former imperial navy cannoneer who deserted and became a sky-pirate "
+            "defender. A tall, broad-chested man in his thirties, a bit taller than the average "
+            "hero but not a giant, short dark-blond hair singed at the tips, soot smudges on his "
+            "face, a burn scar on one cheek, a confident lopsided grin. Wears a scorched navy-blue "
+            "imperial gunner coat with brass buttons and torn-off sleeves over a thick padded "
+            "leather vest, a bandolier of paper powder charges, a round riveted iron buckler "
+            "strapped to his left forearm, heavy boots. His weapon is a short heavy blunderbuss "
+            "with a flared brass muzzle. Powder-orange, navy-blue and brass palette. Stubborn, "
+            "protective, always steps in front of his friends."
+        ),
+        "poses": {
+            "design": "Calm standing pose, the blunderbuss resting on his shoulder, buckler on "
+                      "his arm, confident grin.",
+            "idle": "Defensive battle stance, feet wide, iron buckler raised in front of his "
+                    "chest, blunderbuss held low in his right hand, ready.",
+            "attack": "Firing the blunderbuss point-blank at an enemy on the right, a big orange "
+                      "muzzle flash and puff of smoke, recoil pushing his shoulder back.",
+            "skill": "Taunting the enemies: banging the blunderbuss stock against his iron "
+                     "buckler and shouting a challenge to the right, chest pushed forward.",
+            "ult": "Hurling a lit powder keg to the right with both hands, the fuse spitting "
+                   "sparks, an orange fiery glow around him.",
+            "hit": "Staggering back behind his raised buckler from a heavy hit, gritting his teeth.",
+            "death": "Defeated: kneeling on one knee, leaning on the blunderbuss planted in the "
+                     "floor, buckler hanging, head down.",
+            "victory": "Firing the blunderbuss straight up into the sky in celebration, laughing, "
+                       "smoke curling from the muzzle.",
+        },
+    },
+    "iva": {
+        "pronoun": "her",
+        "who": (
+            "Iva, a young lamplighter and galvanic medic from the ruined cities beneath the "
+            "clouds. A slim young woman, pale skin, long silver-white hair in a loose side braid, "
+            "calm kind violet eyes, a few softly glowing blue freckles. Wears a long hooded "
+            "dark-teal lamplighter coat with brass fittings, a leather apron with medical pouches "
+            "and glass vials, a small copper galvanic apparatus with coils on her back, "
+            "fingerless gloves threaded with copper wires. She carries a tall lantern staff with "
+            "a crackling violet-blue lightning crystal inside the lantern. Violet, teal and brass "
+            "palette. Gentle and quiet, but brave."
+        ),
+        "poses": {
+            "design": "Calm standing pose holding the lantern staff upright beside her, a gentle "
+                      "smile.",
+            "idle": "Ready stance, holding the lantern staff forward in both hands, small "
+                    "violet sparks crackling around the lantern.",
+            "attack": "Thrusting the lantern staff forward, a violet lightning bolt arcing from "
+                      "the lantern to an enemy on the right.",
+            "skill": "Raising the lantern high above her head, a translucent glowing bubble of "
+                     "violet-blue light spreading around her like a protective shield.",
+            "ult": "Kneeling on one knee with both palms pressed forward, a bright surge of "
+                   "healing blue-white lightning rising upward in a column of sparks, her braid "
+                   "lifted by the energy.",
+            "hit": "Flinching back from a hit, shielding her face with one arm, the lantern "
+                   "swinging.",
+            "death": "Defeated: sitting collapsed on the floor, the lantern staff lying beside "
+                     "her with its light dimmed.",
+            "victory": "Holding the glowing lantern up happily with a warm smile, the other hand "
+                       "waving.",
+        },
+    },
+    "vik": {
+        "who": (
+            "Vik, a quiet sky-pirate saboteur and poisoner. A lean, wiry young man, messy dark "
+            "hair with a toxic-green streak, narrow sly eyes, a dark cloth mask pulled down "
+            "around his neck, a small smirk. Wears a dark grey hooded leather jacket covered in "
+            "straps and pouches, steel bracers, a belt of small glowing green poison vials, "
+            "fingerless gloves, soft quiet boots. His weapons are two curved steel daggers with "
+            "green poison dripping from the edges. Steel-grey and toxic-green palette. Calm, "
+            "precise and a little creepy."
+        ),
+        "poses": {
+            "design": "Relaxed standing pose, twirling one dagger in his fingers, the other "
+                      "dagger at his hip, smirking.",
+            "idle": "Low crouched ready stance, both daggers held in reverse grip, weight on "
+                    "the toes, watching the enemy on the right.",
+            "attack": "Quick slash at an enemy on the right with a dagger, a thin trail of "
+                      "green poison following the blade.",
+            "skill": "Lunging forward and driving a dagger point-first into enemy armor on the "
+                     "right, sparks and cracks flying from the impact.",
+            "ult": "Throwing several glowing green poison vials to the right in a wide spray, "
+                   "the vials bursting into a thick toxic green cloud.",
+            "hit": "Recoiling from a hit, twisting away, one arm raised.",
+            "death": "Defeated: on one knee, one dagger dropped on the floor, hand pressed to "
+                     "his side.",
+            "victory": "Flipping a dagger into the air and catching it, grinning, the mask "
+                       "pulled half up.",
+        },
+    },
+    "yuna": {
+        "pronoun": "her",
+        "who": (
+            "Yuna, the energetic drummer of the sky-pirate boarding crew. A short, cheerful "
+            "young woman, bright orange-red hair in two short pigtails, freckles, a big grin, a "
+            "red headband. Wears a red sky-pirate sailor jacket with gold trim over a striped "
+            "shirt, a short skirt over dark leggings, sturdy boots; a big brass-rimmed war drum "
+            "strapped at her hip, two wooden drumsticks in her hands. Powder-orange, red and "
+            "gold palette. Loud, fearless, full of rhythm."
+        ),
+        "poses": {
+            "design": "Standing with a drumstick resting on her shoulder and the other hand on "
+                      "the drum at her hip, big grin.",
+            "idle": "Bouncy ready stance, drumsticks raised over the drum at her hip, tapping a "
+                    "beat.",
+            "attack": "Striking her war drum hard, a golden shockwave ring of sound blasting "
+                      "toward an enemy on the right.",
+            "skill": "A fast drum roll with both sticks, glowing golden musical rings radiating "
+                     "around her.",
+            "ult": "Leaping in the air and beating the drum held high over her head, shouting "
+                   "a battle cry, golden energy bursting around her.",
+            "hit": "Knocked back from a hit, hugging her drum, wincing.",
+            "death": "Defeated: sitting on the floor leaning against her drum, drumsticks "
+                     "dropped, dizzy.",
+            "victory": "Twirling both drumsticks and winking, one foot kicked up, happy.",
+        },
+    },
 }
 
 
@@ -144,7 +314,8 @@ def main():
             parts.append({"inline_data": {"mime_type": "image/jpeg", "data": b64(Image.open(design))}})
             text = (
                 STYLE + "The second picture is the character design of " + hero.capitalize()
-                + ". Keep his face, body, outfit, colors and weapon exactly the same. " + SOLO
+                + f". Keep {spec.get('pronoun', 'his')} face, body, outfit, colors and weapon "
+                "exactly the same. " + SOLO
                 + "Pose: " + spec["poses"][pose]
             )
         parts.append({"text": text})

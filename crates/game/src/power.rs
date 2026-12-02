@@ -9,7 +9,6 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::battle_screen::{BattleScreen, member_unit};
-use crate::cabins::{CabinData, Cabins};
 use crate::crew::{CrewData, Member, Roster};
 use crate::gear::{Gear, GearData};
 use crate::ship::{Ship, ShipData};
@@ -42,7 +41,6 @@ pub struct Power<'w> {
     crew: Res<'w, CrewData>,
     screen: Res<'w, BattleScreen>,
     gear: (Res<'w, Gear>, Res<'w, GearData>),
-    cabins: (Res<'w, Cabins>, Res<'w, CabinData>),
     ship: (Res<'w, Ship>, Res<'w, ShipData>),
 }
 
@@ -53,10 +51,6 @@ impl Power<'_> {
             level: self.roster.level(id),
             stars: self.roster.stars(id),
             skills: self.roster.skills(id),
-            atk_bonus: self
-                .cabins
-                .0
-                .atk_bonus(id, &self.roster.team, &self.cabins.1),
             gear: self.gear.0.bonus(id, &self.gear.1),
             ship_boost: self
                 .screen

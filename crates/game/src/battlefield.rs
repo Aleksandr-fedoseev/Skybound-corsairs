@@ -64,6 +64,9 @@ pub struct Layout {
     pub name: String,
     pub model_height: f32,
     pub ally_slots: Vec<[f32; 2]>,
+    /// Места отряда в других построениях: ключ — сколько героев во фронте ("1", "3").
+    #[serde(default)]
+    pub ally_shapes: HashMap<String, Vec<[f32; 2]>>,
     pub enemy_slots: Vec<[f32; 2]>,
     pub decks: Vec<Deck>,
     /// Перспектива общего пола: дальше от камеры (выше) — мельче.
@@ -177,6 +180,9 @@ pub struct AnimatedArt {
     #[serde(default)]
     pub faces_left: Vec<String>,
     pub clips: HashMap<String, SheetClip>,
+    /// Оттенок поверх листа (новые враги на рисунке прежних, пока нет своего арта).
+    #[serde(default)]
+    pub tint: Option<[f32; 3]>,
 }
 
 /// Толчок рига назад в начале нарисованного поражения (с).
@@ -507,7 +513,7 @@ fn stage_background(screen: &BattleScreen) -> Option<&StageBackground> {
         None => return resolve(screen.stage_id()),
         Some(FightKind::Convoy) => "convoy",
         Some(FightKind::Abyss(_)) => "abyss",
-        Some(FightKind::Storm) => "storm",
+        Some(FightKind::Boss) => "storm",
         Some(FightKind::Regatta(_)) => "regatta",
         Some(FightKind::Blockade(_)) => "blockade",
         Some(FightKind::Ruins(..)) => "ruins",
@@ -612,7 +618,7 @@ pub fn spawn_field(
             .and_then(|b| b.enemy_slots.as_ref())
             .unwrap_or(&layout.enemy_slots);
         let (slots, i) = match unit.side {
-            Side::Ally => (&layout.ally_slots, &mut ally_i),
+            Side::Ally => (layout.ally_shapes.get(&screen.battle.front().to_string()).unwrap_or(&layout.ally_slots), &mut ally_i),
             Side::Enemy => (enemy_slots, &mut enemy_i),
         };
         let Some(&[x, y]) = slots.get(*i) else {
@@ -765,7 +771,8 @@ fn spawn_model(
             uv_transform: first.map_or(Affine2::IDENTITY, |c| art.uv(c, 0)),
             ..default()
         });
-        parts.push((material.clone(), Color::WHITE, true));
+        let base = art.tint.map_or(Color::WHITE, |t| Color::srgb(t[0], t[1], t[2]));
+        parts.push((material.clone(), base, true));
         flipbook = Some(Flipbook {
             material: material.clone(),
             art: art.clone(),
@@ -898,6 +905,12 @@ fn spawn_model(
         let energy_fill = commands.spawn(EnergyBar(id)).id();
         overhead_children.extend(bar(commands, top - 14.0, 6.0, ENERGY, energy_fill, BarText::Energy(id), None));
     }
+    // Значки статусов — над полоской здоровья (`status_icons`).
+    overhead_children.push(
+        commands
+            .spawn((crate::status_icons::StatusRow(id), Transform::from_xyz(head_x, top + 18.0, 0.04), Visibility::default()))
+            .id(),
+    );
     let overhead = commands
         .spawn((
             Overhead(id),

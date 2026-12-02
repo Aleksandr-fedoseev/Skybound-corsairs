@@ -13,13 +13,18 @@ pub mod ai;
 mod battle;
 pub mod power;
 mod rng;
+mod stats;
 mod unit;
 
-pub use battle::{AbilityKind, Action, ActionKind, Battle, BattleError, Event, Outcome, Ship};
+pub use battle::{
+    AbilityKind, Action, ActionKind, Battle, BattleError, Bond, Event, Outcome, Ship,
+};
 pub use power::{ship_power, team_power, unit_power};
 pub use rng::Rng;
+pub use stats::{BattleStats, UnitStats};
 pub use unit::{
-    Ability, Effect, Element, Role, Side, Stats, Target, TargetedEffect, Unit, UnitDef, UnitId,
+    Ability, Aim, Effect, Element, Passive, PassiveDef, Role, Side, Stats, Status, StatusKind,
+    Target, TargetedEffect, Unit, UnitDef, UnitId,
 };
 
 /// Полная шкала хода. Длина хода бойца = `ACTION_GAUGE / скорость`.
@@ -52,3 +57,15 @@ pub const CHARGE_BREAK: f32 = 0.12;
 pub const CHARGE_TIME: f32 = 1.6;
 /// Сорванный замах оглушает: боец отброшен по шкале ходов на эту долю своего хода.
 pub const CHARGE_STUN: f32 = 0.6;
+/// Фронт отряда по умолчанию — первые столько мест «Расстановки» (построение «Клин» 2–2).
+pub const FRONT_SLOTS: usize = 2;
+/// Удар врага «по построению» попадает в бойца фронта во столько раз чаще, чем в бойца тыла.
+pub const FRONT_WEIGHT: f32 = 2.0;
+/// «Стена» (3–1): бойцы фронта получают от ударов меньше урона на эту долю.
+pub const WALL_GUARD: f32 = 0.08;
+/// «Клин» (2–2): энергия ульт отряда копится быстрее на эту долю.
+pub const WEDGE_ENERGY: f32 = 0.1;
+/// Сколько зарядов яда может висеть на бойце.
+pub const POISON_STACKS: u32 = 5;
+/// «Остриё» (1–3): бойцы тыла бьют сильнее на эту долю.
+pub const SPEAR_POWER: f32 = 0.15;

@@ -89,6 +89,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Active>()
         .add_message::<VoyageRequest>()
         .add_systems(OnEnter(Screen::Menu), new_game_intro.run_if(run_once))
+        .add_systems(Startup, late_joins)
         .add_systems(
             Update,
             (
@@ -98,6 +99,19 @@ pub fn plugin(app: &mut App) {
             )
                 .chain(),
         );
+}
+
+/// Сцена со вступлением героя уже просмотрена, а героя нет (сохранение старше, чем герой в
+/// сюжете) — герой приходит сразу.
+fn late_joins(progress: Res<Progress>, story: Res<Story>, mut roster: ResMut<Roster>) {
+    for scene in &story.0 {
+        if let Some(hero) = &scene.join
+            && progress.seen.contains(&scene.id)
+            && !roster.owns(hero)
+        {
+            roster.recruit(hero);
+        }
+    }
 }
 
 /// Новая игра: не показывать меню корабля, которого у героев ещё нет, — сразу бунт на барже
@@ -209,6 +223,8 @@ fn show_dialogue(
     let name = match (line.who.as_str(), hero) {
         ("narrator", _) => None,
         ("vale", _) => Some("Адмирал Вейл".to_string()),
+        ("morrigan", _) => Some("Морриган".to_string()),
+        ("severin", _) => Some("Северин".to_string()),
         (_, Some(h)) => Some(h.name.clone()),
         (who, None) => Some(who.to_string()),
     };

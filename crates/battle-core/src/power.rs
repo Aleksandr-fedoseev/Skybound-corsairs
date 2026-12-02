@@ -6,7 +6,7 @@
 //! Рекомендуемая мощь боя считается тем же способом — по эталонному отряду на рекомендуемом уровне.
 
 use crate::BROADSIDE_MAX;
-use crate::unit::{Ability, Effect, Target, UnitDef};
+use crate::unit::{Ability, Effect, StatusKind, Target, UnitDef};
 
 /// Чтобы герой 1-го уровня был около тысячи.
 const SCALE: f32 = 2.4;
@@ -19,20 +19,53 @@ const ULT_EVERY: f32 = 6.0;
 /// Сколько врагов в среднем под залпом.
 const BROADSIDE_TARGETS: f32 = 4.0;
 
+/// Пассивка стоит, как столько натиска сверху (у всех героев примерно равна — решение #77).
+const PASSIVE_WORTH: f32 = 1.1;
+
 /// Насколько сильно действие: сумма множителей урона и лечения с учётом числа целей.
+/// Статусы и прочее — грубые веса: оценка, а не симуляция.
 fn ability_worth(a: &Ability) -> f32 {
     a.effects
         .iter()
         .map(|e| {
             let area = match e.target {
                 Target::AllEnemies | Target::AllAllies => AREA_TARGETS,
+                Target::OtherEnemies => AREA_TARGETS - 1.0,
                 _ => 1.0,
             };
             match e.effect {
                 Effect::Damage { multiplier } => multiplier * area,
-                Effect::Heal { percent } | Effect::Shield { percent } => {
-                    percent * HEAL_WORTH * area
+                Effect::Blast {
+                    multiplier,
+                    burning,
+                } => multiplier * (1.0 + burning) / 2.0 * area,
+                Effect::Chain { multiplier } => multiplier * 1.3,
+                Effect::Barrage { hits, multiplier } => multiplier * hits as f32,
+                Effect::Heal { percent }
+                | Effect::Mend { percent }
+                | Effect::Shield { percent } => percent * HEAL_WORTH * area,
+                Effect::Status {
+                    status,
+                    turns,
+                    power,
+                } => {
+                    let turns = turns as f32;
+                    area * match status {
+                        StatusKind::Burn => power * turns * 0.8,
+                        StatusKind::Regen => power * turns * HEAL_WORTH,
+                        StatusKind::Blind => power * turns * 0.5,
+                        StatusKind::Mark | StatusKind::Knocked => power,
+                        StatusKind::Empower | StatusKind::Fortify => power * turns * 0.8,
+                        StatusKind::Poison => power * turns * 1.2,
+                        StatusKind::Sunder => power * turns * 0.6,
+                        StatusKind::Taunt => turns * 0.3,
+                    }
                 }
+                Effect::Energy { amount } => amount as f32 / 40.0 * area,
+                Effect::Revive { percent } => percent * HEAL_WORTH * 2.0,
+                Effect::Detonate { multiplier } => multiplier * area,
+                Effect::Drain { multiplier, share } => multiplier * (1.0 + share) * area,
+                Effect::Strip => 0.4 * area,
                 _ => 0.0,
             }
         })
@@ -51,6 +84,9 @@ pub fn unit_power(u: &UnitDef) -> u32 {
     }
     if let Some(ult) = &u.ultimate {
         per_turn += ability_worth(ult) / ULT_EVERY;
+    }
+    if u.passive.is_some() {
+        per_turn *= PASSIVE_WORTH;
     }
     let pressure = s.atk as f32 * per_turn * s.spd as f32 / 100.0;
     ((toughness * pressure).sqrt() * SCALE).round() as u32

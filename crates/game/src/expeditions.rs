@@ -41,6 +41,7 @@ pub struct Loot {
     pub charts: u32,
     pub figureheads: u32,
     pub details: u32,
+    pub chest: Option<crate::chests::ChestDrop>,
 }
 
 impl Loot {
@@ -55,24 +56,8 @@ impl Loot {
         ]
         .into_iter()
         .filter(|(_, n)| *n > 0)
+        .chain(crate::chests::ChestDrop::item(self.chest))
         .collect()
-    }
-
-    fn line(&self) -> String {
-        let mut parts = Vec::new();
-        for (n, name) in [
-            (self.planks, "досок"),
-            (self.silver, "серебра"),
-            (self.ether, "эфира"),
-            (self.charts, "лоции"),
-            (self.details, "деталей"),
-            (self.figureheads, "носовая фигура"),
-        ] {
-            if n > 0 {
-                parts.push(format!("+{n} {name}"));
-            }
-        }
-        parts.join(" · ")
     }
 }
 
@@ -324,7 +309,7 @@ fn act(
         p.charts += loot.charts;
         p.figureheads += loot.figureheads;
         p.details += loot.details;
-        toast.show(&format!("Экспедиция вернулась: {}", loot.line()));
+        crate::chests::ChestDrop::put(loot.chest, p);
         sfx.write(Sfx("coin"));
     } else {
         let boats = data.base_boats + ship.0.extra_boats(&ship.1);

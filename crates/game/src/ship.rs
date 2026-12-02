@@ -722,6 +722,24 @@ impl Ship {
         })
     }
 
+    /// На каком уровне отсека «Каюты» открывается каюта с номером `index` (с нуля).
+    pub fn cabin_opens_at(data: &ShipData, index: u32) -> Option<u32> {
+        let Some(Effect::Cabins { values }) =
+            data.compartment("cabins").and_then(|c| c.effect.as_ref())
+        else {
+            return None;
+        };
+        (1..=values.len() as u32).find(|&l| at(values, l) > index)
+    }
+
+    /// Сколько кают может дать отсек на самом высоком уровне.
+    pub fn cabins_max(data: &ShipData) -> u32 {
+        match data.compartment("cabins").and_then(|c| c.effect.as_ref()) {
+            Some(Effect::Cabins { values }) => values.iter().copied().max().unwrap_or(0),
+            _ => 0,
+        }
+    }
+
     pub fn free_hires(&self, data: &ShipData) -> u32 {
         self.value(data, |e| match e {
             Effect::FreeHires { values } => Some(values),
@@ -900,7 +918,7 @@ fn effect_line(effect: &Effect, level: u32) -> String {
         Effect::Boats { values } => {
             format!("Шлюпок для экспедиций: +{}", at(values, level))
         }
-        Effect::Cabins { values } => format!("Кают для соседей: {}", at(values, level)),
+        Effect::Cabins { values } => format!("Кают для боевых товарищей: {}", at(values, level)),
         Effect::Workshop { values } => {
             let name = ["обычное", "редкое", "эпическое"]
                 .get(at(values, level).saturating_sub(1) as usize)

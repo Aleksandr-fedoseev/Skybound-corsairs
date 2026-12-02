@@ -271,6 +271,7 @@ fn spawn_hud(
             crate::battle_screen::FightKind::Blockade(_)
                 | crate::battle_screen::FightKind::Ruins(..)
                 | crate::battle_screen::FightKind::Arena(_)
+                | crate::battle_screen::FightKind::Boss
         )
     });
     let heroes: Vec<UnitId> = screen
@@ -393,6 +394,8 @@ fn spawn_hud(
                     BorderColor::all(SILVER),
                 ))
                 .with_children(|o| {
+                    // Итоги по героям: кто сколько нанёс, вылечил и принял.
+                    crate::battle_stats::button(o, assets);
                     o.spawn((
                         ResultText,
                         Text::new(""),
@@ -435,7 +438,7 @@ fn spawn_hud(
                                 Skin(look),
                             )
                         };
-                        // Блокада, Руины и Арена — бои с продолжением: итог засчитан, переиграть нельзя.
+                        // Блокада, Руины, Арена и босс недели: итог засчитан, переиграть нельзя (у босса — попытки).
                         if replayable {
                             row.spawn(button(Look::Dark))
                                 .with_child(crate::style::heading(fonts, "Ещё раз", 21.0, BRIGHT))
@@ -859,6 +862,21 @@ fn spawn_ult_button(
                 Pickable::IGNORE,
             ))
             .with_child((Text::new(""), fonts.display(16.0), TextColor(Color::WHITE)));
+            // Боевой товарищ тоже в отряде — знак сцепки: на ульту он ударит вместе (решение #154).
+            if screen.battle_bonded(id) {
+                f.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: px(frame_h * 0.2),
+                        left: px(CARD_W * 0.13),
+                        width: px(SKILL_BADGE),
+                        height: px(SKILL_BADGE),
+                        ..default()
+                    },
+                    ImageNode::new(assets.load("ui/bond.png")),
+                    Pickable::IGNORE,
+                ));
+            }
         });
         let bar_w = CARD_W * 0.78;
         framed_bar(
@@ -1098,6 +1116,13 @@ pub fn refresh_result(
                 text.0 = "ПОБЕДА!".into();
                 color.0 = ACCENT;
             }
+            // Босс недели: счёт — урон, бой просто кончается.
+            Some(Outcome::Defeat)
+                if screen.custom.as_ref().is_some_and(|f| f.kind == crate::battle_screen::FightKind::Boss) =>
+            {
+                text.0 = "БОЙ ОКОНЧЕН".into();
+                color.0 = ACCENT;
+            }
             Some(Outcome::Defeat) => {
                 text.0 = "ПОРАЖЕНИЕ".into();
                 color.0 = Color::srgb(1.0, 0.45, 0.40);
@@ -1167,6 +1192,10 @@ pub fn draw_summary(
     for entity in &boxes {
         commands.entity(entity).despawn_children();
         commands.entity(entity).with_children(|col| {
+            // Звёзды этапа: три цели, взятые сейчас впервые — крупнее.
+            if let Some((have, fresh, goals)) = &sum.stars {
+                crate::stars::goal_row(col, &assets, &fonts, goals, (*have, *fresh), None, 46.0);
+            }
             if !sum.gains.is_empty() {
                 col.spawn(Node {
                     column_gap: px(10),

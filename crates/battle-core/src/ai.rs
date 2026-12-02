@@ -1,7 +1,9 @@
 //! Решения автобоя. Те же функции выбирают цель по умолчанию при ручном управлении.
 
 use crate::battle::{Action, Battle};
-use crate::unit::{Effect, Side, UnitId};
+use std::cmp::Reverse;
+
+use crate::unit::{Aim, Effect, Role, Side, StatusKind, Unit, UnitId};
 
 /// Лечащее умение используется, если у кого-то из своих здоровья меньше этой доли.
 const HEAL_SKILL_THRESHOLD: f32 = 0.6;
@@ -27,12 +29,78 @@ pub fn choose_action(battle: &Battle, actor: UnitId) -> Action {
     Action::skill(enemy_target)
 }
 
-/// Цель атаки: сначала тот, кто замахивается (его удар можно сорвать), затем те, у кого слабость
-/// к стихии атакующего, затем с наименьшим здоровьем.
+/// Цель обычной атаки по умолчанию (`Aim::Line`).
 pub fn pick_enemy_target(battle: &Battle, actor: UnitId) -> Option<UnitId> {
+    aim_target(battle, actor, Aim::Line)
+}
+
+/// Цель удара «один враг» по правилу умения (решение #140).
+pub fn aim_target(battle: &Battle, actor: UnitId, aim: Aim) -> Option<UnitId> {
     let attacker = battle.unit(actor);
-    battle
-        .alive(attacker.side.opposite())
+    let foes: Vec<&Unit> = battle.alive(attacker.side.opposite()).collect();
+    let weakest = |list: &[&Unit]| {
+        list.iter()
+            .min_by(|a, b| {
+                a.hp_ratio()
+                    .total_cmp(&b.hp_ratio())
+                    .then(a.hp.cmp(&b.hp))
+                    .then(a.id.cmp(&b.id))
+            })
+            .map(|u| u.id)
+    };
+    match aim {
+        Aim::Line => line_target(battle, attacker, &foes),
+        // Самый раненый; у всех поровну — самый хрупкий.
+        Aim::Weakest => weakest(&foes),
+        Aim::Strongest => foes
+            .iter()
+            .max_by_key(|u| (u.def.stats.atk, Reverse(u.id)))
+            .map(|u| u.id),
+        Aim::Tank => foes
+            .iter()
+            .max_by_key(|u| {
+                (
+                    u.def.role == Some(Role::Boarder),
+                    u.def.stats.max_hp,
+                    Reverse(u.id),
+                )
+            })
+            .map(|u| u.id),
+        Aim::Support => {
+            let support: Vec<&Unit> = foes
+                .iter()
+                .copied()
+                .filter(|u| u.def.role.is_some_and(Role::supports))
+                .collect();
+            weakest(if support.is_empty() { &foes } else { &support })
+        }
+    }
+}
+
+/// Удар по построению. Враг бьёт отряд: боец фронта попадает под удар в `FRONT_WEIGHT` раз
+/// чаще бойца тыла (бросок хода — `Battle::line_roll`). Герой (и бой без линий): сначала тот,
+/// кто замахивается (его удар можно сорвать), затем со слабостью к стихии атакующего, затем
+/// с наименьшим здоровьем.
+fn line_target(battle: &Battle, attacker: &Unit, foes: &[&Unit]) -> Option<UnitId> {
+    // Провокация: удар по построению идёт в провоцирующего.
+    if let Some(taunt) = foes.iter().find(|u| u.status(StatusKind::Taunt).is_some()) {
+        return Some(taunt.id);
+    }
+    if attacker.side == Side::Enemy
+        && let Some((front, roll)) = battle.line_roll()
+    {
+        let weight = |u: &Unit| if battle.in_front(u.id) { front } else { 1.0 };
+        let total: f32 = foes.iter().map(|u| weight(u)).sum();
+        let mut left = roll * total;
+        for u in foes {
+            left -= weight(u);
+            if left < 0.0 {
+                return Some(u.id);
+            }
+        }
+        return foes.last().map(|u| u.id);
+    }
+    foes.iter()
         .min_by_key(|u| {
             (
                 u.charging.is_none(),
@@ -56,10 +124,21 @@ pub fn should_use_ultimate(battle: &Battle, id: UnitId) -> bool {
     let Some(ult) = &battle.unit(id).def.ultimate else {
         return false;
     };
-    let deals_damage = ult
-        .effects
+    // Воскрешение — как только есть павший.
+    let side = battle.unit(id).side;
+    let fallen = battle
+        .units()
         .iter()
-        .any(|e| matches!(e.effect, Effect::Damage { .. }));
+        .any(|u| u.side == side && !u.is_alive());
+    if fallen
+        && ult
+            .effects
+            .iter()
+            .any(|e| matches!(e.effect, Effect::Revive { .. }))
+    {
+        return true;
+    }
+    let deals_damage = ult.effects.iter().any(|e| e.effect.deals_damage());
     if ult.heals() && !deals_damage {
         return most_wounded(battle, battle.unit(id).side)
             .is_some_and(|w| battle.unit(w).hp_ratio() < HEAL_ULT_THRESHOLD);

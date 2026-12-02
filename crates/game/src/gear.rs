@@ -62,6 +62,19 @@ pub struct EnhanceRules {
 
 const STATS: [&str; 4] = ["atk", "hp", "def", "spd"];
 
+/// Индекс по весам: `[70, 25, 5]` — первый в 70% случаев.
+fn pick(weights: &[u32], rng: &mut Rng) -> usize {
+    let total: u32 = weights.iter().sum();
+    let mut roll = (rng.next_f32() * total as f32) as u32;
+    for (i, &w) in weights.iter().enumerate() {
+        if roll < w {
+            return i;
+        }
+        roll -= w;
+    }
+    0
+}
+
 impl GearData {
     pub fn bundled() -> Self {
         serde_json::from_str(include_str!("../../../data/gear.json"))
@@ -71,16 +84,21 @@ impl GearData {
     /// Создать предмет слота; редкость случайна, но не выше `max_rarity` (индекс).
     pub fn craft(&self, slot: usize, max_rarity: usize, rng: &mut Rng, id: u32) -> Item {
         let allowed = &self.rarities[..=max_rarity.min(self.rarities.len() - 1)];
-        let total: u32 = allowed.iter().map(|r| r.weight).sum();
-        let mut roll = (rng.next_f32() * total as f32) as u32;
-        let mut rarity = 0;
-        for (i, r) in allowed.iter().enumerate() {
-            if roll < r.weight {
-                rarity = i;
-                break;
-            }
-            roll -= r.weight;
-        }
+        let weights: Vec<u32> = allowed.iter().map(|r| r.weight).collect();
+        let mut item = self.make(slot, pick(&weights, rng), rng);
+        item.id = id;
+        item
+    }
+
+    /// Предмет из сундука: слот случайный, редкость — по весам сундука (по одному на редкость).
+    pub fn loot(&self, weights: &[u32], rng: &mut Rng) -> Item {
+        let n = self.slots.len();
+        let slot = (rng.next_f32() * n as f32) as usize % n;
+        let rarity = pick(weights, rng).min(self.rarities.len() - 1);
+        self.make(slot, rarity, rng)
+    }
+
+    fn make(&self, slot: usize, rarity: usize, rng: &mut Rng) -> Item {
         let main = &self.slots[slot].main;
         let pool: Vec<&str> = STATS.iter().copied().filter(|s| s != main).collect();
         let extras = (0..self.rarities[rarity].extras)
@@ -92,7 +110,7 @@ impl GearData {
             })
             .collect();
         Item {
-            id,
+            id: 0,
             slot,
             rarity,
             level: 0,

@@ -28,7 +28,7 @@ fn win_rate(data: &GameData, stage: &str, level: u32, runs: u64) -> f64 {
 #[test]
 fn bundled_data_is_valid() {
     let data = GameData::bundled().expect("данные из data/ корректны");
-    assert_eq!(data.heroes.len(), 7);
+    assert_eq!(data.heroes.len(), 13);
     for stage in &data.stages {
         assert!(!data.stage_enemies(&stage.id).unwrap().is_empty());
     }
@@ -57,4 +57,50 @@ fn first_stage_is_beatable_by_starter_team() {
     let data = GameData::bundled().unwrap();
     let rate = win_rate(&data, "1-1", 1, 200);
     assert!(rate >= 0.95, "процент побед на 1-1: {rate}");
+}
+
+/// Умение и ульта героя не повторяют друг друга (кроме урона), и ни одно умение или ульта не
+/// совпадает по набору эффектов с чужими — у каждого героя свой почерк.
+#[test]
+fn hero_abilities_do_not_repeat() {
+    use battle_core::Effect;
+    let data = GameData::bundled().unwrap();
+    let kind = |e: &battle_core::TargetedEffect| -> String {
+        match e.effect {
+            Effect::Status { status, .. } => format!("status:{status:?}"),
+            other => format!("{other:?}")
+                .split([' ', '{'])
+                .next()
+                .unwrap()
+                .to_string(),
+        }
+    };
+    let mut seen = std::collections::HashMap::new();
+    for h in &data.heroes {
+        let special = |a: &battle_core::Ability| -> std::collections::BTreeSet<String> {
+            a.effects
+                .iter()
+                .map(kind)
+                .filter(|k| k != "Damage")
+                .collect()
+        };
+        let (skill, ult) = (special(&h.skill), special(&h.ultimate));
+        let shared: Vec<_> = skill.intersection(&ult).collect();
+        assert!(
+            shared.is_empty(),
+            "{}: умение и ульта повторяют {shared:?}",
+            h.id
+        );
+        for (slot, a) in [("skill", &h.skill), ("ultimate", &h.ultimate)] {
+            let mut sig: Vec<String> = a
+                .effects
+                .iter()
+                .map(|e| format!("{}@{:?}", kind(e), e.target))
+                .collect();
+            sig.sort();
+            if let Some(other) = seen.insert(sig.clone(), format!("{}.{slot}", h.id)) {
+                panic!("{}.{slot} повторяет {other}: {sig:?}", h.id);
+            }
+        }
+    }
 }

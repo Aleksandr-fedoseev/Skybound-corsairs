@@ -48,6 +48,9 @@ pub struct League {
     pub name: String,
     pub from: u32,
     pub doubloons: u32,
+    /// Сундуков Арены в конце недели.
+    #[serde(default)]
+    pub chests: u32,
 }
 
 /// Соперник в списке.
@@ -109,6 +112,8 @@ impl ArenaData {
             charged: false,
             boost: Default::default(),
             wind: None,
+            enemy_hp: 1.0,
+            turn_limit: None,
         }
     }
 }
@@ -125,6 +130,9 @@ pub struct Arena {
     /// Дублоны за лигу прошлой недели — ждут, когда их заберут.
     pub pending: u32,
     pub pending_league: String,
+    /// Сундуки Арены за лигу прошлой недели.
+    #[serde(default)]
+    pub pending_chests: u32,
 }
 
 impl Arena {
@@ -135,6 +143,7 @@ impl Arena {
             if self.week != 0 && self.rating > 0 {
                 let league = &data.leagues[data.league(self.rating)];
                 self.pending += league.doubloons;
+                self.pending_chests += league.chests;
                 self.pending_league = league.name.clone();
             }
             self.rating = (self.rating as f32 * data.carry_over).round() as u32;
@@ -271,7 +280,13 @@ pub fn section(
             ..default()
         })
         .with_children(|row| {
-            let league_prize = [("doubloons", data.leagues[league].doubloons)];
+            let league_prize: Vec<(&str, u32)> = [
+                ("doubloons", data.leagues[league].doubloons),
+                ("chest_arena", data.leagues[league].chests),
+            ]
+            .into_iter()
+            .filter(|(_, n)| *n > 0)
+            .collect();
             style::reward_row(row, assets, fonts, "лига", &league_prize);
             style::reward_row(
                 row,
@@ -291,10 +306,17 @@ pub fn section(
             claim_button(
                 card,
                 fonts,
-                &format!(
-                    "Забрать {} дублонов за лигу {}",
-                    view.pending, view.pending_league
-                ),
+                &if view.pending_chests > 0 {
+                    format!(
+                        "Забрать {} дублонов и сундуки ({}) за лигу {}",
+                        view.pending, view.pending_chests, view.pending_league
+                    )
+                } else {
+                    format!(
+                        "Забрать {} дублонов за лигу {}",
+                        view.pending, view.pending_league
+                    )
+                },
             );
         }
     });
@@ -515,12 +537,16 @@ fn claim_button(card: &mut ChildSpawnerCommands, fonts: &Fonts, label: &str) {
          data: Res<ArenaData>,
          mut arena: ResMut<Arena>,
          mut profile: ResMut<Profile>,
-         mut toast: ResMut<Toast>,
          mut dirty: ResMut<crate::abyss::ActivitiesDirty>| {
             arena.roll(&data, crate::cabins::today());
             profile.doubloons += arena.pending;
-            toast.show(&format!("+{} дублонов", arena.pending));
+            let chests = arena.pending_chests;
+            crate::chests::ChestDrop::put(
+                crate::chests::ChestDrop::new(crate::chests::Chest::Arena, chests),
+                &mut profile,
+            );
             arena.pending = 0;
+            arena.pending_chests = 0;
             dirty.0 = true;
         },
     );

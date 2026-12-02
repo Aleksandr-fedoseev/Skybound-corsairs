@@ -1,59 +1,9 @@
 {
   "cycle": [
-    "storm",
     "blockade",
     "fair",
     "regatta"
   ],
-  "storm": {
-    "name": "Буря",
-    "enemies": [
-      [
-        "storm_ray",
-        20
-      ],
-      [
-        "storm_leviathan",
-        30
-      ],
-      [
-        "storm_ray",
-        20
-      ]
-    ],
-    "milestones": [
-      {
-        "damage": 1500,
-        "reward": {
-          "charts": 1,
-          "doubloons": 20,
-          "supplies": 30
-        }
-      },
-      {
-        "damage": 4000,
-        "reward": {
-          "storm_cores": 1,
-          "charts": 1
-        }
-      },
-      {
-        "damage": 7000,
-        "reward": {
-          "storm_cores": 2,
-          "doubloons": 50,
-          "supplies": 30
-        }
-      },
-      {
-        "damage": 10000,
-        "reward": {
-          "storm_cores": 3,
-          "charts": 2
-        }
-      }
-    ]
-  },
   "tailwind": {
     "days": [
       5,
@@ -180,19 +130,19 @@
         "enemies": [
           [
             "storm_ray",
-            10
+            15
           ],
           [
             "storm_ray",
-            10
+            15
           ],
           [
             "storm_ray",
-            10
+            15
           ],
           [
             "storm_ray",
-            10
+            15
           ]
         ],
         "reward": {
@@ -204,19 +154,19 @@
         "enemies": [
           [
             "imperial_marine",
-            12
+            18
           ],
           [
             "imperial_gunner",
-            12
+            18
           ],
           [
             "imperial_gunner",
-            12
+            18
           ],
           [
             "imperial_marine",
-            12
+            18
           ]
         ],
         "reward": {
@@ -241,7 +191,10 @@
         ],
         "reward": {
           "doubloons": 60,
-          "storm_cores": 1
+          "storm_cores": 1,
+          "chest": {
+            "kind": "event"
+          }
         }
       }
     ]
@@ -442,7 +395,10 @@
         "reward": {
           "doubloons": 80,
           "storm_cores": 2,
-          "figureheads": 1
+          "figureheads": 1,
+          "chest": {
+            "kind": "event"
+          }
         },
         "flagship": "Адмиральский флагман"
       }

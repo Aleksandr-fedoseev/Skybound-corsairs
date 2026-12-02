@@ -10,6 +10,7 @@ fn ability(name: &str, effects: Vec<(Target, Effect)>) -> Ability {
         cooldown: 0,
         charge: false,
         break_at: None,
+        aim: Aim::Line,
     }
 }
 
@@ -35,6 +36,7 @@ fn unit(id: &str, element: Element, hp: u32, atk: u32, spd: u32) -> UnitDef {
         basic: hit(1.0),
         skill: None,
         ultimate: None,
+        passive: None,
     }
 }
 
@@ -564,13 +566,26 @@ fn shield_takes_damage_before_hp_and_breaks() {
     assert_eq!(battle.unit(UnitId(0)).shield, 100);
 
     let mut events = Vec::new();
-    while !events.iter().any(|e| matches!(e, Event::Damage { target: UnitId(0), .. })) {
+    while !events.iter().any(|e| {
+        matches!(
+            e,
+            Event::Damage {
+                target: UnitId(0),
+                ..
+            }
+        )
+    }) {
         events.extend(battle.auto_step());
     }
     let (amount, absorbed) = events
         .iter()
         .find_map(|e| match e {
-            Event::Damage { target: UnitId(0), amount, absorbed, .. } => Some((*amount, *absorbed)),
+            Event::Damage {
+                target: UnitId(0),
+                amount,
+                absorbed,
+                ..
+            } => Some((*amount, *absorbed)),
             _ => None,
         })
         .unwrap();
@@ -579,4 +594,363 @@ fn shield_takes_damage_before_hp_and_breaks() {
     assert_eq!(battle.unit(UnitId(0)).shield, 0);
     assert_eq!(battle.unit(UnitId(0)).hp, 1000 - (amount - absorbed));
     assert!(events.contains(&Event::ShieldBroken { unit: UnitId(0) }));
+}
+
+fn with_passive(mut u: UnitDef, passive: Passive) -> UnitDef {
+    u.passive = Some(PassiveDef {
+        name: "Пассивка".into(),
+        passive,
+    });
+    u
+}
+
+#[test]
+fn guardian_saves_an_ally_once() {
+    // Враг бьёт насмерть; «Не сегодня» спасает один раз, второй удар убивает.
+    let medic = with_passive(
+        unit("medic", Element::Wind, 1_000_000, 1, 1),
+        Passive::Guardian { heal: 0.0 },
+    );
+    let ally = unit("ally", Element::Wind, 100, 1, 1);
+    let brute = unit("brute", Element::Wind, 1_000_000, 10_000, 1000);
+    let mut b = Battle::new(vec![medic, ally], vec![brute], SHIP, 1);
+    let ally_id = UnitId(1);
+    let mut saved = 0;
+    for _ in 0..20 {
+        if !b.unit(ally_id).is_alive() {
+            break;
+        }
+        let target = Some(ally_id);
+        for e in b.act(Action::basic(target)).unwrap() {
+            if matches!(e, Event::Saved { unit, .. } if unit == ally_id) {
+                saved += 1;
+            }
+        }
+    }
+    assert_eq!(saved, 1);
+    assert!(!b.unit(ally_id).is_alive());
+}
+
+#[test]
+fn burn_ticks_on_own_turn_and_ends() {
+    let mut pyro = unit("pyro", Element::Powder, 1_000_000, 100, 1000);
+    pyro.basic = ability(
+        "Поджог",
+        vec![(
+            Target::SingleEnemy,
+            Effect::Status {
+                status: StatusKind::Burn,
+                turns: 2,
+                power: 1.0,
+            },
+        )],
+    );
+    let dummy = unit("dummy", Element::Steel, 1_000_000, 1, 100);
+    let mut b = Battle::new(vec![pyro], vec![dummy], SHIP, 1);
+    let mut events = b.act(Action::basic(None)).unwrap();
+    // Поджигатель — до хода мишени, потом молчит.
+    let mut guard = 0;
+    while b.current() != Some(UnitId(1)) && guard < 100 {
+        events.extend(b.act(Action::basic(None)).unwrap());
+        guard += 1;
+    }
+    let burns_before = events
+        .iter()
+        .filter(|e| matches!(e, Event::Burned { .. }))
+        .count();
+    assert_eq!(burns_before, 1, "горение жжёт в начале хода цели");
+    assert!(b.unit(UnitId(1)).status(StatusKind::Burn).is_some());
+}
+
+#[test]
+fn mark_is_spent_by_the_next_hit() {
+    let mut marker = unit("marker", Element::Mist, 1_000_000, 100, 1000);
+    marker.basic = ability(
+        "Метка",
+        vec![
+            (Target::SingleEnemy, Effect::Damage { multiplier: 1.0 }),
+            (
+                Target::SingleEnemy,
+                Effect::Status {
+                    status: StatusKind::Mark,
+                    turns: 2,
+                    power: 0.5,
+                },
+            ),
+        ],
+    );
+    let mut b = Battle::new(vec![marker], vec![sandbag()], SHIP, 1);
+    b.act(Action::basic(None)).unwrap();
+    assert!(b.unit(UnitId(1)).status(StatusKind::Mark).is_some());
+    let events = b.act(Action::basic(None)).unwrap();
+    assert!(
+        events.iter().any(|e| matches!(
+            e,
+            Event::StatusEnded {
+                status: StatusKind::Mark,
+                ..
+            }
+        )),
+        "удар снимает метку"
+    );
+}
+
+/// Доля ударов врага «по построению», пришедшихся во фронт отряда из `front` мест.
+fn front_share(front: usize) -> f32 {
+    let (mut hits, mut all) = (0u32, 0u32);
+    for seed in 0..20 {
+        let allies = (0..4)
+            .map(|i| unit(&format!("a{i}"), Element::Steel, 100_000, 1, 1))
+            .collect();
+        let foe = unit("foe", Element::Steel, 1_000_000, 10, 200);
+        let mut battle = Battle::new(allies, vec![foe], SHIP, seed);
+        battle.set_front(front);
+        for _ in 0..100 {
+            for e in battle.auto_step() {
+                if let Event::Damage {
+                    source: Some(s),
+                    target,
+                    ..
+                } = e
+                    && s == UnitId(4)
+                {
+                    all += 1;
+                    hits += (target.0 < front) as u32;
+                }
+            }
+        }
+    }
+    hits as f32 / all as f32
+}
+
+/// Боец фронта попадает под удар в `FRONT_WEIGHT` раз чаще бойца тыла — при любом построении.
+#[test]
+fn enemies_hit_the_front_more_often() {
+    for front in 1..=3 {
+        let back = (4 - front) as f32;
+        let expected = front as f32 * FRONT_WEIGHT / (front as f32 * FRONT_WEIGHT + back);
+        let share = front_share(front);
+        assert!((share - expected).abs() < 0.05, "фронт {front}: {share}");
+    }
+}
+
+/// Умения с целью бьют своего: сильнейшего, танка, поддержку — где бы те ни стояли.
+#[test]
+fn aimed_abilities_find_their_target() {
+    let first_hit = |aim: Aim| {
+        let mut tank = unit("tank", Element::Steel, 5000, 10, 1);
+        tank.role = Some(Role::Boarder);
+        let mut medic = unit("medic", Element::Steel, 1000, 10, 1);
+        medic.role = Some(Role::Medic);
+        let mut carry = unit("carry", Element::Steel, 1000, 90, 1);
+        carry.role = Some(Role::Duelist);
+        let mut foe = unit("foe", Element::Steel, 100_000, 10, 200);
+        foe.basic.aim = aim;
+        let mut battle = Battle::new(vec![tank, medic, carry], vec![foe], SHIP, 7);
+        battle.auto_step().into_iter().find_map(|e| match e {
+            Event::Damage { target, .. } => Some(target),
+            _ => None,
+        })
+    };
+    assert_eq!(first_hit(Aim::Tank), Some(UnitId(0)));
+    assert_eq!(first_hit(Aim::Support), Some(UnitId(1)));
+    assert_eq!(first_hit(Aim::Strongest), Some(UnitId(2)));
+}
+
+/// Бонусы построений: «Стена» бережёт фронт, «Остриё» усиливает удар тыла (по сравнению с «Клином»).
+#[test]
+fn formation_bonuses_change_damage() {
+    // Первый удар в бою при построении `front`: кто ударил и сколько.
+    let first_hit = |front: usize, ally_first: bool| {
+        let tank = unit("tank", Element::Steel, 100_000, 10, 1);
+        let back = unit(
+            "back",
+            Element::Steel,
+            100_000,
+            1000,
+            if ally_first { 300 } else { 1 },
+        );
+        let foe = unit(
+            "foe",
+            Element::Steel,
+            100_000,
+            1000,
+            if ally_first { 1 } else { 200 },
+        );
+        let mut battle = Battle::new(vec![tank, back], vec![foe], SHIP, 3);
+        battle.set_front(front);
+        battle.set_front_weight(None);
+        battle.auto_step().into_iter().find_map(|e| match e {
+            Event::Damage { amount, .. } => Some(amount as f32),
+            _ => None,
+        })
+    };
+    let ratio = |a: Option<f32>, b: Option<f32>| a.unwrap() / b.unwrap();
+    // Враг бьёт бойца фронта (без линий — самого слабого, это «tank»).
+    let wall = ratio(first_hit(3, false), first_hit(2, false));
+    assert!((wall - (1.0 - WALL_GUARD)).abs() < 0.01, "стена {wall}");
+    // Боец на 2-м месте в «Острие» — в тылу.
+    let spear = ratio(first_hit(1, true), first_hit(2, true));
+    assert!((spear - (1.0 + SPEAR_POWER)).abs() < 0.01, "остриё {spear}");
+}
+
+#[test]
+fn battle_stats_add_up_without_overkill() {
+    // Щитоносец вешает щит всем своим, поджигатель жжёт: щит, горение и залп — в счёт.
+    let mut shielder = unit("shielder", Element::Steel, 3000, 60, 100);
+    shielder.basic = ability(
+        "Щит",
+        vec![
+            (Target::SingleEnemy, Effect::Damage { multiplier: 0.5 }),
+            (Target::AllAllies, Effect::Shield { percent: 0.1 }),
+        ],
+    );
+    let mut burner = unit("burner", Element::Powder, 2500, 90, 110);
+    burner.basic = ability(
+        "Огонь",
+        vec![
+            (Target::SingleEnemy, Effect::Damage { multiplier: 1.0 }),
+            (
+                Target::SingleEnemy,
+                Effect::Status {
+                    status: StatusKind::Burn,
+                    turns: 2,
+                    power: 0.3 * 90.0,
+                },
+            ),
+        ],
+    );
+    let foes = vec![
+        unit("a", Element::Wind, 1500, 80, 95),
+        unit("b", Element::Wind, 1200, 90, 105),
+    ];
+    let foe_hp: u32 = foes.iter().map(|f| f.stats.max_hp).sum();
+    let mut battle = Battle::new(vec![shielder, burner], foes, SHIP, 7);
+    let mut stats = BattleStats::new(&battle);
+    let mut n = 0;
+    while battle.outcome().is_none() && n < 2000 {
+        for e in battle.auto_step() {
+            stats.record(&e);
+        }
+        n += 1;
+    }
+    assert_eq!(battle.outcome(), Some(Outcome::Victory));
+    let ids = |side: Side| -> Vec<UnitId> {
+        battle
+            .units()
+            .iter()
+            .filter(|u| u.side == side)
+            .map(|u| u.id)
+            .collect()
+    };
+    let sum = |ids: &[UnitId], f: fn(UnitStats) -> u32| -> u32 {
+        ids.iter().map(|&id| f(stats.get(id))).sum()
+    };
+    let (allies, enemies) = (ids(Side::Ally), ids(Side::Enemy));
+    // Врагов никто не лечит и не прикрывает: приняли ровно своё здоровье, без перебора.
+    assert_eq!(sum(&enemies, |s| s.taken), foe_hp);
+    assert_eq!(sum(&allies, |s| s.dealt) + stats.broadside, foe_hp);
+    assert_eq!(sum(&enemies, |s| s.dealt), sum(&allies, |s| s.taken));
+    assert!(stats.get(allies[0]).healed > 0, "щиты что-то поглотили");
+    assert!(stats.get(allies[1]).dealt > 0);
+}
+
+#[test]
+fn bonded_partner_answers_the_ultimate() {
+    let mut hero = unit("hero", Element::Wind, 1000, 10, 1000);
+    hero.ultimate = Some(hit(1.0));
+    let mut partner = unit("partner", Element::Steel, 1000, 50, 1);
+    partner.ultimate = Some(hit(1.0));
+    let mut battle = Battle::new(vec![hero, partner], vec![sandbag()], SHIP, 1);
+    let (id, mate) = (UnitId(0), UnitId(1));
+    battle.set_bonds(vec![Bond {
+        a: mate,
+        b: id,
+        energy: 25,
+        power: 0.8,
+    }]);
+    for _ in 0..(ENERGY_MAX / ENERGY_BASIC) {
+        battle.act(Action::basic(None)).unwrap();
+    }
+    let before = battle.unit(mate).energy;
+    let events = battle.use_ultimate(id, None).unwrap();
+    assert!(events.contains(&Event::Assist { unit: mate, by: id }));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Damage { source: Some(s), .. } if *s == mate)),
+        "товарищ бьёт вместе"
+    );
+    // Энергия — с прибавкой построения («Клин» +10%).
+    assert!(battle.unit(mate).energy >= before + 25);
+}
+
+#[test]
+fn turn_limit_ends_the_battle() {
+    let mut battle = Battle::new(
+        vec![unit("hero", Element::Wind, 100_000, 1, 100)],
+        vec![sandbag()],
+        SHIP,
+        1,
+    );
+    battle.set_turn_limit(Some(10));
+    let mut n = 0;
+    while battle.outcome().is_none() && n < 1000 {
+        battle.auto_step();
+        n += 1;
+    }
+    assert_eq!(battle.outcome(), Some(Outcome::Defeat));
+    assert!(battle.turn() <= 11, "ход {}", battle.turn());
+}
+
+#[test]
+fn drain_heals_and_strip_removes_shields() {
+    let mut vamp = unit("vamp", Element::Steel, 1000, 100, 1000);
+    vamp.basic = ability(
+        "Кистень",
+        vec![
+            (Target::SingleEnemy, Effect::Strip),
+            (
+                Target::SingleEnemy,
+                Effect::Drain {
+                    multiplier: 1.0,
+                    share: 0.5,
+                },
+            ),
+        ],
+    );
+    // Быстрый враг ходит первым: вешает себе щит и провокацию.
+    let mut guard = unit("guard", Element::Wind, 1_000_000, 1, 3000);
+    guard.basic = ability(
+        "Строй",
+        vec![
+            (Target::Myself, Effect::Shield { percent: 0.001 }),
+            (
+                Target::Myself,
+                Effect::Status {
+                    status: StatusKind::Taunt,
+                    turns: 2,
+                    power: 1.0,
+                },
+            ),
+        ],
+    );
+    let mut battle = Battle::new(vec![vamp], vec![guard], SHIP, 1);
+    battle.set_hp(UnitId(0), 500);
+    while battle.current() != Some(UnitId(0)) {
+        battle.auto_step();
+    }
+    assert!(battle.unit(UnitId(1)).shield > 0, "щит висит до удара");
+    assert!(battle.unit(UnitId(1)).status(StatusKind::Taunt).is_some());
+    let events = battle.act(Action::basic(None)).unwrap();
+    assert!(battle.unit(UnitId(0)).hp > 500, "вампиризм лечит");
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Healed { source, target, .. } if *source == UnitId(0) && *target == UnitId(0)))
+    );
+    // Щит и провокация на враге снимаются.
+    let enemy = battle.unit(UnitId(1));
+    assert_eq!(enemy.shield, 0);
+    assert!(enemy.status(StatusKind::Taunt).is_none());
 }

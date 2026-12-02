@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::audio::Sfx;
-use crate::menu::{GOLD, MUTED, MenuRebuild, PARCHMENT, Spoils, Toast, pressable, text};
+use crate::menu::{GOLD, MUTED, MenuRebuild, PARCHMENT, Spoils, pressable, text};
 use crate::save::now;
 use crate::style::{self, Look, Skin};
 use crate::view::Fonts;
@@ -41,6 +41,7 @@ pub struct Reward {
     pub journals: u32,
     pub charts: u32,
     pub supplies: u32,
+    pub chest: Option<crate::chests::ChestDrop>,
 }
 
 impl Reward {
@@ -55,24 +56,8 @@ impl Reward {
         ]
         .into_iter()
         .filter(|(_, n)| *n > 0)
+        .chain(crate::chests::ChestDrop::item(self.chest))
         .collect()
-    }
-
-    fn line(&self) -> String {
-        let mut parts = Vec::new();
-        for (n, name) in [
-            (self.doubloons, "дублонов"),
-            (self.silver, "серебра"),
-            (self.planks, "досок"),
-            (self.journals, "журналов"),
-            (self.charts, "лоций"),
-            (self.supplies, "припасов"),
-        ] {
-            if n > 0 {
-                parts.push(format!("+{n} {name}"));
-            }
-        }
-        parts.join(" · ")
     }
 }
 
@@ -396,7 +381,6 @@ fn claim_reward(
     data: Res<ContractData>,
     mut contracts: ResMut<Contracts>,
     mut spoils: Spoils,
-    mut toast: ResMut<Toast>,
     mut rebuild: ResMut<MenuRebuild>,
     mut sfx: MessageWriter<Sfx>,
 ) {
@@ -424,7 +408,7 @@ fn claim_reward(
     spoils.profile.doubloons += reward.doubloons;
     spoils.profile.charts += reward.charts;
     spoils.profile.supplies += reward.supplies;
-    toast.show(&format!("Контракт выполнен: {}", reward.line()));
+    crate::chests::ChestDrop::put(reward.chest, &mut spoils.profile);
     sfx.write(Sfx("coin"));
     rebuild.0 = true;
 }

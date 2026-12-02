@@ -55,6 +55,20 @@ pub enum Role {
     Medic,
     /// Шаман ветра: контроль.
     WindShaman,
+    /// Саботажник: яды и ослабление.
+    Saboteur,
+    /// Барабанщица: энергия ульт отряду.
+    Drummer,
+}
+
+impl Role {
+    /// Поддержка — цель охотников (`Aim::Support`).
+    pub fn supports(self) -> bool {
+        matches!(
+            self,
+            Role::Medic | Role::Navigator | Role::WindShaman | Role::Drummer
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -71,9 +85,139 @@ pub struct Stats {
 pub enum Target {
     SingleEnemy,
     AllEnemies,
+    /// Все враги, кроме основной цели (брызги удара).
+    OtherEnemies,
     SingleAlly,
     AllAllies,
     Myself,
+}
+
+/// Статус на бойце: держится `turns` его ходов (решение #135).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StatusKind {
+    /// Горение: в начале своего хода теряет здоровье; сила — доля атаки поджёгшего.
+    Burn,
+    /// Ослепление: бьёт слабее на долю силы.
+    Blind,
+    /// Метка: следующий удар по цели сильнее на долю силы, после удара метка снимается.
+    Mark,
+    /// Сбит с ног: до своего хода получает больше урона на долю силы.
+    Knocked,
+    /// Регенерация: в начале своего хода лечится на долю здоровья.
+    Regen,
+    /// Усиление: бьёт сильнее на долю силы.
+    Empower,
+    /// Защита: получает от ударов меньше урона на долю силы.
+    Fortify,
+    /// Яд: в начале своего хода теряет здоровье за каждый заряд (до `POISON_STACKS`); сила —
+    /// урон одного заряда (доля атаки отравившего).
+    Poison,
+    /// Разрыв брони: защита меньше на долю силы.
+    Sunder,
+    /// Провокация: удары врагов «по построению» идут в этого бойца (решение #142).
+    Taunt,
+}
+
+impl StatusKind {
+    /// Вредит тому, на ком висит: такие снимает очищение.
+    pub fn harmful(self) -> bool {
+        !matches!(
+            self,
+            StatusKind::Regen | StatusKind::Empower | StatusKind::Fortify | StatusKind::Taunt
+        )
+    }
+}
+
+/// Статус на бойце во время боя.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Status {
+    pub kind: StatusKind,
+    /// Сколько ещё своих ходов держится.
+    pub turns: u32,
+    /// Сила: у горения — урон за ход до защиты, у остальных — доля.
+    pub power: f32,
+    pub source: UnitId,
+    /// Заряды яда (у остальных статусов — 1).
+    #[serde(default = "one")]
+    pub stacks: u32,
+    /// Наложен в собственный ход бойца: этот ход не считается, статус держится полные `turns`.
+    #[serde(default)]
+    pub fresh: bool,
+}
+
+fn one() -> u32 {
+    1
+}
+
+/// Пассивка героя: действует всегда, без хода и энергии (решение #135).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Passive {
+    /// Урон по целям ниже `below` здоровья больше на `bonus`; добил — сразу продвинулся на `advance` хода.
+    Finisher {
+        bonus: f32,
+        below: f32,
+        advance: f32,
+    },
+    /// Каждое действие заряжает залп корабля ещё на `charge`.
+    Gunner { charge: u32 },
+    /// Шанс `dodge` уклониться от одиночного удара и ответить ударом силой `counter`.
+    Shadow { dodge: f32, counter: f32 },
+    /// Раз за бой союзник, получивший смертельный удар, остаётся жив и лечится на `heal` здоровья.
+    Guardian { heal: f32 },
+    /// Ветер боя сменился — все свои продвигаются на `advance` хода.
+    WindReader { advance: f32 },
+    /// Отброшенные этим бойцом враги до своего хода получают на `bonus` больше урона.
+    Knockdown { bonus: f32 },
+    /// Возвращает ударившему долю `reflect` полученного урона.
+    Thorns { reflect: f32 },
+    /// Союзник жмёт ульту — остальные свои получают `energy` энергии.
+    Rhythm { energy: u32 },
+    /// Свои под щитом бьют сильнее на `bonus`.
+    Galvanic { bonus: f32 },
+    /// Урон по отравленным больше на `per_stack` за каждый заряд яда.
+    Venom { per_stack: f32 },
+    /// В начале своего хода лечится на долю `heal` здоровья.
+    Hearty { heal: f32 },
+    /// По цели под щитом урон больше на `bonus`.
+    Breaker { bonus: f32 },
+    /// Здоровья меньше доли `below` — урон по бойцу меньше на `guard`.
+    LastStand { below: f32, guard: f32 },
+}
+
+impl Passive {
+    /// Пассивка сильнее в `k` раз (звёзды героя, решение #136).
+    pub fn scale(&mut self, k: f32) {
+        match self {
+            Passive::Finisher { bonus, advance, .. } => {
+                *bonus *= k;
+                *advance *= k;
+            }
+            Passive::Gunner { charge } => *charge = (*charge as f32 * k).round() as u32,
+            Passive::Shadow { dodge, counter } => {
+                *dodge *= k;
+                *counter *= k;
+            }
+            Passive::Guardian { heal } => *heal *= k,
+            Passive::WindReader { advance } => *advance *= k,
+            Passive::Knockdown { bonus } => *bonus *= k,
+            Passive::Thorns { reflect } => *reflect *= k,
+            Passive::Rhythm { energy } => *energy = (*energy as f32 * k).round() as u32,
+            Passive::Galvanic { bonus } => *bonus *= k,
+            Passive::Venom { per_stack } => *per_stack *= k,
+            Passive::Hearty { heal } => *heal *= k,
+            Passive::Breaker { bonus } => *bonus *= k,
+            Passive::LastStand { guard, .. } => *guard = (*guard * k).min(0.6),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PassiveDef {
+    pub name: String,
+    #[serde(flatten)]
+    pub passive: Passive,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -81,6 +225,26 @@ pub enum Target {
 pub enum Effect {
     /// Урон: множитель от атаки действующего бойца.
     Damage { multiplier: f32 },
+    /// Урон с множителем `multiplier`, по горящим целям — ещё ×`burning`.
+    Blast { multiplier: f32, burning: f32 },
+    /// Удар по цели; добил — перескакивает на следующего врага с той же силой.
+    Chain { multiplier: f32 },
+    /// `hits` ударов по случайным врагам; по ослеплённым — всегда крит.
+    Barrage { hits: u32, multiplier: f32 },
+    /// Повесить статус на `turns` ходов цели. У горения `power` — доля атаки, у остальных — доля.
+    Status {
+        status: StatusKind,
+        turns: u32,
+        power: f32,
+    },
+    /// Снять с цели вредные статусы.
+    Cleanse,
+    /// Лечение, излишек сверх полного здоровья становится щитом.
+    Mend { percent: f32 },
+    /// Энергия ульты.
+    Energy { amount: u32 },
+    /// Сорвать замах цели (как будто её сбили уроном).
+    BreakCharge,
     /// Лечение: доля от максимального здоровья цели (0.3 = 30%).
     Heal { percent: f32 },
     /// Щит: поглощает урон, пока его не собьют; размер — доля от максимального здоровья цели.
@@ -92,6 +256,81 @@ pub enum Effect {
     Delay { fraction: f32 },
     /// Развернуть ветер боя на стихию, которой больше всего в своём отряде.
     SeizeWind,
+    /// Поднять павшего союзника с долей `percent` здоровья (первого павшего по месту в отряде).
+    Revive { percent: f32 },
+    /// Взорвать яд на цели: весь урон, что он нанёс бы до конца, ×`multiplier` сразу.
+    Detonate { multiplier: f32 },
+    /// Снять защиту: сбить щит и снять усиления (регенерацию, усиление, защиту, провокацию).
+    Strip,
+    /// Удар, часть нанесённого урона (`share`) лечит бьющего.
+    Drain { multiplier: f32, share: f32 },
+}
+
+impl Effect {
+    /// Сила урона: растёт с уровнем умения, звёздами и усилениями.
+    pub fn damage_mut(&mut self) -> Option<&mut f32> {
+        match self {
+            Effect::Damage { multiplier }
+            | Effect::Blast { multiplier, .. }
+            | Effect::Chain { multiplier }
+            | Effect::Barrage { multiplier, .. }
+            | Effect::Detonate { multiplier }
+            | Effect::Drain { multiplier, .. } => Some(multiplier),
+            Effect::Status {
+                status: StatusKind::Burn | StatusKind::Poison,
+                power,
+                ..
+            } => Some(power),
+            _ => None,
+        }
+    }
+
+    /// Сила лечения.
+    pub fn heal_mut(&mut self) -> Option<&mut f32> {
+        match self {
+            Effect::Heal { percent } | Effect::Mend { percent } | Effect::Revive { percent } => {
+                Some(percent)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn deals_damage(&self) -> bool {
+        matches!(
+            self,
+            Effect::Damage { .. }
+                | Effect::Blast { .. }
+                | Effect::Chain { .. }
+                | Effect::Barrage { .. }
+                | Effect::Detonate { .. }
+                | Effect::Drain { .. }
+        )
+    }
+}
+
+/// В кого бьёт умение с целью «один враг» (решение #140). Не `Line` — цель выбирается сама,
+/// даже если игрок нажал на другого врага.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Aim {
+    /// По построению: враги чаще бьют фронт отряда (`FRONT_WEIGHT`); герои — как выбрал игрок
+    /// или по умолчанию (замах, слабость, меньше здоровья).
+    #[default]
+    Line,
+    /// Самый раненый (наименьшая доля здоровья).
+    Weakest,
+    /// С самой сильной атакой.
+    Strongest,
+    /// Танк (абордажник); нет — самый крепкий по здоровью.
+    Tank,
+    /// Поддержка (врач, навигатор, шаман ветра); нет — самый раненый.
+    Support,
+}
+
+impl Aim {
+    pub fn is_line(&self) -> bool {
+        *self == Aim::Line
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -116,13 +355,16 @@ pub struct Ability {
     /// Свой порог срыва замаха (доля здоровья); без него — `CHARGE_BREAK`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub break_at: Option<f32>,
+    /// В кого бьют эффекты «один враг».
+    #[serde(default, skip_serializing_if = "Aim::is_line")]
+    pub aim: Aim,
 }
 
 impl Ability {
     pub fn heals(&self) -> bool {
         self.effects
             .iter()
-            .any(|e| matches!(e.effect, Effect::Heal { .. }))
+            .any(|e| matches!(e.effect, Effect::Heal { .. } | Effect::Mend { .. }))
     }
 }
 
@@ -140,6 +382,8 @@ pub struct UnitDef {
     pub skill: Option<Ability>,
     #[serde(default)]
     pub ultimate: Option<Ability>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passive: Option<PassiveDef>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -180,6 +424,11 @@ pub struct Unit {
     /// Щит: столько урона поглотит до здоровья.
     #[serde(default)]
     pub shield: u32,
+    #[serde(default)]
+    pub statuses: Vec<Status>,
+    /// Пассивка «раз за бой» уже сработала.
+    #[serde(default)]
+    pub passive_spent: bool,
 }
 
 impl Unit {
@@ -206,6 +455,14 @@ impl Unit {
             .skill
             .as_ref()
             .map_or(0, |s| s.cooldown.saturating_sub(1))
+    }
+
+    pub fn status(&self, kind: StatusKind) -> Option<&Status> {
+        self.statuses.iter().find(|s| s.kind == kind)
+    }
+
+    pub fn passive(&self) -> Option<Passive> {
+        self.def.passive.as_ref().map(|p| p.passive)
     }
 
     pub fn ultimate_ready(&self) -> bool {

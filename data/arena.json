@@ -22,9 +22,9 @@
   "refresh_silver": 50,
   "carry_over": 0.5,
   "leagues": [
-    { "name": "Бронза", "from": 0, "doubloons": 40 },
-    { "name": "Серебро", "from": 200, "doubloons": 80 },
-    { "name": "Золото", "from": 450, "doubloons": 150 },
-    { "name": "Буря", "from": 800, "doubloons": 250 }
+    { "name": "Бронза", "from": 0, "doubloons": 40, "chests": 1 },
+    { "name": "Серебро", "from": 200, "doubloons": 80, "chests": 1 },
+    { "name": "Золото", "from": 450, "doubloons": 150, "chests": 2 },
+    { "name": "Буря", "from": 800, "doubloons": 250, "chests": 3 }
   ]
 }

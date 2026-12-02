@@ -5,9 +5,9 @@
 
 use std::collections::HashMap;
 
-use battle_core::{Effect, Element, Role, UnitDef};
+use battle_core::{Element, FRONT_SLOTS, Role, UnitDef};
 use bevy::prelude::*;
-use game_data::{GameData, HeroDef};
+use game_data::{GameData, HeroClass, HeroDef};
 use serde::{Deserialize, Serialize};
 
 use crate::Screen;
@@ -52,7 +52,21 @@ pub struct CrewData {
     /// С этой звезды перезарядка спецатаки на ход короче (но не меньше минимума).
     pub skill_cut_from_star: u32,
     pub skill_min_cooldown: u32,
+    /// Пассивка сильнее со звёздами (решение #136): «с этой звезды — во столько раз».
+    #[serde(default)]
+    pub passive_boost: Vec<(u32, f32)>,
     pub skills: SkillRules,
+}
+
+impl CrewData {
+    /// Во сколько раз пассивка сильнее на этих звёздах.
+    pub fn passive_power(&self, stars: u32) -> f32 {
+        self.passive_boost
+            .iter()
+            .rev()
+            .find(|(from, _)| stars >= *from)
+            .map_or(1.0, |(_, k)| *k)
+    }
 }
 
 /// Умения: атака, спецатака, ульта — уровни 1–10.
@@ -87,6 +101,36 @@ pub struct MergePlan {
     pub to: u32,
     pub own: u32,
     pub fodder: Vec<(String, u32)>,
+}
+
+/// Слияние на следующую звезду глазами игрока: сколько мест и чем они заполнены.
+#[derive(Debug, Clone)]
+pub struct MergeView {
+    pub to: u32,
+    /// Своих копий нужно и есть.
+    pub own_need: u32,
+    pub own_have: u32,
+    /// Мест под корм и кто их займёт (id героя на каждую копию; лишние свои — тоже).
+    pub fodder_need: u32,
+    pub fodder: Vec<String>,
+    pub element: Element,
+    /// Кем можно кормить: герои той же стихии и сколько копий каждый отдаст (сам герой —
+    /// лишними сверх своих мест).
+    pub candidates: Vec<(String, u32)>,
+}
+
+impl MergeView {
+    pub fn ready(&self) -> bool {
+        self.own_have >= self.own_need && self.fodder.len() as u32 >= self.fodder_need
+    }
+
+    /// Сколько мест заполнено и сколько всего: «3/5».
+    pub fn progress(&self) -> (u32, u32) {
+        (
+            self.own_have.min(self.own_need) + self.fodder.len() as u32,
+            self.own_need + self.fodder_need,
+        )
+    }
 }
 
 /// Цена перехода на следующий уровень.
@@ -166,10 +210,13 @@ impl CrewData {
             && let Some(ult) = &mut unit.ultimate
         {
             for e in &mut ult.effects {
-                if let Effect::Damage { multiplier } = &mut e.effect {
+                if let Some(multiplier) = e.effect.damage_mut() {
                     *multiplier *= self.ult_boost;
                 }
             }
+        }
+        if let Some(p) = &mut unit.passive {
+            p.passive.scale(self.passive_power(stars));
         }
         if stars >= self.skill_cut_from_star
             && let Some(skill) = &mut unit.skill
@@ -203,10 +250,11 @@ impl CrewData {
 /// Сила урона и лечения умения растёт в `k` раз.
 fn scale_ability(ability: &mut battle_core::Ability, k: f32) {
     for e in &mut ability.effects {
-        match &mut e.effect {
-            Effect::Damage { multiplier } => *multiplier *= k,
-            Effect::Heal { percent } => *percent *= k,
-            _ => {}
+        if let Some(v) = e.effect.damage_mut() {
+            *v *= k;
+        }
+        if let Some(v) = e.effect.heal_mut() {
+            *v *= k;
         }
     }
 }
@@ -238,8 +286,6 @@ pub struct Member {
     pub level: u32,
     pub stars: u32,
     pub skills: [u32; 3],
-    /// Прибавка к атаке от соседа по каюте в отряде.
-    pub atk_bonus: f32,
     /// Прибавка от надетого снаряжения.
     pub gear: battle_core::Stats,
     /// Прибавка от корабля, если стихия героя — его.
@@ -251,7 +297,40 @@ pub struct Member {
 pub struct Roster {
     heroes: HashMap<String, Owned>,
     pub team: Vec<String>,
+    /// Построение: сколько первых мест отряда — фронт (решение #140).
+    #[serde(default = "default_front")]
+    pub front: usize,
 }
+
+fn default_front() -> usize {
+    FRONT_SLOTS
+}
+
+/// Построения отряда: фронт, название, подпись.
+/// Бонус построения — строкой под переключателем (решение #141).
+fn shape_bonus(front: usize) -> String {
+    let pct = |x: f32| (x * 100.0).round() as u32;
+    match front {
+        3 => format!(
+            "Стена: фронт получает на {}% меньше урона от ударов",
+            pct(battle_core::WALL_GUARD)
+        ),
+        1 => format!(
+            "Остриё: тыл бьёт на {}% сильнее",
+            pct(battle_core::SPEAR_POWER)
+        ),
+        _ => format!(
+            "Клин: ульты отряда копятся на {}% быстрее",
+            pct(battle_core::WEDGE_ENERGY)
+        ),
+    }
+}
+
+pub const SHAPES: [(usize, &str, &str); 3] = [
+    (3, "Стена", "3–1"),
+    (2, "Клин", "2–2"),
+    (1, "Остриё", "1–3"),
+];
 
 impl Roster {
     pub fn new(crew: &CrewData) -> Self {
@@ -272,6 +351,7 @@ impl Roster {
                 })
                 .collect(),
             team: crew.start_team.clone(),
+            front: FRONT_SLOTS,
         }
     }
 
@@ -348,7 +428,6 @@ impl Roster {
                 level: self.level(id),
                 stars: self.stars(id),
                 skills: self.skills(id),
-                atk_bonus: 0.0,
                 gear: battle_core::Stats {
                     max_hp: 0,
                     atk: 0,
@@ -362,24 +441,16 @@ impl Roster {
 
     /// Что нужно для следующей звезды. Корм: сначала копии R-героев той же стихии, потом
     /// реже, потом лишние свои копии.
-    pub fn merge_plan(
-        &self,
-        data: &GameData,
-        crew: &CrewData,
-        id: &str,
-    ) -> Result<MergePlan, String> {
-        let hero = data.hero(id).ok_or("нет такого героя")?;
+    /// Что нужно на следующую звезду и что из этого уже есть: места под свои копии и под корм
+    /// (копии героев той же стихии, нехватку закрывают лишние свои). `None` — звёзд больше нет.
+    pub fn merge_view(&self, data: &GameData, crew: &CrewData, id: &str) -> Option<MergeView> {
+        let hero = data.hero(id)?;
         let stars = self.stars(id);
         if stars >= crew.max_stars() {
-            return Err("Максимум звёзд".into());
+            return None;
         }
         let rule = crew.rule(stars + 1);
         let own = self.copies(id);
-        if own < rule.copies {
-            return Err(format!("Нужно копий героя: {}, есть {own}", rule.copies));
-        }
-        let mut spare = own - rule.copies;
-        let mut need = rule.fodder;
         let mut others: Vec<(&String, u32)> = data
             .heroes
             .iter()
@@ -392,26 +463,78 @@ impl Roster {
         others.sort_by_key(|(id, copies)| (u32::MAX - copies, (*id).clone()));
         let mut fodder = Vec::new();
         for (other, copies) in others {
-            if need == 0 {
-                break;
+            for _ in 0..copies {
+                if fodder.len() < rule.fodder as usize {
+                    fodder.push(other.clone());
+                }
             }
-            let take = copies.min(need);
-            fodder.push((other.clone(), take));
-            need -= take;
         }
-        let from_spare = spare.min(need);
-        spare -= from_spare;
-        need -= from_spare;
-        let _ = spare;
-        if need > 0 {
+        let spare = own.saturating_sub(rule.copies);
+        for _ in 0..spare {
+            if fodder.len() < rule.fodder as usize {
+                fodder.push(id.to_string());
+            }
+        }
+        let candidates = data
+            .heroes
+            .iter()
+            .filter(|h| h.element == hero.element)
+            .map(|h| {
+                let n = if h.id == id {
+                    spare
+                } else {
+                    self.copies(&h.id)
+                };
+                (h.id.clone(), n)
+            })
+            .collect();
+        Some(MergeView {
+            to: stars + 1,
+            own_need: rule.copies,
+            own_have: own,
+            fodder_need: rule.fodder,
+            fodder,
+            element: hero.element,
+            candidates,
+        })
+    }
+
+    pub fn merge_plan(
+        &self,
+        data: &GameData,
+        crew: &CrewData,
+        id: &str,
+    ) -> Result<MergePlan, String> {
+        let view = self
+            .merge_view(data, crew, id)
+            .ok_or("Максимум звёзд или нет такого героя")?;
+        if view.own_have < view.own_need {
             return Err(format!(
-                "Не хватает корма: ещё {need} копий героев стихии «{}» или своих",
-                element_label(hero.element)
+                "Нужно копий героя: {}, есть {}",
+                view.own_need, view.own_have
             ));
         }
+        if !view.ready() {
+            return Err(format!(
+                "Не хватает корма: ещё {} копий героев стихии «{}» или своих",
+                view.fodder_need - view.fodder.len() as u32,
+                element_label(view.element)
+            ));
+        }
+        let mut fodder: Vec<(String, u32)> = Vec::new();
+        let mut own = view.own_need;
+        for f in &view.fodder {
+            if f == id {
+                own += 1;
+            } else if let Some((_, n)) = fodder.iter_mut().find(|(g, _)| g == f) {
+                *n += 1;
+            } else {
+                fodder.push((f.clone(), 1));
+            }
+        }
         Ok(MergePlan {
-            to: stars + 1,
-            own: rule.copies + from_spare,
+            to: view.to,
+            own,
             fodder,
         })
     }
@@ -434,15 +557,91 @@ impl Roster {
 #[derive(Resource, Default)]
 pub(crate) struct Selected(pub Option<String>);
 
+/// Фильтр сетки героев по классу (решение #125); `None` — все.
+#[derive(Resource, Default)]
+struct ClassFilter(Option<HeroClass>);
+
+/// Открытое окно умения в карточке героя: 0 — атака, 1 — умение, 2 — ульта.
+#[derive(Resource, Default)]
+struct SkillOpen(Option<usize>);
+
 /// Экран надо собрать заново: уровень вырос или отряд изменился.
 #[derive(Resource, Default)]
 struct CrewDirty(bool);
 
 /// Экран расстановки открыт; `slot` — выбранное место в отряде (0–3).
 #[derive(Resource, Default)]
-struct Formation {
+pub(crate) struct Formation {
     open: bool,
     slot: Option<usize>,
+    /// Прокрутка экрана: держится, пока экран пересобирается после перестановки.
+    scroll: f32,
+}
+
+impl Formation {
+    /// Открыть расстановку (с карты — из окна целей этапа).
+    pub(crate) fn open_now(&mut self) {
+        *self = Formation {
+            open: true,
+            ..default()
+        };
+    }
+}
+
+/// Прокручиваемая область расстановки.
+#[derive(Component)]
+struct FormationScroll;
+
+/// Архив героев открыт: все герои игры, и те, кто ещё не пришёл в команду.
+#[derive(Resource, Default)]
+struct Archive {
+    open: bool,
+    /// Прокрутка сетки: держится, пока смотрят карточку героя из архива.
+    scroll: f32,
+}
+
+/// Прокручиваемая сетка архива.
+#[derive(Component)]
+struct ArchiveScroll;
+
+/// Что крутит колесо мыши: расстановка или архив.
+type Scrolled = Or<(With<FormationScroll>, With<ArchiveScroll>)>;
+
+fn formation_wheel(
+    mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
+    mut lists: Query<&mut ScrollPosition, Scrolled>,
+) {
+    for ev in wheel.read() {
+        let step = match ev.unit {
+            bevy::input::mouse::MouseScrollUnit::Line => ev.y * 40.0,
+            bevy::input::mouse::MouseScrollUnit::Pixel => ev.y,
+        };
+        for mut pos in &mut lists {
+            pos.0.y = (pos.0.y - step).max(0.0);
+        }
+    }
+}
+
+fn remember_archive_scroll(
+    lists: Query<&ScrollPosition, With<ArchiveScroll>>,
+    mut archive: ResMut<Archive>,
+) {
+    for pos in &lists {
+        if archive.scroll != pos.0.y {
+            archive.scroll = pos.0.y;
+        }
+    }
+}
+
+fn remember_formation_scroll(
+    lists: Query<&ScrollPosition, With<FormationScroll>>,
+    mut formation: ResMut<Formation>,
+) {
+    for pos in &lists {
+        if formation.scroll != pos.0.y {
+            formation.scroll = pos.0.y;
+        }
+    }
 }
 
 #[derive(Component)]
@@ -460,7 +659,11 @@ struct Alive {
 impl Alive {
     fn new(id: &str, height: f32, owned: bool) -> Self {
         let phase = id.bytes().map(f32::from).sum::<f32>() * 0.37;
-        Self { phase, height, still: !owned }
+        Self {
+            phase,
+            height,
+            still: !owned,
+        }
     }
 }
 
@@ -485,15 +688,31 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<Selected>()
         .init_resource::<CrewDirty>()
         .init_resource::<Formation>()
+        .init_resource::<Archive>()
+        .init_resource::<LevelHold>()
         .init_resource::<Dragging>()
         .init_resource::<CrewTab>()
+        .init_resource::<ClassFilter>()
+        .init_resource::<SkillOpen>()
         .add_systems(OnEnter(Screen::Crew), spawn_crew)
-        .add_systems(OnExit(Screen::Crew), |mut f: ResMut<Formation>| {
-            *f = Formation::default()
-        })
+        .add_systems(
+            OnExit(Screen::Crew),
+            |mut f: ResMut<Formation>, mut a: ResMut<Archive>| {
+                *f = Formation::default();
+                *a = Archive::default();
+            },
+        )
         .add_systems(
             Update,
-            (rebuild_crew, breathe).run_if(in_state(Screen::Crew)),
+            (
+                rebuild_crew,
+                breathe,
+                formation_wheel,
+                remember_formation_scroll,
+                remember_archive_scroll,
+                hold_level_up,
+            )
+                .run_if(in_state(Screen::Crew)),
         );
 }
 
@@ -505,6 +724,8 @@ pub(crate) fn role_label(role: Role) -> &'static str {
         Role::Navigator => "Штурман",
         Role::Medic => "Корабельный врач",
         Role::WindShaman => "Шаманка ветров",
+        Role::Saboteur => "Саботажник",
+        Role::Drummer => "Барабанщица",
     }
 }
 
@@ -551,8 +772,8 @@ fn spawn_crew(
 
 /// Мощь для экрана Экипажа: отряд с кораблём, корабль и каждый нанятый герой.
 struct PowerInfo {
+    /// Сила отряда — уже вместе с кораблём.
     team: u32,
-    ship: u32,
     heroes: HashMap<String, u32>,
 }
 
@@ -560,7 +781,6 @@ impl PowerInfo {
     fn new(power: &crate::power::Power, roster: &Roster) -> Self {
         Self {
             team: power.team(),
-            ship: power.ship(),
             heroes: roster
                 .owned()
                 .into_iter()
@@ -587,7 +807,10 @@ struct CabinView<'w> {
     gear: Res<'w, Gear>,
     gear_data: Res<'w, GearData>,
     tab: Res<'w, CrewTab>,
+    filter: Res<'w, ClassFilter>,
+    skill_open: Res<'w, SkillOpen>,
     formation: Res<'w, Formation>,
+    archive: Res<'w, Archive>,
     exps: Res<'w, crate::expeditions::Expeditions>,
 }
 
@@ -599,8 +822,8 @@ enum CrewTab {
     Gear,
 }
 
-/// Надетый предмет: id, описание, цена усиления (серебро, детали), достиг ли предела.
-type WornItem = (u32, String, (u32, u32), bool);
+/// Надетый предмет: id, описание, цена усиления (серебро, детали), достиг ли предела, редкость.
+type WornItem = (u32, String, (u32, u32), bool, usize);
 
 /// Снаряжение героя для вкладки.
 struct GearInfo {
@@ -627,6 +850,7 @@ fn gear_info(view: &CabinView, profile: &Profile, hero: &str) -> GearInfo {
                         data.describe(item),
                         data.enhance_cost(item),
                         item.level >= data.enhance.max,
+                        item.rarity,
                     )
                 });
                 (slot.name.clone(), item)
@@ -644,42 +868,21 @@ enum CabinInfo {
         partner: String,
         level: u32,
         max: u32,
-        bonus: u32,
-        talked: bool,
     },
-    Free {
-        free: u32,
-        total: u32,
-        candidates: Vec<(String, String)>,
-    },
+    Free,
 }
 
-fn cabin_info(view: &CabinView, roster: &Roster, data: &GameData, hero: &str) -> CabinInfo {
-    let total = view.ship.cabins(&view.ship_data);
-    if total == 0 {
+fn cabin_info(view: &CabinView, hero: &str) -> CabinInfo {
+    if view.ship.cabins(&view.ship_data) == 0 {
         return CabinInfo::Locked;
     }
-    let name = |id: &str| data.hero(id).map_or(id.to_string(), |h| h.name.clone());
     match view.cabins.pair_of(hero) {
         Some(p) => CabinInfo::Paired {
-            partner: name(p.partner(hero)),
+            partner: p.partner(hero).to_string(),
             level: view.data.level(p.points),
             max: view.data.max_level,
-            bonus: (view.data.bonus(p.points) * 100.0).round() as u32,
-            talked: p.talked_on == crate::cabins::today(),
         },
-        None => CabinInfo::Free {
-            free: total.saturating_sub(view.cabins.pairs.len() as u32),
-            total,
-            candidates: data
-                .heroes
-                .iter()
-                .filter(|h| {
-                    h.id != hero && roster.owns(&h.id) && view.cabins.pair_of(&h.id).is_none()
-                })
-                .map(|h| (h.id.clone(), h.name.clone()))
-                .collect(),
-        },
+        None => CabinInfo::Free,
     }
 }
 
@@ -758,12 +961,36 @@ fn build(
                 ],
             );
             if formation.open {
-                formation_view(root, assets, fonts, data, roster, formation.slot, away);
+                formation_view(
+                    root,
+                    assets,
+                    fonts,
+                    data,
+                    roster,
+                    (formation.slot, formation.scroll),
+                    away,
+                );
                 bottom_nav(root, assets, fonts, Screen::Crew);
                 spawn_toast(root, fonts);
                 return;
             }
-            let Some(hero) = selected.and_then(|id| data.hero(id)) else {
+            let hero = selected.and_then(|id| data.hero(id));
+            if hero.is_none() && cabin.archive.open {
+                archive_view(
+                    root,
+                    assets,
+                    fonts,
+                    data,
+                    roster,
+                    crew,
+                    power,
+                    (cabin.filter.0, cabin.archive.scroll),
+                );
+                bottom_nav(root, assets, fonts, Screen::Crew);
+                spawn_toast(root, fonts);
+                return;
+            }
+            let Some(hero) = hero else {
                 // Сетка героев и отряд в бой.
                 style::title(
                     root,
@@ -771,7 +998,22 @@ fn build(
                     &format!("Экипаж · отряд {}/{}", roster.team.len(), crew.team_size),
                     56.0,
                 );
-                hero_grid(root, assets, fonts, data, roster, crew, power);
+                hero_grid(
+                    root,
+                    assets,
+                    fonts,
+                    data,
+                    roster,
+                    crew,
+                    power,
+                    cabin.filter.0,
+                    &roster
+                        .team
+                        .iter()
+                        .filter(|id| cabin.cabins.bonded(id, &roster.team))
+                        .cloned()
+                        .collect::<Vec<_>>(),
+                );
                 crate::help::corner(root, fonts, "crew", 60.0, 12.0);
                 bottom_nav(root, assets, fonts, Screen::Crew);
                 spawn_toast(root, fonts);
@@ -779,17 +1021,20 @@ fn build(
             };
             style::title(root, fonts, "Экипаж", 56.0);
             crate::help::corner(root, fonts, "hero", 60.0, 12.0);
-            back_button(root, fonts);
+            back_button(
+                root,
+                fonts,
+                if cabin.archive.open {
+                    "« Архив"
+                } else {
+                    "« Экипаж"
+                },
+            );
             {
-                let plan = roster.merge_plan(data, crew, &hero.id);
-                let merge = (
-                    plan.as_ref().ok().map(|p| p.to),
-                    plan.as_ref()
-                        .map(|p| merge_line(p, data, hero))
-                        .map_err(|e| e.clone()),
-                );
+                let merge = roster.merge_view(data, crew, &hero.id);
                 let gear = gear_info(cabin, profile, &hero.id);
-                let cabin = cabin_info(cabin, roster, data, &hero.id);
+                let skill_open = cabin.skill_open.0;
+                let cabin = cabin_info(cabin, &hero.id);
                 details(
                     root,
                     assets,
@@ -802,6 +1047,7 @@ fn build(
                     cabin,
                     gear,
                     power.hero(&hero.id),
+                    skill_open,
                 );
             }
             // Лента героев над нижней панелью: тап — выбрать.
@@ -835,7 +1081,7 @@ fn build(
         });
 }
 
-/// Сетка героев: крупные карточки как плитки отсеков, под ней — отряд в бой.
+/// Отряд в бой сверху (с «Расстановкой»), под ним фильтр классов и сетка героев.
 #[allow(clippy::too_many_arguments)]
 fn hero_grid(
     root: &mut ChildSpawnerCommands,
@@ -845,10 +1091,13 @@ fn hero_grid(
     roster: &Roster,
     crew: &CrewData,
     power: &PowerInfo,
+    filter: Option<HeroClass>,
+    paired: &[String],
 ) {
+    class_filter_row(root, assets, fonts, filter, 210.0);
     root.spawn(Node {
         position_type: PositionType::Absolute,
-        top: px(112),
+        top: px(260),
         left: px(10),
         right: px(10),
         flex_wrap: FlexWrap::Wrap,
@@ -857,49 +1106,32 @@ fn hero_grid(
         ..default()
     })
     .with_children(|grid| {
-        // В сетке — только команда; кто придёт позже, сказано строкой ниже.
-        for hero in data.heroes.iter().filter(|h| roster.owns(&h.id)) {
-            hero_tile(grid, assets, fonts, hero, roster, power.hero(&hero.id));
+        // В сетке — только команда; кто придёт позже, видно в «Архиве».
+        for hero in data
+            .heroes
+            .iter()
+            .filter(|h| roster.owns(&h.id))
+            .filter(|h| filter.is_none_or(|c| h.class == c))
+        {
+            hero_tile(
+                grid,
+                assets,
+                fonts,
+                hero,
+                roster,
+                power.hero(&hero.id),
+                None,
+                roster
+                    .merge_view(data, crew, &hero.id)
+                    .is_some_and(|v| v.ready()),
+            );
         }
     });
-    let mut coming: Vec<(u32, &str)> = data
-        .heroes
-        .iter()
-        .filter(|h| !roster.owns(&h.id))
-        .filter_map(|h| crew.arrivals.get(&h.id).map(|&c| (c, h.name.as_str())))
-        .collect();
-    coming.sort();
-    if !coming.is_empty() {
-        let line = coming
-            .iter()
-            .map(|(c, name)| format!("{name} — за главу {c}"))
-            .collect::<Vec<_>>()
-            .join(" · ");
-        root.spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                top: px(714),
-                left: px(10),
-                right: px(10),
-                padding: UiRect::axes(px(16), px(8)),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            Skin(Look::Tile),
-        ))
-        .with_child(text(
-            fonts,
-            format!("Скоро в команде: {line}"),
-            false,
-            13.0,
-            PARCHMENT,
-        ));
-    }
-    // Отряд в бой: четыре медальона.
+    // Отряд в бой: четыре медальона — сразу под заголовком.
     root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            top: px(614),
+            top: px(108),
             left: px(10),
             right: px(10),
             height: px(92),
@@ -926,38 +1158,166 @@ fn hero_grid(
                 line.spawn(style::heading(fonts, "Отряд", 19.0, BRIGHT));
                 crate::power::badge(line, assets, fonts, power.team, 20.0, GOLD);
             });
-            c.spawn(text(
-                fonts,
-                format!("с кораблём: залп +{}", crate::power::format(power.ship)),
-                false,
-                11.0,
-                MUTED,
-            ));
-            let mut open = c.spawn((
-                Node {
-                    margin: UiRect::top(px(4)),
-                    padding: UiRect::axes(px(12), px(6)),
-                    align_self: AlignSelf::FlexStart,
-                    ..default()
-                },
-                Skin(Look::Go),
-            ));
-            open.with_child(style::heading(fonts, "Расстановка", 15.0, Color::WHITE));
-            pressable(&mut open);
-            open.observe(
-                |_: On<PointerClick>,
-                 mut formation: ResMut<Formation>,
-                 mut dirty: ResMut<CrewDirty>| {
-                    *formation = Formation {
-                        open: true,
-                        slot: None,
-                    };
-                    dirty.0 = true;
-                },
-            );
+            c.spawn(Node {
+                margin: UiRect::top(px(4)),
+                column_gap: px(8),
+                ..default()
+            })
+            .with_children(|buttons| {
+                let mut open = buttons.spawn((
+                    Node {
+                        padding: UiRect::axes(px(12), px(6)),
+                        ..default()
+                    },
+                    Skin(Look::Go),
+                ));
+                open.with_child(style::heading(fonts, "Расстановка", 15.0, Color::WHITE));
+                pressable(&mut open);
+                open.observe(
+                    |_: On<PointerClick>,
+                     mut formation: ResMut<Formation>,
+                     mut dirty: ResMut<CrewDirty>| {
+                        *formation = Formation {
+                            open: true,
+                            ..default()
+                        };
+                        dirty.0 = true;
+                    },
+                );
+                // Архив: все герои игры — и те, кто ещё не пришёл.
+                let mut archive = buttons.spawn((
+                    Node {
+                        padding: UiRect::axes(px(12), px(6)),
+                        ..default()
+                    },
+                    Skin(Look::Dark),
+                ));
+                archive.with_child(style::heading(fonts, "Архив", 15.0, BRIGHT));
+                pressable(&mut archive);
+                archive.observe(
+                    |_: On<PointerClick>,
+                     mut archive: ResMut<Archive>,
+                     mut dirty: ResMut<CrewDirty>| {
+                        *archive = Archive {
+                            open: true,
+                            ..default()
+                        };
+                        dirty.0 = true;
+                    },
+                );
+            });
         });
+        // Боевые товарищи, оба в отряде, — со звеньями: на ульту одного второй бьёт вместе.
         for id in &roster.team {
-            row.spawn(style::medallion(assets, id, 58.0, false));
+            row.spawn(Node::default()).with_children(|m| {
+                m.spawn(style::medallion(assets, id, 58.0, false));
+                if paired.contains(id) {
+                    m.spawn(Node {
+                        position_type: PositionType::Absolute,
+                        right: px(-4),
+                        bottom: px(-2),
+                        ..default()
+                    })
+                    .with_child(bond_icon(assets, true, 22.0));
+                }
+            });
+        }
+    });
+}
+
+/// Архив героев: все герои игры сеткой. Кто ещё не в команде — притушен, с главой, за которую
+/// придёт; тап — карточка героя с умениями и пассивкой.
+#[allow(clippy::too_many_arguments)]
+fn archive_view(
+    root: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    data: &GameData,
+    roster: &Roster,
+    crew: &CrewData,
+    power: &PowerInfo,
+    (filter, scroll): (Option<HeroClass>, f32),
+) {
+    let owned = data.heroes.iter().filter(|h| roster.owns(&h.id)).count();
+    style::title(
+        root,
+        fonts,
+        &format!("Архив героев · {owned}/{}", data.heroes.len()),
+        56.0,
+    );
+    let mut back = root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(58),
+            left: px(10),
+            height: px(42),
+            padding: UiRect::horizontal(px(14)),
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        Skin(Look::Dark),
+    ));
+    back.with_child(style::heading(fonts, "« Экипаж", 16.0, BRIGHT));
+    pressable(&mut back);
+    back.observe(
+        |_: On<PointerClick>, mut archive: ResMut<Archive>, mut dirty: ResMut<CrewDirty>| {
+            *archive = Archive::default();
+            dirty.0 = true;
+        },
+    );
+    class_filter_row(root, assets, fonts, filter, 112.0);
+    // Сначала команда, потом — по главе прихода.
+    let mut heroes: Vec<&HeroDef> = data
+        .heroes
+        .iter()
+        .filter(|h| filter.is_none_or(|c| h.class == c))
+        .collect();
+    heroes.sort_by_key(|h| {
+        (
+            !roster.owns(&h.id),
+            crew.arrivals.get(&h.id).copied().unwrap_or(0),
+        )
+    });
+    let mut list = root.spawn((
+        ArchiveScroll,
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(164),
+            left: px(10),
+            right: px(10),
+            bottom: px(90),
+            flex_wrap: FlexWrap::Wrap,
+            align_content: AlignContent::FlexStart,
+            column_gap: px(10),
+            row_gap: px(12),
+            padding: UiRect::bottom(px(8)),
+            overflow: Overflow::scroll_y(),
+            ..default()
+        },
+        ScrollPosition(Vec2::new(0.0, scroll)),
+    ));
+    list.observe(
+        |ev: On<PointerDrag>, mut lists: Query<&mut ScrollPosition, With<ArchiveScroll>>| {
+            for mut pos in &mut lists {
+                pos.0.y = (pos.0.y - ev.delta.y).max(0.0);
+            }
+        },
+    );
+    list.with_children(|grid| {
+        for hero in heroes {
+            hero_tile(
+                grid,
+                assets,
+                fonts,
+                hero,
+                roster,
+                power.hero(&hero.id),
+                crew.arrivals.get(&hero.id).copied(),
+                roster.owns(&hero.id)
+                    && roster
+                        .merge_view(data, crew, &hero.id)
+                        .is_some_and(|v| v.ready()),
+            );
         }
     });
 }
@@ -969,23 +1329,45 @@ fn formation_view(
     fonts: &Fonts,
     data: &GameData,
     roster: &Roster,
-    picked: Option<usize>,
+    (picked, scroll): (Option<usize>, f32),
     away: &dyn Fn(&str) -> bool,
 ) {
     style::title(root, fonts, "Расстановка отряда", 56.0);
     crate::help::corner(root, fonts, "formation", 60.0, 12.0);
-    root.spawn(Node {
-        position_type: PositionType::Absolute,
-        top: px(124),
-        left: px(10),
-        right: px(10),
-        flex_direction: FlexDirection::Column,
-        row_gap: px(10),
-        ..default()
-    })
-    .with_children(|col| {
+    // Прокрутка колесом и пальцем: со скамейкой и кнопкой экран выше телефона. Пока тащат
+    // героя, палец двигает героя, а не экран.
+    let mut list = root.spawn((
+        FormationScroll,
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(124),
+            left: px(10),
+            right: px(10),
+            bottom: px(90),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(10),
+            padding: UiRect::bottom(px(8)),
+            overflow: Overflow::scroll_y(),
+            ..default()
+        },
+        ScrollPosition(Vec2::new(0.0, scroll)),
+    ));
+    list.observe(
+        |ev: On<PointerDrag>,
+         dragging: Res<Dragging>,
+         mut lists: Query<&mut ScrollPosition, With<FormationScroll>>| {
+            if dragging.0.is_some() {
+                return;
+            }
+            for mut pos in &mut lists {
+                pos.0.y = (pos.0.y - ev.delta.y).max(0.0);
+            }
+        },
+    );
+    list.with_children(|col| {
         col.spawn((
             Node {
+                flex_shrink: 0.0,
                 padding: UiRect::axes(px(8), px(12)),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(8),
@@ -995,28 +1377,111 @@ fn formation_view(
         ))
         .with_children(|panel| {
             panel.spawn(style::heading(fonts, "Отряд в бой", 22.0, BRIGHT));
+            // Построение: кнопки со схемой рядов (сверху фронт, снизу тыл).
             panel
                 .spawn(Node {
-                    justify_content: JustifyContent::SpaceEvenly,
+                    column_gap: px(6),
                     ..default()
                 })
                 .with_children(|row| {
-                    for slot in 0..4 {
-                        formation_slot(
-                            row,
-                            assets,
-                            fonts,
-                            data,
-                            roster,
-                            slot,
-                            picked == Some(slot),
+                    for (front, name, _) in SHAPES {
+                        let on = roster.front == front;
+                        let mut b = row.spawn((
+                            Node {
+                                height: px(52),
+                                flex_grow: 1.0,
+                                flex_basis: px(0),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                column_gap: px(8),
+                                ..default()
+                            },
+                            Skin(if on { Look::TabOn } else { Look::TabOff }),
+                        ));
+                        b.with_children(|c| {
+                            c.spawn(style::heading(fonts, name, 15.0, PARCHMENT));
+                            shape_dots(c, front);
+                        });
+                        pressable(&mut b);
+                        b.observe(
+                            move |_: On<PointerClick>,
+                                  mut roster: ResMut<Roster>,
+                                  mut dirty: ResMut<CrewDirty>| {
+                                roster.front = front;
+                                dirty.0 = true;
+                            },
                         );
+                    }
+                });
+            panel
+                .spawn(Node {
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                })
+                .with_child(text(fonts, shape_bonus(roster.front), false, 13.0, GOLD));
+            // Палуба: нос корабля и враги — сверху, фронт ближе к носу, тыл — к нам.
+            // Удары врагов «по построению» чаще идут во фронт (`FRONT_WEIGHT`).
+            panel
+                .spawn((
+                    Node {
+                        height: px(DECK_H),
+                        flex_direction: FlexDirection::Column,
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        padding: UiRect {
+                            top: px(10),
+                            bottom: px(6),
+                            ..UiRect::horizontal(px(6))
+                        },
+                        ..default()
+                    },
+                    ImageNode {
+                        image: assets.load("battle/deck.jpg"),
+                        rect: Some(Rect::new(0.0, 1250.0, 1080.0, 1920.0)),
+                        ..default()
+                    },
+                ))
+                .with_children(|deck| {
+                    deck_tag(deck, fonts, "Враги — впереди, по курсу", ENEMY_TAG);
+                    let front = roster.front;
+                    let lines = [
+                        ("Фронт · бьют чаще", 0..front, 74.0),
+                        ("Тыл · бьют реже", front..4, 84.0),
+                    ];
+                    for (label, slots, size) in lines {
+                        deck.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            row_gap: px(2),
+                            ..default()
+                        })
+                        .with_children(|line| {
+                            deck_tag(line, fonts, label, GOLD);
+                            line.spawn(Node {
+                                column_gap: px(4),
+                                ..default()
+                            })
+                            .with_children(|row| {
+                                for slot in slots {
+                                    formation_slot(
+                                        row,
+                                        assets,
+                                        fonts,
+                                        data,
+                                        roster,
+                                        (slot, size),
+                                        picked == Some(slot),
+                                    );
+                                }
+                            });
+                        });
                     }
                 });
         });
         // Скамейка: все герои команды. Героя из отряда можно бросить сюда — он уйдёт из отряда.
         let mut bench_panel = col.spawn((
             Node {
+                flex_shrink: 0.0,
                 padding: UiRect::axes(px(12), px(10)),
                 flex_wrap: FlexWrap::Wrap,
                 justify_content: JustifyContent::SpaceEvenly,
@@ -1113,6 +1578,7 @@ fn formation_view(
         });
         let mut done = col.spawn((
             Node {
+                flex_shrink: 0.0,
                 height: px(58),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
@@ -1133,6 +1599,58 @@ fn formation_view(
     });
 }
 
+/// Подпись «враги» на палубе — красноватая.
+const ENEMY_TAG: Color = Color::srgb(1.0, 0.6, 0.5);
+
+/// Высота палубы на экране расстановки.
+const DECK_H: f32 = 318.0;
+
+/// Подпись на палубе: тёмная плашка, чтобы текст читался поверх досок.
+fn deck_tag(parent: &mut ChildSpawnerCommands, fonts: &Fonts, label: &str, color: Color) {
+    parent
+        .spawn((
+            Node {
+                padding: UiRect::axes(px(8), px(2)),
+                border_radius: BorderRadius::all(px(8)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.1, 0.06, 0.03, 0.78)),
+        ))
+        .with_child(style::heading(fonts, label.to_string(), 13.0, color));
+}
+
+/// Схема построения на кнопке: ряд фронта сверху (золотом), ряд тыла снизу.
+pub(crate) fn shape_dots(parent: &mut ChildSpawnerCommands, front: usize) {
+    parent
+        .spawn(Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(3),
+            ..default()
+        })
+        .with_children(|rows| {
+            for (count, color) in [(front, GOLD), (4 - front, PARCHMENT)] {
+                rows.spawn(Node {
+                    column_gap: px(4),
+                    ..default()
+                })
+                .with_children(|row| {
+                    for _ in 0..count {
+                        row.spawn((
+                            Node {
+                                width: px(8),
+                                height: px(8),
+                                border_radius: BorderRadius::MAX,
+                                ..default()
+                            },
+                            BackgroundColor(color),
+                        ));
+                    }
+                });
+            }
+        });
+}
+
 /// Место в расстановке: медальон и имя героя или пустой круг.
 #[allow(clippy::too_many_arguments)]
 fn formation_slot(
@@ -1141,14 +1659,14 @@ fn formation_slot(
     fonts: &Fonts,
     data: &GameData,
     roster: &Roster,
-    slot: usize,
+    (slot, size): (usize, f32),
     picked: bool,
 ) {
     let hero = roster.team.get(slot).and_then(|id| data.hero(id));
     let mut cell = row.spawn((
         Node {
-            width: px(118),
-            padding: UiRect::all(px(4)),
+            width: px(size + 34.0),
+            padding: UiRect::all(px(3)),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             row_gap: px(4),
@@ -1164,25 +1682,25 @@ fn formation_slot(
     ));
     cell.with_children(|c| match hero {
         Some(h) => {
-            c.spawn(style::medallion(assets, &h.id, 88.0, false));
-            c.spawn(style::heading(fonts, h.name.clone(), 17.0, BRIGHT));
-            c.spawn(text(fonts, role_label(h.role), false, 12.0, MUTED));
+            c.spawn(style::medallion(assets, &h.id, size, false));
+            deck_tag(c, fonts, &h.name, BRIGHT);
         }
         None => {
             c.spawn((
                 Node {
-                    width: px(88),
-                    height: px(88),
+                    width: px(size),
+                    height: px(size),
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
                     border: UiRect::all(px(3)),
                     border_radius: BorderRadius::MAX,
                     ..default()
                 },
-                BorderColor::all(Color::srgba(1.0, 0.9, 0.7, 0.4)),
+                BorderColor::all(Color::srgba(1.0, 0.9, 0.7, 0.6)),
+                BackgroundColor(Color::srgba(0.08, 0.05, 0.03, 0.55)),
             ))
-            .with_child(style::heading(fonts, "+", 40.0, MUTED));
-            c.spawn(text(fonts, "пусто", false, 13.0, MUTED));
+            .with_child(style::heading(fonts, "+", 40.0, PARCHMENT));
+            deck_tag(c, fonts, "пусто", MUTED);
         }
     });
     pressable(&mut cell);
@@ -1311,6 +1829,7 @@ fn put_in_slot(team: &mut Vec<String>, size: usize, id: &str, slot: usize) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn hero_tile(
     grid: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -1318,6 +1837,8 @@ fn hero_tile(
     hero: &HeroDef,
     roster: &Roster,
     power: u32,
+    arrival: Option<u32>,
+    merge_ready: bool,
 ) {
     let owned = roster.owns(&hero.id);
     let in_team = roster.team.contains(&hero.id);
@@ -1405,7 +1926,9 @@ fn hero_tile(
                     crate::power::badge(row, assets, fonts, power, 13.0, GOLD);
                 });
             } else {
-                info.spawn(text(fonts, "придёт за главу", false, 12.0, MUTED));
+                let when =
+                    arrival.map_or("в Таверне".into(), |c| format!("Таверна · гл. {c}"));
+                info.spawn(text(fonts, when, false, 12.0, MUTED));
             }
         });
         if in_team {
@@ -1422,18 +1945,62 @@ fn hero_tile(
             ))
             .with_child(style::heading(fonts, "в отряде", 11.0, Color::WHITE));
         }
+        // Звезда собрана — светящаяся звезда в углу портрета: пора на слияние.
+        if merge_ready {
+            t.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(126),
+                    right: px(6),
+                    width: px(34),
+                    height: px(34),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(2)),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(Color::srgb(0.86, 0.45, 0.12)),
+                BorderColor::all(Color::srgb(1.0, 0.85, 0.45)),
+                Pickable::IGNORE,
+            ))
+            .with_child(star_icon(assets, 24.0, true));
+        }
+        // Значок класса в тёмном кружке — читается на любом фоне стихии.
+        t.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(4),
+                right: px(4),
+                width: px(36),
+                height: px(36),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::MAX,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.08, 0.05, 0.03, 0.85)),
+            BorderColor::all(Color::srgb(0.72, 0.55, 0.26)),
+            Pickable::IGNORE,
+        ))
+        .with_child(class_icon(assets, hero.class, 26.0));
     });
     pressable(&mut tile);
     tile.observe(
-        move |_: On<PointerClick>, mut selected: ResMut<Selected>, mut dirty: ResMut<CrewDirty>| {
+        move |_: On<PointerClick>,
+              mut selected: ResMut<Selected>,
+              mut skill: ResMut<SkillOpen>,
+              mut dirty: ResMut<CrewDirty>| {
             selected.0 = Some(id.clone());
+            skill.0 = None;
             dirty.0 = true;
         },
     );
 }
 
 /// «« Экипаж»: со страницы героя — обратно к сетке.
-fn back_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
+fn back_button(root: &mut ChildSpawnerCommands, fonts: &Fonts, label: &str) {
     let mut back = root.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -1446,11 +2013,15 @@ fn back_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
         },
         Skin(Look::Dark),
     ));
-    back.with_child(style::heading(fonts, "« Экипаж", 16.0, BRIGHT));
+    back.with_child(style::heading(fonts, label.to_string(), 16.0, BRIGHT));
     pressable(&mut back);
     back.observe(
-        |_: On<PointerClick>, mut selected: ResMut<Selected>, mut dirty: ResMut<CrewDirty>| {
+        |_: On<PointerClick>,
+         mut selected: ResMut<Selected>,
+         mut skill: ResMut<SkillOpen>,
+         mut dirty: ResMut<CrewDirty>| {
             selected.0 = None;
+            skill.0 = None;
             dirty.0 = true;
         },
     );
@@ -1512,8 +2083,12 @@ fn roster_chip(
     });
     pressable(&mut chip);
     chip.observe(
-        move |_: On<PointerClick>, mut selected: ResMut<Selected>, mut dirty: ResMut<CrewDirty>| {
+        move |_: On<PointerClick>,
+              mut selected: ResMut<Selected>,
+              mut skill: ResMut<SkillOpen>,
+              mut dirty: ResMut<CrewDirty>| {
             selected.0 = Some(id.clone());
+            skill.0 = None;
             dirty.0 = true;
         },
     );
@@ -1528,12 +2103,12 @@ fn details(
     roster: &Roster,
     profile: &Profile,
     hero: &HeroDef,
-    merge: (Option<u32>, Result<String, String>),
+    merge: Option<MergeView>,
     cabin: CabinInfo,
     gear: GearInfo,
     hero_power: u32,
+    skill_open: Option<usize>,
 ) {
-    let (merge_to, merge_info) = merge;
     let level = roster.level(&hero.id);
     let stars = roster.stars(&hero.id);
     let cap = crew.level_cap(stars);
@@ -1572,8 +2147,8 @@ fn details(
                     row.spawn(text(fonts, hero.title.clone(), false, 13.0, MUTED));
                 });
             tabs_row(panel, fonts, gear.tab);
-            gear_tab(panel, fonts, gear);
-            cabin_row(panel, fonts, cabin);
+            gear_tab(panel, assets, fonts, gear);
+            cabin_row(panel, assets, fonts, cabin);
         });
         return;
     }
@@ -1724,22 +2299,26 @@ fn details(
                     }
                 });
             }
-            card.spawn((
-                Node {
-                    margin: UiRect::top(px(4)),
-                    ..default()
-                },
-                text(
-                    fonts,
-                    format!(
-                        "{} · {}",
-                        role_label(hero.role),
-                        element_label(hero.element)
-                    ),
-                    false,
-                    13.0,
-                    INK_SOFT,
+            card.spawn(Node {
+                margin: UiRect::top(px(6)),
+                column_gap: px(6),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn(class_icon(assets, hero.class, 28.0));
+                row.spawn(style::ink(fonts, hero.class.label(), 19.0, INK));
+            });
+            card.spawn(text(
+                fonts,
+                format!(
+                    "{} · {}",
+                    role_label(hero.role),
+                    element_label(hero.element)
                 ),
+                false,
+                13.0,
+                INK_SOFT,
             ));
         });
         if owned {
@@ -1776,20 +2355,25 @@ fn details(
                 level_button(
                     buttons, assets, fonts, cost, profile, at_cap, affordable, cap,
                 );
-                merge_button(buttons, fonts, merge_to);
+                merge_button(buttons, assets, fonts, merge.as_ref());
                 team_button(buttons, fonts, &hero.id, in_team);
             } else {
-                to_tavern_button(buttons, fonts);
+                // Нового героя можно найти в Таверне; сюжетный ещё и придёт сам за главу.
+                to_tavern_button(buttons, fonts, crew.arrivals.get(&hero.id).copied());
             }
         });
-        if owned {
-            let (line, color) = match &merge_info {
-                Ok(text) => (text.clone(), BETTER),
-                Err(reason) => (reason.clone(), PARCHMENT),
-            };
-            col.spawn(text(fonts, line, false, 12.0, color));
-        }
     });
+
+    match skill_open {
+        Some(PASSIVE_SLOT) => passive_popup(root, assets, fonts, crew, roster, hero),
+        Some(MERGE_SLOT) => {
+            if let Some(view) = &merge {
+                merge_popup(root, assets, fonts, crew, roster, hero, view, hero_power);
+            }
+        }
+        Some(i) => skill_popup(root, assets, fonts, crew, roster, profile, hero, owned, i),
+        None => {}
+    }
 }
 
 fn tabs_row(panel: &mut ChildSpawnerCommands, fonts: &Fonts, tab: CrewTab) {
@@ -1831,18 +2415,18 @@ fn tabs_row(panel: &mut ChildSpawnerCommands, fonts: &Fonts, tab: CrewTab) {
 }
 
 /// Вкладка «Снаряжение»: четыре слота, усиление, «Надеть лучшее» и «Снять всё».
-fn gear_tab(panel: &mut ChildSpawnerCommands, fonts: &Fonts, info: GearInfo) {
+fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, info: GearInfo) {
     panel.spawn(text(
         fonts,
         format!(
-            "Деталей {} · предметов на складе {} · создать — в Мастерской на корабле",
+            "Деталей {} · предметов на складе {} · новые — из сундуков (Склад на главной) и Мастерской",
             info.details, info.stock
         ),
         false,
         12.0,
         MUTED,
     ));
-    for (name, item) in info.slots {
+    for (slot, (name, item)) in info.slots.into_iter().enumerate() {
         panel
             .spawn((
                 Node {
@@ -1854,6 +2438,42 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, fonts: &Fonts, info: GearInfo) {
                 Skin(Look::Parchment),
             ))
             .with_children(|row| {
+                // Иконка слота в рамке цвета редкости (пустой слот — блёклый).
+                row.spawn((
+                    Node {
+                        width: px(44),
+                        height: px(44),
+                        flex_shrink: 0.0,
+                        border: UiRect::all(px(2)),
+                        border_radius: BorderRadius::all(px(8)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BackgroundColor(
+                        item.as_ref()
+                            .map_or(Color::srgba(0.0, 0.0, 0.0, 0.15), |i| {
+                                crate::storage::rarity_color(i.4).with_alpha(0.35)
+                            }),
+                    ),
+                    BorderColor::all(item.as_ref().map_or(Color::srgba(0.3, 0.2, 0.1, 0.4), |i| {
+                        crate::storage::rarity_color(i.4)
+                    })),
+                ))
+                .with_child((
+                    Node {
+                        width: px(34),
+                        height: px(34),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                    ImageNode {
+                        image: assets
+                            .load(format!("ui/icon_{}.png", crate::storage::SLOT_ICONS[slot])),
+                        color: Color::WHITE.with_alpha(if item.is_some() { 1.0 } else { 0.35 }),
+                        ..default()
+                    },
+                ));
                 row.spawn(Node {
                     flex_grow: 1.0,
                     flex_shrink: 1.0,
@@ -1864,7 +2484,7 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, fonts: &Fonts, info: GearInfo) {
                     c.spawn(text(fonts, name, true, 13.0, INK));
                     let line = item
                         .as_ref()
-                        .map_or("пусто".to_string(), |(_, d, _, _)| d.clone());
+                        .map_or("пусто".to_string(), |(_, d, _, _, _)| d.clone());
                     c.spawn(text(
                         fonts,
                         line,
@@ -1873,7 +2493,7 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, fonts: &Fonts, info: GearInfo) {
                         if item.is_some() { INK_GOOD } else { INK_SOFT },
                     ));
                 });
-                if let Some((id, _, (silver, details), maxed)) = item {
+                if let Some((id, _, (silver, details), maxed, _)) = item {
                     let label = if maxed {
                         "предел".to_string()
                     } else {
@@ -1945,7 +2565,7 @@ fn hero_gear_act(
         HeroGear::Best => {
             gear.equip_best(&hero, &data);
             if gear.worn_by(&hero).iter().all(|s| s.is_none()) {
-                toast.show("Надеть нечего — создайте снаряжение в Мастерской");
+                toast.show("Надеть нечего — откройте сундуки на Складе или создайте в Мастерской");
             } else {
                 sfx.write(Sfx("done"));
             }
@@ -1971,127 +2591,71 @@ fn hero_gear_act(
 }
 
 /// Раздел «Каюта»: сосед, близость и бонус, или кого поселить рядом.
-fn cabin_row(panel: &mut ChildSpawnerCommands, fonts: &Fonts, info: CabinInfo) {
+/// Каюта героя во вкладке снаряжения: товарищ медальоном и звенья сработанности или кнопка «Каюты»;
+/// тап — экран кают (решение #152).
+fn cabin_row(
+    panel: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    info: CabinInfo,
+) {
     panel
         .spawn(Node {
-            margin: UiRect::top(px(4)),
-            column_gap: px(6),
-            row_gap: px(4),
-            flex_wrap: FlexWrap::Wrap,
+            margin: UiRect::top(px(6)),
+            column_gap: px(8),
             align_items: AlignItems::Center,
             ..default()
         })
         .with_children(|row| match info {
-            CabinInfo::Locked => {
-                row.spawn(text(
-                    fonts,
-                    "Каюты откроются на Корпусе 4: соседи в одном отряде сильнее",
-                    false,
-                    12.0,
-                    MUTED,
-                ));
-            }
+            CabinInfo::Locked => {}
+            CabinInfo::Free => crate::cabin_screen::open_button(row, assets, fonts),
             CabinInfo::Paired {
                 partner,
                 level,
                 max,
-                bonus,
-                talked,
             } => {
-                row.spawn(text(
-                    fonts,
-                    format!("Сосед по каюте: {partner} · близость {level}/{max} · +{bonus}% атаки вместе"),
-                    false,
-                    12.0,
-                    BETTER,
+                let mut b = row.spawn((
+                    Node {
+                        padding: UiRect::axes(px(12), px(6)),
+                        column_gap: px(6),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    Skin(Look::Dark),
                 ));
-                cabin_button(row, fonts, if talked { "сегодня уже говорили" } else { "Поговорить" }, !talked, CabinAct::Talk);
-                cabin_button(row, fonts, "Выселить", true, CabinAct::Evict);
-            }
-            CabinInfo::Free {
-                free,
-                total,
-                candidates,
-            } => {
-                row.spawn(text(
-                    fonts,
-                    format!("Без каюты · свободно {free} из {total} · поселить с:"),
-                    false,
-                    12.0,
-                    MUTED,
-                ));
-                if free > 0 {
-                    for (id, name) in candidates {
-                        cabin_button(row, fonts, &name, true, CabinAct::Settle(id));
+                b.with_children(|c| {
+                    c.spawn(bond_icon(assets, true, 24.0));
+                    c.spawn(style::medallion(assets, &partner, 44.0, false));
+                    for k in 0..max {
+                        c.spawn(bond_icon(assets, k < level, 16.0));
                     }
-                }
+                });
+                pressable(&mut b);
+                b.observe(
+                    |_: On<PointerClick>, mut view: ResMut<crate::cabin_screen::CabinScreen>| {
+                        view.show()
+                    },
+                );
             }
         });
 }
 
-#[derive(Clone)]
-enum CabinAct {
-    Talk,
-    Evict,
-    Settle(String),
-}
-
-fn cabin_button(
-    row: &mut ChildSpawnerCommands,
-    fonts: &Fonts,
-    label: &str,
-    active: bool,
-    act: CabinAct,
-) {
-    let mut button = row.spawn((
+/// Звено сработанности боевых товарищей: полное или пустое.
+fn bond_icon(assets: &AssetServer, full: bool, size: f32) -> impl Bundle {
+    (
         Node {
-            min_height: px(34),
-            padding: UiRect::axes(px(12), px(6)),
-            align_items: AlignItems::Center,
+            width: px(size),
+            height: px(size),
+            flex_shrink: 0.0,
             ..default()
         },
-        Skin(if active { Look::Go } else { Look::Off }),
-    ));
-    button.with_child(text(fonts, label, true, 12.0, Color::WHITE));
-    if active {
-        pressable(&mut button);
-        button.observe(move |_: On<PointerClick>, mut commands: Commands| {
-            commands.run_system_cached_with(cabin_act, act.clone());
-        });
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn cabin_act(
-    In(act): In<CabinAct>,
-    selected: Res<Selected>,
-    data: Res<CabinData>,
-    ship: (Res<crate::ship::Ship>, Res<crate::ship::ShipData>),
-    mut cabins: ResMut<Cabins>,
-    mut toast: ResMut<Toast>,
-    mut dirty: ResMut<CrewDirty>,
-    mut sfx: MessageWriter<Sfx>,
-) {
-    let Some(hero) = selected.0.clone() else {
-        return;
-    };
-    match act {
-        CabinAct::Talk => {
-            if cabins.talk(&hero, &data, crate::cabins::today()) {
-                toast.show("Разговор по душам: соседи стали ближе");
-                sfx.write(Sfx("coin"));
-            }
-        }
-        CabinAct::Evict => cabins.evict(&hero),
-        CabinAct::Settle(partner) => match cabins.settle(&hero, &partner, ship.0.cabins(&ship.1)) {
-            Ok(()) => {
-                toast.show("Соседи заселились в каюту");
-                sfx.write(Sfx("done"));
-            }
-            Err(reason) => toast.show(&reason),
-        },
-    }
-    dirty.0 = true;
+        ImageNode::new(assets.load(if full {
+            "ui/bond.png"
+        } else {
+            "ui/bond_empty.png"
+        })),
+        Pickable::IGNORE,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2173,6 +2737,9 @@ fn level_button(
     });
     pressable(&mut button);
     button.observe(level_up);
+    button.observe(|_: On<PointerPress>, mut hold: ResMut<LevelHold>| {
+        hold.0 = Some(HOLD_DELAY);
+    });
 }
 
 /// Поднять уровень героя в карточке, если хватает журналов и серебра.
@@ -2183,41 +2750,79 @@ fn level_up(
     selected: Res<Selected>,
     mut roster: ResMut<Roster>,
     mut profile: ResMut<Profile>,
-    mut toast: ResMut<Toast>,
     mut dirty: ResMut<CrewDirty>,
-    screen: Res<BattleScreen>,
     mut sfx: MessageWriter<Sfx>,
     mut deeds: MessageWriter<Deed>,
 ) {
-    let Some(id) = selected.0.clone() else {
-        return;
-    };
-    let level = roster.level(&id);
-    if level >= crew.level_cap(roster.stars(&id)) {
-        toast.show("Потолок уровня — дальше растить звёздами");
-        return;
+    if let Some(id) = selected.0.clone()
+        && raise_level(&crew, &id, &mut roster, &mut profile)
+    {
+        sfx.write(Sfx("levelup"));
+        deeds.write(Deed("levelup"));
+        dirty.0 = true;
+    }
+}
+
+/// Поднять уровень героя, если не потолок и хватает журналов и серебра. Чего не хватает — видно
+/// на кнопке красным, поэтому без подписей.
+fn raise_level(crew: &CrewData, id: &str, roster: &mut Roster, profile: &mut Profile) -> bool {
+    let level = roster.level(id);
+    if level >= crew.level_cap(roster.stars(id)) {
+        return false;
     }
     let cost = crew.level_cost(level);
     if profile.journals < cost.journals || profile.silver < cost.silver {
-        toast.show(&format!(
-            "Не хватает: нужно {} журналов и {} серебра — добудьте в боях",
-            cost.journals, cost.silver
-        ));
-        return;
+        return false;
     }
     profile.journals -= cost.journals;
     profile.silver -= cost.silver;
-    if let Some(hero) = roster.heroes.get_mut(&id) {
+    if let Some(hero) = roster.heroes.get_mut(id) {
         hero.level += 1;
     }
-    let name = screen
-        .data
-        .hero(&id)
-        .map_or(id.as_str(), |h| h.name.as_str());
-    toast.show(&format!("{name}: уровень {}", level + 1));
-    sfx.write(Sfx("levelup"));
-    deeds.write(Deed("levelup"));
-    dirty.0 = true;
+    true
+}
+
+/// Кнопку уровня держат — уровни идут подряд (после короткой паузы), пока хватает журналов.
+#[derive(Resource, Default)]
+struct LevelHold(Option<f32>);
+
+/// Пауза перед повтором и шаг повтора, с.
+const HOLD_DELAY: f32 = 0.45;
+const HOLD_STEP: f32 = 0.12;
+
+#[allow(clippy::too_many_arguments)]
+fn hold_level_up(
+    time: Res<Time>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    touches: Res<Touches>,
+    mut hold: ResMut<LevelHold>,
+    crew: Res<CrewData>,
+    selected: Res<Selected>,
+    mut roster: ResMut<Roster>,
+    mut profile: ResMut<Profile>,
+    mut dirty: ResMut<CrewDirty>,
+    mut sfx: MessageWriter<Sfx>,
+) {
+    let Some(left) = hold.0.as_mut() else {
+        return;
+    };
+    // Отпустили где угодно — повтор кончился.
+    if !mouse.pressed(MouseButton::Left) && touches.iter().next().is_none() {
+        hold.0 = None;
+        return;
+    }
+    *left -= time.delta_secs();
+    if *left > 0.0 {
+        return;
+    }
+    *left = HOLD_STEP;
+    match selected.0.clone() {
+        Some(id) if raise_level(&crew, &id, &mut roster, &mut profile) => {
+            sfx.write(Sfx("levelup"));
+            dirty.0 = true;
+        }
+        _ => hold.0 = None,
+    }
 }
 
 /// Три умения героя: уровень, потолок от звёзд, цена следующего уровня; тап — повысить.
@@ -2292,13 +2897,453 @@ fn skills_row(
                 );
             }
         });
-        if owned {
-            pressable(&mut slot);
-            slot.observe(move |_: On<PointerClick>, mut commands: Commands| {
+        // Тап — окно умения: что делает и кнопка улучшения.
+        pressable(&mut slot);
+        slot.observe(
+            move |_: On<PointerClick>,
+                  mut open: ResMut<SkillOpen>,
+                  mut dirty: ResMut<CrewDirty>| {
+                open.0 = Some(i);
+                dirty.0 = true;
+            },
+        );
+    }
+    if hero.passive.is_some() {
+        let mut slot = row.spawn(Node {
+            width: px(84),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(2),
+            ..default()
+        });
+        slot.with_children(|c| {
+            c.spawn((
+                Node {
+                    width: px(SKILL_RING),
+                    height: px(SKILL_RING),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                ImageNode::new(assets.load(format!("ui/passive_{}.png", hero.id))),
+                Pickable::IGNORE,
+            ));
+            c.spawn((
+                Node {
+                    margin: UiRect::top(px(-10)),
+                    padding: UiRect::axes(px(10), px(1)),
+                    border: UiRect::all(px(2)),
+                    border_radius: BorderRadius::all(px(10)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgb(0.16, 0.10, 0.06)),
+                BorderColor::all(Color::srgb(0.72, 0.55, 0.26)),
+                Pickable::IGNORE,
+            ))
+            .with_child(style::heading(fonts, "пассивка", 13.0, BRIGHT));
+        });
+        pressable(&mut slot);
+        slot.observe(
+            |_: On<PointerClick>, mut open: ResMut<SkillOpen>, mut dirty: ResMut<CrewDirty>| {
+                open.0 = Some(PASSIVE_SLOT);
+                dirty.0 = true;
+            },
+        );
+    }
+}
+
+/// `SkillOpen` для окна пассивки (0–2 — умения).
+const PASSIVE_SLOT: usize = 3;
+/// Окно слияния открыто (то же место, что окна умений).
+const MERGE_SLOT: usize = 4;
+
+/// Окно пассивки: что делает сейчас и насколько сильнее на следующих звёздах.
+fn passive_popup(
+    root: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    crew: &CrewData,
+    roster: &Roster,
+    hero: &HeroDef,
+) {
+    let Some(def) = &hero.passive else {
+        return;
+    };
+    let stars = roster.stars(&hero.id);
+    let at = |stars: u32| {
+        let mut p = def.clone();
+        p.passive.scale(crew.passive_power(stars));
+        crate::skill_text::passive(&p)
+    };
+    let next = crew
+        .passive_boost
+        .iter()
+        .find(|(from, _)| *from > stars)
+        .map(|(from, _)| (*from, at(*from)));
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(300),
+            left: px(18),
+            right: px(18),
+            padding: UiRect::axes(px(20), px(18)),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(8),
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::all(px(14)),
+            ..default()
+        },
+        Skin(Look::Tile),
+        GlobalZIndex(12),
+    ))
+    .with_children(|p| {
+        p.spawn(Node {
+            column_gap: px(12),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn((
+                Node {
+                    width: px(64),
+                    height: px(64),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                ImageNode::new(assets.load(format!("ui/passive_{}.png", hero.id))),
+            ));
+            row.spawn(Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                flex_direction: FlexDirection::Column,
+                ..default()
+            })
+            .with_children(|c| {
+                c.spawn(style::heading(fonts, def.name.clone(), 21.0, BRIGHT));
+                c.spawn(text(fonts, "Пассивка · действует всегда", true, 13.0, GOLD));
+            });
+            let mut close = row.spawn((
+                Node {
+                    width: px(40),
+                    height: px(36),
+                    flex_shrink: 0.0,
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Skin(Look::Dark),
+            ));
+            close.with_child(style::heading(fonts, "×", 22.0, PARCHMENT));
+            pressable(&mut close);
+            close.observe(
+                |_: On<PointerClick>, mut open: ResMut<SkillOpen>, mut dirty: ResMut<CrewDirty>| {
+                    open.0 = None;
+                    dirty.0 = true;
+                },
+            );
+        });
+        effect_line(p, fonts, &at(stars), PARCHMENT);
+        if let Some((from, line)) = next {
+            p.spawn((
+                Node {
+                    margin: UiRect::top(px(4)),
+                    ..default()
+                },
+                style::heading(fonts, format!("На {from} звёздах"), 14.0, BETTER),
+            ));
+            effect_line(p, fonts, &line, BETTER);
+        }
+    });
+}
+
+/// Значок класса героя (`ui/class_<id>.png`).
+fn class_icon(assets: &AssetServer, class: HeroClass, size: f32) -> impl Bundle {
+    (
+        Node {
+            width: px(size),
+            height: px(size),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        ImageNode::new(assets.load(format!("ui/class_{}.png", class.id()))),
+        Pickable::IGNORE,
+    )
+}
+
+/// Фильтр сетки героев: все или один класс.
+fn class_filter_row(
+    root: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    on: Option<HeroClass>,
+    top: f32,
+) {
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        top: px(top),
+        left: px(10),
+        right: px(10),
+        column_gap: px(6),
+        ..default()
+    })
+    .with_children(|row| {
+        let options = std::iter::once(None).chain(HeroClass::ALL.map(Some));
+        for class in options {
+            let mut b = row.spawn((
+                Node {
+                    height: px(40),
+                    flex_grow: 1.0,
+                    column_gap: px(4),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Skin(if class == on {
+                    Look::TabOn
+                } else {
+                    Look::TabOff
+                }),
+            ));
+            b.with_children(|c| {
+                if let Some(class) = class {
+                    c.spawn(class_icon(assets, class, 26.0));
+                }
+                c.spawn(style::heading(
+                    fonts,
+                    class.map_or("Все", |c| c.label()),
+                    15.0,
+                    PARCHMENT,
+                ));
+            });
+            pressable(&mut b);
+            b.observe(
+                move |_: On<PointerClick>,
+                      mut filter: ResMut<ClassFilter>,
+                      mut dirty: ResMut<CrewDirty>| {
+                    filter.0 = class;
+                    dirty.0 = true;
+                },
+            );
+        }
+    });
+}
+
+/// Окно умения: кольцо, имя, когда срабатывает, что делает (числа с уровнем умения и звёздами),
+/// что даст следующий уровень и кнопка улучшения.
+#[allow(clippy::too_many_arguments)]
+fn skill_popup(
+    root: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    crew: &CrewData,
+    roster: &Roster,
+    profile: &Profile,
+    hero: &HeroDef,
+    owned: bool,
+    i: usize,
+) {
+    use crate::skill_text::{self, Kind};
+    let kind = Kind::from_index(i);
+    let levels = roster.skills(&hero.id);
+    let level = levels[i];
+    let stars = roster.stars(&hero.id);
+    let cap = crew.skill_cap(stars);
+    let lvl = roster.level(&hero.id);
+    let pick = |u: &UnitDef| -> battle_core::Ability {
+        match kind {
+            Kind::Basic => u.basic.clone(),
+            Kind::Skill => u.skill.clone().expect("у героя есть умение"),
+            Kind::Ultimate => u.ultimate.clone().expect("у героя есть ульта"),
+        }
+    };
+    let now = pick(&crew.hero_unit(hero, lvl, stars, levels));
+    let mut up = levels;
+    up[i] += 1;
+    let next = pick(&crew.hero_unit(hero, lvl, stars, up));
+    let now_lines = skill_text::lines(&now);
+    let next_lines: Vec<String> = skill_text::lines(&next)
+        .into_iter()
+        .zip(&now_lines)
+        .filter(|(n, c)| n != *c)
+        .map(|(n, _)| n)
+        .chain(
+            (next.cooldown < now.cooldown)
+                .then(|| format!("Срабатывает чаще: на каждом {}-м ходу", next.cooldown)),
+        )
+        .collect();
+    let (charts, silver) = crew.skill_cost(level);
+    let can = owned && level < cap && profile.charts >= charts && profile.silver >= silver;
+
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(300),
+            left: px(18),
+            right: px(18),
+            padding: UiRect::axes(px(20), px(18)),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(8),
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::all(px(14)),
+            ..default()
+        },
+        Skin(Look::Tile),
+        GlobalZIndex(12),
+    ))
+    .with_children(|p| {
+        p.spawn(Node {
+            column_gap: px(12),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn((
+                Node {
+                    width: px(64),
+                    height: px(64),
+                    flex_shrink: 0.0,
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                ImageNode::new(assets.load(format!("ui/skill_{}_{i}.png", hero.id))),
+            ));
+            row.spawn(Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                flex_direction: FlexDirection::Column,
+                ..default()
+            })
+            .with_children(|c| {
+                c.spawn(style::heading(fonts, now.name.clone(), 21.0, BRIGHT));
+                c.spawn(text(
+                    fonts,
+                    if owned {
+                        format!("ур. {level} из {cap}")
+                    } else {
+                        "ур. 1".to_string()
+                    },
+                    true,
+                    13.0,
+                    GOLD,
+                ));
+            });
+            let mut close = row.spawn((
+                Node {
+                    width: px(40),
+                    height: px(36),
+                    flex_shrink: 0.0,
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Skin(Look::Dark),
+            ));
+            close.with_child(style::heading(fonts, "×", 22.0, PARCHMENT));
+            pressable(&mut close);
+            close.observe(
+                |_: On<PointerClick>, mut open: ResMut<SkillOpen>, mut dirty: ResMut<CrewDirty>| {
+                    open.0 = None;
+                    dirty.0 = true;
+                },
+            );
+        });
+        p.spawn(text(
+            fonts,
+            skill_text::when(kind, &now),
+            false,
+            13.0,
+            MUTED,
+        ));
+        for line in &now_lines {
+            effect_line(p, fonts, line, PARCHMENT);
+        }
+        if owned && level < cap && !next_lines.is_empty() {
+            p.spawn((
+                Node {
+                    margin: UiRect::top(px(4)),
+                    ..default()
+                },
+                style::heading(fonts, format!("На ур. {}", level + 1), 14.0, BETTER),
+            ));
+            for line in &next_lines {
+                effect_line(p, fonts, line, BETTER);
+            }
+        }
+        if !owned {
+            return;
+        }
+        p.spawn(Node {
+            margin: UiRect::top(px(6)),
+            column_gap: px(10),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|row| {
+            if level >= cap {
+                row.spawn(text(
+                    fonts,
+                    "Потолок умений — поднимите звёзды героя",
+                    false,
+                    13.0,
+                    MUTED,
+                ));
+                return;
+            }
+            let mut b = row.spawn((
+                Node {
+                    height: px(44),
+                    padding: UiRect::horizontal(px(18)),
+                    column_gap: px(10),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Skin(if can { Look::Go } else { Look::Off }),
+            ));
+            b.with_children(|c| {
+                c.spawn(style::heading(fonts, "Улучшить", 16.0, Color::WHITE));
+                style::costs(
+                    c,
+                    assets,
+                    fonts,
+                    &[("charts", charts), ("silver", silver)],
+                    12.0,
+                    Color::WHITE,
+                );
+            });
+            pressable(&mut b);
+            b.observe(move |_: On<PointerClick>, mut commands: Commands| {
                 commands.run_system_cached_with(upgrade_skill, i);
             });
-        }
-    }
+        });
+    });
+}
+
+/// Строка эффекта с золотой точкой слева (в шрифте нет «•»).
+fn effect_line(p: &mut ChildSpawnerCommands, fonts: &Fonts, line: &str, color: Color) {
+    p.spawn(Node {
+        column_gap: px(8),
+        align_items: AlignItems::Center,
+        ..default()
+    })
+    .with_children(|row| {
+        row.spawn((
+            Node {
+                width: px(7),
+                height: px(7),
+                flex_shrink: 0.0,
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(GOLD),
+        ));
+        row.spawn((
+            Node {
+                flex_shrink: 1.0,
+                ..default()
+            },
+            text(fonts, line, false, 15.0, color),
+        ));
+    });
 }
 
 /// Повысить умение героя из карточки за лоции и серебро.
@@ -2374,17 +3419,14 @@ fn stars_row(parent: &mut ChildSpawnerCommands, assets: &AssetServer, stars: u32
         });
 }
 
-fn merge_line(plan: &MergePlan, data: &GameData, hero: &HeroDef) -> String {
-    let mut parts = vec![format!("копии {} ×{}", hero.name, plan.own)];
-    for (id, n) in &plan.fodder {
-        let name = data.hero(id).map_or(id.as_str(), |h| h.name.as_str());
-        parts.push(format!("копии {name} ×{n}"));
-    }
-    format!("Слияние до {} звёзд: уйдут {}", plan.to, parts.join(", "))
-}
-
-fn merge_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts, to: Option<u32>) {
-    let ready = to.is_some();
+/// Кнопка слияния: звезда и сколько мест заполнено («3/5»); всё собрано — горит.
+fn merge_button(
+    buttons: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    view: Option<&MergeView>,
+) {
+    let ready = view.is_some_and(MergeView::ready);
     let mut button = buttons.spawn((
         Node {
             width: px(108),
@@ -2392,22 +3434,426 @@ fn merge_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts, to: Option<u3
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
+            row_gap: px(2),
             ..default()
         },
         Skin(if ready { Look::Go } else { Look::TabOff }),
     ));
     button.with_children(|b| {
-        b.spawn(style::heading(fonts, "Слияние", 18.0, Color::WHITE));
-        b.spawn(text(
-            fonts,
-            to.map_or("звезда".to_string(), |t| format!("до {t} звёзд")),
-            false,
-            12.0,
-            PARCHMENT,
-        ));
+        b.spawn(Node {
+            align_items: AlignItems::Center,
+            column_gap: px(4),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn(star_icon(assets, 30.0, true));
+            row.spawn(style::heading(
+                fonts,
+                view.map_or("6".into(), |v| format!("{}", v.to)),
+                22.0,
+                Color::WHITE,
+            ));
+        });
+        let line = match view {
+            Some(v) => {
+                let (have, need) = v.progress();
+                format!("{have}/{need}")
+            }
+            None => "макс".into(),
+        };
+        b.spawn(style::heading(fonts, line, 15.0, PARCHMENT));
     });
     pressable(&mut button);
-    button.observe(merge_hero);
+    if view.is_some() {
+        button.observe(
+            |_: On<PointerClick>, mut open: ResMut<SkillOpen>, mut dirty: ResMut<CrewDirty>| {
+                open.0 = Some(MERGE_SLOT);
+                dirty.0 = true;
+            },
+        );
+    }
+}
+
+/// Звезда-картинка (в шрифте нет «★»).
+fn star_icon(assets: &AssetServer, size: f32, lit: bool) -> impl Bundle {
+    (
+        Node {
+            width: px(size),
+            height: px(size),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        ImageNode::new(assets.load(if lit {
+            "ui/star.png"
+        } else {
+            "ui/star_empty.png"
+        })),
+        Pickable::IGNORE,
+    )
+}
+
+/// Имя файла значка стихии: `ui/element_<id>.png`.
+pub(crate) fn element_id(element: Element) -> &'static str {
+    match element {
+        Element::Wind => "wind",
+        Element::Lightning => "lightning",
+        Element::Powder => "powder",
+        Element::Steel => "steel",
+        Element::Mist => "mist",
+    }
+}
+
+/// Место под копию в окне слияния: медальон героя, который уйдёт, или пустое — значок
+/// того, кто нужен (сам герой притушен, корм — значок стихии).
+fn merge_slot(parent: &mut ChildSpawnerCommands, assets: &AssetServer, fill: Result<&str, String>) {
+    const SLOT: f32 = 58.0;
+    parent
+        .spawn((
+            Node {
+                width: px(SLOT + 8.0),
+                height: px(SLOT + 8.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.35)),
+            BorderColor::all(match fill {
+                Ok(_) => GOLD,
+                Err(_) => Color::srgba(1.0, 1.0, 1.0, 0.18),
+            }),
+            Pickable::IGNORE,
+        ))
+        .with_children(|slot| match fill {
+            Ok(id) => {
+                slot.spawn(style::medallion(assets, id, SLOT, false));
+            }
+            Err(image) => {
+                slot.spawn((
+                    Node {
+                        width: px(SLOT),
+                        height: px(SLOT),
+                        ..default()
+                    },
+                    ImageNode {
+                        image: assets.load(image),
+                        color: Color::srgba(0.5, 0.5, 0.55, 0.45),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+            }
+        });
+}
+
+/// Окно слияния — без слов: звёзды «сейчас › будет», места под свои копии и корм (заполненные —
+/// медальонами), что прибавит звезда, Таверна (откуда копии) и кнопка слияния.
+#[allow(clippy::too_many_arguments)]
+fn merge_popup(
+    root: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    crew: &CrewData,
+    roster: &Roster,
+    hero: &HeroDef,
+    view: &MergeView,
+    hero_power: u32,
+) {
+    let stars = roster.stars(&hero.id);
+    // Насколько герой станет сильнее: мощь сейчас и после слияния (уровень и умения те же).
+    let (lvl, skills) = (roster.level(&hero.id), roster.skills(&hero.id));
+    let power_at = |stars: u32| battle_core::unit_power(&crew.hero_unit(hero, lvl, stars, skills));
+    let power_next = hero_power + power_at(view.to).saturating_sub(power_at(stars));
+    let (now, next) = (crew.rule(stars), crew.rule(view.to));
+    let ready = view.ready();
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(220),
+            left: px(18),
+            right: px(18),
+            padding: UiRect::axes(px(18), px(16)),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(12),
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::all(px(14)),
+            ..default()
+        },
+        Skin(Look::Tile),
+        GlobalZIndex(12),
+    ))
+    .with_children(|p| {
+        // Звёзды: сейчас › будет.
+        p.spawn(Node {
+            width: percent(100),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            column_gap: px(10),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn(style::medallion(assets, &hero.id, 52.0, false));
+            stars_row(row, assets, stars, 20.0);
+            row.spawn(style::heading(fonts, "›", 30.0, GOLD));
+            stars_row(row, assets, view.to, 20.0);
+            let mut close = row.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(0),
+                    width: px(40),
+                    height: px(36),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Skin(Look::Dark),
+            ));
+            close.with_child(style::heading(fonts, "×", 22.0, PARCHMENT));
+            pressable(&mut close);
+            close.observe(
+                |_: On<PointerClick>, mut open: ResMut<SkillOpen>, mut dirty: ResMut<CrewDirty>| {
+                    open.0 = None;
+                    dirty.0 = true;
+                },
+            );
+        });
+        // Места: свои копии, потом корм той же стихии. Справа — сколько есть из скольких.
+        let own_image = format!("ui/hero_{}.png", hero.id);
+        let element_image = format!("ui/element_{}.png", element_id(view.element));
+        let rows = [
+            (
+                view.own_have.min(view.own_need),
+                view.own_need,
+                (0..view.own_need)
+                    .map(|i| {
+                        if i < view.own_have {
+                            Ok(hero.id.as_str())
+                        } else {
+                            Err(own_image.clone())
+                        }
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+            (
+                view.fodder.len() as u32,
+                view.fodder_need,
+                (0..view.fodder_need as usize)
+                    .map(|i| match view.fodder.get(i) {
+                        Some(id) => Ok(id.as_str()),
+                        None => Err(element_image.clone()),
+                    })
+                    .collect(),
+            ),
+        ];
+        for (have, need, slots) in rows {
+            if need == 0 {
+                continue;
+            }
+            p.spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                ..default()
+            })
+            .with_children(|row| {
+                for fill in slots {
+                    merge_slot(row, assets, fill);
+                }
+                row.spawn(style::heading(
+                    fonts,
+                    format!("{have}/{need}"),
+                    20.0,
+                    if have >= need {
+                        BETTER
+                    } else {
+                        Color::srgb(1.0, 0.6, 0.5)
+                    },
+                ));
+            });
+        }
+        // Под местами корма — кем кормить: герои той же стихии и их копии.
+        if view.fodder_need > 0 {
+            p.spawn(Node {
+                column_gap: px(10),
+                align_items: AlignItems::Center,
+                padding: UiRect::axes(px(10), px(4)),
+                border_radius: BorderRadius::all(px(18)),
+                ..default()
+            })
+            .insert(BackgroundColor(
+                crate::view::element_color(view.element).with_alpha(0.15),
+            ))
+            .with_children(|strip| {
+                for (id, n) in &view.candidates {
+                    strip
+                        .spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: px(2),
+                            ..default()
+                        })
+                        .with_children(|c| {
+                            c.spawn(style::medallion(assets, id, 34.0, *n == 0));
+                            c.spawn(style::heading(
+                                fonts,
+                                format!("×{n}"),
+                                15.0,
+                                if *n > 0 { PARCHMENT } else { MUTED },
+                            ));
+                        });
+                }
+            });
+        }
+        // Что даст звезда. Главное — мощь героя: «сейчас › будет». Ниже — потолки уровня и
+        // умений и усиления, что включаются на этой звезде.
+        p.spawn(Node {
+            align_items: AlignItems::Center,
+            column_gap: px(8),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn(style::icon(assets, "power", 36.0));
+            row.spawn(style::heading(
+                fonts,
+                crate::power::format(hero_power),
+                22.0,
+                PARCHMENT,
+            ));
+            row.spawn(style::heading(fonts, "›", 26.0, GOLD));
+            row.spawn(style::heading(
+                fonts,
+                crate::power::format(power_next),
+                26.0,
+                BETTER,
+            ));
+        });
+        p.spawn(Node {
+            flex_wrap: FlexWrap::Wrap,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            column_gap: px(16),
+            row_gap: px(6),
+            padding: UiRect::axes(px(12), px(8)),
+            border_radius: BorderRadius::all(px(10)),
+            ..default()
+        })
+        .insert(BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.3)))
+        .with_children(|gains| {
+            // Значок (или ничего) и строка: «ур. 20 › 30», «+25%».
+            let gain = |gains: &mut ChildSpawnerCommands, image: Option<String>, line: String| {
+                gains
+                    .spawn(Node {
+                        align_items: AlignItems::Center,
+                        column_gap: px(5),
+                        ..default()
+                    })
+                    .with_children(|g| {
+                        if let Some(image) = image {
+                            g.spawn((
+                                Node {
+                                    width: px(32),
+                                    height: px(32),
+                                    ..default()
+                                },
+                                ImageNode::new(assets.load(image)),
+                                Pickable::IGNORE,
+                            ));
+                        }
+                        g.spawn(style::heading(fonts, line, 17.0, BETTER));
+                    });
+            };
+            // Потолок уровня — как «Уровень 1 / 20» в карточке.
+            gain(
+                gains,
+                None,
+                format!("ур. {} › {}", now.level_cap, next.level_cap),
+            );
+            // Потолок умений — как «ур. 1» под кольцами умений.
+            if next.skill_cap > now.skill_cap {
+                gain(
+                    gains,
+                    Some(format!("ui/skill_{}_0.png", hero.id)),
+                    format!("ур. {} › {}", now.skill_cap, next.skill_cap),
+                );
+            }
+            if hero.passive.is_some()
+                && let Some((_, k)) = crew.passive_boost.iter().find(|(from, _)| *from == view.to)
+            {
+                gain(
+                    gains,
+                    Some(format!("ui/passive_{}.png", hero.id)),
+                    format!("+{}%", ((k - 1.0) * 100.0).round()),
+                );
+            }
+            if view.to == crew.ult_boost_from_star {
+                gain(
+                    gains,
+                    Some(format!("ui/skill_{}_2.png", hero.id)),
+                    format!("+{}%", ((crew.ult_boost - 1.0) * 100.0).round()),
+                );
+            }
+            if view.to == crew.skill_cut_from_star {
+                gain(
+                    gains,
+                    Some(format!("ui/skill_{}_1.png", hero.id)),
+                    "−1 ход".into(),
+                );
+            }
+        });
+        p.spawn(Node {
+            column_gap: px(12),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|row| {
+            // Откуда копии — в Таверну.
+            let mut tavern = row.spawn((
+                Node {
+                    width: px(64),
+                    height: px(58),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Skin(Look::Dark),
+            ));
+            tavern.with_child((
+                Node {
+                    width: px(44),
+                    height: px(44),
+                    ..default()
+                },
+                ImageNode::new(assets.load("ui/nav_tavern.png")),
+                Pickable::IGNORE,
+            ));
+            pressable(&mut tavern);
+            tavern.observe(|_: On<PointerClick>, mut next: ResMut<NextState<Screen>>| {
+                next.set(Screen::Tavern);
+            });
+            let mut go = row.spawn((
+                Node {
+                    width: px(200),
+                    height: px(58),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    column_gap: px(6),
+                    ..default()
+                },
+                Skin(if ready { Look::Go } else { Look::Off }),
+            ));
+            go.with_children(|b| {
+                b.spawn(star_icon(assets, 34.0, ready));
+                b.spawn(style::heading(
+                    fonts,
+                    format!("{}", view.to),
+                    26.0,
+                    Color::WHITE,
+                ));
+            });
+            pressable(&mut go);
+            go.observe(merge_hero);
+        });
+    });
 }
 
 /// Слить копии в звезду героя из карточки.
@@ -2418,34 +3864,25 @@ fn merge_hero(
     selected: Res<Selected>,
     screen: Res<BattleScreen>,
     mut roster: ResMut<Roster>,
-    mut toast: ResMut<Toast>,
     mut dirty: ResMut<CrewDirty>,
     mut sfx: MessageWriter<Sfx>,
+    mut open: ResMut<SkillOpen>,
 ) {
     let Some(id) = selected.0.clone() else {
         return;
     };
-    match roster.merge_plan(&screen.data, &crew, &id) {
-        Err(reason) => toast.show(&reason),
-        Ok(plan) => {
-            roster.merge(&id, &plan);
-            let name = screen
-                .data
-                .hero(&id)
-                .map_or(id.as_str(), |h| h.name.as_str());
-            toast.show(&format!(
-                "{name}: {} звёзд! Потолок уровня {}",
-                plan.to,
-                crew.level_cap(plan.to)
-            ));
-            sfx.write(Sfx("ssr"));
-            dirty.0 = true;
-        }
+    // Не собрано — кнопка серая, а чего не хватает, видно по пустым местам.
+    // Готово — звёзды в карточке прибавятся сами, звук — как у редкого найма.
+    if let Ok(plan) = roster.merge_plan(&screen.data, &crew, &id) {
+        roster.merge(&id, &plan);
+        open.0 = None;
+        sfx.write(Sfx("ssr"));
+        dirty.0 = true;
     }
 }
 
 /// Героя ещё нет — кнопка ведёт в Таверну.
-fn to_tavern_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts) {
+fn to_tavern_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts, chapter: Option<u32>) {
     let mut button = buttons.spawn((
         Node {
             flex_grow: 1.0,
@@ -2466,7 +3903,10 @@ fn to_tavern_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts) {
         ));
         b.spawn(text(
             fonts,
-            "герой выпадает при найме",
+            match chapter {
+                Some(c) => format!("или придёт сам за главу {c}"),
+                None => "герой выпадает при найме".to_string(),
+            },
             false,
             12.0,
             PARCHMENT,
@@ -2530,6 +3970,7 @@ fn team_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts, id: &str, in_t
 #[cfg(test)]
 mod tests {
     use super::*;
+    use battle_core::Effect;
 
     fn crew() -> CrewData {
         CrewData::bundled()

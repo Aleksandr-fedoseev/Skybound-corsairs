@@ -63,8 +63,6 @@ pub struct ChapterMap {
     #[serde(default)]
     pub convoy: Option<Pos>,
     pub stages: Vec<StageSpot>,
-    #[serde(default)]
-    pub locked: Vec<LockedSpot>,
 }
 
 /// Шов между главами: картинка-переход высотой `gap + 2 × overlap`, края заходят на главы.
@@ -84,15 +82,6 @@ pub struct Pos {
 #[derive(Deserialize)]
 pub struct StageSpot {
     pub id: String,
-    pub x: f32,
-    pub y: f32,
-}
-
-/// Остров, который пока закрыт (ивент).
-#[derive(Deserialize)]
-pub struct LockedSpot {
-    pub name: String,
-    pub note: String,
     pub x: f32,
     pub y: f32,
 }
@@ -150,9 +139,9 @@ impl MapData {
     }
 }
 
-/// Карту надо собрать заново (рейд поменял ресурсы).
+/// Карту надо собрать заново (рейд или сундук звёзд поменяли ресурсы).
 #[derive(Resource, Default)]
-struct MapDirty(bool);
+pub(crate) struct MapDirty(pub bool);
 
 #[derive(Component)]
 struct MapRoot;
@@ -164,6 +153,10 @@ struct MapCanvas;
 /// Заголовок вверху: глава, которая сейчас посередине экрана.
 #[derive(Component)]
 struct ChapterTitle;
+
+/// Место полосы звёзд главы: её собирают заново, когда посередине экрана другая глава.
+#[derive(Component)]
+struct ChestSlot;
 
 /// Кнопка «к следующему этапу»: видна, когда он ушёл с экрана.
 #[derive(Component)]
@@ -253,6 +246,7 @@ pub fn plugin(app: &mut App) {
                 wheel_scroll,
                 drive_scroll,
                 refresh_title,
+                refresh_chests,
                 refresh_card,
                 refresh_raid,
                 refresh_card_timer,
@@ -411,21 +405,18 @@ fn spawn_map(
                         },
                     ));
                 }
-                // Стыки глав с переходами — под полосами облаков.
-                for below in 0..map.seams.len().min(map.chapters.len().saturating_sub(1)) {
+                // Стыки глав — под полосами облаков: с переходом — по краям перехода, без него —
+                // одна полоса на самом стыке.
+                for below in 0..map.chapters.len().saturating_sub(1) {
                     let upper = &map.chapters[below + 1];
-                    map_sky::spawn_seam_clouds(
-                        canvas,
-                        assets,
-                        tops[below],
-                        map.chapters[below].theme,
-                    );
-                    map_sky::spawn_seam_clouds(
-                        canvas,
-                        assets,
-                        tops[below + 1] + upper.height,
-                        upper.theme,
-                    );
+                    let upper_bottom = tops[below + 1] + upper.height;
+                    let lower_theme = map.chapters[below].theme;
+                    if below < map.seams.len() {
+                        map_sky::spawn_seam_clouds(canvas, assets, tops[below], lower_theme);
+                        map_sky::spawn_seam_clouds(canvas, assets, upper_bottom, upper.theme);
+                    } else {
+                        map_sky::spawn_seam_clouds(canvas, assets, upper_bottom, lower_theme);
+                    }
                 }
                 for (c, page) in map.chapters.iter().enumerate() {
                     canvas
@@ -443,14 +434,7 @@ fn spawn_map(
                         .with_children(|ch| {
                             map_sky::spawn_back(ch, assets, page.height, page.theme, page.storm);
                             chapter_content(
-                                ch,
-                                assets,
-                                fonts,
-                                page,
-                                tops[c],
-                                stages,
-                                progress.cleared,
-                                next,
+                                ch, assets, fonts, page, tops[c], stages, progress, next,
                             );
                             if c == current {
                                 let mut spot = convoy.spot.clone();
@@ -490,6 +474,17 @@ fn spawn_map(
             chapter_title(root, assets, fonts);
             crate::help::corner(root, fonts, "map", 62.0, 13.0);
             to_next_button(root, assets);
+            // Звёзды и сундуки главы посередине экрана — внизу, под карточкой этапа.
+            root.spawn((
+                ChestSlot,
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(100),
+                    height: percent(100),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ));
             card(root, fonts);
             bottom_nav(root, assets, fonts, Screen::Map);
             spawn_toast(root, fonts);
@@ -590,6 +585,19 @@ fn drive_scroll(
     }
 }
 
+impl MapScroll {
+    /// Глава посередине экрана: последняя, чей верх выше середины.
+    fn center_chapter(&self) -> usize {
+        let mid = self.y + VIEWPORT_H / 2.0;
+        self.tops
+            .iter()
+            .enumerate()
+            .filter(|(_, top)| **top <= mid)
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .map_or(0, |(c, _)| c)
+    }
+}
+
 /// Заголовок: глава посередине экрана и сколько в ней пройдено.
 fn refresh_title(
     scroll: Res<MapScroll>,
@@ -598,14 +606,7 @@ fn refresh_title(
     screen: Res<BattleScreen>,
     mut titles: Query<&mut Text, With<ChapterTitle>>,
 ) {
-    let mid = scroll.y + VIEWPORT_H / 2.0;
-    let chapter = scroll
-        .tops
-        .iter()
-        .enumerate()
-        .filter(|(_, top)| **top <= mid)
-        .min_by(|a, b| (mid - a.1).total_cmp(&(mid - b.1)))
-        .map_or(0, |(c, _)| c);
+    let chapter = scroll.center_chapter();
     let Some(page) = map.chapters.get(chapter) else {
         return;
     };
@@ -626,6 +627,56 @@ fn refresh_title(
             text.0 = label.clone();
         }
     }
+}
+
+/// Полоса звёзд и сундуков — главы посередине экрана; у закрытой главы её нет.
+#[allow(clippy::too_many_arguments)]
+fn refresh_chests(
+    mut commands: Commands,
+    scroll: Res<MapScroll>,
+    map: Res<MapData>,
+    progress: Res<Progress>,
+    screen: Res<BattleScreen>,
+    star_data: Res<crate::stars::StarData>,
+    look: (Res<AssetServer>, Res<Fonts>),
+    slots: Query<(Entity, Option<&Children>), With<ChestSlot>>,
+    mut shown: Local<Option<usize>>,
+) {
+    let Some((slot, children)) = slots.iter().next() else {
+        return;
+    };
+    let chapter = scroll.center_chapter();
+    // Пустой слот — карту только что собрали заново: заполнить, даже если глава та же.
+    let empty = children.is_none_or(|c| c.is_empty());
+    if *shown == Some(chapter) && !empty {
+        return;
+    }
+    *shown = Some(chapter);
+    commands.entity(slot).despawn_children();
+    let stages = &screen.data.stages;
+    if !map.open(chapter, stages, progress.cleared) {
+        return;
+    }
+    let ids: Vec<&str> = map.chapters[chapter]
+        .stages
+        .iter()
+        .map(|s| s.id.as_str())
+        .collect();
+    let (assets, fonts) = look;
+    commands.entity(slot).with_children(|root| {
+        crate::stars::chest_bar(
+            root,
+            &assets,
+            &fonts,
+            &star_data,
+            chapter,
+            (
+                crate::stars::chapter_stars(&progress, &ids),
+                ids.len() as u32 * 3,
+            ),
+            &progress,
+        );
+    });
 }
 
 fn chapter_title(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts) {
@@ -702,12 +753,9 @@ fn chapter_content(
     page: &ChapterMap,
     top: f32,
     stages: &[game_data::StageDef],
-    cleared: usize,
+    progress: &Progress,
     next: usize,
 ) {
-    for spot in &page.locked {
-        locked(ch, assets, fonts, spot);
-    }
     for spot in &page.stages {
         let Some(index) = stages.iter().position(|s| s.id == spot.id) else {
             continue;
@@ -717,14 +765,13 @@ fn chapter_content(
         }
         stage_node(
             ch,
-            assets,
-            fonts,
+            (assets, fonts),
             spot,
             top + spot.y,
             index,
             &stages[index].name,
-            cleared,
-            next,
+            (progress.cleared, next),
+            progress.stars.get(&spot.id).copied(),
         );
     }
 }
@@ -790,8 +837,8 @@ fn fog(
                 ));
                 col.spawn((
                     Node {
-                        width: px(360),
-                        height: px(76),
+                        width: px(420),
+                        height: px(88),
                         margin: UiRect::top(px(2)),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
@@ -803,8 +850,8 @@ fn fog(
                 ))
                 .with_child(crate::style::heading(
                     fonts,
-                    format!("откроется после босса главы {c}"),
-                    16.0,
+                    format!("после босса главы {c}"),
+                    17.0,
                     Color::srgb(0.80, 0.93, 1.0),
                 ));
             });
@@ -877,34 +924,16 @@ fn medallion<'a>(
     ))
 }
 
-/// Закрытый остров (ивент): тап — подсказка.
-fn locked(ch: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, spot: &LockedSpot) {
-    let message = format!("{} — {}, пока закрыто", spot.name, spot.note);
-    ch.spawn((spot_column(spot.x, spot.y, NODE * 0.8), Pickable::IGNORE))
-        .with_children(|col| {
-            let mut node = medallion(col, assets, "map/node_locked.png", NODE * 0.8);
-            node.observe(
-                move |_: On<PointerClick>, scroll: Res<MapScroll>, mut toast: ResMut<Toast>| {
-                    if scroll.tap() {
-                        toast.show(&message);
-                    }
-                },
-            );
-            plate(col, fonts, &spot.name, &spot.note, MUTED);
-        });
-}
-
 #[allow(clippy::too_many_arguments)]
 fn stage_node(
     ch: &mut ChildSpawnerCommands,
-    assets: &AssetServer,
-    fonts: &Fonts,
+    (assets, fonts): (&AssetServer, &Fonts),
     spot: &StageSpot,
     global_y: f32,
     index: usize,
     name: &str,
-    cleared: usize,
-    next: usize,
+    (cleared, next): (usize, usize),
+    stars: Option<u8>,
 ) {
     let boss = spot.id.ends_with("boss");
     let size = if boss { BOSS_NODE } else { NODE };
@@ -942,6 +971,10 @@ fn stage_node(
             }
             if index == next && open {
                 node.insert(Pulse);
+            }
+            // Пройденный этап — три звёздочки на нижнем краю медальона.
+            if index < cleared {
+                node.with_children(|n| crate::stars::node_stars(n, assets, stars.unwrap_or(0)));
             }
             pressable(&mut node);
             node.observe(
@@ -1131,14 +1164,18 @@ fn refresh_card(
     menu: Res<MenuData>,
     power: crate::power::Power,
     last_raid: Res<LastRaid>,
-    supply: (Res<crate::supplies::SupplyData>, Res<crate::menu::Profile>),
+    supply: (
+        Res<crate::supplies::SupplyData>,
+        Res<crate::menu::Profile>,
+        Res<crate::crew::Roster>,
+    ),
     mut cards: Query<&mut Visibility, With<Card>>,
     bodies: Query<(Entity, Option<&Children>), With<CardBody>>,
     mut shown: Local<Option<CardKey>>,
 ) {
     let (assets, fonts, events) = look;
     let (data, convoys) = convoy;
-    let (supply, profile) = supply;
+    let (supply, profile, roster) = supply;
     // Мощь отряда против рекомендуемой: ниже — бой, скорее всего, не выиграть.
     let team_level = power.team();
     let key = if pick.0 {
@@ -1227,7 +1264,46 @@ fn refresh_card(
             b.spawn(crate::style::heading(&fonts, title, 22.0, TITLE));
             let ids: Vec<String> = def.enemies.iter().map(|e| e.enemy.clone()).collect();
             enemies_row(b, &assets, &fonts, &ids, def.wind, PARCHMENT);
+            // Цели звёзд и мощь — одной строкой. Кольцо цели на состав: зелёное — нынешний
+            // отряд подходит, красное — нет. Тап по целям — окно целей с расстановкой.
+            let have = progress.stars.get(&def.id).copied().unwrap_or(0);
+            let squad = crate::stars::Squad::new(&screen.data, &roster.team, roster.front);
             chips(b, |row| {
+                let mut goals = row.spawn(Node::default());
+                goals.with_children(|g| {
+                    crate::stars::goal_row(
+                        g,
+                        &assets,
+                        &fonts,
+                        &def.goals,
+                        (have, 0),
+                        Some(&squad),
+                        46.0,
+                    );
+                });
+                pressable(&mut goals);
+                goals.observe(
+                    move |_: On<PointerClick>,
+                          mut commands: Commands,
+                          screen: Res<BattleScreen>,
+                          roster: Res<crate::crew::Roster>,
+                          progress: Res<Progress>,
+                          look: (Res<AssetServer>, Res<Fonts>)| {
+                        let def = &screen.data.stages[stage];
+                        let squad =
+                            crate::stars::Squad::new(&screen.data, &roster.team, roster.front);
+                        crate::stars::open_goals(
+                            &mut commands,
+                            &look.0,
+                            &look.1,
+                            &screen.data,
+                            &def.goals,
+                            progress.stars.get(&def.id).copied().unwrap_or(0),
+                            &squad,
+                            Screen::Map,
+                        );
+                    },
+                );
                 crate::power::need_chip(
                     row,
                     &assets,
@@ -1235,20 +1311,6 @@ fn refresh_card(
                     power.recommended(def.recommended_level),
                     team,
                 );
-                // Счётчик побед за день — только на пройденном этапе: лимит касается повторов.
-                if stage < progress.cleared {
-                    chip(
-                        row,
-                        &fonts,
-                        &format!("сегодня {wins}/{}", supply.daily_limit()),
-                        if wins < supply.daily_limit() {
-                            PLAIN_BG
-                        } else {
-                            WEAK_BG
-                        },
-                        None,
-                    );
-                }
             });
             // Только что был рейд — его добыча иконками.
             if let Some((_, spent, items)) = last_raid.0.as_ref().filter(|(s, ..)| *s == stage) {
@@ -1270,16 +1332,9 @@ fn refresh_card(
                 });
             }
             let reward = &menu.victory_reward;
+            // Лимит побед на сегодня исчерпан — награды нет, кнопка рейда серая: без подписей.
             match supply.percent(wins) {
-                None => {
-                    b.spawn(text(
-                        &fonts,
-                        "на сегодня всё — завтра снова",
-                        false,
-                        13.0,
-                        MUTED,
-                    ));
-                }
+                None => {}
                 Some(p) => {
                     let mut items = vec![
                         ("silver", reward.silver * p / 100),
@@ -1289,12 +1344,9 @@ fn refresh_card(
                     if stage >= progress.cleared {
                         items.push(("doubloons", menu.first_clear_doubloons));
                     }
-                    let note = if p < 100 {
-                        format!("повтор {p}%")
-                    } else {
-                        String::new()
-                    };
-                    rewards(b, &assets, &fonts, &items, &note);
+                    // Награда уже посчитана с учётом повторов, а сколько побед осталось на
+                    // сегодня, видно на кнопке рейда, — без подписей.
+                    rewards(b, &assets, &fonts, &items, "");
                 }
             }
         }
@@ -1322,7 +1374,6 @@ fn refresh_card_timer(
 const TITLE: Color = Color::srgb(1.0, 0.93, 0.78);
 const READY_BG: Color = Color::srgb(0.18, 0.42, 0.22);
 const WEAK_BG: Color = Color::srgb(0.55, 0.16, 0.12);
-const PLAIN_BG: Color = Color::srgba(1.0, 1.0, 1.0, 0.10);
 
 /// Враги медальонами с числом, рядом — плашка ветра боя.
 pub(crate) fn enemies_row(
@@ -1350,12 +1401,13 @@ pub(crate) fn enemies_row(
         })
         .with_children(|row| {
             for (id, n) in groups {
-                row.spawn(Node {
+                // Тап по врагу — окно с его пассивкой и умениями; латунное «i» подсказывает это.
+                let mut group = row.spawn(Node {
                     align_items: AlignItems::Center,
                     column_gap: px(2),
                     ..default()
-                })
-                .with_children(|g| {
+                });
+                group.with_children(|g| {
                     g.spawn((
                         Node {
                             width: px(40),
@@ -1363,30 +1415,85 @@ pub(crate) fn enemies_row(
                             ..default()
                         },
                         ImageNode::new(assets.load(format!("ui/unit_{id}.png"))),
+                        Pickable::IGNORE,
+                    ))
+                    .with_child((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            right: px(-4),
+                            bottom: px(-3),
+                            width: px(17),
+                            height: px(17),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            border: UiRect::all(px(1.5)),
+                            border_radius: BorderRadius::MAX,
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.2, 0.13, 0.08)),
+                        BorderColor::all(crate::menu::BRASS),
+                        Pickable::IGNORE,
+                        children![crate::style::heading(
+                            fonts,
+                            "i",
+                            12.0,
+                            Color::srgb(1.0, 0.85, 0.45)
+                        )],
                     ));
                     g.spawn(crate::style::heading(fonts, format!("×{n}"), 17.0, color));
                 });
-            }
-            if let Some(w) = wind {
-                let label = format!(
-                    "ветер боя: {} +{}%",
-                    crate::crew::element_label(w),
-                    (battle_core::WIND_BONUS * 100.0).round()
+                pressable(&mut group);
+                let id = id.to_string();
+                group.observe(
+                    move |mut ev: On<PointerClick>,
+                          mut commands: Commands,
+                          screen: Res<BattleScreen>,
+                          assets: Res<AssetServer>,
+                          fonts: Res<Fonts>,
+                          state: Res<State<Screen>>| {
+                        ev.propagate(false);
+                        if let Some(enemy) = screen.data.enemy(&id) {
+                            crate::enemy_info::open(
+                                &mut commands,
+                                &assets,
+                                &fonts,
+                                enemy,
+                                *state.get(),
+                            );
+                        }
+                    },
                 );
+            }
+            // Ветер боя: значок стихии и прибавка — эта стихия бьёт сильнее.
+            if let Some(w) = wind {
                 row.spawn((
                     Node {
-                        padding: UiRect::axes(px(10), px(4)),
-                        border_radius: BorderRadius::all(px(12)),
+                        padding: UiRect::new(px(4), px(10), px(2), px(2)),
+                        column_gap: px(4),
+                        align_items: AlignItems::Center,
+                        border_radius: BorderRadius::all(px(16)),
                         ..default()
                     },
-                    BackgroundColor(crate::view::element_color(w).with_alpha(0.85)),
+                    BackgroundColor(crate::view::element_color(w).with_alpha(0.3)),
                 ))
-                .with_child(crate::style::heading(
-                    fonts,
-                    label,
-                    14.0,
-                    Color::srgb(0.08, 0.06, 0.05),
-                ));
+                .with_children(|chip| {
+                    chip.spawn((
+                        Node {
+                            width: px(30),
+                            height: px(30),
+                            ..default()
+                        },
+                        ImageNode::new(
+                            assets.load(format!("ui/element_{}.png", crate::crew::element_id(w))),
+                        ),
+                    ));
+                    chip.spawn(crate::style::heading(
+                        fonts,
+                        format!("+{}%", (battle_core::WIND_BONUS * 100.0).round()),
+                        16.0,
+                        color,
+                    ));
+                });
             }
         });
 }
@@ -1450,7 +1557,6 @@ fn rewards(
             ..default()
         })
         .with_children(|row| {
-            row.spawn(text(fonts, "награда", false, 13.0, MUTED));
             crate::style::costs(row, assets, fonts, items, 15.0, PARCHMENT);
             if !note.is_empty() {
                 row.spawn(text(fonts, note.to_string(), false, 13.0, MUTED));

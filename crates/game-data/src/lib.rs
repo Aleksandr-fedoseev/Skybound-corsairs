@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::path::Path;
 
-use battle_core::{Ability, Element, Role, Stats, UnitDef};
+use battle_core::{Ability, Element, PassiveDef, Role, Stats, UnitDef};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -17,13 +17,48 @@ pub struct HeroDef {
     /// Короткое прозвище для карточки героя.
     pub title: String,
     pub role: Role,
+    /// Класс для игрока: танк, урон или поддержка (решение #125). На бой не влияет.
+    pub class: HeroClass,
     pub element: Element,
     pub base_stats: Stats,
     /// Прибавка к характеристикам за каждый уровень после первого.
     pub growth: Stats,
+    /// Пассивка: действует всегда, с 1★ (решения #135, #136).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passive: Option<PassiveDef>,
     pub basic: Ability,
     pub skill: Ability,
     pub ultimate: Ability,
+}
+
+/// Класс героя: значок в карточке и фильтр в Экипаже.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeroClass {
+    Tank,
+    Damage,
+    Support,
+}
+
+impl HeroClass {
+    pub const ALL: [HeroClass; 3] = [HeroClass::Tank, HeroClass::Damage, HeroClass::Support];
+
+    /// Имя картинки значка: `ui/class_<id>.png`.
+    pub fn id(self) -> &'static str {
+        match self {
+            HeroClass::Tank => "tank",
+            HeroClass::Damage => "damage",
+            HeroClass::Support => "support",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            HeroClass::Tank => "Танк",
+            HeroClass::Damage => "Урон",
+            HeroClass::Support => "Поддержка",
+        }
+    }
 }
 
 impl HeroDef {
@@ -37,6 +72,7 @@ impl HeroDef {
             basic: self.basic.clone(),
             skill: Some(self.skill.clone()),
             ultimate: Some(self.ultimate.clone()),
+            passive: self.passive.clone(),
         }
     }
 }
@@ -51,6 +87,12 @@ pub struct EnemyDef {
     pub basic: Ability,
     #[serde(default)]
     pub skill: Option<Ability>,
+    /// Роль: по ней герои находят танка и поддержку врага (`Aim`).
+    #[serde(default)]
+    pub role: Option<Role>,
+    /// Пассивка врага (решение #145) — те же, что у героев, без роста со звёздами.
+    #[serde(default)]
+    pub passive: Option<PassiveDef>,
 }
 
 impl EnemyDef {
@@ -59,11 +101,12 @@ impl EnemyDef {
             id: self.id.clone(),
             name: self.name.clone(),
             element: self.element,
-            role: None,
+            role: self.role,
             stats: scale(self.base_stats, self.growth, level),
             basic: self.basic.clone(),
             skill: self.skill.clone(),
             ultimate: None,
+            passive: self.passive.clone(),
         }
     }
 }
@@ -85,6 +128,44 @@ pub struct StageDef {
     #[serde(default)]
     pub wind: Option<Element>,
     pub enemies: Vec<StageEnemy>,
+    /// Цели звёзд этапа (решение #156): обычно победа и две особые — каждая даёт звезду.
+    #[serde(default)]
+    pub goals: Vec<Goal>,
+}
+
+/// Цель звезды этапа. Одни проверяются по бою (павшие, ходы), другие — по составу отряда и
+/// построению: их видно ещё до боя, и они подталкивают менять отряд.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "goal", rename_all = "snake_case")]
+pub enum Goal {
+    Win,
+    /// Никто из героев не пал.
+    NoLosses,
+    /// Победить до этого хода (число в кристалле боя).
+    Turns {
+        n: u32,
+    },
+    /// Не меньше `n` героев этой стихии в отряде.
+    Element {
+        element: Element,
+        n: u32,
+    },
+    /// Без героев этого класса.
+    Without {
+        class: HeroClass,
+    },
+    /// Не больше `n` героев в отряде.
+    MaxHeroes {
+        n: u32,
+    },
+    /// Построение: сколько героев во фронте (3 — Стена, 1 — Остриё).
+    Formation {
+        front: usize,
+    },
+    /// Этот герой в отряде.
+    Hero {
+        id: String,
+    },
 }
 
 fn first_level() -> u32 {

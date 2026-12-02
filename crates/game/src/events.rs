@@ -14,7 +14,7 @@ use crate::save::now;
 use crate::ship::clock;
 use crate::story::VoyageRequest;
 use crate::style::{self, Look, Skin};
-use crate::summary::{Summary, Tone};
+use crate::summary::Summary;
 use crate::view::Fonts;
 
 const SECONDS_PER_DAY: u64 = 86_400;
@@ -24,7 +24,6 @@ const THURSDAY_SHIFT: u64 = 3;
 #[derive(Resource, Deserialize)]
 pub struct EventData {
     pub cycle: Vec<String>,
-    pub storm: StormData,
     pub fair: FairData,
     pub regatta: RegattaData,
     pub blockade: crate::blockade::BlockadeData,
@@ -64,27 +63,15 @@ pub struct Bundle {
     pub storm_cores: u32,
     pub supplies: u32,
     pub figureheads: u32,
+    /// Вербовочные листы — найм в Таверне.
+    pub letters: u32,
     /// Копия героя на выбор.
     pub copies: u32,
+    /// Сундук на Склад.
+    pub chest: Option<crate::chests::ChestDrop>,
 }
 
 impl Bundle {
-    fn fields(&self) -> [(u32, &'static str); 11] {
-        [
-            (self.silver, "серебра"),
-            (self.planks, "досок"),
-            (self.ether, "эфира"),
-            (self.journals, "журналов"),
-            (self.details, "деталей"),
-            (self.doubloons, "дублонов"),
-            (self.charts, "лоции"),
-            (self.storm_cores, "буревых ядер"),
-            (self.supplies, "припасов"),
-            (self.figureheads, "носовые фигуры"),
-            (self.copies, "копия героя"),
-        ]
-    }
-
     /// Первый ненулевой ресурс: имя иконки (`ui/icon_<имя>.png`) и сколько.
     pub fn main(&self) -> Option<(&'static str, u32)> {
         self.items().into_iter().next()
@@ -103,10 +90,12 @@ impl Bundle {
             (self.storm_cores, "storm_cores"),
             (self.supplies, "supplies"),
             (self.figureheads, "figureheads"),
+            (self.letters, "letters"),
         ]
         .into_iter()
         .filter(|(n, _)| *n > 0)
         .map(|(n, kind)| (kind, n))
+        .chain(crate::chests::ChestDrop::item(self.chest))
         .collect()
     }
 
@@ -124,7 +113,9 @@ impl Bundle {
             storm_cores: m(self.storm_cores),
             supplies: m(self.supplies),
             figureheads: m(self.figureheads),
+            letters: m(self.letters),
             copies: self.copies,
+            chest: self.chest,
         }
     }
 
@@ -141,17 +132,12 @@ impl Bundle {
             storm_cores: self.storm_cores * k,
             supplies: self.supplies * k,
             figureheads: self.figureheads * k,
+            letters: self.letters * k,
             copies: self.copies * k,
+            chest: self
+                .chest
+                .map(|c| crate::chests::ChestDrop { n: c.n * k, ..c }),
         }
-    }
-
-    pub fn line(&self) -> String {
-        self.fields()
-            .iter()
-            .filter(|(n, _)| *n > 0)
-            .map(|(n, name)| format!("{n} {name}"))
-            .collect::<Vec<_>>()
-            .join(" · ")
     }
 
     fn affordable(&self, p: &Profile) -> bool {
@@ -165,6 +151,7 @@ impl Bundle {
             && p.storm_cores >= self.storm_cores
             && p.supplies >= self.supplies
             && p.figureheads >= self.figureheads
+            && p.letters >= self.letters
     }
 
     fn take(&self, p: &mut Profile) {
@@ -178,6 +165,7 @@ impl Bundle {
         p.storm_cores -= self.storm_cores;
         p.supplies -= self.supplies;
         p.figureheads -= self.figureheads;
+        p.letters -= self.letters;
     }
 
     pub(crate) fn put(&self, p: &mut Profile) {
@@ -191,6 +179,8 @@ impl Bundle {
         p.storm_cores += self.storm_cores;
         p.supplies += self.supplies;
         p.figureheads += self.figureheads;
+        p.letters += self.letters;
+        crate::chests::ChestDrop::put(self.chest, p);
     }
 }
 
@@ -205,42 +195,6 @@ pub struct RegattaData {
 pub struct Leg {
     pub enemies: Vec<(String, u32)>,
     pub reward: Bundle,
-}
-
-#[derive(Deserialize)]
-pub struct StormData {
-    pub name: String,
-    pub enemies: Vec<(String, u32)>,
-    pub milestones: Vec<Milestone>,
-}
-
-#[derive(Deserialize)]
-pub struct Milestone {
-    pub damage: u32,
-    pub reward: Prize,
-}
-
-#[derive(Deserialize, Default, Clone, Copy)]
-#[serde(default)]
-pub struct Prize {
-    pub charts: u32,
-    pub doubloons: u32,
-    pub storm_cores: u32,
-    pub supplies: u32,
-}
-
-impl Prize {
-    pub fn items(&self) -> Vec<(&'static str, u32)> {
-        [
-            ("charts", self.charts),
-            ("doubloons", self.doubloons),
-            ("storm_cores", self.storm_cores),
-            ("supplies", self.supplies),
-        ]
-        .into_iter()
-        .filter(|(_, n)| *n > 0)
-        .collect()
-    }
 }
 
 #[derive(Deserialize)]
@@ -265,7 +219,6 @@ impl EventData {
     /// Название ивента этой недели.
     pub fn current_name(&self) -> &str {
         match self.current() {
-            "storm" => &self.storm.name,
             "fair" => &self.fair.name,
             "regatta" => &self.regatta.name,
             "blockade" => &self.blockade.name,
@@ -291,6 +244,8 @@ impl EventData {
             charged: false,
             boost: Default::default(),
             wind: None,
+            enemy_hp: 1.0,
+            turn_limit: None,
         }
     }
 
@@ -300,22 +255,6 @@ impl EventData {
             self.tailwind.convoy_multiplier
         } else {
             1
-        }
-    }
-
-    pub fn storm_fight(&self) -> CustomFight {
-        CustomFight {
-            title: format!("{} · буревая тварь", self.storm.name),
-            kind: FightKind::Storm,
-            enemies: self.storm.enemies.clone(),
-            silver: 0,
-            planks: 0,
-            journals: 0,
-            energy_rate: 1,
-            ally_hp: Vec::new(),
-            charged: false,
-            boost: Default::default(),
-            wind: None,
         }
     }
 }
@@ -345,51 +284,6 @@ pub fn days_left(seconds: u64) -> String {
         format!("{d}д {h}ч")
     } else {
         clock(seconds as f32)
-    }
-}
-
-/// Прогресс «Бури» за неделю (сохраняется).
-#[derive(Resource, Clone, Default, Serialize, Deserialize)]
-pub struct StormEvent {
-    pub week: u64,
-    pub best: u32,
-    /// Сколько порогов уже выдано.
-    pub reached: usize,
-}
-
-impl StormEvent {
-    fn roll_week(&mut self) {
-        let w = week();
-        if self.week != w {
-            *self = Self {
-                week: w,
-                ..default()
-            };
-        }
-    }
-
-    /// Записать урон боя; выдать награды за новые пороги. Возвращает строку итога.
-    pub fn record(&mut self, damage: u32, data: &StormData, profile: &mut Profile) -> Summary {
-        self.roll_week();
-        self.best = self.best.max(damage);
-        let mut sum = Summary::new(format!("Урон по буре: {damage}"))
-            .chip(format!("лучший за неделю: {}", self.best), Tone::Info);
-        while let Some(m) = data.milestones.get(self.reached) {
-            if self.best < m.damage {
-                break;
-            }
-            profile.charts += m.reward.charts;
-            profile.doubloons += m.reward.doubloons;
-            profile.storm_cores += m.reward.storm_cores;
-            profile.supplies += m.reward.supplies;
-            sum = sum
-                .gain("charts", m.reward.charts as i64)
-                .gain("doubloons", m.reward.doubloons as i64)
-                .gain("storm_cores", m.reward.storm_cores as i64)
-                .gain("supplies", m.reward.supplies as i64);
-            self.reached += 1;
-        }
-        sum
     }
 }
 
@@ -451,7 +345,6 @@ impl WeekEvents {
 
 pub fn plugin(app: &mut App) {
     app.insert_resource(EventData::bundled())
-        .init_resource::<StormEvent>()
         .init_resource::<WeekEvents>();
     #[cfg(feature = "dev")]
     app.add_systems(Update, dev_event_key);
@@ -478,14 +371,12 @@ pub fn event_card(
     assets: &AssetServer,
     fonts: &Fonts,
     data: &EventData,
-    storm: &StormEvent,
     week_events: &WeekEvents,
     profile: &Profile,
     owned: &[(String, String)],
     progress: (usize, &[String]),
 ) {
     match data.current() {
-        "storm" => storm_card(col, assets, fonts, data, storm),
         "fair" => fair_card(col, assets, fonts, data, week_events, profile, owned),
         "regatta" => regatta_card(col, assets, fonts, data, week_events),
         "blockade" => crate::blockade::card(
@@ -672,7 +563,6 @@ fn trade_act(
     mut week_events: ResMut<WeekEvents>,
     mut profile: ResMut<Profile>,
     mut roster: ResMut<crate::crew::Roster>,
-    mut toast: ResMut<crate::menu::Toast>,
     mut dirty: ResMut<crate::abyss::ActivitiesDirty>,
     mut sfx: MessageWriter<crate::audio::Sfx>,
 ) {
@@ -689,7 +579,6 @@ fn trade_act(
         roster.recruit(hero);
     }
     *week_events.bought.entry(offer.id.clone()).or_insert(0) += 1;
-    toast.show(&format!("Сделка: +{}", offer.get.line()));
     sfx.write(crate::audio::Sfx("coin"));
     dirty.0 = true;
 }
@@ -756,84 +645,4 @@ fn regatta_card(
             }
         }
     });
-}
-
-/// Карточка «Бури»: тварь, полоса лучшего урона до следующего порога, награда за порог.
-pub fn storm_card(
-    col: &mut ChildSpawnerCommands,
-    assets: &AssetServer,
-    fonts: &Fonts,
-    data: &EventData,
-    storm: &StormEvent,
-) {
-    if data.current() != "storm" {
-        return;
-    }
-    let best = if storm.week == week() { storm.best } else { 0 };
-    let reached = if storm.week == week() {
-        storm.reached
-    } else {
-        0
-    };
-    let st = &data.storm;
-    event_frame(col, assets, fonts, format!("Урон {best}")).with_children(|card| {
-        crate::map::enemies_row(card, assets, fonts, &ids(&st.enemies), None, PARCHMENT);
-        style::pips(card, fonts, st.milestones.len(), reached, Some(reached));
-        match st.milestones.get(reached) {
-            Some(m) => {
-                style::meter(
-                    card,
-                    fonts,
-                    best as f32 / m.damage.max(1) as f32,
-                    format!("лучший урон {best} / {}", m.damage),
-                    Color::srgb(0.45, 0.3, 0.75),
-                );
-                style::reward_row(card, assets, fonts, "за порог", &m.reward.items());
-            }
-            None => {
-                style::pill(
-                    card,
-                    fonts,
-                    format!("лучший урон {best} · все награды недели получены"),
-                    Color::srgb(0.7, 0.5, 0.12),
-                );
-            }
-        }
-        event_go(card, fonts, "Атаковать бурю").observe(
-            |_: On<PointerClick>,
-             data: Res<EventData>,
-             mut voyage: ResMut<Voyage>,
-             mut requests: MessageWriter<VoyageRequest>| {
-                *voyage = Voyage {
-                    stage: None,
-                    custom: Some(data.storm_fight()),
-                    from: Screen::Activities,
-                };
-                requests.write(VoyageRequest);
-            },
-        );
-    });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::menu::MenuData;
-
-    #[test]
-    fn milestones_granted_once_by_best_damage() {
-        let data = EventData::bundled();
-        let mut storm = StormEvent::default();
-        let mut profile = Profile::new(&MenuData::bundled().start);
-        let first = data.storm.milestones[0].damage;
-        storm.record(first - 1, &data.storm, &mut profile);
-        assert_eq!(storm.reached, 0);
-        storm.record(first, &data.storm, &mut profile);
-        assert_eq!(storm.reached, 1);
-        let charts = profile.charts;
-        // Слабый бой не отнимает лучший результат и не выдаёт награду второй раз.
-        storm.record(10, &data.storm, &mut profile);
-        assert_eq!(storm.reached, 1);
-        assert_eq!(profile.charts, charts);
-    }
 }

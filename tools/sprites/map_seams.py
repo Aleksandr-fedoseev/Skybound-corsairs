@@ -6,8 +6,11 @@
 Отсюда берётся полоса + OVERLAP px с каждой стороны, края плавно уходят в прозрачность:
 в игре шов лежит поверх глав и прячет стык.
 
-    python3 tools/sprites/map_seams.py      # → crates/game/assets/map/seam_NN.png
+    python3 tools/sprites/map_seams.py --make-in   # заготовки sNN_in.png для Gemini из фонов глав
+    python3 tools/sprites/map_seams.py             # → crates/game/assets/map/seam_NN.png
 """
+import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -35,7 +38,36 @@ def soften(a: np.ndarray, b: int) -> None:
     a[lo:hi] = np.where(keep, strip * (1 - w) + blurred * w, strip)
 
 
-for name in ["s12", "s23"]:
+MAP = ROOT / "crates/game/assets"
+CHAPTERS = [c["background"] for c in json.loads((ROOT / "data/map.json").read_text())["chapters"]]
+SEAMS = [f"s{i + 1}{i + 2}" for i in range(len(CHAPTERS) - 1)]
+
+
+def make_in(lower: str, upper: str, out: Path) -> None:
+    """Заготовка: сверху низ верхней главы, снизу верх нижней, середина — градиент между ними."""
+    lo = Image.open(MAP / lower).convert("RGB")
+    lo = lo.resize((W, lo.height * W // lo.width))
+    up = Image.open(MAP / upper).convert("RGB")
+    up = up.resize((W, up.height * W // up.width))
+    top = np.asarray(up.crop((0, up.height - K, W, up.height))).astype(float)
+    bot = np.asarray(lo.crop((0, 0, W, K))).astype(float)
+    gap = H - 2 * K
+    t = np.linspace(0, 1, gap)[:, None, None]
+    mid = np.broadcast_to(top[-8:].mean((0, 1)) * (1 - t) + bot[:8].mean((0, 1)) * t, (gap, W, 3))
+    Image.fromarray(np.concatenate([top, mid, bot]).clip(0, 255).astype(np.uint8)).save(out)
+    print(out.relative_to(ROOT))
+
+
+if "--make-in" in sys.argv:
+    for i, name in enumerate(SEAMS):
+        out = ROOT / f"art/2d/map/seams/{name}_in.png"
+        if not out.exists():
+            make_in(CHAPTERS[i], CHAPTERS[i + 1], out)
+    sys.exit()
+
+for name in SEAMS:
+    if not (ROOT / f"art/2d/map/seams/{name}_out.png").exists():
+        continue
     out = Image.open(ROOT / f"art/2d/map/seams/{name}_out.png").convert("RGB").resize((W, H), Image.LANCZOS)
     a = np.asarray(out).astype(np.float32).copy()
     raw = a.copy()

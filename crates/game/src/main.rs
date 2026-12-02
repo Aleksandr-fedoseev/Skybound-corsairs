@@ -7,13 +7,19 @@ mod abyss;
 mod arena;
 mod audio;
 mod battle_screen;
+mod battle_stats;
 mod battlefield;
+mod boss;
 mod blockade;
+mod cabin_screen;
 mod cabins;
+mod chest_reveal;
+mod chests;
 mod contracts;
 mod convoys;
 mod crew;
 mod dev;
+mod enemy_info;
 mod events;
 mod expeditions;
 mod fx;
@@ -30,14 +36,20 @@ mod save;
 mod scenery;
 mod settings;
 mod ship;
+mod skill_text;
 mod softbody;
 mod spells;
+mod stars;
+mod status_icons;
+mod storage;
 mod story;
 mod style;
 mod summary;
 mod supplies;
 mod tavern;
+mod tutorial;
 mod view;
+mod weekly;
 
 use bevy::prelude::*;
 use game_data::GameData;
@@ -119,9 +131,17 @@ fn main() {
         arena::plugin,
         settings::plugin,
         ladder::plugin,
+        chests::plugin,
+        storage::plugin,
+        chest_reveal::plugin,
         help::plugin,
     ))
     .add_plugins(hire_reveal::plugin)
+    .add_plugins(cabin_screen::plugin)
+    .add_plugins(stars::plugin)
+    .add_plugins(boss::plugin)
+    .add_plugins(tutorial::plugin)
+    .add_plugins(weekly::plugin)
     .add_plugins(style::plugin)
     .add_message::<Shown>()
     .init_resource::<summary::ResultSummary>()
@@ -162,6 +182,8 @@ fn main() {
                 battlefield::refresh_overhead,
                 battlefield::animate_shield_chains,
                 battlefield::refresh_shield_bars,
+                status_icons::spawn_slots,
+                status_icons::refresh,
             ),
             (
                 battlefield::animate_models,

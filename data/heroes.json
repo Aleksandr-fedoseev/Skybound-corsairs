@@ -4,9 +4,11 @@
     "name": "Рэн",
     "title": "Клинок грозы",
     "role": "duelist",
+    "class": "damage",
     "element": "lightning",
-    "base_stats": { "max_hp": 900, "atk": 115, "def": 45, "spd": 110 },
-    "growth": { "max_hp": 60, "atk": 6, "def": 3, "spd": 0 },
+    "base_stats": { "max_hp": 1150, "atk": 110, "def": 45, "spd": 110 },
+    "growth": { "max_hp": 54, "atk": 5, "def": 3, "spd": 0 },
+    "passive": { "name": "Добить", "type": "finisher", "bonus": 0.25, "below": 0.5, "advance": 0.5 },
     "basic": {
       "name": "Выпад",
       "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
@@ -14,11 +16,15 @@
     "skill": {
       "name": "Круговой удар",
       "cooldown": 3,
-      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 2.0 }]
+      "effects": [
+        { "target": "single_enemy", "type": "damage", "multiplier": 1.4 },
+        { "target": "other_enemies", "type": "damage", "multiplier": 0.5 }
+      ]
     },
     "ultimate": {
       "name": "Гроза над палубой",
-      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 3.6 }]
+      "aim": "weakest",
+      "effects": [{ "target": "single_enemy", "type": "chain", "multiplier": 3.3 }]
     }
   },
   {
@@ -26,24 +32,29 @@
     "name": "Сора",
     "title": "Шаманка ветров",
     "role": "wind_shaman",
+    "class": "support",
     "element": "wind",
-    "base_stats": { "max_hp": 950, "atk": 90, "def": 50, "spd": 115 },
-    "growth": { "max_hp": 60, "atk": 5, "def": 3, "spd": 0 },
+    "base_stats": { "max_hp": 990, "atk": 88, "def": 50, "spd": 115 },
+    "growth": { "max_hp": 54, "atk": 4, "def": 3, "spd": 0 },
+    "passive": { "name": "Сбить с ног", "type": "knockdown", "bonus": 0.4 },
     "basic": {
       "name": "Порыв",
       "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
     },
     "skill": {
-      "name": "Вихрь",
+      "name": "Стена ветра",
       "cooldown": 3,
       "effects": [
-        { "target": "all_enemies", "type": "damage", "multiplier": 0.5 },
-        { "target": "all_enemies", "type": "delay", "fraction": 0.15 }
+        { "target": "all_allies", "type": "status", "status": "fortify", "turns": 2, "power": 0.35 }
       ]
     },
     "ultimate": {
       "name": "Буря",
-      "effects": [{ "target": "all_enemies", "type": "damage", "multiplier": 1.6 }]
+      "effects": [
+        { "target": "all_enemies", "type": "damage", "multiplier": 1.6 },
+        { "target": "all_enemies", "type": "delay", "fraction": 0.2 },
+        { "target": "all_enemies", "type": "break_charge" }
+      ]
     }
   },
   {
@@ -51,21 +62,26 @@
     "name": "Кая",
     "title": "Канонир",
     "role": "gunner",
+    "class": "damage",
     "element": "powder",
-    "base_stats": { "max_hp": 950, "atk": 95, "def": 45, "spd": 100 },
-    "growth": { "max_hp": 55, "atk": 5, "def": 3, "spd": 0 },
+    "base_stats": { "max_hp": 1250, "atk": 98, "def": 50, "spd": 100 },
+    "growth": { "max_hp": 50, "atk": 4, "def": 3, "spd": 0 },
+    "passive": { "name": "Канонир", "type": "gunner", "charge": 15 },
     "basic": {
       "name": "Мушкет",
       "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
     },
     "skill": {
       "name": "Картечь",
-      "cooldown": 4,
-      "effects": [{ "target": "all_enemies", "type": "damage", "multiplier": 0.7 }]
+      "cooldown": 3,
+      "effects": [
+        { "target": "all_enemies", "type": "damage", "multiplier": 0.6 },
+        { "target": "all_enemies", "type": "status", "status": "burn", "turns": 2, "power": 0.5 }
+      ]
     },
     "ultimate": {
       "name": "Бортовой залп",
-      "effects": [{ "target": "all_enemies", "type": "damage", "multiplier": 1.4 }]
+      "effects": [{ "target": "all_enemies", "type": "blast", "multiplier": 1.3, "burning": 1.8 }]
     }
   },
   {
@@ -73,17 +89,24 @@
     "name": "Лира",
     "title": "Штурман",
     "role": "navigator",
+    "class": "support",
     "element": "mist",
-    "base_stats": { "max_hp": 1000, "atk": 70, "def": 55, "spd": 125 },
-    "growth": { "max_hp": 55, "atk": 4, "def": 3, "spd": 0 },
+    "base_stats": { "max_hp": 900, "atk": 60, "def": 55, "spd": 125 },
+    "growth": { "max_hp": 50, "atk": 3, "def": 3, "spd": 0 },
+    "passive": { "name": "Чтение ветра", "type": "wind_reader", "advance": 0.2 },
     "basic": {
       "name": "Сигнальный выстрел",
-      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
+      "effects": [
+        { "target": "single_enemy", "type": "damage", "multiplier": 0.9 },
+        { "target": "single_enemy", "type": "status", "status": "mark", "turns": 2, "power": 0.2 }
+      ]
     },
     "skill": {
-      "name": "Попутный ветер",
+      "name": "Туманная завеса",
       "cooldown": 3,
-      "effects": [{ "target": "all_allies", "type": "advance", "fraction": 0.25 }]
+      "effects": [
+        { "target": "all_enemies", "type": "status", "status": "blind", "turns": 2, "power": 0.2 }
+      ]
     },
     "ultimate": {
       "name": "Штурманский манёвр",
@@ -99,21 +122,31 @@
     "name": "Мэй",
     "title": "Корабельный врач",
     "role": "medic",
+    "class": "support",
     "element": "wind",
-    "base_stats": { "max_hp": 1050, "atk": 75, "def": 55, "spd": 105 },
-    "growth": { "max_hp": 60, "atk": 4, "def": 3, "spd": 0 },
+    "base_stats": { "max_hp": 880, "atk": 64, "def": 55, "spd": 105 },
+    "growth": { "max_hp": 54, "atk": 3, "def": 3, "spd": 0 },
+    "passive": { "name": "Не сегодня", "type": "guardian", "heal": 0.05 },
     "basic": {
       "name": "Едкая склянка",
-      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
+      "effects": [
+        { "target": "single_enemy", "type": "damage", "multiplier": 1.0 }
+      ]
     },
     "skill": {
       "name": "Перевязка",
       "cooldown": 2,
-      "effects": [{ "target": "single_ally", "type": "heal", "percent": 0.2 }]
+      "effects": [
+        { "target": "single_ally", "type": "mend", "percent": 0.07 },
+        { "target": "single_ally", "type": "cleanse" }
+      ]
     },
     "ultimate": {
       "name": "Целебный бриз",
-      "effects": [{ "target": "all_allies", "type": "heal", "percent": 0.25 }]
+      "effects": [
+        { "target": "all_allies", "type": "heal", "percent": 0.12 },
+        { "target": "all_allies", "type": "status", "status": "regen", "turns": 2, "power": 0.03 }
+      ]
     }
   },
   {
@@ -121,9 +154,11 @@
     "name": "Борг",
     "title": "Абордажник",
     "role": "boarder",
+    "class": "tank",
     "element": "steel",
-    "base_stats": { "max_hp": 1500, "atk": 65, "def": 90, "spd": 92 },
+    "base_stats": { "max_hp": 1420, "atk": 65, "def": 84, "spd": 92 },
     "growth": { "max_hp": 90, "atk": 3, "def": 5, "spd": 0 },
+    "passive": { "name": "Хороший обед", "type": "hearty", "heal": 0.02 },
     "basic": {
       "name": "Абордажный крюк",
       "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
@@ -131,6 +166,7 @@
     "skill": {
       "name": "Таран",
       "cooldown": 3,
+      "aim": "strongest",
       "effects": [
         { "target": "single_enemy", "type": "damage", "multiplier": 1.2 },
         { "target": "single_enemy", "type": "delay", "fraction": 0.25 }
@@ -149,24 +185,207 @@
     "name": "Тэсс",
     "title": "Крышная тень",
     "role": "duelist",
+    "class": "damage",
     "element": "mist",
-    "base_stats": { "max_hp": 980, "atk": 92, "def": 42, "spd": 122 },
-    "growth": { "max_hp": 55, "atk": 5, "def": 3, "spd": 0 },
+    "base_stats": { "max_hp": 960, "atk": 92, "def": 42, "spd": 122 },
+    "growth": { "max_hp": 50, "atk": 4, "def": 3, "spd": 0 },
+    "passive": { "name": "Тень", "type": "shadow", "dodge": 0.3, "counter": 0.6 },
     "basic": {
       "name": "Кинжал",
       "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
     },
     "skill": {
-      "name": "Дымовая бомба",
+      "name": "Удар из тени",
       "cooldown": 3,
+      "aim": "support",
       "effects": [
-        { "target": "all_enemies", "type": "damage", "multiplier": 0.4 },
-        { "target": "all_enemies", "type": "delay", "fraction": 0.15 }
+        { "target": "single_enemy", "type": "damage", "multiplier": 2.0 },
+        { "target": "single_enemy", "type": "status", "status": "blind", "turns": 2, "power": 0.15 }
       ]
     },
     "ultimate": {
       "name": "Тысяча теней",
-      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 2.6 }]
+      "effects": [{ "target": "all_enemies", "type": "barrage", "hits": 5, "multiplier": 0.55 }]
+    }
+  },
+  {
+    "id": "drake",
+    "name": "Дрейк",
+    "title": "Живая баррикада",
+    "role": "boarder",
+    "class": "tank",
+    "element": "powder",
+    "base_stats": { "max_hp": 1350, "atk": 70, "def": 75, "spd": 95 },
+    "growth": { "max_hp": 80, "atk": 3, "def": 4, "spd": 0 },
+    "passive": { "name": "Шипы", "type": "thorns", "reflect": 0.25 },
+    "basic": {
+      "name": "Мушкетон в упор",
+      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
+    },
+    "skill": {
+      "name": "Вызов",
+      "cooldown": 3,
+      "effects": [
+        { "target": "myself", "type": "status", "status": "taunt", "turns": 2, "power": 1.0 },
+        { "target": "myself", "type": "shield", "percent": 0.12 }
+      ]
+    },
+    "ultimate": {
+      "name": "Пороховая бочка",
+      "effects": [
+        { "target": "all_enemies", "type": "damage", "multiplier": 1.2 },
+        { "target": "all_enemies", "type": "status", "status": "sunder", "turns": 2, "power": 0.25 },
+        { "target": "all_enemies", "type": "delay", "fraction": 0.15 }
+      ]
+    }
+  },
+  {
+    "id": "iva",
+    "name": "Ива",
+    "title": "Искра жизни",
+    "role": "medic",
+    "class": "support",
+    "element": "lightning",
+    "base_stats": { "max_hp": 920, "atk": 62, "def": 55, "spd": 108 },
+    "growth": { "max_hp": 52, "atk": 3, "def": 3, "spd": 0 },
+    "passive": { "name": "Гальваника", "type": "galvanic", "bonus": 0.15 },
+    "basic": {
+      "name": "Разряд",
+      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
+    },
+    "skill": {
+      "name": "Оберег",
+      "cooldown": 3,
+      "effects": [{ "target": "all_allies", "type": "shield", "percent": 0.1 }]
+    },
+    "ultimate": {
+      "name": "Второе дыхание",
+      "effects": [
+        { "target": "single_ally", "type": "revive", "percent": 0.35 },
+        { "target": "all_allies", "type": "heal", "percent": 0.1 }
+      ]
+    }
+  },
+  {
+    "id": "vik",
+    "name": "Вик",
+    "title": "Тихая отрава",
+    "role": "saboteur",
+    "class": "damage",
+    "element": "steel",
+    "base_stats": { "max_hp": 1000, "atk": 92, "def": 45, "spd": 112 },
+    "growth": { "max_hp": 52, "atk": 4, "def": 3, "spd": 0 },
+    "passive": { "name": "Токсины", "type": "venom", "per_stack": 0.1 },
+    "basic": {
+      "name": "Отравленный клинок",
+      "effects": [
+        { "target": "single_enemy", "type": "damage", "multiplier": 1.0 },
+        { "target": "single_enemy", "type": "status", "status": "poison", "turns": 3, "power": 0.45 }
+      ]
+    },
+    "skill": {
+      "name": "Разрыв брони",
+      "cooldown": 3,
+      "effects": [
+        { "target": "single_enemy", "type": "damage", "multiplier": 1.5 },
+        { "target": "single_enemy", "type": "status", "status": "sunder", "turns": 2, "power": 0.3 }
+      ]
+    },
+    "ultimate": {
+      "name": "Чума на борту",
+      "effects": [
+        { "target": "all_enemies", "type": "damage", "multiplier": 0.6 },
+        { "target": "all_enemies", "type": "status", "status": "poison", "turns": 3, "power": 0.35 },
+        { "target": "all_enemies", "type": "detonate", "multiplier": 1.0 }
+      ]
+    }
+  },
+  {
+    "id": "yuna",
+    "name": "Юна",
+    "title": "Сердце абордажа",
+    "role": "drummer",
+    "class": "support",
+    "element": "powder",
+    "base_stats": { "max_hp": 1000, "atk": 74, "def": 50, "spd": 118 },
+    "growth": { "max_hp": 52, "atk": 3, "def": 3, "spd": 0 },
+    "passive": { "name": "Ритм", "type": "rhythm", "energy": 15 },
+    "basic": {
+      "name": "Сигнальный барабан",
+      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
+    },
+    "skill": {
+      "name": "Боевой барабан",
+      "cooldown": 3,
+      "effects": [{ "target": "all_allies", "type": "energy", "amount": 30 }]
+    },
+    "ultimate": {
+      "name": "Абордажный марш",
+      "effects": [
+        { "target": "all_allies", "type": "advance", "fraction": 0.4 },
+        { "target": "all_allies", "type": "status", "status": "empower", "turns": 2, "power": 0.3 }
+      ]
+    }
+  },
+  {
+    "id": "zara",
+    "name": "Зара",
+    "title": "Гарпунщица",
+    "role": "gunner",
+    "class": "damage",
+    "element": "wind",
+    "base_stats": { "max_hp": 1100, "atk": 116, "def": 45, "spd": 112 },
+    "growth": { "max_hp": 50, "atk": 5, "def": 3, "spd": 0 },
+    "passive": { "name": "Охотница за щитами", "type": "breaker", "bonus": 0.35 },
+    "basic": {
+      "name": "Гарпун",
+      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
+    },
+    "skill": {
+      "name": "Сорвать щиты",
+      "cooldown": 3,
+      "effects": [
+        { "target": "single_enemy", "type": "damage", "multiplier": 2.0 },
+        { "target": "single_enemy", "type": "strip" }
+      ]
+    },
+    "ultimate": {
+      "name": "Пробоина в борту",
+      "effects": [
+        { "target": "all_enemies", "type": "damage", "multiplier": 1.7 },
+        { "target": "all_enemies", "type": "status", "status": "knocked", "turns": 1, "power": 0.4 }
+      ]
+    }
+  },
+  {
+    "id": "taras",
+    "name": "Тарас",
+    "title": "Грозовой кистень",
+    "role": "boarder",
+    "class": "tank",
+    "element": "lightning",
+    "base_stats": { "max_hp": 1400, "atk": 82, "def": 68, "spd": 96 },
+    "growth": { "max_hp": 78, "atk": 3, "def": 4, "spd": 0 },
+    "passive": { "name": "Последний рубеж", "type": "last_stand", "below": 0.35, "guard": 0.3 },
+    "basic": {
+      "name": "Цепной кистень",
+      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
+    },
+    "skill": {
+      "name": "Вытянуть силы",
+      "cooldown": 3,
+      "aim": "strongest",
+      "effects": [
+        { "target": "single_enemy", "type": "drain", "multiplier": 1.6, "share": 0.6 }
+      ]
+    },
+    "ultimate": {
+      "name": "Грозовые оковы",
+      "effects": [
+        { "target": "all_enemies", "type": "damage", "multiplier": 1.0 },
+        { "target": "all_enemies", "type": "status", "status": "mark", "turns": 2, "power": 0.3 },
+        { "target": "all_enemies", "type": "delay", "fraction": 0.2 }
+      ]
     }
   }
 ]
