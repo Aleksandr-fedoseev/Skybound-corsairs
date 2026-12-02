@@ -34,7 +34,7 @@
     "role": "wind_shaman",
     "class": "support",
     "element": "wind",
-    "base_stats": { "max_hp": 990, "atk": 82, "def": 50, "spd": 115 },
+    "base_stats": { "max_hp": 990, "atk": 88, "def": 50, "spd": 115 },
     "growth": { "max_hp": 54, "atk": 4, "def": 3, "spd": 0 },
     "passive": { "name": "Сбить с ног", "type": "knockdown", "bonus": 0.4 },
     "basic": {
@@ -45,7 +45,7 @@
       "name": "Стена ветра",
       "cooldown": 3,
       "effects": [
-        { "target": "all_allies", "type": "status", "status": "fortify", "turns": 2, "power": 0.3 }
+        { "target": "all_allies", "type": "status", "status": "fortify", "turns": 2, "power": 0.35 }
       ]
     },
     "ultimate": {
@@ -144,7 +144,7 @@
     "ultimate": {
       "name": "Целебный бриз",
       "effects": [
-        { "target": "all_allies", "type": "heal", "percent": 0.13 },
+        { "target": "all_allies", "type": "heal", "percent": 0.12 },
         { "target": "all_allies", "type": "status", "status": "regen", "turns": 2, "power": 0.03 }
       ]
     }
@@ -256,7 +256,7 @@
     "skill": {
       "name": "Оберег",
       "cooldown": 3,
-      "effects": [{ "target": "all_allies", "type": "shield", "percent": 0.12 }]
+      "effects": [{ "target": "all_allies", "type": "shield", "percent": 0.1 }]
     },
     "ultimate": {
       "name": "Второе дыхание",
@@ -352,8 +352,8 @@
     "ultimate": {
       "name": "Пробоина в борту",
       "effects": [
-        { "target": "all_enemies", "type": "damage", "multiplier": 1.5 },
-        { "target": "all_enemies", "type": "status", "status": "knocked", "turns": 1, "power": 0.3 }
+        { "target": "all_enemies", "type": "damage", "multiplier": 1.7 },
+        { "target": "all_enemies", "type": "status", "status": "knocked", "turns": 1, "power": 0.4 }
       ]
     }
   },

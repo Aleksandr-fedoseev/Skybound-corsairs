@@ -32,7 +32,17 @@ pub struct TavernData {
     pub new_hero_chance: f32,
     /// Гарант: новый герой выпадает не позже этого найма подряд без нового.
     pub new_hero_pity: u32,
+    /// Обмен лишних журналов и серебра на вербовочный лист (решение #165).
+    pub exchange: Exchange,
     pub loot: Vec<Loot>,
+}
+
+/// Цена вербовочного листа в журналах и серебре и сколько обменов в день.
+#[derive(Deserialize, Clone, Copy)]
+pub struct Exchange {
+    pub journals: u32,
+    pub silver: u32,
+    pub per_day: u32,
 }
 
 /// Ресурсы из сундука и их вес среди остальных.
@@ -115,6 +125,9 @@ pub struct TavernState {
     /// Наймов подряд без нового героя — для гаранта.
     #[serde(default)]
     pub since_new: u32,
+    /// День и сколько обменов на листы в этот день сделано.
+    #[serde(default)]
+    exchanged: (u64, u32),
 }
 
 fn fresh_rng() -> Rng {
@@ -127,6 +140,7 @@ impl Default for TavernState {
             rng: Rng::new(random_seed()),
             free_used: (0, 0),
             since_new: 0,
+            exchanged: (0, 0),
         }
     }
 }
@@ -263,6 +277,7 @@ fn build(
             style::title(root, fonts, "Таверна · найм героев", 56.0);
             crate::help::corner(root, fonts, "tavern", 60.0, 12.0);
             chest_odds(root, assets, fonts, cfg, (fresh, state.since_new));
+            exchange_row(root, assets, fonts, cfg.exchange, state, profile);
             hire_buttons(
                 root,
                 assets,
@@ -350,14 +365,14 @@ fn chest_odds(
             // Кого можно найти — медальонами, и гарант: не позже стольких наймов.
             panel
                 .spawn(Node {
-                    column_gap: px(6),
+                    column_gap: px(4),
                     align_items: AlignItems::Center,
                     margin: UiRect::left(px(40)),
                     ..default()
                 })
                 .with_children(|r| {
                     for id in fresh {
-                        r.spawn(style::medallion(assets, id, 40.0, false));
+                        r.spawn(style::medallion(assets, id, 32.0, false));
                     }
                     r.spawn(Node {
                         flex_grow: 1.0,
@@ -402,6 +417,108 @@ fn resource_name(kind: &str) -> &'static str {
         "ether" => "Эфир",
         "doubloons" => "Дублоны",
         _ => "Ресурсы",
+    }
+}
+
+impl TavernState {
+    fn exchanges_left(&self, per_day: u32) -> u32 {
+        let (day, used) = self.exchanged;
+        if day == today() {
+            per_day.saturating_sub(used)
+        } else {
+            per_day
+        }
+    }
+}
+
+/// Обмен: журналы и серебро → вербовочный лист. Лишние после потолка уровня ресурсы идут в найм,
+/// а найм — в копии и звёзды. Цена горит красным, если не хватает; сколько обменов осталось сегодня.
+fn exchange_row(
+    root: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    ex: Exchange,
+    state: &TavernState,
+    profile: &Profile,
+) {
+    let left = state.exchanges_left(ex.per_day);
+    let can = left > 0 && profile.journals >= ex.journals && profile.silver >= ex.silver;
+    let lack = |have: u32, need: u32| {
+        if have >= need {
+            Color::WHITE
+        } else {
+            Color::srgb(1.0, 0.6, 0.5)
+        }
+    };
+    let mut b = root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(560),
+            left: px(10),
+            right: px(10),
+            height: px(58),
+            padding: UiRect::horizontal(px(16)),
+            column_gap: px(10),
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        Skin(if can { Look::Dark } else { Look::Off }),
+    ));
+    b.with_children(|row| {
+        for (kind, need, have) in [
+            ("journals", ex.journals, profile.journals),
+            ("silver", ex.silver, profile.silver),
+        ] {
+            row.spawn(style::icon(assets, kind, 28.0));
+            row.spawn(style::heading(
+                fonts,
+                style::compact(need),
+                18.0,
+                lack(have, need),
+            ));
+        }
+        row.spawn(style::heading(fonts, "›", 26.0, BRIGHT));
+        row.spawn(style::icon(assets, "letters", 34.0));
+        row.spawn(Node {
+            flex_grow: 1.0,
+            ..default()
+        });
+        row.spawn(style::heading(
+            fonts,
+            format!("{left}/{}", ex.per_day),
+            17.0,
+            BRIGHT,
+        ));
+    });
+    if can {
+        pressable(&mut b);
+        b.observe(
+            |_: On<PointerClick>,
+             cfg: Res<TavernData>,
+             mut state: ResMut<TavernState>,
+             mut profile: ResMut<Profile>,
+             mut dirty: ResMut<TavernDirty>,
+             mut sfx: MessageWriter<crate::audio::Sfx>| {
+                let ex = cfg.exchange;
+                if state.exchanges_left(ex.per_day) == 0
+                    || profile.journals < ex.journals
+                    || profile.silver < ex.silver
+                {
+                    return;
+                }
+                profile.journals -= ex.journals;
+                profile.silver -= ex.silver;
+                profile.letters += 1;
+                let day = today();
+                state.exchanged = if state.exchanged.0 == day {
+                    (day, state.exchanged.1 + 1)
+                } else {
+                    (day, 1)
+                };
+                sfx.write(crate::audio::Sfx("coin"));
+                dirty.0 = true;
+            },
+        );
     }
 }
 
