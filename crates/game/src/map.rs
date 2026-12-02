@@ -413,7 +413,8 @@ fn spawn_map(
                         Pickable::IGNORE,
                     ));
                     // Закрытая глава за грядой — проход затянут облаками (и замок на ленте).
-                    if !map.open(below + 1, stages, progress.cleared) {
+                    // Стену у первой закрытой главы ставит fog — поверх края дымки.
+                    if !map.open(below, stages, progress.cleared) {
                         let mid = upper_bottom + map.gap(below) / 2.0;
                         map_sky::spawn_cloud_wall(canvas, assets, mid, upper.theme);
                     }
@@ -790,26 +791,22 @@ fn fog(
     let Some(first) = (0..map.chapters.len()).find(|&c| !map.open(c, stages, cleared)) else {
         return;
     };
-    // Дымка до середины перехода под первой закрытой главой.
-    let bottom = tops[first] + map.chapters[first].height;
-    let fade = map.gap(first.saturating_sub(1)) / 2.0 + 60.0;
-    let color = Color::srgba(0.08, 0.10, 0.18, 0.55);
+    // Дымка кончается посередине прохода под первой закрытой главой, ровно под стеной облаков:
+    // край дымки спрятан в облаках, скалы гряды и небо открытой главы под ними — чистые.
+    let wall = tops[first] + map.chapters[first].height + map.gap(first - 1) / 2.0;
     canvas.spawn((
         Node {
             position_type: PositionType::Absolute,
             left: px(0),
             top: px(0),
             width: percent(100),
-            height: px(bottom + fade),
+            height: px(wall),
             ..default()
         },
-        BackgroundGradient::from(LinearGradient::to_bottom(vec![
-            ColorStop::new(color, px(0)),
-            ColorStop::new(color, px(bottom - 60.0)),
-            ColorStop::new(color.with_alpha(0.0), percent(100)),
-        ])),
+        BackgroundColor(Color::srgba(0.08, 0.10, 0.18, 0.55)),
         Pickable::IGNORE,
     ));
+    map_sky::spawn_cloud_wall(canvas, assets, wall, map.chapters[first].theme);
     // Имя главы — в заголовке вверху; на карте у края главы — только замок и условие.
     for (c, page) in map.chapters.iter().enumerate().skip(first) {
         canvas
