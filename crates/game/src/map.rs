@@ -1,7 +1,9 @@
-//! Карта островов: этапы главы на островах вдоль пунктиров с картинки.
+//! Карта: все главы — одно полотно, листается снизу вверх (глава 1 внизу). Небо живое: облака,
+//! птицы, ветер, вихрь — `map_sky`.
 //!
-//! Пройденные этапы можно перепроходить, следующий подсвечен, остальные закрыты. Тап по этапу
-//! открывает карточку с врагами и кнопкой «В бой»; после боя игрок возвращается на карту.
+//! Пройденные этапы можно перепроходить, следующий подсвечен, остальные закрыты. Закрытые главы
+//! видны сквозь туман. Тап по этапу открывает карточку с врагами и кнопкой «В бой»; после боя
+//! игрок возвращается на карту к следующему этапу.
 
 use bevy::prelude::*;
 use serde::Deserialize;
@@ -9,41 +11,77 @@ use serde::Deserialize;
 use crate::Screen;
 use crate::battle_screen::BattleScreen;
 use crate::convoys::{ConvoyData, Convoys};
+use crate::map_sky::{self, MapTheme};
 use crate::menu::{
-    BRASS, DARK_WOOD, GO, GO_EDGE, GOLD, MUTED, MenuData, PARCHMENT, Progress, Toast, Voyage,
-    bottom_nav, pressable, spawn_toast, text,
+    GOLD, MUTED, MenuData, PARCHMENT, Progress, Toast, Voyage, bottom_nav, pressable, spawn_toast,
+    text,
 };
 use crate::ship::clock;
 use crate::story::VoyageRequest;
 use crate::style::{Look, Skin};
 use crate::view::Fonts;
 
-const CLEARED: Color = Color::srgb(0.30, 0.62, 0.38);
-const CONVOY: Color = Color::srgb(0.20, 0.45, 0.62);
-const LOCKED: Color = Color::srgb(0.36, 0.38, 0.43);
-const NODE: f32 = 54.0;
-const BOSS_NODE: f32 = 66.0;
-const HOME_NODE: f32 = 64.0;
+/// Медальоны этапов (высота, ширина — по картинке с крыльями).
+const NODE: f32 = 62.0;
+const BOSS_NODE: f32 = 84.0;
 /// Следующий этап пульсирует: период (с) и размах (доля размера).
 const PULSE_PERIOD: f32 = 1.4;
 const PULSE: f32 = 0.08;
+/// Нижняя навигация закрывает низ экрана — полотно кончается над ней.
+const NAV_H: f32 = 86.0;
+const VIEWPORT_H: f32 = crate::HEIGHT - NAV_H;
+/// Куда на экране ставить этап при фокусе: над карточкой.
+const FOCUS_Y: f32 = 400.0;
+/// Палец сдвинулся дальше — это прокрутка, а не тап.
+const DRAG_THRESHOLD: f32 = 12.0;
+/// Инерция после броска пальцем: затухание (1/с) и плавный подлёт к цели (1/с).
+const FRICTION: f32 = 4.0;
+const GLIDE: f32 = 7.0;
+/// Колесо мыши: пикселей на строку.
+const WHEEL_LINE: f32 = 60.0;
 
-/// Карта: `data/map.json` — по карте на главу. Координаты — центр точки на экране 540×960.
+/// Карта: `data/map.json`. Главы снизу вверх, между соседними — шов-переход. Координаты точек —
+/// в полотне главы `540 × height` (0 — верх главы).
 #[derive(Resource, Deserialize)]
 pub struct MapData {
     pub chapters: Vec<ChapterMap>,
+    /// Гряда с проходом между главой i и i+1 (снизу вверх).
+    #[serde(default)]
+    pub passes: Vec<Pass>,
 }
 
 #[derive(Deserialize)]
 pub struct ChapterMap {
-    pub name: String,
+    pub title: String,
     pub background: String,
-    pub home: Spot,
+    pub height: f32,
+    #[serde(default)]
+    pub theme: MapTheme,
+    #[serde(default)]
+    pub storm: Option<Pos>,
     /// Где на этой карте Торговый путь; без поля — как в `convoys.json`.
     #[serde(default)]
     pub convoy: Option<Pos>,
     pub stages: Vec<StageSpot>,
-    pub locked: Vec<LockedSpot>,
+}
+
+/// Гряда с проходом между главами (tools/sprites/map_passes.py): рисунок во всю ширину высотой
+/// `height`, строки `core` — сплошная середина. Между главами промежуток в высоту середины без
+/// запаса, стык глав спрятан в ней, вершины гряды заходят на верхнюю главу, обрывы — на нижнюю.
+#[derive(Deserialize)]
+pub struct Pass {
+    pub image: String,
+    pub height: f32,
+    pub core: [f32; 2],
+}
+
+/// Запас от краёв сплошной середины гряды до стыка глав.
+const PASS_INSET: f32 = 6.0;
+
+impl Pass {
+    fn gap(&self) -> f32 {
+        (self.core[1] - self.core[0] - 2.0 * PASS_INSET).max(0.0)
+    }
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -53,29 +91,10 @@ pub struct Pos {
 }
 
 #[derive(Deserialize)]
-pub struct Spot {
-    pub name: String,
-    pub x: f32,
-    pub y: f32,
-}
-
-#[derive(Deserialize)]
 pub struct StageSpot {
     pub id: String,
     pub x: f32,
     pub y: f32,
-}
-
-/// Остров, который пока закрыт (следующая глава, ивент).
-#[derive(Deserialize)]
-pub struct LockedSpot {
-    pub name: String,
-    pub note: String,
-    pub x: f32,
-    pub y: f32,
-    /// Остров ведёт в эту главу (номер в `chapters`), когда она открыта.
-    #[serde(default)]
-    pub chapter: Option<usize>,
 }
 
 impl MapData {
@@ -102,18 +121,85 @@ impl MapData {
             .position(|s| s.id == first.id)
             .is_some_and(|i| i <= cleared)
     }
+
+    fn gap(&self, below: usize) -> f32 {
+        self.passes.get(below).map_or(0.0, Pass::gap)
+    }
+
+    /// Верх каждой главы на общем полотне и высота полотна. Последняя глава — наверху.
+    fn layout(&self) -> (Vec<f32>, f32) {
+        let n = self.chapters.len();
+        let mut tops = vec![0.0; n];
+        let mut y = 0.0;
+        for c in (0..n).rev() {
+            tops[c] = y;
+            y += self.chapters[c].height + if c > 0 { self.gap(c - 1) } else { 0.0 };
+        }
+        (tops, y)
+    }
+
+    /// Этап на общем полотне: (глава, y).
+    fn stage_y(&self, id: &str) -> Option<(usize, f32)> {
+        let (tops, _) = self.layout();
+        self.chapters.iter().enumerate().find_map(|(c, ch)| {
+            ch.stages
+                .iter()
+                .find(|s| s.id == id)
+                .map(|s| (c, tops[c] + s.y))
+        })
+    }
 }
 
-/// Какая глава открыта на карте.
-#[derive(Resource, Default)]
-pub struct MapChapter(pub usize);
-
-/// Карту надо собрать заново (переключили главу).
+/// Карту надо собрать заново (рейд или сундук звёзд поменяли ресурсы).
 #[derive(Resource, Default)]
 pub(crate) struct MapDirty(pub bool);
 
 #[derive(Component)]
 struct MapRoot;
+
+/// Полотно со всеми главами: едет вверх-вниз.
+#[derive(Component)]
+struct MapCanvas;
+
+/// Заголовок вверху: глава, которая сейчас посередине экрана.
+#[derive(Component)]
+struct ChapterTitle;
+
+/// Место полосы звёзд главы: её собирают заново, когда посередине экрана другая глава.
+#[derive(Component)]
+struct ChestSlot;
+
+/// Кнопка «к следующему этапу»: видна, когда он ушёл с экрана.
+#[derive(Component)]
+struct ToNext;
+
+#[derive(Resource, Default)]
+struct MapScroll {
+    /// Сдвиг: 0 — виден верх полотна.
+    y: f32,
+    max_y: f32,
+    /// Плавный подлёт (тап по кнопке, выбор этапа).
+    target: Option<f32>,
+    /// Скорость броска (px/с).
+    velocity: f32,
+    dragging: bool,
+    /// Сколько палец прошёл с нажатия — отличает тап от прокрутки.
+    moved: f32,
+    /// Следующий этап на полотне — для кнопки «к этапу».
+    next_y: f32,
+    /// Верх каждой главы — заголовок по середине экрана.
+    tops: Vec<f32>,
+}
+
+impl MapScroll {
+    fn focus(&self, y: f32) -> f32 {
+        (y - FOCUS_Y).clamp(0.0, self.max_y)
+    }
+
+    fn tap(&self) -> bool {
+        self.moved < DRAG_THRESHOLD
+    }
+}
 
 /// Этап, открытый в карточке (индекс в `stages.json`).
 #[derive(Resource, Default)]
@@ -144,14 +230,9 @@ struct LastRaid(Option<Raid>);
 /// Рейд: этап, потраченные припасы и добыча иконками.
 type Raid = (usize, u32, Vec<(&'static str, u32)>);
 
-/// Точка на карте; число — нижний край кружка (точки под открытой карточкой прячутся).
-#[derive(Component)]
-struct MapSpot(f32);
-
-/// Карточка этапа: постоянная высота, верхний край — чтобы знать, что она закрывает.
+/// Карточка этапа: постоянная высота.
 const CARD_H: f32 = 204.0;
 const CARD_BOTTOM: f32 = 92.0;
-const CARD_TOP: f32 = 960.0 - CARD_BOTTOM - CARD_H;
 
 /// Содержимое карточки: пересобирается, когда меняется выбор или его состояние.
 #[derive(Component)]
@@ -165,41 +246,61 @@ pub fn plugin(app: &mut App) {
     app.insert_resource(MapData::bundled())
         .init_resource::<Selected>()
         .init_resource::<ConvoyPick>()
-        .init_resource::<MapChapter>()
         .init_resource::<MapDirty>()
+        .init_resource::<MapScroll>()
         .init_resource::<LastRaid>()
         .add_systems(OnEnter(Screen::Map), enter_map)
         .add_systems(
             Update,
             (
                 rebuild_map,
+                wheel_scroll,
+                drive_scroll,
+                refresh_title,
+                refresh_chests,
                 refresh_card,
                 refresh_raid,
                 refresh_card_timer,
                 refresh_convoy_label,
                 pulse,
+                map_sky::animate,
             )
                 .chain()
                 .run_if(in_state(Screen::Map)),
         );
 }
 
-/// На карту — к главе следующего этапа, с открытой карточкой этого этапа.
+/// На карту — к следующему этапу, с открытой карточкой.
 fn enter_map(
     map: Res<MapData>,
     progress: Res<Progress>,
     screen: Res<BattleScreen>,
-    mut chapter: ResMut<MapChapter>,
     mut selected: ResMut<Selected>,
     mut pick: ResMut<ConvoyPick>,
     mut dirty: ResMut<MapDirty>,
+    mut scroll: ResMut<MapScroll>,
 ) {
     let stages = &screen.data.stages;
     let next = progress.next_stage(stages.len());
-    chapter.0 = map.chapter_of(&stages[next].id);
     selected.0 = Some(next);
     pick.0 = false;
     dirty.0 = true;
+    let (tops, total) = map.layout();
+    let next_y = map.stage_y(&stages[next].id).map_or(total, |(_, y)| y);
+    *scroll = MapScroll {
+        max_y: (total - VIEWPORT_H).max(0.0),
+        next_y,
+        tops,
+        ..default()
+    };
+    scroll.y = scroll.focus(next_y);
+    // dev: `SKYBOUND_MAP_Y=<px>` — открыть карту на этом сдвиге (кадры других глав).
+    if let Some(y) = std::env::var("SKYBOUND_MAP_Y")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+    {
+        scroll.y = y.clamp(0.0, scroll.max_y);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -210,12 +311,10 @@ fn rebuild_map(
     assets: Res<AssetServer>,
     fonts: Res<Fonts>,
     map: Res<MapData>,
-    chapter: Res<MapChapter>,
     progress: Res<Progress>,
     screen: Res<BattleScreen>,
     convoy: Res<ConvoyData>,
     profile: Res<crate::menu::Profile>,
-    star_data: Res<crate::stars::StarData>,
 ) {
     if !dirty.0 {
         return;
@@ -229,12 +328,10 @@ fn rebuild_map(
         &assets,
         &fonts,
         &map,
-        chapter.0,
         &progress,
         &screen,
         &convoy,
         &profile,
-        &star_data,
     );
 }
 
@@ -244,22 +341,15 @@ fn spawn_map(
     assets: &AssetServer,
     fonts: &Fonts,
     map: &MapData,
-    chapter: usize,
     progress: &Progress,
     screen: &BattleScreen,
     convoy: &ConvoyData,
     profile: &crate::menu::Profile,
-    star_data: &crate::stars::StarData,
 ) {
     let stages = &screen.data.stages;
     let next = progress.next_stage(stages.len());
-    let page = &map.chapters[chapter];
-    let in_chapter: Vec<usize> = page
-        .stages
-        .iter()
-        .filter_map(|spot| stages.iter().position(|s| s.id == spot.id))
-        .collect();
-    let done = in_chapter.iter().filter(|&&i| i < progress.cleared).count();
+    let (tops, total) = map.layout();
+    let current = map.chapter_of(&stages[next].id);
 
     commands
         .spawn((
@@ -268,14 +358,109 @@ fn spawn_map(
             Node {
                 width: percent(100),
                 height: percent(100),
+                overflow: Overflow::clip(),
                 ..default()
             },
-            ImageNode {
-                image_mode: NodeImageMode::Stretch,
-                ..ImageNode::new(assets.load(page.background.clone()))
-            },
+            BackgroundColor(Color::srgb(0.42, 0.58, 0.80)),
         ))
         .with_children(|root| {
+            let mut canvas = root.spawn((
+                MapCanvas,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    top: px(0),
+                    width: px(crate::WIDTH),
+                    height: px(total),
+                    ..default()
+                },
+                UiTransform::default(),
+            ));
+            scroll_observers(&mut canvas);
+            canvas.with_children(|canvas| {
+                // Сначала фоны глав, поверх — гряды на стыках, поверх всего — небо и точки глав.
+                for (c, page) in map.chapters.iter().enumerate() {
+                    canvas.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: px(0),
+                            top: px(tops[c]),
+                            width: px(crate::WIDTH),
+                            height: px(page.height),
+                            ..default()
+                        },
+                        ImageNode {
+                            image_mode: NodeImageMode::Stretch,
+                            ..ImageNode::new(assets.load(page.background.clone()))
+                        },
+                    ));
+                }
+                for (below, pass) in map.passes.iter().enumerate() {
+                    let Some(upper) = map.chapters.get(below + 1) else {
+                        break;
+                    };
+                    let upper_bottom = tops[below + 1] + upper.height;
+                    canvas.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: px(0),
+                            top: px(upper_bottom - pass.core[0] - PASS_INSET),
+                            width: px(crate::WIDTH),
+                            height: px(pass.height),
+                            ..default()
+                        },
+                        ImageNode::new(assets.load(pass.image.clone())),
+                        Pickable::IGNORE,
+                    ));
+                    // Закрытая глава за грядой — проход затянут облаками (и замок на ленте).
+                    // Стену у первой закрытой главы ставит fog — поверх края дымки.
+                    if !map.open(below, stages, progress.cleared) {
+                        let mid = upper_bottom + map.gap(below) / 2.0;
+                        map_sky::spawn_cloud_wall(canvas, assets, mid, upper.theme);
+                    }
+                }
+                for (c, page) in map.chapters.iter().enumerate() {
+                    canvas
+                        .spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: px(0),
+                                top: px(tops[c]),
+                                width: px(crate::WIDTH),
+                                height: px(page.height),
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ))
+                        .with_children(|ch| {
+                            map_sky::spawn_back(ch, assets, page.height, page.theme, page.storm);
+                            chapter_content(
+                                ch, assets, fonts, page, tops[c], stages, progress, next,
+                            );
+                            if c == current {
+                                let mut spot = convoy.spot.clone();
+                                if let Some(pos) = page.convoy {
+                                    (spot.x, spot.y) = (pos.x, pos.y);
+                                }
+                                convoy_spot(ch, assets, fonts, &spot);
+                            }
+                            map_sky::spawn_front(ch, assets, page.height, page.theme);
+                            // «Ласточка» ждёт у следующего этапа (над дымкой — всегда чёткая) —
+                            // со стороны, где больше места, носом к нему.
+                            if let Some(spot) = page.stages.iter().find(|s| s.id == stages[next].id)
+                            {
+                                let side = if spot.x > crate::WIDTH / 2.0 {
+                                    -1.0
+                                } else {
+                                    1.0
+                                };
+                                let (x, y) = (spot.x + side * 100.0, spot.y - 40.0);
+                                map_sky::spawn_ship(ch, assets, x, y, side < 0.0);
+                            }
+                        });
+                }
+                fog(canvas, assets, fonts, map, &tops, stages, progress.cleared);
+            });
             crate::style::top_bar(
                 root,
                 assets,
@@ -287,232 +472,461 @@ fn spawn_map(
                     ("supplies", profile.supplies),
                 ],
             );
-            crate::style::title(
-                root,
-                fonts,
-                &format!("{} · {} из {}", page.name, done, in_chapter.len()),
-                56.0,
-            );
-            chapter_arrows(root, fonts, map, chapter, stages, progress.cleared);
-            // Справка — под стрелкой следующей главы.
-            crate::help::corner(root, fonts, "map", 116.0, 13.0);
-            home(root, assets, fonts, &page.home);
-            for spot in &page.locked {
-                let open = spot
-                    .chapter
-                    .is_some_and(|c| map.open(c, stages, progress.cleared));
-                locked(root, fonts, spot, open);
-            }
-            let mut spot = convoy.spot.clone();
-            if let Some(pos) = page.convoy {
-                (spot.x, spot.y) = (pos.x, pos.y);
-            }
-            convoy_spot(root, assets, fonts, &spot);
-            for spot in &page.stages {
-                let Some(index) = stages.iter().position(|s| s.id == spot.id) else {
-                    continue;
-                };
-                stage_node(
-                    root,
-                    (assets, fonts),
-                    spot,
-                    index,
-                    &stages[index].name,
-                    (progress.cleared, next),
-                    progress.stars.get(&spot.id).copied(),
-                );
-            }
-            // Звёзды главы и её сундуки — внизу, под карточкой этапа.
-            let ids: Vec<&str> = page.stages.iter().map(|s| s.id.as_str()).collect();
-            crate::stars::chest_bar(
-                root,
-                assets,
-                fonts,
-                star_data,
-                chapter,
-                (
-                    crate::stars::chapter_stars(progress, &ids),
-                    ids.len() as u32 * 3,
-                ),
-                progress,
-            );
+            chapter_title(root, assets, fonts);
+            crate::help::corner(root, fonts, "map", 62.0, 13.0);
+            to_next_button(root, assets);
+            // Звёзды и сундуки главы посередине экрана — внизу, под карточкой этапа.
+            root.spawn((
+                ChestSlot,
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(100),
+                    height: percent(100),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ));
             card(root, fonts);
             bottom_nav(root, assets, fonts, Screen::Map);
             spawn_toast(root, fonts);
         });
 }
 
-/// Стрелки «« »» по бокам заголовка: соседняя глава, если она открыта.
-fn chapter_arrows(
-    root: &mut ChildSpawnerCommands,
-    fonts: &Fonts,
-    map: &MapData,
-    chapter: usize,
-    stages: &[game_data::StageDef],
-    cleared: usize,
+/// Прокрутка пальцем: тянуть полотно, отпустить — летит по инерции.
+fn scroll_observers(canvas: &mut EntityCommands) {
+    canvas
+        .observe(|_: On<PointerPress>, mut scroll: ResMut<MapScroll>| {
+            scroll.moved = 0.0;
+            scroll.velocity = 0.0;
+            scroll.target = None;
+        })
+        .observe(
+            |ev: On<PointerDrag>, time: Res<Time>, mut scroll: ResMut<MapScroll>| {
+                scroll.dragging = true;
+                scroll.moved += ev.delta.length();
+                scroll.y = (scroll.y - ev.delta.y).clamp(0.0, scroll.max_y);
+                let dt = time.delta_secs().max(1.0 / 240.0);
+                // Сглаженная скорость пальца — бросок не дёргается от одного кадра.
+                scroll.velocity = scroll.velocity * 0.6 + (-ev.delta.y / dt) * 0.4;
+            },
+        )
+        .observe(|_: On<PointerDragEnd>, mut scroll: ResMut<MapScroll>| {
+            scroll.dragging = false;
+        });
+}
+
+fn wheel_scroll(
+    mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
+    mut scroll: ResMut<MapScroll>,
 ) {
-    for (left, to) in [(true, chapter.checked_sub(1)), (false, Some(chapter + 1))] {
-        let Some(to) = to.filter(|&c| c < map.chapters.len()) else {
-            continue;
+    for ev in wheel.read() {
+        let step = match ev.unit {
+            bevy::input::mouse::MouseScrollUnit::Line => ev.y * WHEEL_LINE,
+            bevy::input::mouse::MouseScrollUnit::Pixel => ev.y,
         };
-        let open = map.open(to, stages, cleared);
-        let name = map.chapters[to].name.clone();
-        let mut arrow = root.spawn((
+        let from = scroll.target.unwrap_or(scroll.y);
+        scroll.target = Some((from - step).clamp(0.0, scroll.max_y));
+        scroll.velocity = 0.0;
+    }
+}
+
+type ToNextButton = (&'static mut Visibility, &'static mut UiTransform);
+
+/// Инерция, плавный подлёт к цели, сдвиг полотна и кнопка «к этапу».
+fn drive_scroll(
+    time: Res<Time>,
+    mut scroll: ResMut<MapScroll>,
+    mut canvases: Query<&mut UiTransform, With<MapCanvas>>,
+    mut buttons: Query<ToNextButton, (With<ToNext>, Without<MapCanvas>)>,
+) {
+    let dt = time.delta_secs();
+    if scroll.dragging {
+        // Палец замер — скорость гаснет, и отпущенная карта не улетит.
+        scroll.velocity *= (-12.0 * dt).exp();
+    } else {
+        if let Some(target) = scroll.target {
+            let k = 1.0 - (-GLIDE * dt).exp();
+            scroll.y += (target - scroll.y) * k;
+            if (target - scroll.y).abs() < 0.5 {
+                scroll.y = target;
+                scroll.target = None;
+            }
+        } else if scroll.velocity.abs() > 5.0 {
+            scroll.y += scroll.velocity * dt;
+            scroll.velocity *= (-FRICTION * dt).exp();
+            if scroll.y <= 0.0 || scroll.y >= scroll.max_y {
+                scroll.velocity = 0.0;
+            }
+        }
+        scroll.y = scroll.y.clamp(0.0, scroll.max_y);
+    }
+    for mut tf in &mut canvases {
+        let at = Val2::px(0.0, -scroll.y.round());
+        if tf.translation != at {
+            tf.translation = at;
+        }
+    }
+    let on_screen = scroll.next_y - scroll.y;
+    let away = !(80.0..VIEWPORT_H - CARD_H - 20.0).contains(&on_screen);
+    // Шеврон смотрит к этапу: вверх или вниз.
+    let turn = Rot2::radians(if on_screen > 0.0 {
+        std::f32::consts::PI
+    } else {
+        0.0
+    });
+    for (mut vis, mut tf) in &mut buttons {
+        vis.set_if_neq(if away {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        if tf.rotation != turn {
+            tf.rotation = turn;
+        }
+    }
+}
+
+impl MapScroll {
+    /// Глава посередине экрана: последняя, чей верх выше середины.
+    fn center_chapter(&self) -> usize {
+        let mid = self.y + VIEWPORT_H / 2.0;
+        self.tops
+            .iter()
+            .enumerate()
+            .filter(|(_, top)| **top <= mid)
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .map_or(0, |(c, _)| c)
+    }
+}
+
+/// Заголовок: глава посередине экрана и сколько в ней пройдено.
+fn refresh_title(
+    scroll: Res<MapScroll>,
+    map: Res<MapData>,
+    progress: Res<Progress>,
+    screen: Res<BattleScreen>,
+    mut titles: Query<&mut Text, With<ChapterTitle>>,
+) {
+    let chapter = scroll.center_chapter();
+    let Some(page) = map.chapters.get(chapter) else {
+        return;
+    };
+    let stages = &screen.data.stages;
+    let label = if map.open(chapter, stages, progress.cleared) {
+        let done = page
+            .stages
+            .iter()
+            .filter_map(|spot| stages.iter().position(|s| s.id == spot.id))
+            .filter(|&i| i < progress.cleared)
+            .count();
+        format!("{} · {done}/{}", page.title, page.stages.len())
+    } else {
+        page.title.clone()
+    };
+    for mut text in &mut titles {
+        if text.0 != label {
+            text.0 = label.clone();
+        }
+    }
+}
+
+/// Полоса звёзд и сундуков — главы посередине экрана; у закрытой главы её нет.
+#[allow(clippy::too_many_arguments)]
+fn refresh_chests(
+    mut commands: Commands,
+    scroll: Res<MapScroll>,
+    map: Res<MapData>,
+    progress: Res<Progress>,
+    screen: Res<BattleScreen>,
+    star_data: Res<crate::stars::StarData>,
+    look: (Res<AssetServer>, Res<Fonts>),
+    slots: Query<(Entity, Option<&Children>), With<ChestSlot>>,
+    mut shown: Local<Option<usize>>,
+) {
+    let Some((slot, children)) = slots.iter().next() else {
+        return;
+    };
+    let chapter = scroll.center_chapter();
+    // Пустой слот — карту только что собрали заново: заполнить, даже если глава та же.
+    let empty = children.is_none_or(|c| c.is_empty());
+    if *shown == Some(chapter) && !empty {
+        return;
+    }
+    *shown = Some(chapter);
+    commands.entity(slot).despawn_children();
+    let stages = &screen.data.stages;
+    if !map.open(chapter, stages, progress.cleared) {
+        return;
+    }
+    let ids: Vec<&str> = map.chapters[chapter]
+        .stages
+        .iter()
+        .map(|s| s.id.as_str())
+        .collect();
+    let (assets, fonts) = look;
+    commands.entity(slot).with_children(|root| {
+        crate::stars::chest_bar(
+            root,
+            &assets,
+            &fonts,
+            &star_data,
+            chapter,
+            (
+                crate::stars::chapter_stars(&progress, &ids),
+                ids.len() as u32 * 3,
+            ),
+            &progress,
+        );
+    });
+}
+
+fn chapter_title(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(52),
+            left: px(0),
+            right: px(0),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        Pickable::IGNORE,
+    ))
+    .with_children(|row| {
+        row.spawn((
             Node {
-                position_type: PositionType::Absolute,
-                top: px(60),
-                left: if left { px(8) } else { auto() },
-                right: if left { auto() } else { px(8) },
-                width: px(48),
-                height: px(44),
+                width: px(380),
+                height: px(80),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
+                padding: UiRect::top(px(6)),
                 ..default()
             },
-            Skin(if open { Look::Dark } else { Look::Off }),
+            ImageNode::new(assets.load("map/banner.png")),
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            ChapterTitle,
+            crate::style::heading(fonts, "", 21.0, Color::srgb(0.95, 0.98, 1.0)),
         ));
-        arrow.with_child(crate::style::heading(
-            fonts,
-            if left { "«" } else { "»" },
-            24.0,
-            if open { PARCHMENT } else { MUTED },
-        ));
-        pressable(&mut arrow);
-        arrow.observe(
-            move |_: On<PointerClick>,
-                  mut chapter: ResMut<MapChapter>,
-                  mut dirty: ResMut<MapDirty>,
-                  mut selected: ResMut<Selected>,
-                  mut toast: ResMut<Toast>| {
-                if open {
-                    chapter.0 = to;
-                    selected.0 = None;
-                    dirty.0 = true;
-                } else {
-                    toast.show(&format!("{name} откроется после босса предыдущей главы"));
-                }
-            },
+    });
+}
+
+/// Кнопка-кристалл «к следующему этапу» справа над карточкой.
+fn to_next_button(root: &mut ChildSpawnerCommands, assets: &AssetServer) {
+    let mut button = root.spawn((
+        ToNext,
+        Node {
+            position_type: PositionType::Absolute,
+            right: px(12),
+            bottom: px(CARD_BOTTOM + CARD_H + 14.0),
+            width: px(84),
+            height: px(56),
+            ..default()
+        },
+        ImageNode::new(assets.load("map/to_next.png")),
+        UiTransform::default(),
+        Visibility::Hidden,
+    ));
+    pressable(&mut button);
+    button.observe(
+        |_: On<PointerClick>,
+         mut scroll: ResMut<MapScroll>,
+         mut selected: ResMut<Selected>,
+         mut pick: ResMut<ConvoyPick>,
+         progress: Res<Progress>,
+         screen: Res<BattleScreen>| {
+            let target = scroll.focus(scroll.next_y);
+            scroll.target = Some(target);
+            scroll.velocity = 0.0;
+            selected.0 = Some(progress.next_stage(screen.data.stages.len()));
+            pick.0 = false;
+        },
+    );
+}
+
+/// Точки главы: этапы, закрытые острова, маяк и «Ласточка» у следующего этапа.
+#[allow(clippy::too_many_arguments)]
+fn chapter_content(
+    ch: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    page: &ChapterMap,
+    top: f32,
+    stages: &[game_data::StageDef],
+    progress: &Progress,
+    next: usize,
+) {
+    for spot in &page.stages {
+        let Some(index) = stages.iter().position(|s| s.id == spot.id) else {
+            continue;
+        };
+        if index == next {
+            map_sky::spawn_beacon(ch, assets, spot.x, spot.y, BOSS_NODE + 40.0);
+        }
+        stage_node(
+            ch,
+            (assets, fonts),
+            spot,
+            top + spot.y,
+            index,
+            &stages[index].name,
+            (progress.cleared, next),
+            progress.stars.get(&spot.id).copied(),
         );
     }
 }
 
-/// Подпись под точкой на карте.
+/// Закрытые главы — под дымкой (она редеет в переходе к открытой), у каждой лента
+/// «откроется после босса».
+fn fog(
+    canvas: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    map: &MapData,
+    tops: &[f32],
+    stages: &[game_data::StageDef],
+    cleared: usize,
+) {
+    let Some(first) = (0..map.chapters.len()).find(|&c| !map.open(c, stages, cleared)) else {
+        return;
+    };
+    // Дымка кончается посередине прохода под первой закрытой главой, ровно под стеной облаков:
+    // край дымки спрятан в облаках, скалы гряды и небо открытой главы под ними — чистые.
+    let wall = tops[first] + map.chapters[first].height + map.gap(first - 1) / 2.0;
+    canvas.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            top: px(0),
+            width: percent(100),
+            height: px(wall),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.08, 0.10, 0.18, 0.55)),
+        Pickable::IGNORE,
+    ));
+    map_sky::spawn_cloud_wall(canvas, assets, wall, map.chapters[first].theme);
+    // Имя главы — в заголовке вверху; на карте у края главы — только замок и условие.
+    for (c, page) in map.chapters.iter().enumerate().skip(first) {
+        canvas
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    right: px(0),
+                    top: px(tops[c] + page.height - 190.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|col| {
+                col.spawn((
+                    Node {
+                        width: px(72),
+                        height: px(51),
+                        ..default()
+                    },
+                    ImageNode::new(assets.load("map/node_locked.png")),
+                    Pickable::IGNORE,
+                ));
+                col.spawn((
+                    Node {
+                        width: px(420),
+                        height: px(88),
+                        margin: UiRect::top(px(2)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        padding: UiRect::top(px(4)),
+                        ..default()
+                    },
+                    ImageNode::new(assets.load("map/banner.png")),
+                    Pickable::IGNORE,
+                ))
+                .with_child(crate::style::heading(
+                    fonts,
+                    format!("после босса главы {c}"),
+                    17.0,
+                    Color::srgb(0.80, 0.93, 1.0),
+                ));
+            });
+    }
+}
+
+/// Подпись под медальоном: тёмное стекло с серебряной кромкой.
 fn plate(parent: &mut ChildSpawnerCommands, fonts: &Fonts, title: &str, sub: &str, color: Color) {
     parent
         .spawn((
             Node {
-                margin: UiRect::top(px(4)),
-                padding: UiRect::axes(px(10), px(3)),
+                margin: UiRect::top(px(1)),
+                padding: UiRect::axes(px(12), px(3)),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(8)),
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(10)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.07, 0.05, 0.03, 0.92)),
-            BorderColor::all(BRASS),
+            BackgroundColor(Color::srgba(0.06, 0.10, 0.20, 0.82)),
+            BorderColor::all(Color::srgb(0.80, 0.86, 0.92)),
             Pickable::IGNORE,
         ))
         .with_children(|p| {
             p.spawn(crate::style::heading(fonts, title, 14.0, color));
             if !sub.is_empty() {
-                p.spawn(text(fonts, sub, false, 11.0, MUTED));
+                p.spawn(text(fonts, sub, false, 11.0, Color::srgb(0.62, 0.88, 1.0)));
             }
         });
 }
 
-/// Колонка «круглая точка + подпись» с центром точки в (x, y).
+/// Колонка «медальон + подпись» с центром медальона в (x, y).
 fn spot_column(x: f32, y: f32, size: f32) -> impl Bundle {
     // Колонка шире точки, чтобы подпись не переносилась по словам.
-    const LABEL_ROOM: f32 = 80.0;
-    (
-        MapSpot(y + size / 2.0),
+    const COLUMN: f32 = 180.0;
+    Node {
+        position_type: PositionType::Absolute,
+        left: px(x - COLUMN / 2.0),
+        top: px(y - size / 2.0),
+        width: px(COLUMN),
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        ..default()
+    }
+}
+
+/// Медальон: картинка с крыльями, внутри — подпись.
+fn medallion<'a>(
+    col: &'a mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    image: &str,
+    size: f32,
+) -> EntityCommands<'a> {
+    // Ширина к высоте у картинок map_ui.py: кнопка с крыльями и кольцо босса.
+    let aspect = if image.contains("boss") {
+        512.0 / 403.0
+    } else {
+        254.0 / 179.0
+    };
+    col.spawn((
         Node {
-            position_type: PositionType::Absolute,
-            left: px(x - (size + LABEL_ROOM) / 2.0),
-            top: px(y - size / 2.0),
-            width: px(size + LABEL_ROOM),
-            flex_direction: FlexDirection::Column,
+            height: px(size),
+            width: px(size * aspect),
+            justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
         },
-    )
+        ImageNode::new(assets.load(image.to_string())),
+        UiTransform::default(),
+    ))
 }
 
-fn home(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, spot: &Spot) {
-    root.spawn((spot_column(spot.x, spot.y, HOME_NODE), Pickable::IGNORE))
-        .with_children(|col| {
-            let mut node = col.spawn((
-                Node {
-                    width: px(HOME_NODE),
-                    height: px(HOME_NODE),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    border: UiRect::all(px(3)),
-                    border_radius: BorderRadius::MAX,
-                    ..default()
-                },
-                BackgroundColor(DARK_WOOD),
-                BorderColor::all(GOLD),
-            ));
-            node.with_child((
-                Node {
-                    width: px(54),
-                    height: px(54),
-                    ..default()
-                },
-                ImageNode::new(assets.load("ui/nav_ship.png")),
-                Pickable::IGNORE,
-            ));
-            pressable(&mut node);
-            node.observe(|_: On<PointerClick>, mut next: ResMut<NextState<Screen>>| {
-                next.set(Screen::Menu);
-            });
-            plate(col, fonts, &spot.name, "на корабль", GOLD);
-        });
-}
-
-/// Закрытый остров. Если он ведёт в уже открытую главу — тап переключает карту на неё.
-fn locked(root: &mut ChildSpawnerCommands, fonts: &Fonts, spot: &LockedSpot, open: bool) {
-    let message = format!("{} — {}, пока закрыто", spot.name, spot.note);
-    let go = spot.chapter.filter(|_| open);
-    let mut column = root.spawn(spot_column(spot.x, spot.y, NODE));
-    column.with_children(|col| {
-        let note = if go.is_some() {
-            "открыта »"
-        } else {
-            &spot.note
-        };
-        plate(
-            col,
-            fonts,
-            &spot.name,
-            note,
-            if go.is_some() { GOLD } else { MUTED },
-        );
-    });
-    column.observe(
-        move |_: On<PointerClick>,
-              mut toast: ResMut<Toast>,
-              mut chapter: ResMut<MapChapter>,
-              mut dirty: ResMut<MapDirty>,
-              mut selected: ResMut<Selected>| {
-            match go {
-                Some(c) => {
-                    chapter.0 = c;
-                    selected.0 = None;
-                    dirty.0 = true;
-                }
-                None => toast.show(&message),
-            }
-        },
-    );
-}
-
+#[allow(clippy::too_many_arguments)]
 fn stage_node(
-    root: &mut ChildSpawnerCommands,
+    ch: &mut ChildSpawnerCommands,
     (assets, fonts): (&AssetServer, &Fonts),
     spot: &StageSpot,
+    global_y: f32,
     index: usize,
     name: &str,
     (cleared, next): (usize, usize),
@@ -521,72 +935,73 @@ fn stage_node(
     let boss = spot.id.ends_with("boss");
     let size = if boss { BOSS_NODE } else { NODE };
     let open = index <= cleared;
-    let (fill, edge) = if index < cleared {
-        (CLEARED, BRASS)
+    let image = if boss {
+        if open {
+            "map/node_boss.png"
+        } else {
+            "map/node_boss_locked.png"
+        }
+    } else if index < cleared {
+        "map/node_done.png"
     } else if open {
-        (GO, GOLD)
+        "map/node_next.png"
     } else {
-        (LOCKED, Color::srgb(0.6, 0.6, 0.62))
+        "map/node_locked.png"
     };
+    // Номер этапа без главы: «1-3» → «3». Глава видна в заголовке.
     let label = if boss {
-        "БОСС".to_string()
+        String::new()
     } else {
-        spot.id.clone()
-    };
-    let sub = if index < cleared {
-        "пройден"
-    } else if index == next && open {
-        "новый"
-    } else {
-        ""
+        spot.id.rsplit('-').next().unwrap_or(&spot.id).to_string()
     };
 
-    root.spawn((spot_column(spot.x, spot.y, size), Pickable::IGNORE))
+    ch.spawn((spot_column(spot.x, spot.y, size), Pickable::IGNORE))
         .with_children(|col| {
-            let mut node = col.spawn((
-                Node {
-                    width: px(size),
-                    height: px(size),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    border: UiRect::all(px(3)),
-                    border_radius: BorderRadius::MAX,
-                    ..default()
-                },
-                BackgroundColor(fill),
-                BorderColor::all(edge),
-                Outline::new(px(2), px(0), Color::srgb(0.30, 0.20, 0.08)),
-            ));
-            node.with_child(crate::style::heading(
-                fonts,
-                label,
-                if boss { 16.0 } else { 18.0 },
-                Color::WHITE,
-            ));
+            let mut node = medallion(col, assets, image, size);
+            if !label.is_empty() {
+                node.with_child(crate::style::heading(
+                    fonts,
+                    label,
+                    22.0,
+                    if open { Color::WHITE } else { MUTED },
+                ));
+            }
             if index == next && open {
                 node.insert(Pulse);
             }
-            // Пройденный этап — три звёздочки на нижнем краю кружка.
+            // Пройденный этап — три звёздочки на нижнем краю медальона.
             if index < cleared {
                 node.with_children(|n| crate::stars::node_stars(n, assets, stars.unwrap_or(0)));
             }
             pressable(&mut node);
             node.observe(
                 move |_: On<PointerClick>,
+                      mut scroll: ResMut<MapScroll>,
                       mut selected: ResMut<Selected>,
                       mut pick: ResMut<ConvoyPick>,
                       mut toast: ResMut<Toast>,
                       screen: Res<BattleScreen>| {
+                    if !scroll.tap() {
+                        return;
+                    }
                     if open {
                         selected.0 = Some(index);
                         pick.0 = false;
+                        // Этап под карточкой — подтянуть его выше.
+                        let on_screen = global_y - scroll.y;
+                        if on_screen > VIEWPORT_H - CARD_H - 40.0 || on_screen < 120.0 {
+                            scroll.target = Some(scroll.focus(global_y));
+                        }
                     } else {
                         let before = &screen.data.stages[cleared.min(index)].name;
                         toast.show(&format!("Сначала пройдите «{before}»"));
                     }
                 },
             );
-            plate(col, fonts, name, sub, if open { PARCHMENT } else { MUTED });
+            // Подпись — только у следующего этапа: имена остальных есть в карточке.
+            if index == next && open {
+                plate(col, fonts, name, "новый", PARCHMENT);
+            }
         });
 }
 
@@ -753,18 +1168,8 @@ fn refresh_card(
     ),
     mut cards: Query<&mut Visibility, With<Card>>,
     bodies: Query<(Entity, Option<&Children>), With<CardBody>>,
-    mut spots: Query<(&MapSpot, &mut Visibility), Without<Card>>,
     mut shown: Local<Option<CardKey>>,
 ) {
-    // Точки, которые закрыла бы открытая карточка, прячем — не торчат из-под неё.
-    let open = selected.0.is_some() || pick.0;
-    for (MapSpot(bottom), mut vis) in &mut spots {
-        vis.set_if_neq(if open && *bottom > CARD_TOP - 6.0 {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        });
-    }
     let (assets, fonts, events) = look;
     let (data, convoys) = convoy;
     let (supply, profile, roster) = supply;
@@ -1156,32 +1561,20 @@ fn rewards(
         });
 }
 
-/// Точка конвоя на карте: шлюпка и подпись с числом судов.
+/// Точка конвоя на карте: шлюпка в медальоне и подпись с числом судов.
 fn convoy_spot(
-    root: &mut ChildSpawnerCommands,
+    ch: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
     spot: &crate::convoys::Spot,
 ) {
-    root.spawn((spot_column(spot.x, spot.y, NODE), Pickable::IGNORE))
+    ch.spawn((spot_column(spot.x, spot.y, NODE), Pickable::IGNORE))
         .with_children(|col| {
-            let mut node = col.spawn((
-                Node {
-                    width: px(NODE),
-                    height: px(NODE),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    border: UiRect::all(px(3)),
-                    border_radius: BorderRadius::MAX,
-                    ..default()
-                },
-                BackgroundColor(CONVOY),
-                BorderColor::all(GO_EDGE),
-            ));
+            let mut node = medallion(col, assets, "map/node_open.png", NODE);
             node.with_child((
                 Node {
-                    width: px(44),
-                    height: px(36),
+                    width: px(40),
+                    height: px(32),
                     ..default()
                 },
                 ImageNode::new(assets.load("menu/module_boats.png")),
@@ -1190,24 +1583,27 @@ fn convoy_spot(
             pressable(&mut node);
             node.observe(
                 |_: On<PointerClick>,
+                 scroll: Res<MapScroll>,
                  mut selected: ResMut<Selected>,
                  mut pick: ResMut<ConvoyPick>| {
-                    selected.0 = None;
-                    pick.0 = true;
+                    if scroll.tap() {
+                        selected.0 = None;
+                        pick.0 = true;
+                    }
                 },
             );
             col.spawn((
                 Node {
-                    margin: UiRect::top(px(4)),
-                    padding: UiRect::axes(px(10), px(3)),
+                    margin: UiRect::top(px(1)),
+                    padding: UiRect::axes(px(12), px(3)),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
-                    border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::all(px(8)),
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::all(px(10)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.07, 0.05, 0.03, 0.92)),
-                BorderColor::all(BRASS),
+                BackgroundColor(Color::srgba(0.06, 0.10, 0.20, 0.82)),
+                BorderColor::all(Color::srgb(0.80, 0.86, 0.92)),
                 Pickable::IGNORE,
             ))
             .with_children(|p| {

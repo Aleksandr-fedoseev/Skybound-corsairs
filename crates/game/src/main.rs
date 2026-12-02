@@ -29,6 +29,7 @@ mod help;
 mod hire_reveal;
 mod ladder;
 mod map;
+mod map_sky;
 mod menu;
 mod power;
 mod ruins;
@@ -107,6 +108,7 @@ fn main() {
         Ok("battle") => Screen::Battle,
         Ok("crew") => Screen::Crew,
         Ok("tavern") => Screen::Tavern,
+        Ok("map") => Screen::Map,
         _ => Screen::Menu,
     })
     .init_resource::<view::Fonts>()
