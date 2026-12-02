@@ -45,9 +45,9 @@ const WHEEL_LINE: f32 = 60.0;
 #[derive(Resource, Deserialize)]
 pub struct MapData {
     pub chapters: Vec<ChapterMap>,
-    /// Переход между главой i и i+1 (снизу вверх).
+    /// Гряда с проходом между главой i и i+1 (снизу вверх).
     #[serde(default)]
-    pub seams: Vec<Seam>,
+    pub passes: Vec<Pass>,
 }
 
 #[derive(Deserialize)]
@@ -65,23 +65,23 @@ pub struct ChapterMap {
     pub stages: Vec<StageSpot>,
 }
 
-/// Шов между главами: картинка-переход высотой `gap + 2 × overlap`, края заходят на главы.
+/// Гряда с проходом между главами (tools/sprites/map_passes.py): рисунок во всю ширину высотой
+/// `height`, строки `core` — сплошная середина. Между главами промежуток в высоту середины без
+/// запаса, стык глав спрятан в ней, вершины гряды заходят на верхнюю главу, обрывы — на нижнюю.
 #[derive(Deserialize)]
-pub struct Seam {
+pub struct Pass {
     pub image: String,
-    pub gap: f32,
-    pub overlap: f32,
-    /// Какой край перехода резче — его прикрывает полоса облаков (выбирает map_seams.py).
-    pub clouds: SeamEdge,
+    pub height: f32,
+    pub core: [f32; 2],
 }
 
-#[derive(Deserialize, Clone, Copy)]
-#[serde(rename_all = "snake_case")]
-pub enum SeamEdge {
-    /// У низа верхней главы.
-    Upper,
-    /// У верха нижней главы.
-    Lower,
+/// Запас от краёв сплошной середины гряды до стыка глав.
+const PASS_INSET: f32 = 6.0;
+
+impl Pass {
+    fn gap(&self) -> f32 {
+        (self.core[1] - self.core[0] - 2.0 * PASS_INSET).max(0.0)
+    }
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -123,7 +123,7 @@ impl MapData {
     }
 
     fn gap(&self, below: usize) -> f32 {
-        self.seams.get(below).map_or(0.0, |s| s.gap)
+        self.passes.get(below).map_or(0.0, Pass::gap)
     }
 
     /// Верх каждой главы на общем полотне и высота полотна. Последняя глава — наверху.
@@ -378,7 +378,7 @@ fn spawn_map(
             ));
             scroll_observers(&mut canvas);
             canvas.with_children(|canvas| {
-                // Сначала фоны глав, поверх — швы, поверх всего — небо и точки каждой главы.
+                // Сначала фоны глав, поверх — гряды на стыках, поверх всего — небо и точки глав.
                 for (c, page) in map.chapters.iter().enumerate() {
                     canvas.spawn((
                         Node {
@@ -395,43 +395,27 @@ fn spawn_map(
                         },
                     ));
                 }
-                for (below, seam) in map.seams.iter().enumerate() {
-                    if below + 1 >= map.chapters.len() {
+                for (below, pass) in map.passes.iter().enumerate() {
+                    let Some(upper) = map.chapters.get(below + 1) else {
                         break;
-                    }
-                    // Шов от низа главы below+1 до верха главы below.
-                    let top = tops[below + 1] + map.chapters[below + 1].height - seam.overlap;
+                    };
+                    let upper_bottom = tops[below + 1] + upper.height;
                     canvas.spawn((
                         Node {
                             position_type: PositionType::Absolute,
                             left: px(0),
-                            top: px(top),
+                            top: px(upper_bottom - pass.core[0] - PASS_INSET),
                             width: px(crate::WIDTH),
-                            height: px(seam.gap + 2.0 * seam.overlap),
+                            height: px(pass.height),
                             ..default()
                         },
-                        ImageNode {
-                            image_mode: NodeImageMode::Stretch,
-                            ..ImageNode::new(assets.load(seam.image.clone()))
-                        },
+                        ImageNode::new(assets.load(pass.image.clone())),
+                        Pickable::IGNORE,
                     ));
-                }
-                // На каждом стыке глав — одна полоса облаков: у перехода на его более резком
-                // крае, без перехода — на самом стыке.
-                for below in 0..map.chapters.len().saturating_sub(1) {
-                    let upper = &map.chapters[below + 1];
-                    let upper_bottom = tops[below + 1] + upper.height;
-                    let lower_theme = map.chapters[below].theme;
-                    match map.seams.get(below).map(|seam| seam.clouds) {
-                        Some(SeamEdge::Upper) => {
-                            map_sky::spawn_seam_clouds(canvas, assets, upper_bottom, upper.theme)
-                        }
-                        Some(SeamEdge::Lower) => {
-                            map_sky::spawn_seam_clouds(canvas, assets, tops[below], lower_theme)
-                        }
-                        None => {
-                            map_sky::spawn_seam_clouds(canvas, assets, upper_bottom, lower_theme)
-                        }
+                    // Закрытая глава за грядой — проход затянут облаками (и замок на ленте).
+                    if !map.open(below + 1, stages, progress.cleared) {
+                        let mid = upper_bottom + map.gap(below) / 2.0;
+                        map_sky::spawn_cloud_wall(canvas, assets, mid, upper.theme);
                     }
                 }
                 for (c, page) in map.chapters.iter().enumerate() {

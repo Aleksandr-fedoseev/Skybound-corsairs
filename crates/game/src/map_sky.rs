@@ -332,9 +332,9 @@ pub fn spawn_front(
     }
 }
 
-/// Полоса пышных облаков поперёк карты на стыке глав (центр по высоте — y): прячет границу
-/// между главой и дорисованным переходом.
-pub fn spawn_seam_clouds(
+/// Стена пышных облаков поперёк карты (центр по высоте — y): закрывает проход в главу, которая
+/// ещё не открыта.
+pub fn spawn_cloud_wall(
     canvas: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     y: f32,
@@ -349,7 +349,7 @@ pub fn spawn_seam_clouds(
     // (картинка, ширина к высоте, ширина, сколько, сдвиг по высоте)
     let rows = [
         ("map/cloud_4.png", 949.0 / 221.0, 470.0, 3, -14.0),
-        ("map/cloud_1.png", 344.0 / 216.0, 230.0, SEAM_CLOUDS, 16.0),
+        ("map/cloud_1.png", 344.0 / 216.0, 230.0, WALL_CLOUDS, 16.0),
     ];
     for (image, aspect, width, count, dy) in rows {
         for i in 0..count {
@@ -382,7 +382,7 @@ pub fn spawn_seam_clouds(
     }
 }
 
-const SEAM_CLOUDS: usize = 4;
+const WALL_CLOUDS: usize = 4;
 
 /// Мягкий маяк-сияние под следующим открытым этапом (центр в x, y).
 pub fn spawn_beacon(

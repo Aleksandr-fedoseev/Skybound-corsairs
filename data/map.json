@@ -116,11 +116,11 @@
       ]
     }
   ],
-  "seams": [
-    { "image": "map/seam_12.png", "gap": 320, "overlap": 80, "clouds": "lower" },
-    { "image": "map/seam_23.png", "gap": 320, "overlap": 80, "clouds": "lower" },
-    { "image": "map/seam_34.png", "gap": 320, "overlap": 80, "clouds": "upper" },
-    { "image": "map/seam_45.png", "gap": 320, "overlap": 80, "clouds": "upper" },
-    { "image": "map/seam_56.png", "gap": 320, "overlap": 80, "clouds": "upper" }
+  "passes": [
+    { "image": "map/pass_12.png", "height": 218, "core": [73, 158] },
+    { "image": "map/pass_23.png", "height": 376, "core": [130, 228] },
+    { "image": "map/pass_34.png", "height": 427, "core": [144, 335] },
+    { "image": "map/pass_45.png", "height": 376, "core": [131, 296] },
+    { "image": "map/pass_56.png", "height": 400, "core": [58, 266] }
   ]
 }
