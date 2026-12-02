@@ -1252,5 +1252,294 @@
       "below": 0.35,
       "guard": 0.3
     }
+  },
+  {
+    "id": "vale_marine",
+    "name": "Морпех флагмана",
+    "element": "steel",
+    "base_stats": {
+      "max_hp": 500,
+      "atk": 95,
+      "def": 55,
+      "spd": 98
+    },
+    "growth": {
+      "max_hp": 40,
+      "atk": 10,
+      "def": 3,
+      "spd": 0
+    },
+    "role": "boarder",
+    "basic": {
+      "name": "Абордажный палаш",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.0
+        }
+      ]
+    },
+    "skill": {
+      "name": "Строй флагмана",
+      "cooldown": 3,
+      "effects": [
+        {
+          "target": "myself",
+          "type": "status",
+          "status": "taunt",
+          "turns": 1,
+          "power": 1.0
+        },
+        {
+          "target": "all_allies",
+          "type": "shield",
+          "percent": 0.08
+        }
+      ]
+    },
+    "passive": {
+      "name": "Шипастые латы",
+      "type": "thorns",
+      "reflect": 0.1
+    }
+  },
+  {
+    "id": "flagship_gunner",
+    "name": "Канонир флагмана",
+    "element": "powder",
+    "base_stats": {
+      "max_hp": 390,
+      "atk": 112,
+      "def": 35,
+      "spd": 102
+    },
+    "growth": {
+      "max_hp": 34,
+      "atk": 11,
+      "def": 2,
+      "spd": 0
+    },
+    "basic": {
+      "name": "Мушкет",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.0
+        }
+      ],
+      "aim": "weakest"
+    },
+    "skill": {
+      "name": "Пристрелка",
+      "cooldown": 3,
+      "effects": [
+        {
+          "target": "all_enemies",
+          "type": "damage",
+          "multiplier": 0.6
+        },
+        {
+          "target": "all_enemies",
+          "type": "status",
+          "status": "mark",
+          "turns": 2,
+          "power": 0.25
+        }
+      ]
+    }
+  },
+  {
+    "id": "imperial_alchemist",
+    "name": "Имперский алхимик",
+    "element": "mist",
+    "base_stats": {
+      "max_hp": 420,
+      "atk": 90,
+      "def": 38,
+      "spd": 108
+    },
+    "growth": {
+      "max_hp": 40,
+      "atk": 9,
+      "def": 2,
+      "spd": 0
+    },
+    "role": "medic",
+    "basic": {
+      "name": "Колба с кислотой",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 0.9
+        },
+        {
+          "target": "single_enemy",
+          "type": "status",
+          "status": "sunder",
+          "turns": 1,
+          "power": 0.15
+        }
+      ]
+    },
+    "skill": {
+      "name": "Эликсир",
+      "cooldown": 3,
+      "effects": [
+        {
+          "target": "all_allies",
+          "type": "heal",
+          "percent": 0.07
+        },
+        {
+          "target": "all_allies",
+          "type": "cleanse"
+        }
+      ]
+    }
+  },
+  {
+    "id": "heart_spark",
+    "name": "Искра Сердца",
+    "element": "wind",
+    "base_stats": {
+      "max_hp": 400,
+      "atk": 118,
+      "def": 35,
+      "spd": 140
+    },
+    "growth": {
+      "max_hp": 38,
+      "atk": 11,
+      "def": 2,
+      "spd": 0
+    },
+    "basic": {
+      "name": "Вихрь",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.0
+        },
+        {
+          "target": "single_enemy",
+          "type": "delay",
+          "fraction": 0.12
+        }
+      ]
+    },
+    "passive": {
+      "name": "Порывы",
+      "type": "shadow",
+      "dodge": 0.12,
+      "counter": 0.4
+    }
+  },
+  {
+    "id": "vale",
+    "name": "Адмирал Вейл",
+    "element": "powder",
+    "base_stats": {
+      "max_hp": 2600,
+      "atk": 205,
+      "def": 65,
+      "spd": 135
+    },
+    "growth": {
+      "max_hp": 150,
+      "atk": 19,
+      "def": 4,
+      "spd": 0
+    },
+    "basic": {
+      "name": "Именной пистолет",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.2
+        }
+      ],
+      "aim": "support"
+    },
+    "skill": {
+      "name": "Залп «Неумолимого»",
+      "cooldown": 3,
+      "effects": [
+        {
+          "target": "all_enemies",
+          "type": "damage",
+          "multiplier": 2.0
+        },
+        {
+          "target": "all_enemies",
+          "type": "status",
+          "status": "burn",
+          "turns": 2,
+          "power": 0.5
+        }
+      ],
+      "charge": true
+    },
+    "passive": {
+      "name": "Холодный расчёт",
+      "type": "finisher",
+      "bonus": 0.25,
+      "below": 0.5,
+      "advance": 0.3
+    }
+  },
+  {
+    "id": "heart_guardian",
+    "name": "Страж Сердца",
+    "element": "steel",
+    "base_stats": {
+      "max_hp": 3400,
+      "atk": 185,
+      "def": 75,
+      "spd": 90
+    },
+    "growth": {
+      "max_hp": 170,
+      "atk": 15,
+      "def": 4,
+      "spd": 0
+    },
+    "basic": {
+      "name": "Каменный кулак",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.1
+        }
+      ]
+    },
+    "skill": {
+      "name": "Щит старого мира",
+      "cooldown": 3,
+      "effects": [
+        {
+          "target": "all_allies",
+          "type": "shield",
+          "percent": 0.12
+        },
+        {
+          "target": "myself",
+          "type": "status",
+          "status": "taunt",
+          "turns": 1,
+          "power": 1.0
+        }
+      ]
+    },
+    "passive": {
+      "name": "Самопочинка",
+      "type": "hearty",
+      "heal": 0.015
+    }
   }
 ]

@@ -1250,5 +1250,239 @@
         "level": 35
       }
     ]
+  },
+  {
+    "id": "6-1",
+    "name": "У Сердца бури",
+    "recommended_level": 50,
+    "wind": "lightning",
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "lightning", "n": 2}, {"goal": "no_losses"}],
+    "enemies": [
+      {
+        "enemy": "storm_hound",
+        "level": 62
+      },
+      {
+        "enemy": "thunder_eel",
+        "level": 62
+      },
+      {
+        "enemy": "storm_hound",
+        "level": 62
+      },
+      {
+        "enemy": "storm_wisp",
+        "level": 62
+      }
+    ]
+  },
+  {
+    "id": "6-2",
+    "name": "Флот Вейла",
+    "recommended_level": 51,
+    "goals": [{"goal": "win"}, {"goal": "hero", "id": "vik"}, {"goal": "turns", "n": 90}],
+    "enemies": [
+      {
+        "enemy": "vale_marine",
+        "level": 101
+      },
+      {
+        "enemy": "flagship_gunner",
+        "level": 101
+      },
+      {
+        "enemy": "vale_marine",
+        "level": 101
+      }
+    ]
+  },
+  {
+    "id": "6-3",
+    "name": "Палуба флагмана",
+    "recommended_level": 52,
+    "wind": "powder",
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "powder", "n": 2}, {"goal": "no_losses"}],
+    "enemies": [
+      {
+        "enemy": "flagship_gunner",
+        "level": 70
+      },
+      {
+        "enemy": "flagship_gunner",
+        "level": 70
+      },
+      {
+        "enemy": "vale_marine",
+        "level": 70
+      },
+      {
+        "enemy": "imperial_alchemist",
+        "level": 70
+      }
+    ]
+  },
+  {
+    "id": "6-4",
+    "name": "Вам нужен вор",
+    "recommended_level": 53,
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "support"}, {"goal": "turns", "n": 100}],
+    "enemies": [
+      {
+        "enemy": "imperial_duelist",
+        "level": 62
+      },
+      {
+        "enemy": "vale_marine",
+        "level": 62
+      },
+      {
+        "enemy": "imperial_duelist",
+        "level": 62
+      },
+      {
+        "enemy": "imperial_alchemist",
+        "level": 62
+      }
+    ]
+  },
+  {
+    "id": "6-5",
+    "name": "Трюм с ключом",
+    "recommended_level": 54,
+    "wind": "steel",
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "steel", "n": 2}, {"goal": "no_losses"}],
+    "enemies": [
+      {
+        "enemy": "war_automaton",
+        "level": 97
+      },
+      {
+        "enemy": "war_automaton",
+        "level": 97
+      },
+      {
+        "enemy": "imperial_alchemist",
+        "level": 97
+      }
+    ]
+  },
+  {
+    "id": "6-6",
+    "name": "Голоса Сердца",
+    "recommended_level": 55,
+    "wind": "wind",
+    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "turns", "n": 65}],
+    "enemies": [
+      {
+        "enemy": "heart_spark",
+        "level": 84
+      },
+      {
+        "enemy": "heart_spark",
+        "level": 84
+      },
+      {
+        "enemy": "heart_spark",
+        "level": 84
+      },
+      {
+        "enemy": "heart_spark",
+        "level": 84
+      }
+    ]
+  },
+  {
+    "id": "6-7",
+    "name": "Северин уходит",
+    "recommended_level": 56,
+    "goals": [{"goal": "win"}, {"goal": "formation", "front": 1}, {"goal": "no_losses"}],
+    "enemies": [
+      {
+        "enemy": "silver_guard",
+        "level": 89
+      },
+      {
+        "enemy": "vale_marine",
+        "level": 89
+      },
+      {
+        "enemy": "flagship_gunner",
+        "level": 89
+      },
+      {
+        "enemy": "silver_guard",
+        "level": 89
+      }
+    ]
+  },
+  {
+    "id": "6-8",
+    "name": "Последний заслон",
+    "recommended_level": 57,
+    "goals": [{"goal": "win"}, {"goal": "hero", "id": "sora"}, {"goal": "turns", "n": 130}],
+    "enemies": [
+      {
+        "enemy": "vale_marine",
+        "level": 76
+      },
+      {
+        "enemy": "imperial_alchemist",
+        "level": 76
+      },
+      {
+        "enemy": "flagship_gunner",
+        "level": 76
+      },
+      {
+        "enemy": "war_automaton",
+        "level": 76
+      },
+      {
+        "enemy": "vale_marine",
+        "level": 76
+      }
+    ]
+  },
+  {
+    "id": "6-9",
+    "name": "Врата Сердца",
+    "recommended_level": 58,
+    "wind": "wind",
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "wind", "n": 2}, {"goal": "no_losses"}],
+    "enemies": [
+      {
+        "enemy": "heart_spark",
+        "level": 81
+      },
+      {
+        "enemy": "storm_hound",
+        "level": 81
+      },
+      {
+        "enemy": "heart_spark",
+        "level": 81
+      },
+      {
+        "enemy": "thunder_eel",
+        "level": 81
+      }
+    ]
+  },
+  {
+    "id": "6-boss",
+    "name": "Вейл и Страж Сердца",
+    "recommended_level": 59,
+    "wind": "steel",
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 90}],
+    "enemies": [
+      {
+        "enemy": "vale",
+        "level": 31
+      },
+      {
+        "enemy": "heart_guardian",
+        "level": 31
+      }
+    ]
   }
 ]

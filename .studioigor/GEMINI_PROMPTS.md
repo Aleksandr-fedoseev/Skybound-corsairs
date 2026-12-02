@@ -130,6 +130,7 @@
 | Файл | Что изображено |
 |---|---|
 | map/haven.jpg (глава 4, сейчас — перекраска карты главы 1) | Pirate Haven: a lawless floating island crowded with a hundred pirate ships chained together, wooden piers and towers, colorful clan flags, a big powder warehouse, map view from above with ten small open spots for stage markers along a winding route |
+| map/heart.jpg (глава 6, сейчас — перекраска карты главы 2) | The Heart of the Storm: a dark empty sky below the storm nest with a giant glowing heart-shaped crystal engine of the old world in the centre, the imperial flagship and fleet anchored around it, map view from above with ten spots for stage markers |
 | map/nest.jpg (глава 5, сейчас — перекраска карты главы 3) | The Storm Nest: islands circling inside a giant violet thunderstorm vortex, lightning between rocks, a glowing heart of light far below, map view from above with ten spots for stage markers spiralling inward |
 | battle background | Two airship decks side by side from a low side view: ours on the left, the enemy's on the right, clouds below |
 
@@ -197,3 +198,14 @@ the LEFT of the viewer».
 | cloud_wraith | Облачный призрак | A ghostly hooded figure woven from grey mist with long trailing sleeves, pale cold glow inside the hood, soft healing light between its hands. |
 | hydra_head | Голова гидры | One serpent head of a storm hydra rising from clouds on a long neck, scales crackling with violet electricity, poison dripping from its fangs. |
 | storm_hydra | Штормовая гидра (босс) | A colossal three-headed storm hydra rising from a thunderstorm, each head crowned with lightning, dark violet scales, wings of cloud, the central head roaring. |
+
+## 8. Враги главы 6 (сейчас — перекраски прежних)
+
+| id | Кто | Промпт (Character design) |
+|---|---|---|
+| vale_marine | Морпех флагмана | An elite imperial flagship marine in dark navy armour with gold trim, a heavy boarding broadsword and a small round shield, stern face under a tall black helmet. |
+| flagship_gunner | Канонир флагмана | An imperial flagship musketeer in a dark navy coat with gold buttons, a long rifled musket with a brass spyglass sight, calm marksman's squint. |
+| imperial_alchemist | Имперский алхимик | An imperial field alchemist in a green-stained leather coat and a brass-and-glass gas mask, belts of glowing green vials, throwing a flask. |
+| heart_spark | Искра Сердца | A swirling spark of white-gold storm energy shaped like a small comet with a glowing core, trailing wind ribbons. |
+| vale | Адмирал Вейл (босс) | Admiral Vale: a tall cold aristocrat in his fifties in an immaculate black-and-gold admiral's uniform with epaulettes and a long cape, grey slicked hair, monocle, an engraved flintlock pistol in one hand, polite icy smile. |
+| heart_guardian | Страж Сердца (босс) | An ancient colossal guardian automaton of the old world made of white stone and gold, glowing runes and a radiant heart-crystal in its chest, huge fists, shielding light around it. |

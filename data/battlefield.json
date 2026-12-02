@@ -91,7 +91,17 @@
     "5-7": { "same_as": "1-2" },
     "5-8": { "same_as": "1-2" },
     "5-9": { "same_as": "1-2" },
-    "5-boss": { "same_as": "1-2" }
+    "5-boss": { "same_as": "1-2" },
+    "6-1": { "same_as": "1-2" },
+    "6-2": { "same_as": "1-1" },
+    "6-3": { "same_as": "1-1" },
+    "6-4": { "same_as": "1-1" },
+    "6-5": { "same_as": "1-1" },
+    "6-6": { "same_as": "1-2" },
+    "6-7": { "same_as": "1-1" },
+    "6-8": { "same_as": "1-1" },
+    "6-9": { "same_as": "1-2" },
+    "6-boss": { "same_as": "1-2" }
   },
   "fight_backgrounds": { "convoy": "2-2", "abyss": "1-9", "storm": "1-5", "regatta": "2-3", "blockade": "1-8", "ruins": "2-boss", "arena": "2-5" },
   "default": "diagonal",
