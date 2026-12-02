@@ -460,6 +460,18 @@ fn spawn_map(
                                 convoy_spot(ch, assets, fonts, &spot);
                             }
                             map_sky::spawn_front(ch, assets, page.height, page.theme);
+                            // «Ласточка» ждёт у следующего этапа (над дымкой — всегда чёткая) —
+                            // со стороны, где больше места, носом к нему.
+                            if let Some(spot) = page.stages.iter().find(|s| s.id == stages[next].id)
+                            {
+                                let side = if spot.x > crate::WIDTH / 2.0 {
+                                    -1.0
+                                } else {
+                                    1.0
+                                };
+                                let (x, y) = (spot.x + side * 100.0, spot.y - 40.0);
+                                map_sky::spawn_ship(ch, assets, x, y, side < 0.0);
+                            }
                         });
                 }
                 fog(canvas, assets, fonts, map, &tops, stages, progress.cleared);
@@ -702,13 +714,6 @@ fn chapter_content(
         };
         if index == next {
             map_sky::spawn_beacon(ch, assets, spot.x, spot.y, BOSS_NODE + 40.0);
-            // «Ласточка» ждёт у следующего этапа — со стороны, где больше места.
-            let side = if spot.x > crate::WIDTH / 2.0 {
-                -1.0
-            } else {
-                1.0
-            };
-            map_sky::spawn_ship(ch, assets, spot.x + side * 86.0, spot.y - 34.0, side < 0.0);
         }
         stage_node(
             ch,

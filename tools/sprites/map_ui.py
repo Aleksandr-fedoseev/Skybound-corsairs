@@ -92,3 +92,16 @@ save(boss_img, "node_boss")
 save(grey(boss_img, 0.95), "node_boss_locked")
 save(load("gauge"), "banner")
 save(chevron(load("orb")), "to_next")
+
+# «Ласточка» на карте: рисунок Gemini по концепту в три четверти (art/2d/map/ship/ship_green.png).
+import sys  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).parent))
+from video_frames import key  # noqa: E402
+
+ship_src = ROOT / "art/2d/map/ship/ship_green.png"
+if ship_src.exists():
+    rgba = Image.fromarray(key(np.asarray(Image.open(ship_src).convert("RGB")), "green").astype(np.uint8), "RGBA")
+    rgba = rgba.crop(rgba.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox())
+    rgba.thumbnail((360, 360), Image.LANCZOS)
+    save(rgba, "ship")

@@ -411,29 +411,32 @@ pub fn spawn_beacon(
     ));
 }
 
-/// «Ласточка» покачивается у следующего этапа (центр в x, y); `flip` — носом влево.
+/// «Ласточка» покачивается у следующего этапа (центр в x, y). Рисунок носом влево; `flip` —
+/// носом вправо.
 pub fn spawn_ship(ch: &mut ChildSpawnerCommands, assets: &AssetServer, x: f32, y: f32, flip: bool) {
-    let size = SHIP_SIZE;
+    let (w, h) = (SHIP_H * SHIP_ASPECT, SHIP_H);
     ch.spawn((
         Sky::Ship { phase: 0.4 },
         Node {
             position_type: PositionType::Absolute,
-            left: px((x - size / 2.0).clamp(4.0, crate::WIDTH - size - 4.0)),
-            top: px(y - size / 2.0),
-            width: px(size),
-            height: px(size),
+            left: px((x - w / 2.0).clamp(4.0, crate::WIDTH - w - 4.0)),
+            top: px(y - h / 2.0),
+            width: px(w),
+            height: px(h),
             ..default()
         },
         ImageNode {
             flip_x: flip,
-            ..ImageNode::new(assets.load("ships/lastochka/exterior.png"))
+            ..ImageNode::new(assets.load("map/ship.png"))
         },
         UiTransform::default(),
         Pickable::IGNORE,
     ));
 }
 
-const SHIP_SIZE: f32 = 96.0;
+/// Высота «Ласточки» на карте и ширина к высоте у map/ship.png.
+const SHIP_H: f32 = 118.0;
+const SHIP_ASPECT: f32 = 296.0 / 360.0;
 
 pub fn animate(time: Res<Time>, mut sky: Query<(&mut Sky, &mut UiTransform, &mut ImageNode)>) {
     let t = time.elapsed_secs();
