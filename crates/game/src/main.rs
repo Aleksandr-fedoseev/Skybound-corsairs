@@ -9,6 +9,7 @@ mod audio;
 mod battle_screen;
 mod battle_stats;
 mod battlefield;
+mod boss;
 mod blockade;
 mod cabin_screen;
 mod cabins;
@@ -134,6 +135,7 @@ fn main() {
     .add_plugins(hire_reveal::plugin)
     .add_plugins(cabin_screen::plugin)
     .add_plugins(stars::plugin)
+    .add_plugins(boss::plugin)
     .add_plugins(style::plugin)
     .add_message::<Shown>()
     .init_resource::<summary::ResultSummary>()

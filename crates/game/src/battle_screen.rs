@@ -33,6 +33,10 @@ pub struct CustomFight {
     pub boost: Boost,
     /// Ветер боя.
     pub wind: Option<battle_core::Element>,
+    /// Во сколько раз больше здоровья у врагов (босс недели; 1 — как обычно).
+    pub enemy_hp: f32,
+    /// Бой не дольше стольких ходов (босс недели).
+    pub turn_limit: Option<u32>,
 }
 
 /// Усиления героев: доли прибавки к здоровью, атаке, скорости, лечению, урону умений и залпу.
@@ -82,8 +86,8 @@ pub enum FightKind {
     Convoy,
     /// Этаж Бездны облаков.
     Abyss(u32),
-    /// Буревая тварь ивента «Буря»: счёт — урон.
-    Storm,
+    /// Босс недели: счёт — урон.
+    Boss,
     /// Этап трассы «Небесной регаты».
     Regatta(usize),
     /// Волна «Имперской блокады».
@@ -528,8 +532,15 @@ fn new_battle(
             .stage_enemies(&data.stages[stage].id)
             .expect("этап есть в data/stages.json"),
     };
+    let mut enemies: Vec<battle_core::UnitDef> = enemies;
+    if let Some(fight) = custom.filter(|f| f.enemy_hp != 1.0) {
+        for e in &mut enemies {
+            e.stats.max_hp = (e.stats.max_hp as f32 * fight.enemy_hp).round() as u32;
+        }
+    }
     let mut battle = Battle::new(team, enemies, Ship { broadside_power }, seed);
     battle.set_front(front);
+    battle.set_turn_limit(custom.and_then(|f| f.turn_limit));
     battle.set_bonds(bonds.to_vec());
     match custom {
         None => battle.set_wind(data.stages[stage].wind),

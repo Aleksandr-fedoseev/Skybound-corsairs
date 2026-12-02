@@ -112,6 +112,8 @@ impl ArenaData {
             charged: false,
             boost: Default::default(),
             wind: None,
+            enemy_hp: 1.0,
+            turn_limit: None,
         }
     }
 }

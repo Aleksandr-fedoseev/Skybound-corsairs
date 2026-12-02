@@ -271,6 +271,7 @@ fn spawn_hud(
             crate::battle_screen::FightKind::Blockade(_)
                 | crate::battle_screen::FightKind::Ruins(..)
                 | crate::battle_screen::FightKind::Arena(_)
+                | crate::battle_screen::FightKind::Boss
         )
     });
     let heroes: Vec<UnitId> = screen
@@ -437,7 +438,7 @@ fn spawn_hud(
                                 Skin(look),
                             )
                         };
-                        // Блокада, Руины и Арена — бои с продолжением: итог засчитан, переиграть нельзя.
+                        // Блокада, Руины, Арена и босс недели: итог засчитан, переиграть нельзя (у босса — попытки).
                         if replayable {
                             row.spawn(button(Look::Dark))
                                 .with_child(crate::style::heading(fonts, "Ещё раз", 21.0, BRIGHT))
@@ -1113,6 +1114,13 @@ pub fn refresh_result(
         match finished {
             Some(Outcome::Victory) => {
                 text.0 = "ПОБЕДА!".into();
+                color.0 = ACCENT;
+            }
+            // Босс недели: счёт — урон, бой просто кончается.
+            Some(Outcome::Defeat)
+                if screen.custom.as_ref().is_some_and(|f| f.kind == crate::battle_screen::FightKind::Boss) =>
+            {
+                text.0 = "БОЙ ОКОНЧЕН".into();
                 color.0 = ACCENT;
             }
             Some(Outcome::Defeat) => {

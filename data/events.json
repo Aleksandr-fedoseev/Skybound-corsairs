@@ -1,62 +1,9 @@
 {
   "cycle": [
-    "storm",
     "blockade",
     "fair",
     "regatta"
   ],
-  "storm": {
-    "name": "Буря",
-    "enemies": [
-      [
-        "storm_ray",
-        20
-      ],
-      [
-        "storm_leviathan",
-        30
-      ],
-      [
-        "storm_ray",
-        20
-      ]
-    ],
-    "milestones": [
-      {
-        "damage": 1500,
-        "reward": {
-          "charts": 1,
-          "doubloons": 20,
-          "supplies": 30
-        }
-      },
-      {
-        "damage": 4000,
-        "reward": {
-          "storm_cores": 1,
-          "charts": 1
-        }
-      },
-      {
-        "damage": 7000,
-        "reward": {
-          "storm_cores": 2,
-          "doubloons": 50,
-          "supplies": 30
-        }
-      },
-      {
-        "damage": 10000,
-        "reward": {
-          "storm_cores": 3,
-          "charts": 2,
-          "chest": {
-            "kind": "event"
-          }
-        }
-      }
-    ]
-  },
   "tailwind": {
     "days": [
       5,

@@ -12,11 +12,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::abyss::Abyss;
 use crate::arena::Arena;
+use crate::boss::WeeklyBoss;
 use crate::cabins::Cabins;
 use crate::contracts::Contracts;
 use crate::convoys::{ConvoyData, Convoys};
 use crate::crew::Roster;
-use crate::events::{StormEvent, WeekEvents};
+use crate::events::WeekEvents;
 use crate::expeditions::Expeditions;
 use crate::gear::Gear;
 use crate::menu::{Profile, Progress, Toast};
@@ -51,7 +52,7 @@ pub struct SaveData {
     #[serde(default)]
     pub gear: Gear,
     #[serde(default)]
-    pub storm: StormEvent,
+    pub boss: WeeklyBoss,
     #[serde(default)]
     pub week_events: WeekEvents,
     #[serde(default)]
@@ -186,7 +187,7 @@ pub fn apply(app: &mut App, mut save: SaveData) {
         .insert_resource(save.expeditions)
         .insert_resource(save.cabins)
         .insert_resource(save.gear)
-        .insert_resource(save.storm)
+        .insert_resource(save.boss)
         .insert_resource(save.week_events)
         .insert_resource(save.ruins)
         .insert_resource(save.arena)
@@ -214,7 +215,7 @@ struct State<'w> {
     expeditions: Res<'w, Expeditions>,
     cabins: Res<'w, Cabins>,
     gear: Res<'w, Gear>,
-    storm: Res<'w, StormEvent>,
+    boss: Res<'w, WeeklyBoss>,
     week_events: Res<'w, WeekEvents>,
     ruins: Res<'w, Ruins>,
     arena: Res<'w, Arena>,
@@ -237,7 +238,7 @@ impl State<'_> {
             expeditions: self.expeditions.clone(),
             cabins: self.cabins.clone(),
             gear: self.gear.clone(),
-            storm: self.storm.clone(),
+            boss: self.boss.clone(),
             week_events: self.week_events.clone(),
             ruins: self.ruins.clone(),
             arena: self.arena.clone(),
@@ -287,7 +288,7 @@ mod tests {
             expeditions: Expeditions::default(),
             cabins: Cabins::default(),
             gear: Gear::default(),
-            storm: StormEvent::default(),
+            boss: WeeklyBoss::default(),
             week_events: WeekEvents::default(),
             ruins: Ruins::default(),
             arena: Arena::default(),

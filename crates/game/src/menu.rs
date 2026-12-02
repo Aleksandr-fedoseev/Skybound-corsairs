@@ -16,7 +16,7 @@ use crate::audio::Sfx;
 use crate::battle_screen::{BattleScreen, CustomFight, FightKind};
 use crate::contracts::{BoardOpen, ContractData, Contracts, Deed};
 use crate::convoys::Convoys;
-use crate::events::{EventData, StormEvent, WeekEvents};
+use crate::events::{EventData, WeekEvents};
 use crate::ship::{Compartment, OpenCompartment, RoomTimer, SHIP_ART, SHIPYARD, Ship, ShipData};
 use crate::story::{StoryQueue, VoyageRequest};
 use crate::summary::{Summary, Tone};
@@ -2426,7 +2426,12 @@ fn count_victory(
     mut result: ResMut<crate::summary::ResultSummary>,
     mut deeds: MessageWriter<Deed>,
     abyss: (Res<AbyssData>, ResMut<Abyss>),
-    events: (Res<EventData>, ResMut<StormEvent>, ResMut<WeekEvents>),
+    events: (
+        Res<EventData>,
+        ResMut<WeekEvents>,
+        Res<crate::boss::BossData>,
+        ResMut<crate::boss::WeeklyBoss>,
+    ),
     supply: Res<crate::supplies::SupplyData>,
     ruins: (Res<crate::ruins::RuinsData>, ResMut<crate::ruins::Ruins>),
     arena: (Res<crate::arena::ArenaData>, ResMut<crate::arena::Arena>),
@@ -2435,7 +2440,7 @@ fn count_victory(
     let (abyss_data, mut abyss) = abyss;
     let (ruins_data, mut ruins) = ruins;
     let (arena_data, mut arena) = arena;
-    let (event_data, mut storm, mut week_events) = events;
+    let (event_data, mut week_events, boss_data, mut boss) = events;
     let Some(outcome) = screen.shown_outcome else {
         return;
     };
@@ -2445,19 +2450,19 @@ fn count_victory(
     }
     *counted = Some(battle);
     let summary = match (outcome, &screen.custom) {
-        // Буря: считается урон в любом исходе.
-        (_, Some(fight)) if fight.kind == FightKind::Storm => {
+        // Босс недели: счёт — урон по врагам (вместе с принятым на щит), исход неважен.
+        (_, Some(fight)) if fight.kind == FightKind::Boss => {
             let damage: u32 = screen
                 .battle
                 .units()
                 .iter()
                 .filter(|u| u.side == battle_core::Side::Enemy)
-                .map(|u| u.def.stats.max_hp - u.hp)
+                .map(|u| screen.stats.get(u.id).taken)
                 .sum();
             if outcome == Outcome::Victory {
                 deeds.write(Deed("win"));
             }
-            storm.record(damage, &event_data.storm, &mut spoils.profile)
+            boss.record(damage, &boss_data, &screen.data, &mut spoils.profile)
         }
         (Outcome::Defeat, Some(fight)) if matches!(fight.kind, FightKind::Blockade(_)) => {
             let FightKind::Blockade(wave) = fight.kind else {
