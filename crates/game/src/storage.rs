@@ -36,7 +36,7 @@ pub enum Tab {
 pub struct StoragePick(pub Option<Chest>);
 
 /// Порядок сундуков на Складе: от частых к редким.
-const ORDER: [Chest; 7] = [
+pub(crate) const ORDER: [Chest; 7] = [
     Chest::Voyage,
     Chest::Contracts,
     Chest::Expedition,

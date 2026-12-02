@@ -316,7 +316,10 @@ pub fn plugin(app: &mut App) {
         .add_systems(Update, count_victory.run_if(in_state(Screen::Battle)))
         .add_systems(Update, ship_mips);
     #[cfg(feature = "dev")]
-    app.add_systems(Update, dev_hull_key.run_if(in_state(Screen::Menu)));
+    app.add_systems(
+        Update,
+        (dev_hull_key, dev_unlock_key).run_if(in_state(Screen::Menu)),
+    );
 }
 
 /// Всё, из чего собирается экран корабля.
@@ -2753,4 +2756,50 @@ fn dev_hull_key(
         ship.dev_next_ship(&data);
         rebuild.0 = true;
     }
+}
+
+/// U — открыть всё для просмотра: все этапы пройдены на три звезды (главы и сундуки звёзд
+/// открыты), все герои и корабли, по 5 сундуков каждого вида на Складе и запас валюты.
+#[cfg(feature = "dev")]
+#[allow(clippy::too_many_arguments)]
+fn dev_unlock_key(
+    keys: Res<ButtonInput<KeyCode>>,
+    data: Res<ShipData>,
+    mut ship: ResMut<Ship>,
+    mut progress: ResMut<Progress>,
+    mut profile: ResMut<Profile>,
+    mut roster: ResMut<crate::crew::Roster>,
+    mut toast: ResMut<Toast>,
+    mut rebuild: ResMut<MenuRebuild>,
+) {
+    if !keys.just_pressed(KeyCode::KeyU) {
+        return;
+    }
+    let game = game_data::GameData::bundled().expect("данные из data/ корректны");
+    progress.cleared = game.stages.len();
+    for stage in &game.stages {
+        progress.stars.insert(stage.id.clone(), 0b111);
+    }
+    for hero in &game.heroes {
+        if !roster.owns(&hero.id) {
+            roster.recruit(&hero.id);
+        }
+    }
+    ship.dev_own_all(&data);
+    for kind in crate::storage::ORDER {
+        crate::chests::ChestDrop::put(crate::chests::ChestDrop::new(kind, 5), &mut profile);
+    }
+    profile.silver += 1_000_000;
+    profile.doubloons += 100_000;
+    profile.journals += 1_000_000;
+    profile.planks += 100_000;
+    profile.ether += 100_000;
+    profile.charts += 1_000;
+    profile.details += 10_000;
+    profile.storm_cores += 1_000;
+    profile.figureheads += 1_000;
+    profile.letters += 100;
+    profile.supplies += 1_000;
+    toast.show_long("Открыто всё: главы, герои, корабли, сундуки на Складе");
+    rebuild.0 = true;
 }
