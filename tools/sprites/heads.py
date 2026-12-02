@@ -9,8 +9,8 @@ import numpy as np
 HEAD_X = {"drake": .538, "iva": .494, "vik": .489, "yuna": .6, "zara": .547, "taras": .547,
           "severin": .49, "vale": .5}
 # Доля ширины кадра боевой стойки (pack_sheets.py --center): портрет там, где образа под рукой нет.
-STANCE_X = {"drake": .5, "iva": .53, "vik": .6, "yuna": .54, "zara": .543, "taras": .545,
-            "severin": .49, "vale": .52}
+STANCE_X = {"drake": .504, "iva": .53, "vik": .6, "yuna": .54, "zara": .543, "taras": .533,
+            "severin": .49, "vale": .542}
 
 
 

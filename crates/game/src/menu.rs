@@ -1892,7 +1892,7 @@ fn voyage(
         // Цели звёзд — видно ещё до боя, как на карточке этапа.
         let mut goals = panel.spawn(Node::default());
         goals.with_children(|g| {
-            crate::stars::goal_row(g, assets, fonts, &next.goals, (have, 0), Some(squad), 34.0);
+            crate::stars::goal_row(g, assets, fonts, &next.goals, (have, 0), Some(squad), 42.0);
         });
         let id = next.id.clone();
         pressable(&mut goals);

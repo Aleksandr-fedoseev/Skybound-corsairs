@@ -30,6 +30,18 @@ def load(root, clip):
     raise SystemExit(f"нет картинки {clip} в {root}")
 
 
+def disc_max(x, n):
+    """Наибольшее в круге радиуса n."""
+    pad = np.pad(x, n, mode="edge")
+    h, w = x.shape
+    out = np.full(x.shape, -np.inf)
+    for dy in range(-n, n + 1):
+        for dx in range(-n, n + 1):
+            if dx * dx + dy * dy <= n * n + 1:
+                out = np.maximum(out, pad[n + dy:n + dy + h, n + dx:n + dx + w])
+    return out
+
+
 def glow_of(img, hero):
     """Свечение, дым и вспышки вокруг тела: (где они и белый фон, слой с настоящей прозрачностью).
 
@@ -63,10 +75,14 @@ def glow_of(img, hero):
     k = max(5, (img.width // 80) | 1)
 
     def filled(k):
-        closed = quarter.filter(ImageFilter.MaxFilter(k)).filter(ImageFilter.MinFilter(k))
-        soft = closed.filter(ImageFilter.GaussianBlur(k / 5))
+        # Круглое пятно, а не квадрат: у света нет прямых краёв.
+        x = np.asarray(quarter.resize((quarter.width // 2, quarter.height // 2), Image.Resampling.BOX)) / 255.0
+        n = max(1, round(k / 4))
+        closed = -disc_max(-disc_max(x, n), n)
+        soft = Image.fromarray((closed * 255).astype(np.uint8), "L").filter(ImageFilter.GaussianBlur(k / 8))
+        closed = Image.fromarray((closed * 255).astype(np.uint8), "L")
         # Размытие не выходит за край света: дымки вокруг нет.
-        return np.minimum(*(np.asarray(q.resize(img.size, Image.Resampling.BILINEAR)) / 255.0 for q in (closed, soft)))
+        return np.minimum(*(np.asarray(q.resize(img.size, Image.Resampling.BICUBIC)) / 255.0 for q in (closed, soft)))
 
     # Чуть тёплая сердцевина вспышки — шире; чисто белое внутри кольца остаётся фоном.
     core = np.where((chroma > 6) & (lo > 150), np.maximum(filled(k), filled(31)), filled(k))
@@ -110,7 +126,9 @@ def dark_gaps(rgb, outside, hero):
         ring = (np.asarray(Image.fromarray(box).filter(ImageFilter.MaxFilter(7))) > 0) & (box == 0)
         near = (slice(y0, y0 + box.shape[0]), slice(x0, x0 + box.shape[1]))
         ring = ring[: lo[near].shape[0], : lo[near].shape[1]]
-        if (hero not in GLASS or lit[near][ring].mean() < 0.15) and lo[near][ring].mean() < 150:
+        # Между цепью и молнией просвет окружён светом, а не контуром — узнаём по размеру.
+        big = hero in CHAIN and len(blob) > 400
+        if big or ((hero not in GLASS or lit[near][ring].mean() < 0.15) and lo[near][ring].mean() < 150):
             out[ys, xs] = True
     return out
 

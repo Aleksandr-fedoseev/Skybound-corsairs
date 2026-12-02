@@ -1261,7 +1261,7 @@ fn refresh_card(
             b.spawn(crate::style::heading(&fonts, title, 22.0, TITLE));
             let ids: Vec<String> = def.enemies.iter().map(|e| e.enemy.clone()).collect();
             enemies_row(b, &assets, &fonts, &ids, def.wind, PARCHMENT);
-            // Цели звёзд и мощь — одной строкой. Кольцо цели на состав: зелёное — нынешний
+            // Цели звёзд и мощь — одной строкой. Сияние цели на состав: зелёное — нынешний
             // отряд подходит, красное — нет. Тап по целям — окно целей с расстановкой.
             let have = progress.stars.get(&def.id).copied().unwrap_or(0);
             let squad = crate::stars::Squad::new(&screen.data, &roster.team, roster.front);
@@ -1275,7 +1275,7 @@ fn refresh_card(
                         &def.goals,
                         (have, 0),
                         Some(&squad),
-                        46.0,
+                        54.0,
                     );
                 });
                 pressable(&mut goals);

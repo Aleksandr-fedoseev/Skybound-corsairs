@@ -11,7 +11,7 @@
 «match the style of the attached icon exactly».
 
 **Готово 2026-12-02** (листы в `assets/ui_src/sheets/`, нарезка `python3 tools/make_ui.py sheets [лист]`):
-разделы 1–4, кроме пассивок прежних героев и `goal_no`. Шесть героев (раздел 6), Северин и Вейл готовы: образ и боевые позы. Рисовать ещё: остальные враги (7–8), фоны (5). Позы просить ОДНИМ листом 16:9 без образца (семь рисунков одного героя, внешность описать подробно): с образцом Gemini отказывает, а внутри листа лицо и одежда одинаковые. Нарезка — tools/sprites/pose_sheet.py, дальше keypose.py и pack_sheets.py --center.
+разделы 1–4, кроме пассивок прежних героев. Цели звёзд — лист goals: медальоны в золотой рамке с розой ветров. Шесть героев (раздел 6), Северин и Вейл готовы: образ и боевые позы. Рисовать ещё: остальные враги (7–8), фоны (5). Позы просить ОДНИМ листом 16:9 без образца (семь рисунков одного героя, внешность описать подробно): с образцом Gemini отказывает, а внутри листа лицо и одежда одинаковые. Нарезка — tools/sprites/pose_sheet.py, дальше keypose.py и pack_sheets.py --center.
 Листом 3×3 на сером фоне (#D0D0D0), формат 1:1 и без образца Gemini рисует надёжнее всего:
 `GEMINI_RATIO=1:1 webctl gemini-image лист.png текст.txt`. Отказы случайные — повторить через полминуты.
 Значки статусов в бою — около 22 px: `small_badge` в `make_ui.py` срезает кольцо и делает символ крупнее.
@@ -64,11 +64,11 @@
 | class_tank.png | a heater shield with a steel boss (без меча!) |
 | class_damage.png | two crossed sabres |
 | class_support.png | a green potion flask with small wings |
-| goal_win.png | a red pennant flag on a short pole |
-| goal_alive.png | three small green figures standing together |
-| goal_squad.png | one green figure standing alone |
-| goal_turns.png | a brass hourglass with golden sand |
-| goal_no.png | a red prohibition ring with a diagonal slash, transparent center |
+| goal_win.png | a waving gold-trimmed pirate flag with a skull, crimson enamel |
+| goal_alive.png | a ruby heart between golden laurel branches, emerald enamel |
+| goal_squad.png | a black tricorne hat above crossed sabres, sapphire enamel |
+| goal_turns.png | an ornate golden hourglass with glowing sand, purple enamel |
+| goal_no.png | a glossy red forbidden ring with a diagonal bar and golden outline |
 | status_burn.png | a bright orange flame |
 | status_blind.png | an eye covered by a dark smoky band |
 | status_mark.png | a red target reticle |
