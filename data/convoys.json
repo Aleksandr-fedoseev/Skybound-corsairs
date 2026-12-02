@@ -28,6 +28,26 @@
       "from_cleared": 16, "name": "Казначейский галеон", "recommended_level": 15,
       "enemies": [["imperial_marine", 38], ["aeromancer", 38], ["imperial_gunner", 38], ["imperial_marine", 38]],
       "silver": 460, "planks": 280
+    },
+    {
+      "from_cleared": 22, "name": "Баржа мусорщиков", "recommended_level": 20,
+      "enemies": [["diver_marine", 38], ["scavenger", 38], ["rust_automaton", 38], ["scavenger", 38]],
+      "silver": 600, "planks": 360
+    },
+    {
+      "from_cleared": 30, "name": "Караван кланов", "recommended_level": 27,
+      "enemies": [["clan_raider", 45], ["clan_gunner", 45], ["clan_raider", 45], ["clan_gunner", 45]],
+      "silver": 760, "planks": 450
+    },
+    {
+      "from_cleared": 40, "name": "Фрегат гвардии", "recommended_level": 36,
+      "enemies": [["silver_guard", 57], ["imperial_gunner", 57], ["imperial_duelist", 57], ["silver_guard", 57]],
+      "silver": 940, "planks": 550
+    },
+    {
+      "from_cleared": 50, "name": "Казна флагмана", "recommended_level": 45,
+      "enemies": [["vale_marine", 58], ["flagship_gunner", 58], ["imperial_duelist", 58], ["flagship_gunner", 58]],
+      "silver": 1150, "planks": 660
     }
   ]
 }

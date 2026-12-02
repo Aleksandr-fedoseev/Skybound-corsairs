@@ -1,58 +1,41 @@
 {
-  "daily": [
-    {
-      "id": "win3",
-      "text": "Выиграйте 3 боя",
-      "deed": "win",
-      "need": 3,
-      "reward": {
-        "doubloons": 30,
-        "charts": 1,
-        "supplies": 12
-      }
-    },
-    {
-      "id": "convoy2",
-      "text": "Возьмите на абордаж 2 конвоя",
-      "deed": "convoy",
-      "need": 2,
-      "reward": {
-        "planks": 80
-      }
-    },
-    {
-      "id": "level3",
-      "text": "Повысьте уровень героям 3 раза",
-      "deed": "levelup",
-      "need": 3,
-      "reward": {
-        "journals": 150
-      }
-    },
-    {
-      "id": "ether1",
-      "text": "Соберите эфир у Ветроловов",
-      "deed": "ether",
-      "need": 1,
-      "reward": {
-        "silver": 150
-      }
-    },
-    {
-      "id": "build1",
-      "text": "Начните стройку на корабле",
-      "deed": "build",
-      "need": 1,
-      "reward": {
-        "doubloons": 20
-      }
-    }
+  "always": "win3",
+  "per_day": 5,
+  "pool": [
+    { "id": "win3", "icon": "ui/nav_map.png", "text": "Выиграйте 3 боя", "deed": "win", "need": 3,
+      "reward": { "doubloons": 40, "charts": 1, "supplies": 12 } },
+    { "id": "convoy2", "icon": "ui/icon_planks.png", "text": "Возьмите на абордаж 2 конвоя", "deed": "convoy", "need": 2,
+      "reward": { "planks": 100 } },
+    { "id": "level3", "icon": "ui/icon_journals.png", "text": "Повысьте уровень героям 3 раза", "deed": "levelup", "need": 3,
+      "reward": { "journals": 200 } },
+    { "id": "ether1", "icon": "ui/icon_ether.png", "text": "Соберите эфир у Ветроловов", "deed": "ether", "need": 1,
+      "reward": { "silver": 200 } },
+    { "id": "build1", "icon": "ui/nav_ship.png", "text": "Начните стройку на корабле", "deed": "build", "need": 1,
+      "reward": { "planks": 80, "silver": 100 } },
+    { "id": "hire1", "icon": "ui/nav_tavern.png", "text": "Загляните в Таверну за наймом", "deed": "hire", "need": 1,
+      "reward": { "silver": 200 } },
+    { "id": "expedition1", "icon": "ui/act_expeditions.png", "text": "Отправьте шлюпку в экспедицию", "deed": "expedition", "need": 1,
+      "reward": { "details": 20 } },
+    { "id": "boss2", "icon": "ui/act_boss.png", "text": "Сразитесь с боссом недели 2 раза", "deed": "boss", "need": 2,
+      "reward": { "charts": 1, "journals": 100 } },
+    { "id": "arena2", "icon": "ui/act_arena.png", "text": "Победите 2 соперников на Арене", "deed": "arena", "need": 2,
+      "reward": { "journals": 250 } },
+    { "id": "ruins2", "icon": "ui/act_ruins.png", "text": "Возьмите 2 зала Руин", "deed": "ruins", "need": 2,
+      "reward": { "details": 30 } },
+    { "id": "enhance2", "icon": "ui/icon_gear_weapon.png", "text": "Усильте снаряжение 2 раза", "deed": "enhance", "need": 2,
+      "reward": { "details": 20, "silver": 100 } },
+    { "id": "talk1", "icon": "ui/icon_talk.png", "text": "Поговорите с товарищами в Каютах", "deed": "talk", "need": 1,
+      "reward": { "journals": 150 } },
+    { "id": "wind3", "icon": "ui/element_wind.png", "text": "3 победы с двумя героями ветра", "deed": "win_wind", "need": 3,
+      "reward": { "charts": 1, "silver": 100 } },
+    { "id": "powder3", "icon": "ui/element_powder.png", "text": "3 победы с двумя героями пороха", "deed": "win_powder", "need": 3,
+      "reward": { "charts": 1, "silver": 100 } },
+    { "id": "steel3", "icon": "ui/element_steel.png", "text": "3 победы с двумя героями стали", "deed": "win_steel", "need": 3,
+      "reward": { "charts": 1, "silver": 100 } },
+    { "id": "mist3", "icon": "ui/element_mist.png", "text": "3 победы с двумя героями тумана", "deed": "win_mist", "need": 3,
+      "reward": { "charts": 1, "silver": 100 } },
+    { "id": "lightning3", "icon": "ui/element_lightning.png", "text": "3 победы с двумя героями молнии", "deed": "win_lightning", "need": 3,
+      "reward": { "charts": 1, "silver": 100 } }
   ],
-  "all_done": {
-    "doubloons": 50,
-    "supplies": 30,
-    "chest": {
-      "kind": "contracts"
-    }
-  }
+  "all_done": { "doubloons": 60, "supplies": 30, "chest": { "kind": "contracts" } }
 }

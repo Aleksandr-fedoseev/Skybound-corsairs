@@ -1,8 +1,9 @@
-//! Снаряжение: четыре слота, три редкости, усиление и Мастерская.
+//! Снаряжение: четыре слота, четыре редкости, усиление и Мастерская.
 //!
 //! Предмет даёт основную характеристику своего слота и доп. свойства (их число зависит от
 //! редкости). Усиление +0…+15 без провала: растёт основная характеристика, каждые +3 —
-//! одно доп. свойство. Создание и разбор — в Мастерской (её уровень открывает редкости).
+//! одно доп. свойство. Создание и разбор — в Мастерской (её уровень открывает редкости до
+//! эпической). Легендарное куют из буревых ядер (`forge`) — слот на выбор, без удачи.
 //! Числа — `data/gear.json`.
 
 use std::collections::HashMap;
@@ -12,8 +13,9 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::audio::Sfx;
-use crate::menu::{MUTED, MenuRebuild, PARCHMENT, Profile, Toast, pressable, text};
+use crate::menu::{MenuRebuild, PARCHMENT, Profile, Toast, pressable, text};
 use crate::save::now;
+use crate::storage::{SLOT_ICONS, rarity_color};
 use crate::style::{Look, Skin};
 use crate::view::Fonts;
 
@@ -24,6 +26,8 @@ pub struct GearData {
     /// Значение одного доп. свойства по характеристикам.
     pub extras: HashMap<String, u32>,
     pub craft: CraftCost,
+    /// Цена легендарного предмета: главный расход буревых ядер.
+    pub forge: CraftCost,
     pub enhance: EnhanceRules,
     /// Сколько деталей даёт разбор по редкости.
     pub dismantle_details: Vec<u32>,
@@ -47,9 +51,39 @@ pub struct RarityDef {
 
 #[derive(Deserialize, Clone, Copy)]
 pub struct CraftCost {
+    #[serde(default)]
+    pub storm_cores: u32,
     pub details: u32,
     pub ether: u32,
     pub silver: u32,
+}
+
+impl CraftCost {
+    fn items(&self) -> Vec<(&'static str, u32)> {
+        [
+            ("storm_cores", self.storm_cores),
+            ("details", self.details),
+            ("ether", self.ether),
+            ("silver", self.silver),
+        ]
+        .into_iter()
+        .filter(|(_, n)| *n > 0)
+        .collect()
+    }
+
+    fn affordable(&self, p: &Profile) -> bool {
+        p.storm_cores >= self.storm_cores
+            && p.details >= self.details
+            && p.ether >= self.ether
+            && p.silver >= self.silver
+    }
+
+    fn pay(&self, p: &mut Profile) {
+        p.storm_cores -= self.storm_cores;
+        p.details -= self.details;
+        p.ether -= self.ether;
+        p.silver -= self.silver;
+    }
 }
 
 #[derive(Deserialize)]
@@ -59,6 +93,9 @@ pub struct EnhanceRules {
     pub details_per_level: u32,
     pub extra_every: u32,
 }
+
+/// Индекс легендарной редкости.
+pub const LEGENDARY: usize = 3;
 
 const STATS: [&str; 4] = ["atk", "hp", "def", "spd"];
 
@@ -88,6 +125,11 @@ impl GearData {
         let mut item = self.make(slot, pick(&weights, rng), rng);
         item.id = id;
         item
+    }
+
+    /// Легендарный предмет слота — за буревые ядра.
+    pub fn forge(&self, slot: usize, rng: &mut Rng) -> Item {
+        self.make(slot, LEGENDARY, rng)
     }
 
     /// Предмет из сундука: слот случайный, редкость — по весам сундука (по одному на редкость).
@@ -284,7 +326,7 @@ impl Gear {
         true
     }
 
-    /// Разобрать все не надетые предметы. Возвращает детали (усиление возвращается целиком).
+    /// Разобрать все не надетые предметы, кроме легендарных. Возвращает детали (усиление возвращается целиком).
     pub fn dismantle_spare(&mut self, data: &GearData) -> (u32, usize) {
         let worn: Vec<u32> = self
             .worn
@@ -294,7 +336,7 @@ impl Gear {
         let mut details = 0;
         let mut count = 0;
         self.items.retain(|i| {
-            if worn.contains(&i.id) {
+            if worn.contains(&i.id) || i.rarity >= LEGENDARY {
                 return true;
             }
             details += data.dismantle_details.get(i.rarity).copied().unwrap_or(0);
@@ -311,78 +353,118 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Gear>();
 }
 
-/// Кнопки Мастерской в панели отсека: создать предмет слота и разобрать лишнее.
+/// Мастерская в панели отсека: обычное создание, ковка легендарного из ядер, разбор лишнего.
 pub fn workshop_section(
     p: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
     fonts: &Fonts,
     data: &GearData,
-    gear: &Gear,
     max_rarity: usize,
     profile: &Profile,
 ) {
-    let c = data.craft;
-    let can =
-        profile.details >= c.details && profile.ether >= c.ether && profile.silver >= c.silver;
-    p.spawn(text(
-        fonts,
-        format!(
-            "Создать снаряжение: {} деталей, {} эфира, {} серебра · у вас деталей {} · на складе {}",
-            c.details,
-            c.ether,
-            c.silver,
-            profile.details,
-            gear.items.len()
-        ),
-        false,
-        12.0,
-        MUTED,
-    ));
-    p.spawn(Node {
-        column_gap: px(6),
-        ..default()
-    })
-    .with_children(|row| {
-        for (i, slot) in data.slots.iter().enumerate() {
-            gear_button(row, fonts, &slot.name, can, GearAct::Craft(i, max_rarity));
-        }
-        gear_button(row, fonts, "Разобрать лишнее", true, GearAct::Dismantle);
-    });
+    let rows = [
+        (data.craft, max_rarity, None),
+        (data.forge, LEGENDARY, Some(LEGENDARY)),
+    ];
+    for (cost, best, forge) in rows {
+        let can = cost.affordable(profile);
+        let color = rarity_color(best);
+        p.spawn((
+            Node {
+                padding: UiRect::axes(px(10), px(8)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(6),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::all(px(12)),
+                ..default()
+            },
+            BackgroundColor(color.with_alpha(0.16)),
+            BorderColor::all(color),
+        ))
+        .with_children(|card| {
+            card.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|line| {
+                let name = if forge.is_some() || best == 0 {
+                    data.rarities[best].name.clone()
+                } else {
+                    format!("{} – {}", data.rarities[0].name, data.rarities[best].name)
+                };
+                line.spawn(crate::style::heading(fonts, name, 15.0, PARCHMENT));
+                line.spawn(Node {
+                    column_gap: px(8),
+                    ..default()
+                })
+                .with_children(|c| {
+                    // Чего не хватает — красным, отдельно по каждому ресурсу.
+                    for (kind, n) in cost.items() {
+                        let enough = match kind {
+                            "storm_cores" => profile.storm_cores >= n,
+                            "details" => profile.details >= n,
+                            "ether" => profile.ether >= n,
+                            _ => profile.silver >= n,
+                        };
+                        let color = if enough {
+                            PARCHMENT
+                        } else {
+                            Color::srgb(1.0, 0.6, 0.5)
+                        };
+                        crate::style::costs(c, assets, fonts, &[(kind, n)], 13.0, color);
+                    }
+                });
+            });
+            card.spawn(Node {
+                column_gap: px(6),
+                ..default()
+            })
+            .with_children(|row| {
+                for (slot, icon) in SLOT_ICONS.iter().enumerate() {
+                    let act = match forge {
+                        Some(_) => GearAct::Forge(slot),
+                        None => GearAct::Craft(slot, max_rarity),
+                    };
+                    let mut b = gear_button(row, can, act);
+                    b.with_child(crate::style::icon(assets, icon, 36.0));
+                }
+            });
+        });
+    }
+    let mut b = gear_button(p, true, GearAct::Dismantle);
+    b.with_child(text(fonts, "Разобрать лишнее", true, 13.0, PARCHMENT));
 }
 
 #[derive(Clone)]
 pub enum GearAct {
     Craft(usize, usize),
+    Forge(usize),
     Dismantle,
 }
 
-fn gear_button(
-    row: &mut ChildSpawnerCommands,
-    fonts: &Fonts,
-    label: &str,
+fn gear_button<'a>(
+    row: &'a mut ChildSpawnerCommands,
     active: bool,
     act: GearAct,
-) {
+) -> EntityCommands<'a> {
     let mut button = row.spawn((
         Node {
             flex_grow: 1.0,
-            height: px(40),
-            padding: UiRect::horizontal(px(4)),
+            height: px(46),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(8)),
             ..default()
         },
-        Skin(if active { Look::Go } else { Look::Off }),
+        Skin(if active { Look::Dark } else { Look::Off }),
     ));
-    button.with_child((
-        text(fonts, label, true, 12.0, PARCHMENT),
-        TextLayout::justify(Justify::Center),
-    ));
-    pressable(&mut button);
-    button.observe(move |_: On<PointerClick>, mut commands: Commands| {
-        commands.run_system_cached_with(gear_act, act.clone());
-    });
+    if active {
+        pressable(&mut button);
+        button.observe(move |_: On<PointerClick>, mut commands: Commands| {
+            commands.run_system_cached_with(gear_act, act.clone());
+        });
+    }
+    button
 }
 
 fn gear_act(
@@ -395,21 +477,21 @@ fn gear_act(
     mut sfx: MessageWriter<Sfx>,
 ) {
     match act {
-        GearAct::Craft(slot, max) => {
-            let c = data.craft;
-            if profile.details < c.details || profile.ether < c.ether || profile.silver < c.silver {
-                toast.show("Не хватает: детали дают Бездна, экспедиции и разбор снаряжения");
+        GearAct::Craft(..) | GearAct::Forge(_) => {
+            let mut rng = Rng::new(now() ^ ((gear.next_id as u64) << 20));
+            let (cost, item) = match act {
+                GearAct::Forge(slot) => (data.forge, data.forge(slot, &mut rng)),
+                GearAct::Craft(slot, max) => (data.craft, data.craft(slot, max, &mut rng, 0)),
+                GearAct::Dismantle => unreachable!(),
+            };
+            if !cost.affordable(&profile) {
                 return;
             }
-            profile.details -= c.details;
-            profile.ether -= c.ether;
-            profile.silver -= c.silver;
-            let mut rng = Rng::new(now() ^ ((gear.next_id as u64) << 20));
-            let item = data.craft(slot, max, &mut rng, 0);
+            cost.pay(&mut profile);
             let epic = item.rarity >= 2;
             toast.show(&format!(
-                "Создано — {}: {}",
-                data.slots[slot].name,
+                "{}: {}",
+                data.slots[item.slot].name,
                 data.describe(&item)
             ));
             gear.add(item);
@@ -472,5 +554,20 @@ mod tests {
         assert_eq!(count, 1);
         assert!(details > 0);
         assert_eq!(gear.items.len(), 1);
+    }
+
+    #[test]
+    fn legendary_beats_epic_and_is_never_dismantled() {
+        let data = GearData::bundled();
+        let mut rng = Rng::new(4);
+        let epic = data.make(0, 2, &mut rng);
+        let legend = data.forge(0, &mut rng);
+        assert!(data.stats(&legend).atk > data.stats(&epic).atk);
+        assert_eq!(legend.extras.len(), 4);
+        // Мастерская с любым уровнем легендарное не даёт — только ядра.
+        assert!((0..200).all(|_| data.craft(0, 9, &mut rng, 0).rarity < LEGENDARY));
+        let mut gear = Gear::default();
+        gear.add(legend);
+        assert_eq!(gear.dismantle_spare(&data), (0, 0));
     }
 }

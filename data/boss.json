@@ -1,24 +1,47 @@
 {
   "name": "Босс недели",
   "attempts_per_day": 3,
-  "hp_multiplier": 12,
   "turn_limit": 40,
   "level_offset": 3,
   "weeks": [
     {
       "boss": "storm_leviathan",
       "adds": [],
-      "wind": "lightning"
+      "wind": "lightning",
+      "hp": 10
     },
     {
       "boss": "archive_guardian",
       "adds": [],
-      "wind": "steel"
+      "wind": "steel",
+      "hp": 16
     },
     {
       "boss": "mother_of_depths",
       "adds": [],
-      "wind": "mist"
+      "wind": "mist",
+      "hp": 11
+    },
+    {
+      "boss": "severin",
+      "adds": [],
+      "wind": "steel",
+      "from_cleared": 40,
+      "hp": 9
+    },
+    {
+      "boss": "storm_hydra",
+      "adds": [],
+      "wind": "powder",
+      "from_cleared": 50,
+      "hp": 7.5
+    },
+    {
+      "boss": "heart_guardian",
+      "adds": [],
+      "wind": "wind",
+      "from_cleared": 60,
+      "hp": 10.5
     }
   ],
   "milestones": [

@@ -2,7 +2,7 @@
 //!
 //! Запуск: `cargo run -p game-data --example boss --release -- [число боёв]`
 //! Для каждого босса из `data/boss.json` и нескольких мест в главах: отряд на рекомендуемом уровне
-//! этапа, босс — на нём же + `level_offset`, здоровье ×`hp_multiplier`, бой не дольше `turn_limit`
+//! этапа, босс — на нём же + `level_offset`, здоровье ×`hp` босса, бой не дольше `turn_limit`
 //! ходов. Доля — нанесённый боссу урон к его здоровью (лечение босса не вычитается — как в игре).
 
 use std::path::Path;
@@ -22,13 +22,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let data = GameData::load_dir(&dir)?;
     let boss: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("boss.json"))?)?;
-    let k = boss["hp_multiplier"].as_f64().unwrap_or(1.0) as f32;
     let limit = boss["turn_limit"].as_u64().unwrap_or(40) as u32;
     let offset = boss["level_offset"].as_i64().unwrap_or(0) as i32;
     println!("босс                  этап    доля за попытку (медиана)");
     for week in boss["weeks"].as_array().into_iter().flatten() {
         let id = week["boss"].as_str().unwrap_or("");
-        for stage_id in ["1-5", "2-1", "2-5", "3-1", "3-5", "3-boss"] {
+        let k = week["hp"].as_f64().unwrap_or(1.0) as f32;
+        for stage_id in ["1-5", "2-5", "3-1", "3-boss", "4-5", "5-5", "6-5"] {
             let stage = data.stages.iter().find(|s| s.id == stage_id).unwrap();
             let level = (stage.recommended_level as i32 + offset).max(1) as u32;
             let team: Vec<UnitDef> = TEAM

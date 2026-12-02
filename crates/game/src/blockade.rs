@@ -115,9 +115,22 @@ impl BlockadeData {
             .sum::<f32>()
     }
 
+    /// Враги волны; с главы 6 эскадру сменяет флот Вейла.
+    fn enemies(&self, cleared: usize, wave: usize) -> Vec<(String, u32)> {
+        let level = self.level(cleared, wave);
+        let mut out: Vec<(String, u32)> = self.waves[wave]
+            .enemies
+            .iter()
+            .map(|id| (id.clone(), level))
+            .collect();
+        if let Some(theme) = crate::weekly::themes().blockade(cleared) {
+            theme.apply(&mut out);
+        }
+        out
+    }
+
     pub fn fight(&self, run: &BlockadeRun, cleared: usize) -> CustomFight {
         let w = &self.waves[run.wave];
-        let level = self.level(cleared, run.wave);
         let (boost, energy) = self.boost(&run.boons);
         let title = match &w.flagship {
             Some(name) => format!("{} · волна {} · {name}", self.name, run.wave + 1),
@@ -131,7 +144,7 @@ impl BlockadeData {
         CustomFight {
             title,
             kind: FightKind::Blockade(run.wave),
-            enemies: w.enemies.iter().map(|id| (id.clone(), level)).collect(),
+            enemies: self.enemies(cleared, run.wave),
             silver: 0,
             planks: 0,
             journals: 0,
@@ -360,7 +373,11 @@ fn wave_card(
                 style::pill(row, fonts, name.clone(), Color::srgb(0.62, 0.2, 0.16));
             }
         });
-        let ids = w.enemies.clone();
+        let ids: Vec<String> = data
+            .enemies(cleared, wave)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
         crate::map::enemies_row(card, assets, fonts, &ids, w.wind, PARCHMENT);
         if wave >= best {
             let taken = run.map(|r| r.boons.clone()).unwrap_or_default();

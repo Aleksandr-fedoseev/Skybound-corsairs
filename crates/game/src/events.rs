@@ -188,12 +188,37 @@ impl Bundle {
 pub struct RegattaData {
     pub name: String,
     pub energy_rate: u32,
+    /// Уровень врага — (рекомендуемый уровень следующего этапа главы + `level_plus`) × доля врага.
+    pub level_plus: f32,
     pub legs: Vec<Leg>,
+}
+
+impl RegattaData {
+    /// Враги этапа трассы: растут с прогрессом, после глав 3–6 каждую регату — другие.
+    fn enemies(
+        &self,
+        leg: usize,
+        cleared: usize,
+        recommended: u32,
+        race: u64,
+    ) -> Vec<(String, u32)> {
+        let level = recommended as f32 + self.level_plus;
+        let mut out: Vec<(String, u32)> = self.legs[leg]
+            .enemies
+            .iter()
+            .map(|(id, k)| (id.clone(), ((level * k).round() as u32).max(1)))
+            .collect();
+        if let Some(theme) = crate::weekly::themes().ruins(race, cleared) {
+            theme.apply(&mut out);
+        }
+        out
+    }
 }
 
 #[derive(Deserialize)]
 pub struct Leg {
-    pub enemies: Vec<(String, u32)>,
+    /// Враг и доля уровня.
+    pub enemies: Vec<(String, f32)>,
     pub reward: Bundle,
 }
 
@@ -226,7 +251,14 @@ impl EventData {
         }
     }
 
-    pub fn regatta_fight(&self, leg: usize) -> CustomFight {
+    /// Враги этапа регаты этой недели. Тема меняется от регаты к регате, а не по неделям:
+    /// регата приходит раз в цикл ивентов и иначе попадала бы на одну и ту же.
+    fn regatta_enemies(&self, leg: usize, cleared: usize, recommended: u32) -> Vec<(String, u32)> {
+        let race = week() / self.cycle.len() as u64;
+        self.regatta.enemies(leg, cleared, recommended, race)
+    }
+
+    fn regatta_fight(&self, leg: usize, enemies: Vec<(String, u32)>) -> CustomFight {
         CustomFight {
             title: format!(
                 "{} · этап {} из {}",
@@ -235,7 +267,7 @@ impl EventData {
                 self.regatta.legs.len()
             ),
             kind: FightKind::Regatta(leg),
-            enemies: self.regatta.legs[leg].enemies.clone(),
+            enemies,
             silver: 0,
             planks: 0,
             journals: 0,
@@ -375,10 +407,18 @@ pub fn event_card(
     profile: &Profile,
     owned: &[(String, String)],
     progress: (usize, &[String]),
+    recommended: u32,
 ) {
     match data.current() {
         "fair" => fair_card(col, assets, fonts, data, week_events, profile, owned),
-        "regatta" => regatta_card(col, assets, fonts, data, week_events),
+        "regatta" => regatta_card(
+            col,
+            assets,
+            fonts,
+            data,
+            week_events,
+            (progress.0, recommended),
+        ),
         "blockade" => crate::blockade::card(
             col,
             assets,
@@ -589,6 +629,7 @@ fn regatta_card(
     fonts: &Fonts,
     data: &EventData,
     week_events: &WeekEvents,
+    (cleared, recommended): (usize, u32),
 ) {
     let regatta = &data.regatta;
     let leg = week_events.next_leg();
@@ -614,6 +655,7 @@ fn regatta_card(
                 );
             }
             Some(l) => {
+                let enemies = data.regatta_enemies(leg, cleared, recommended);
                 card.spawn(Node {
                     column_gap: px(10),
                     align_items: AlignItems::Center,
@@ -626,7 +668,7 @@ fn regatta_card(
                         16.0,
                         GOLD,
                     ));
-                    crate::map::enemies_row(row, assets, fonts, &ids(&l.enemies), None, PARCHMENT);
+                    crate::map::enemies_row(row, assets, fonts, &ids(&enemies), None, PARCHMENT);
                 });
                 style::reward_row(card, assets, fonts, "за этап", &l.reward.items());
                 event_go(card, fonts, "На старт").observe(
@@ -636,7 +678,7 @@ fn regatta_card(
                           mut requests: MessageWriter<VoyageRequest>| {
                         *voyage = Voyage {
                             stage: None,
-                            custom: Some(data.regatta_fight(leg)),
+                            custom: Some(data.regatta_fight(leg, enemies.clone())),
                             from: Screen::Activities,
                         };
                         requests.write(VoyageRequest);
@@ -645,4 +687,26 @@ fn regatta_card(
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn regatta_grows_with_progress_and_changes_rivals() {
+        let data = EventData::bundled();
+        let game = game_data::GameData::bundled().unwrap();
+        let levels = |rec| data.regatta.enemies(0, 0, rec, 0)[0].1;
+        assert!(levels(40) > levels(10));
+        let rivals: std::collections::HashSet<String> = (0..10)
+            .map(|race| data.regatta.enemies(4, 60, 59, race)[1].0.clone())
+            .collect();
+        assert!(rivals.len() > 3, "боссы финала меняются: {rivals:?}");
+        for leg in 0..data.regatta.legs.len() {
+            for (id, _) in data.regatta.enemies(leg, 60, 59, 1) {
+                assert!(game.enemy(&id).is_some(), "нет врага {id}");
+            }
+        }
+    }
 }

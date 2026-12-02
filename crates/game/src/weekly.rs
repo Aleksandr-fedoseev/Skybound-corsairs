@@ -3,12 +3,24 @@
 //! сильное лечение или крепкие враги. Режимы смещены, чтобы правила у них различались. Правило —
 //! плашкой на карточке режима и действует во всех его боях: подталкивает менять отряд.
 
+use std::sync::OnceLock;
+
 use battle_core::Element;
 use bevy::prelude::*;
+use game_data::themes::Themes;
 use serde::Deserialize;
 
 use crate::battle_screen::CustomFight;
 use crate::events::week;
+
+/// Темы врагов для Бездны, Руин и Блокады (`data/themes.json`).
+pub fn themes() -> &'static Themes {
+    static THEMES: OnceLock<Themes> = OnceLock::new();
+    THEMES.get_or_init(|| {
+        Themes::parse(include_str!("../../../data/themes.json"))
+            .expect("data/themes.json корректен")
+    })
+}
 
 #[derive(Deserialize, Clone)]
 pub struct Rule {
@@ -37,6 +49,11 @@ pub struct WeeklyRules {
     pub ruins_offset: usize,
 }
 
+/// Плашка ветра: цвет стихии, притемнённый под белую подпись.
+pub fn wind_color(wind: Element) -> Color {
+    crate::view::element_color(wind).mix(&Color::BLACK, 0.4)
+}
+
 /// Режим с правилом недели.
 #[derive(Clone, Copy)]
 pub enum Mode {
@@ -57,7 +74,7 @@ impl WeeklyRules {
     pub fn chip(&self, mode: Mode) -> (String, Color) {
         let rule = self.current(mode);
         let color = rule.wind.map_or(Color::srgb(0.3, 0.22, 0.45), |w| {
-            crate::view::element_color(w).darker(0.35)
+            wind_color(w)
         });
         (rule.chip.clone(), color)
     }

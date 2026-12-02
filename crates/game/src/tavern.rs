@@ -655,6 +655,7 @@ fn hire_heroes(
     mut toast: ResMut<Toast>,
     mut dirty: ResMut<TavernDirty>,
     screen: Res<crate::battle_screen::BattleScreen>,
+    mut deeds: MessageWriter<crate::contracts::Deed>,
 ) {
     let count = match hire {
         Hire::Free => {
@@ -682,6 +683,7 @@ fn hire_heroes(
             if hire == Hire::Ten { 10 } else { 1 }
         }
     };
+    deeds.write(crate::contracts::Deed("hire"));
     let mut owned = roster.owned();
     // Кого ещё нет в команде — их может принести найм.
     let mut fresh: Vec<String> = screen

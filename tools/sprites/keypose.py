@@ -16,6 +16,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+from heads import GAPS
+
 FOOT_MARGIN = 24   # ноги — на столько пикселей выше нижнего края холста
 EDGE_FADE = 0.04   # эффекты, упёртые в край рисунка (дым, вихрь), гаснут на этой доле ширины
 
@@ -28,7 +30,29 @@ def load(root, clip):
     raise SystemExit(f"нет картинки {clip} в {root}")
 
 
-def mask_of(img):
+def small_gaps(rgb, outside):
+    """Мелкие просветы: чисто белые пятна заметной площади (блики в волосах меньше)."""
+    pure = (rgb.min(axis=2) >= 248) & (rgb.max(axis=2) - rgb.min(axis=2) < 6)
+    spots = Image.fromarray(pure.astype(np.uint8) * 255, "L").filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(7))
+    left = set(map(tuple, np.argwhere((np.asarray(spots) > 0) & ~outside).tolist()))
+    out = np.zeros(outside.shape, bool)
+    while left:
+        stack = [left.pop()]
+        blob = []
+        while stack:
+            y, x = stack.pop()
+            blob.append((y, x))
+            for n in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if n in left:
+                    left.remove(n)
+                    stack.append(n)
+        if len(blob) >= out.size * 1.6e-4:
+            ys, xs = np.array(blob).T
+            out[ys, xs] = True
+    return out
+
+
+def mask_of(img, gaps=False):
     rgb = np.asarray(img).astype(np.int16)
     whiteish = (rgb.min(axis=2) > 232) & (rgb.max(axis=2) - rgb.min(axis=2) < 14)
     work = Image.fromarray(whiteish.astype(np.uint8) * 255, "L").copy()
@@ -50,6 +74,8 @@ def mask_of(img):
         .filter(ImageFilter.MinFilter(k)).filter(ImageFilter.MaxFilter(k))
     ) > 0
     outside |= islands
+    if gaps:
+        outside |= small_gaps(rgb, outside)
     alpha = Image.fromarray((~outside).astype(np.uint8) * 255, "L")
     # Убрать пыль, смягчить край на пиксель.
     alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
@@ -80,7 +106,7 @@ def main():
             big = img.resize((round(size[0] * k), round(size[1] * k)), Image.Resampling.LANCZOS)
             img = Image.new("RGB", size, (255, 255, 255))
             img.paste(big, ((size[0] - big.width) // 2, size[1] - big.height))
-        alpha = mask_of(img)
+        alpha = mask_of(img, root.name in GAPS)
         a = np.asarray(alpha) > 64
         rows = np.nonzero(a.any(axis=1))[0]
         out.append((clip, img, alpha, rows.max()))

@@ -291,6 +291,7 @@ fn act(
     mut toast: ResMut<Toast>,
     mut dirty: ResMut<ActivitiesDirty>,
     mut sfx: MessageWriter<Sfx>,
+    mut deeds: MessageWriter<crate::contracts::Deed>,
 ) {
     let Some(mission) = data.mission(&id) else {
         return;
@@ -318,6 +319,7 @@ fn act(
             Ok(()) => {
                 toast.show(&format!("Шлюпка ушла: {}", mission.name));
                 sfx.write(Sfx("flip"));
+                deeds.write(crate::contracts::Deed("expedition"));
             }
             Err(reason) => toast.show(&reason),
         }

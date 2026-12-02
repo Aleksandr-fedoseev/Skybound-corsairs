@@ -49,6 +49,7 @@ def outlined(im):
 
 sys.path.insert(0, str(ROOT / "tools" / "sprites"))
 from defringe import choke, defringe, white_holes  # noqa: E402
+from heads import HEAD_X, head_top  # noqa: E402
 
 
 def from_video(clip: str) -> bool:
@@ -205,6 +206,12 @@ data[UNIT] = {
     "body": body,
     "clips": meta,
 }
+if UNIT in HEAD_X:
+    # Голова в кадре стойки (доли ширины и высоты сверху) — для портретов make_ui.py.
+    first = frames[clips[0]][0]
+    x = HEAD_X[UNIT] * first.width
+    y = head_top(np.asarray(first)[..., 3], x)
+    data[UNIT]["head"] = [round((x - left) / crop_w, 3), round((y - top) / crop_h, 3)]
 lines = ["{"] + [f'  "{k}": {json.dumps(v, ensure_ascii=False)}' + ("," if i < len(data) - 1 else "")
                  for i, (k, v) in enumerate(data.items())] + ["}"]
 data_path.write_text("\n".join(lines) + "\n")

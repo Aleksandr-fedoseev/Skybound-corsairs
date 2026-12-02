@@ -280,8 +280,10 @@ fn cabin(
                     move |_: On<PointerClick>,
                           data: Res<CabinData>,
                           mut cabins: ResMut<Cabins>,
+                          mut deeds: MessageWriter<crate::contracts::Deed>,
                           mut sfx: MessageWriter<crate::audio::Sfx>| {
                         if cabins.talk(&a, &data, today()) {
+                            deeds.write(crate::contracts::Deed("talk"));
                             sfx.write(crate::audio::Sfx("coin"));
                         }
                     },

@@ -3,7 +3,7 @@
 //!
 //! Ролик: заготовка art/2d/<боец>/video/ref.png, текст — из tools/sprites/video_prompts.json
 //! (шаблон клипа + общий хвост); ложится в art/2d/<боец>/video/<клип>.mp4, прежний — в <клип>_prev.mp4.
-//! Картинка: 9:16, текст из файла, образцы — файлы; сохраняется полный размер (2K).
+//! Картинка: 9:16 (другой формат — GEMINI_RATIO=1:1), текст из файла, образцы — файлы; сохраняется полный размер (2K).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -84,18 +84,19 @@ fn new_request(b: &mut Bidi, tool: &str, refs: &[PathBuf], text: &str, secs: u64
     // Кнопка формата: до выбора — текст «Aspect ratio», после — подпись «Aspect ratio, 9:16».
     let ratio = "[...document.querySelectorAll('button')].find(e => e.offsetParent && \
                  ((e.getAttribute('aria-label') || '').startsWith('Aspect ratio') || e.innerText.trim().startsWith('Aspect ratio')))";
-    let is_916 = format!("(({ratio})?.getAttribute('aria-label') || '').includes('9:16')");
+    let want = std::env::var("GEMINI_RATIO").unwrap_or("9:16".into());
+    let is_set = format!("(({ratio})?.getAttribute('aria-label') || '').includes('{want}')");
     wait(b, ratio, 15)?;
-    if b.eval(&is_916)? != "true" {
+    if b.eval(&is_set)? != "true" {
         click(b, "text:Aspect ratio")?;
         let item = "[...document.querySelectorAll('input-companion-item, gem-menu-item, [role=menuitem], [role=menuitemradio], [role=option]')]";
         // У картинок пункт «9:16», у видео — «Portrait (9:16)».
-        wait(b, &format!("{item}.some(e => e.offsetParent && e.innerText.includes('9:16'))"), 10)?;
+        wait(b, &format!("{item}.some(e => e.offsetParent && e.innerText.includes('{want}'))"), 10)?;
         settle();
-        click(b, "text:9:16")?;
+        click(b, &format!("text:{want}"))?;
         settle();
-        if b.eval(&is_916)? != "true" {
-            return Err("не переключился формат 9:16".into());
+        if b.eval(&is_set)? != "true" {
+            return Err(format!("не переключился формат {want}"));
         }
     }
 

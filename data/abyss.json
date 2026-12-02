@@ -5,6 +5,8 @@
     "storm_ray"
   ],
   "boss": "storm_leviathan",
+  "deep_boss": "archive_guardian",
+  "deep_boss_times": 1.6,
   "boss_every": 10,
   "base_level": 9,
   "level_per_floor": 0.66,

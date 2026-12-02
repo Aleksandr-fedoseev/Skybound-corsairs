@@ -16,6 +16,8 @@ game-data = { workspace = true }
 bevy = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+# Та же версия, что у Bevy: значок окна ставится только через winit.
+winit = { version = "0.30", default-features = false }
 bevy_brp_extras = { version = "=0.23.0", optional = true }
 
 [features]
