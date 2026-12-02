@@ -48,6 +48,7 @@ mod supplies;
 mod tavern;
 mod tutorial;
 mod view;
+mod weekly;
 
 use bevy::prelude::*;
 use game_data::GameData;
@@ -138,6 +139,7 @@ fn main() {
     .add_plugins(stars::plugin)
     .add_plugins(boss::plugin)
     .add_plugins(tutorial::plugin)
+    .add_plugins(weekly::plugin)
     .add_plugins(style::plugin)
     .add_message::<Shown>()
     .init_resource::<summary::ResultSummary>()

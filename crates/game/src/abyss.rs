@@ -196,6 +196,7 @@ struct View<'w> {
         Res<'w, crate::boss::BossData>,
         Res<'w, crate::boss::WeeklyBoss>,
     ),
+    weekly: Res<'w, crate::weekly::WeeklyRules>,
     scroll: Res<'w, ScrollY>,
     week_events: Res<'w, crate::events::WeekEvents>,
     profile: Res<'w, crate::menu::Profile>,
@@ -607,12 +608,12 @@ fn section_page(root: &mut ChildSpawnerCommands, view: &View, page: Page, floor:
             &screen.data,
             &view.progress,
         ),
-        Page::Abyss => abyss_card(col, &view.assets, fonts, data, floor),
+        Page::Abyss => abyss_card(col, &view.assets, fonts, (data, &view.weekly), floor),
         Page::Ruins => crate::ruins::section(
             col,
             &view.assets,
             fonts,
-            &view.ruins.0,
+            (&view.ruins.0, view.weekly.chip(crate::weekly::Mode::Ruins)),
             &view.ruins.1,
             screen,
             view.progress.cleared,
@@ -649,18 +650,18 @@ fn abyss_card(
     col: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
-    data: &AbyssData,
+    (data, weekly): (&AbyssData, &crate::weekly::WeeklyRules),
     floor: u32,
 ) {
     let ids: Vec<String> = data.enemies(floor).into_iter().map(|(id, _)| id).collect();
-    let mut chips = Vec::new();
+    let mut chips = vec![weekly.chip(crate::weekly::Mode::Abyss)];
     if data.is_boss(floor) {
         chips.push(("БОСС".to_string(), Color::srgb(0.62, 0.2, 0.16)));
     }
     style::banner(col, assets, fonts, "abyss", format!("Этаж {floor}"), &chips);
     tile(col).with_children(|card| {
         crate::map::enemies_row(card, assets, fonts, &ids, None, PARCHMENT);
-        style::reward_row(card, assets, fonts, "за этаж", &floor_items(data, floor));
+        style::reward_row(card, assets, fonts, "", &floor_items(data, floor));
         let mut go = card.spawn((
             Node {
                 height: px(54),
@@ -677,11 +678,14 @@ fn abyss_card(
         go.observe(
             move |_: On<PointerClick>,
                   data: Res<AbyssData>,
+                  weekly: Res<crate::weekly::WeeklyRules>,
                   mut voyage: ResMut<Voyage>,
                   mut requests: MessageWriter<VoyageRequest>| {
+                let mut fight = data.fight(floor);
+                weekly.apply(crate::weekly::Mode::Abyss, &mut fight);
                 *voyage = Voyage {
                     stage: None,
-                    custom: Some(data.fight(floor)),
+                    custom: Some(fight),
                     from: Screen::Activities,
                 };
                 requests.write(VoyageRequest);
