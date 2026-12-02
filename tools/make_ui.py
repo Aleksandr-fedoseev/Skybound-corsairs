@@ -1080,6 +1080,24 @@ def no_icon(size=96):
     return im.resize((size, size), Image.LANCZOS)
 
 
+def tinted_enemies():
+    """Медальоны врагов на рисунке прежних (`tint` в data/animated.json): готовый медальон
+    исходного врага, перекрашенный внутри кольца. `python3 tools/make_ui.py tinted`."""
+    anim = json.load(open("data/animated.json"))
+    for unit, art in anim.items():
+        if "tint" not in art:
+            continue
+        base = Path(art["sheet"]).stem
+        im = Image.open(OUT / f"unit_{base}.png").convert("RGBA")
+        a = np.asarray(im).astype(float)
+        h, w = a.shape[:2]
+        yy, xx = np.mgrid[0:h, 0:w]
+        inner = (np.hypot(xx - w / 2, yy - h / 2) / (w / 2) < 0.86)[:, :, None]
+        a[:, :, :3] = np.where(inner, a[:, :, :3] * np.array(art["tint"])[None, None, :], a[:, :, :3])
+        Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA").save(OUT / f"unit_{unit}.png")
+        print("  ", f"unit_{unit}.png")
+
+
 def symbol_icons():
     """Значки стихий, итогов боя и кают: `python3 tools/make_ui.py symbols`."""
     for element in ELEMENT:
@@ -1197,6 +1215,8 @@ if __name__ == "__main__":
         OUT.mkdir(parents=True, exist_ok=True)
         placeholders()
         passive_icons()
+    elif sys.argv[1:] == ["tinted"]:
+        tinted_enemies()
     elif sys.argv[1:] == ["symbols"]:
         OUT.mkdir(parents=True, exist_ok=True)
         symbol_icons()

@@ -223,6 +223,8 @@ fn show_dialogue(
     let name = match (line.who.as_str(), hero) {
         ("narrator", _) => None,
         ("vale", _) => Some("Адмирал Вейл".to_string()),
+        ("morrigan", _) => Some("Морриган".to_string()),
+        ("severin", _) => Some("Северин".to_string()),
         (_, Some(h)) => Some(h.name.clone()),
         (who, None) => Some(who.to_string()),
     };

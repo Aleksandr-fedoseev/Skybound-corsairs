@@ -674,5 +674,583 @@
       "dodge": 0.15,
       "counter": 0.5
     }
+  },
+  {
+    "id": "clan_raider",
+    "name": "Налётчик клана",
+    "element": "powder",
+    "base_stats": {
+      "max_hp": 420,
+      "atk": 105,
+      "def": 35,
+      "spd": 112
+    },
+    "growth": {
+      "max_hp": 38,
+      "atk": 10,
+      "def": 2,
+      "spd": 0
+    },
+    "basic": {
+      "name": "Абордажная сабля",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.0
+        }
+      ],
+      "aim": "weakest"
+    },
+    "skill": {
+      "name": "Абордажный крюк",
+      "cooldown": 3,
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.2
+        },
+        {
+          "target": "single_enemy",
+          "type": "delay",
+          "fraction": 0.3
+        }
+      ]
+    },
+    "passive": {
+      "name": "Чует добычу",
+      "type": "finisher",
+      "bonus": 0.2,
+      "below": 0.4,
+      "advance": 0.2
+    }
+  },
+  {
+    "id": "clan_gunner",
+    "name": "Пушкарь Морриган",
+    "element": "powder",
+    "base_stats": {
+      "max_hp": 380,
+      "atk": 105,
+      "def": 35,
+      "spd": 100
+    },
+    "growth": {
+      "max_hp": 35,
+      "atk": 10,
+      "def": 2,
+      "spd": 0
+    },
+    "basic": {
+      "name": "Фальконет",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.0
+        }
+      ]
+    },
+    "skill": {
+      "name": "Пороховой залп",
+      "cooldown": 3,
+      "effects": [
+        {
+          "target": "all_enemies",
+          "type": "blast",
+          "multiplier": 0.7,
+          "burning": 1.6
+        },
+        {
+          "target": "all_enemies",
+          "type": "status",
+          "status": "burn",
+          "turns": 2,
+          "power": 0.4
+        }
+      ]
+    }
+  },
+  {
+    "id": "silver_guard",
+    "name": "Гвардеец Северина",
+    "element": "steel",
+    "base_stats": {
+      "max_hp": 480,
+      "atk": 88,
+      "def": 60,
+      "spd": 95
+    },
+    "growth": {
+      "max_hp": 35,
+      "atk": 11,
+      "def": 4,
+      "spd": 0
+    },
+    "role": "boarder",
+    "basic": {
+      "name": "Палаш",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.0
+        }
+      ]
+    },
+    "skill": {
+      "name": "Стальная стена",
+      "cooldown": 3,
+      "effects": [
+        {
+          "target": "all_allies",
+          "type": "status",
+          "status": "fortify",
+          "turns": 2,
+          "power": 0.15
+        },
+        {
+          "target": "myself",
+          "type": "status",
+          "status": "taunt",
+          "turns": 1,
+          "power": 1.0
+        }
+      ]
+    },
+    "passive": {
+      "name": "Шипастые латы",
+      "type": "thorns",
+      "reflect": 0.15
+    }
+  },
+  {
+    "id": "imperial_duelist",
+    "name": "Имперский дуэлянт",
+    "element": "steel",
+    "base_stats": {
+      "max_hp": 500,
+      "atk": 115,
+      "def": 45,
+      "spd": 125
+    },
+    "growth": {
+      "max_hp": 46,
+      "atk": 11,
+      "def": 3,
+      "spd": 0
+    },
+    "basic": {
+      "name": "Рапира",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.0
+        }
+      ],
+      "aim": "support"
+    },
+    "skill": {
+      "name": "Укол в спину",
+      "cooldown": 3,
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.8
+        },
+        {
+          "target": "single_enemy",
+          "type": "status",
+          "status": "sunder",
+          "turns": 2,
+          "power": 0.2
+        }
+      ],
+      "aim": "support"
+    },
+    "passive": {
+      "name": "Парирование",
+      "type": "shadow",
+      "dodge": 0.2,
+      "counter": 0.5
+    }
+  },
+  {
+    "id": "war_automaton",
+    "name": "Абордажный автоматон",
+    "element": "steel",
+    "base_stats": {
+      "max_hp": 650,
+      "atk": 120,
+      "def": 70,
+      "spd": 80
+    },
+    "growth": {
+      "max_hp": 60,
+      "atk": 11,
+      "def": 4,
+      "spd": 0
+    },
+    "role": "boarder",
+    "basic": {
+      "name": "Клешня",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.0
+        }
+      ]
+    },
+    "skill": {
+      "name": "Таранный удар",
+      "cooldown": 3,
+      "effects": [
+        {
+          "target": "all_enemies",
+          "type": "damage",
+          "multiplier": 1.4
+        },
+        {
+          "target": "all_enemies",
+          "type": "delay",
+          "fraction": 0.2
+        }
+      ],
+      "charge": true
+    }
+  },
+  {
+    "id": "severin",
+    "name": "Северин",
+    "element": "steel",
+    "base_stats": {
+      "max_hp": 2600,
+      "atk": 215,
+      "def": 70,
+      "spd": 130
+    },
+    "growth": {
+      "max_hp": 150,
+      "atk": 20,
+      "def": 4,
+      "spd": 0
+    },
+    "basic": {
+      "name": "Белая перчатка",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.2
+        }
+      ],
+      "aim": "strongest"
+    },
+    "skill": {
+      "name": "Клинок «Неумолимого»",
+      "cooldown": 3,
+      "effects": [
+        {
+          "target": "all_enemies",
+          "type": "damage",
+          "multiplier": 2.2
+        },
+        {
+          "target": "all_enemies",
+          "type": "status",
+          "status": "sunder",
+          "turns": 2,
+          "power": 0.25
+        }
+      ],
+      "charge": true
+    },
+    "passive": {
+      "name": "Честный поединок",
+      "type": "shadow",
+      "dodge": 0.2,
+      "counter": 0.6
+    }
+  },
+  {
+    "id": "storm_wisp",
+    "name": "Буревой огонёк",
+    "element": "lightning",
+    "base_stats": {
+      "max_hp": 420,
+      "atk": 130,
+      "def": 35,
+      "spd": 145
+    },
+    "growth": {
+      "max_hp": 32,
+      "atk": 10,
+      "def": 2,
+      "spd": 0
+    },
+    "basic": {
+      "name": "Цепная искра",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "chain",
+          "multiplier": 0.8
+        }
+      ]
+    }
+  },
+  {
+    "id": "thunder_eel",
+    "name": "Громовой угорь",
+    "element": "lightning",
+    "base_stats": {
+      "max_hp": 420,
+      "atk": 112,
+      "def": 32,
+      "spd": 128
+    },
+    "growth": {
+      "max_hp": 36,
+      "atk": 10,
+      "def": 2,
+      "spd": 0
+    },
+    "basic": {
+      "name": "Удар хвостом",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.0
+        }
+      ]
+    },
+    "skill": {
+      "name": "Громовой разряд",
+      "cooldown": 3,
+      "effects": [
+        {
+          "target": "all_enemies",
+          "type": "damage",
+          "multiplier": 0.6
+        },
+        {
+          "target": "all_enemies",
+          "type": "status",
+          "status": "knocked",
+          "turns": 1,
+          "power": 0.25
+        }
+      ]
+    }
+  },
+  {
+    "id": "storm_hound",
+    "name": "Грозовая гончая",
+    "element": "lightning",
+    "base_stats": {
+      "max_hp": 360,
+      "atk": 110,
+      "def": 30,
+      "spd": 135
+    },
+    "growth": {
+      "max_hp": 34,
+      "atk": 10,
+      "def": 2,
+      "spd": 0
+    },
+    "basic": {
+      "name": "Укус",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.0
+        }
+      ],
+      "aim": "weakest"
+    },
+    "skill": {
+      "name": "Прыжок молнии",
+      "cooldown": 2,
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.5
+        }
+      ],
+      "aim": "weakest"
+    },
+    "passive": {
+      "name": "Чует грозу",
+      "type": "finisher",
+      "bonus": 0.2,
+      "below": 0.5,
+      "advance": 0.15
+    }
+  },
+  {
+    "id": "cloud_wraith",
+    "name": "Облачный призрак",
+    "element": "mist",
+    "base_stats": {
+      "max_hp": 440,
+      "atk": 80,
+      "def": 35,
+      "spd": 100
+    },
+    "growth": {
+      "max_hp": 42,
+      "atk": 8,
+      "def": 2,
+      "spd": 0
+    },
+    "role": "medic",
+    "basic": {
+      "name": "Холодное касание",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 0.9
+        },
+        {
+          "target": "single_enemy",
+          "type": "status",
+          "status": "blind",
+          "turns": 1,
+          "power": 0.15
+        }
+      ]
+    },
+    "skill": {
+      "name": "Туманный покров",
+      "cooldown": 3,
+      "effects": [
+        {
+          "target": "all_allies",
+          "type": "heal",
+          "percent": 0.08
+        },
+        {
+          "target": "all_allies",
+          "type": "status",
+          "status": "fortify",
+          "turns": 1,
+          "power": 0.2
+        }
+      ]
+    },
+    "passive": {
+      "name": "Срастается",
+      "type": "hearty",
+      "heal": 0.015
+    }
+  },
+  {
+    "id": "hydra_head",
+    "name": "Голова гидры",
+    "element": "lightning",
+    "base_stats": {
+      "max_hp": 900,
+      "atk": 140,
+      "def": 50,
+      "spd": 120
+    },
+    "growth": {
+      "max_hp": 70,
+      "atk": 10,
+      "def": 3,
+      "spd": 0
+    },
+    "basic": {
+      "name": "Укус",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.0
+        }
+      ]
+    },
+    "skill": {
+      "name": "Ядовитая молния",
+      "cooldown": 2,
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "damage",
+          "multiplier": 1.3
+        },
+        {
+          "target": "single_enemy",
+          "type": "status",
+          "status": "poison",
+          "turns": 2,
+          "power": 0.3
+        }
+      ]
+    },
+    "passive": {
+      "name": "Отрастает",
+      "type": "hearty",
+      "heal": 0.03
+    }
+  },
+  {
+    "id": "storm_hydra",
+    "name": "Штормовая гидра",
+    "element": "lightning",
+    "base_stats": {
+      "max_hp": 3600,
+      "atk": 215,
+      "def": 70,
+      "spd": 150
+    },
+    "growth": {
+      "max_hp": 210,
+      "atk": 17,
+      "def": 4,
+      "spd": 0
+    },
+    "basic": {
+      "name": "Три пасти",
+      "effects": [
+        {
+          "target": "single_enemy",
+          "type": "chain",
+          "multiplier": 1.0
+        }
+      ]
+    },
+    "skill": {
+      "name": "Буря гидры",
+      "cooldown": 3,
+      "effects": [
+        {
+          "target": "all_enemies",
+          "type": "damage",
+          "multiplier": 2.2
+        },
+        {
+          "target": "all_enemies",
+          "type": "delay",
+          "fraction": 0.3
+        }
+      ],
+      "charge": true
+    },
+    "passive": {
+      "name": "Последняя голова",
+      "type": "last_stand",
+      "below": 0.35,
+      "guard": 0.3
+    }
   }
 ]

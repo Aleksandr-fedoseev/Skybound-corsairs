@@ -773,5 +773,482 @@
         "level": 29
       }
     ]
+  },
+  {
+    "id": "4-1",
+    "name": "Гавань кланов",
+    "recommended_level": 30,
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 40}],
+    "enemies": [
+      {
+        "enemy": "clan_raider",
+        "level": 58
+      },
+      {
+        "enemy": "clan_gunner",
+        "level": 58
+      },
+      {
+        "enemy": "clan_raider",
+        "level": 58
+      }
+    ]
+  },
+  {
+    "id": "4-2",
+    "name": "Совет кланов",
+    "recommended_level": 31,
+    "wind": "powder",
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "powder", "n": 2}, {"goal": "turns", "n": 40}],
+    "enemies": [
+      {
+        "enemy": "clan_gunner",
+        "level": 47
+      },
+      {
+        "enemy": "clan_raider",
+        "level": 47
+      },
+      {
+        "enemy": "clan_gunner",
+        "level": 47
+      },
+      {
+        "enemy": "clan_raider",
+        "level": 47
+      }
+    ]
+  },
+  {
+    "id": "4-3",
+    "name": "Белые паруса",
+    "recommended_level": 32,
+    "goals": [{"goal": "win"}, {"goal": "hero", "id": "iva"}, {"goal": "no_losses"}],
+    "enemies": [
+      {
+        "enemy": "silver_guard",
+        "level": 61
+      },
+      {
+        "enemy": "imperial_duelist",
+        "level": 61
+      },
+      {
+        "enemy": "silver_guard",
+        "level": 61
+      }
+    ]
+  },
+  {
+    "id": "4-4",
+    "name": "Пороховые склады",
+    "recommended_level": 33,
+    "wind": "powder",
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "powder", "n": 2}, {"goal": "without", "class": "support"}],
+    "enemies": [
+      {
+        "enemy": "clan_gunner",
+        "level": 53
+      },
+      {
+        "enemy": "clan_gunner",
+        "level": 53
+      },
+      {
+        "enemy": "war_automaton",
+        "level": 53
+      },
+      {
+        "enemy": "clan_raider",
+        "level": 53
+      }
+    ]
+  },
+  {
+    "id": "4-5",
+    "name": "Дуэль на мачте",
+    "recommended_level": 34,
+    "wind": "steel",
+    "goals": [{"goal": "win"}, {"goal": "formation", "front": 1}, {"goal": "turns", "n": 80}],
+    "enemies": [
+      {
+        "enemy": "imperial_duelist",
+        "level": 51
+      },
+      {
+        "enemy": "imperial_duelist",
+        "level": 51
+      },
+      {
+        "enemy": "silver_guard",
+        "level": 51
+      }
+    ]
+  },
+  {
+    "id": "4-6",
+    "name": "Таран у пирса",
+    "recommended_level": 35,
+    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "no_losses"}],
+    "enemies": [
+      {
+        "enemy": "war_automaton",
+        "level": 58
+      },
+      {
+        "enemy": "clan_raider",
+        "level": 58
+      },
+      {
+        "enemy": "war_automaton",
+        "level": 58
+      },
+      {
+        "enemy": "clan_gunner",
+        "level": 58
+      }
+    ]
+  },
+  {
+    "id": "4-7",
+    "name": "Абордаж «Неумолимого»",
+    "recommended_level": 36,
+    "wind": "lightning",
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "lightning", "n": 2}, {"goal": "turns", "n": 75}],
+    "enemies": [
+      {
+        "enemy": "silver_guard",
+        "level": 47
+      },
+      {
+        "enemy": "imperial_gunner",
+        "level": 47
+      },
+      {
+        "enemy": "imperial_duelist",
+        "level": 47
+      },
+      {
+        "enemy": "silver_guard",
+        "level": 47
+      },
+      {
+        "enemy": "clan_raider",
+        "level": 47
+      }
+    ]
+  },
+  {
+    "id": "4-8",
+    "name": "Палуба гвардии",
+    "recommended_level": 37,
+    "wind": "steel",
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "tank"}, {"goal": "no_losses"}],
+    "enemies": [
+      {
+        "enemy": "silver_guard",
+        "level": 56
+      },
+      {
+        "enemy": "war_automaton",
+        "level": 56
+      },
+      {
+        "enemy": "imperial_duelist",
+        "level": 56
+      },
+      {
+        "enemy": "silver_guard",
+        "level": 56
+      }
+    ]
+  },
+  {
+    "id": "4-9",
+    "name": "Перед дуэлью",
+    "recommended_level": 38,
+    "goals": [{"goal": "win"}, {"goal": "formation", "front": 3}, {"goal": "turns", "n": 75}],
+    "enemies": [
+      {
+        "enemy": "imperial_duelist",
+        "level": 42
+      },
+      {
+        "enemy": "clan_gunner",
+        "level": 42
+      },
+      {
+        "enemy": "war_automaton",
+        "level": 42
+      },
+      {
+        "enemy": "imperial_duelist",
+        "level": 42
+      },
+      {
+        "enemy": "clan_raider",
+        "level": 42
+      }
+    ]
+  },
+  {
+    "id": "4-boss",
+    "name": "Северин",
+    "recommended_level": 39,
+    "wind": "steel",
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "hero", "id": "ren"}],
+    "enemies": [
+      {
+        "enemy": "silver_guard",
+        "level": 35
+      },
+      {
+        "enemy": "severin",
+        "level": 35
+      },
+      {
+        "enemy": "imperial_duelist",
+        "level": 35
+      }
+    ]
+  },
+  {
+    "id": "5-1",
+    "name": "Край гнезда",
+    "recommended_level": 40,
+    "wind": "lightning",
+    "goals": [{"goal": "win"}, {"goal": "hero", "id": "sora"}, {"goal": "no_losses"}],
+    "enemies": [
+      {
+        "enemy": "storm_wisp",
+        "level": 76
+      },
+      {
+        "enemy": "storm_wisp",
+        "level": 76
+      },
+      {
+        "enemy": "storm_wisp",
+        "level": 76
+      },
+      {
+        "enemy": "storm_wisp",
+        "level": 76
+      }
+    ]
+  },
+  {
+    "id": "5-2",
+    "name": "Громовые угри",
+    "recommended_level": 41,
+    "wind": "lightning",
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "lightning", "n": 2}, {"goal": "turns", "n": 50}],
+    "enemies": [
+      {
+        "enemy": "thunder_eel",
+        "level": 70
+      },
+      {
+        "enemy": "storm_wisp",
+        "level": 70
+      },
+      {
+        "enemy": "thunder_eel",
+        "level": 70
+      },
+      {
+        "enemy": "storm_wisp",
+        "level": 70
+      }
+    ]
+  },
+  {
+    "id": "5-3",
+    "name": "Гончие бури",
+    "recommended_level": 42,
+    "goals": [{"goal": "win"}, {"goal": "formation", "front": 3}, {"goal": "no_losses"}],
+    "enemies": [
+      {
+        "enemy": "storm_hound",
+        "level": 49
+      },
+      {
+        "enemy": "storm_hound",
+        "level": 49
+      },
+      {
+        "enemy": "storm_hound",
+        "level": 49
+      },
+      {
+        "enemy": "storm_wisp",
+        "level": 49
+      }
+    ]
+  },
+  {
+    "id": "5-4",
+    "name": "Облачные призраки",
+    "recommended_level": 43,
+    "wind": "mist",
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "wind", "n": 2}, {"goal": "turns", "n": 70}],
+    "enemies": [
+      {
+        "enemy": "cloud_wraith",
+        "level": 65
+      },
+      {
+        "enemy": "storm_hound",
+        "level": 65
+      },
+      {
+        "enemy": "cloud_wraith",
+        "level": 65
+      },
+      {
+        "enemy": "thunder_eel",
+        "level": 65
+      }
+    ]
+  },
+  {
+    "id": "5-5",
+    "name": "Шторм в парусах",
+    "recommended_level": 44,
+    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "turns", "n": 65}],
+    "enemies": [
+      {
+        "enemy": "storm_wisp",
+        "level": 57
+      },
+      {
+        "enemy": "thunder_eel",
+        "level": 57
+      },
+      {
+        "enemy": "storm_hound",
+        "level": 57
+      },
+      {
+        "enemy": "storm_wisp",
+        "level": 57
+      },
+      {
+        "enemy": "cloud_wraith",
+        "level": 57
+      }
+    ]
+  },
+  {
+    "id": "5-6",
+    "name": "Голова гидры",
+    "recommended_level": 45,
+    "wind": "lightning",
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "support"}, {"goal": "no_losses"}],
+    "enemies": [
+      {
+        "enemy": "hydra_head",
+        "level": 84
+      },
+      {
+        "enemy": "storm_wisp",
+        "level": 84
+      },
+      {
+        "enemy": "storm_wisp",
+        "level": 84
+      }
+    ]
+  },
+  {
+    "id": "5-7",
+    "name": "Голос Сердца",
+    "recommended_level": 46,
+    "goals": [{"goal": "win"}, {"goal": "hero", "id": "sora"}, {"goal": "formation", "front": 1}],
+    "enemies": [
+      {
+        "enemy": "storm_hound",
+        "level": 62
+      },
+      {
+        "enemy": "cloud_wraith",
+        "level": 62
+      },
+      {
+        "enemy": "thunder_eel",
+        "level": 62
+      },
+      {
+        "enemy": "storm_hound",
+        "level": 62
+      }
+    ]
+  },
+  {
+    "id": "5-8",
+    "name": "Сомнения Северина",
+    "recommended_level": 47,
+    "wind": "steel",
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "tank"}, {"goal": "turns", "n": 65}],
+    "enemies": [
+      {
+        "enemy": "silver_guard",
+        "level": 61
+      },
+      {
+        "enemy": "imperial_duelist",
+        "level": 61
+      },
+      {
+        "enemy": "thunder_eel",
+        "level": 61
+      },
+      {
+        "enemy": "storm_hound",
+        "level": 61
+      }
+    ]
+  },
+  {
+    "id": "5-9",
+    "name": "Глаз бури",
+    "recommended_level": 48,
+    "wind": "lightning",
+    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "no_losses"}],
+    "enemies": [
+      {
+        "enemy": "hydra_head",
+        "level": 70
+      },
+      {
+        "enemy": "cloud_wraith",
+        "level": 70
+      },
+      {
+        "enemy": "hydra_head",
+        "level": 70
+      }
+    ]
+  },
+  {
+    "id": "5-boss",
+    "name": "Штормовая гидра",
+    "recommended_level": 49,
+    "wind": "lightning",
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 90}],
+    "enemies": [
+      {
+        "enemy": "hydra_head",
+        "level": 35
+      },
+      {
+        "enemy": "storm_hydra",
+        "level": 35
+      },
+      {
+        "enemy": "hydra_head",
+        "level": 35
+      }
+    ]
   }
 ]

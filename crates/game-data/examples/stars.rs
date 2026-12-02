@@ -1,6 +1,6 @@
 //! Звёзды этапов: сколько длится победа и как часто без павших.
 //!
-//! Запуск: `cargo run -p game-data --example stars --release -- [число боёв] [прибавка уровня]`
+//! Запуск: `cargo run -p game-data --example stars --release -- [число боёв] [прибавка уровня] [префикс этапов]`
 //! Стартовый отряд на рекомендуемом уровне этапа (+ прибавка), автобой. Для каждого этапа:
 //! доля побед, медиана и 75-й процентиль хода победы (число в кристалле боя) и доля побед без
 //! павших. Цель «до хода N» (`goals` в `data/stages.json`) — по медиане: на рекомендуемом уровне третья звезда
@@ -27,7 +27,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let data = GameData::load_dir(&dir)?;
     println!("этап          побед  медиана  75%  без павших  до хода");
-    for stage in &data.stages {
+    let only = std::env::args().nth(3).unwrap_or_default();
+    for stage in data
+        .stages
+        .iter()
+        .filter(|s| s.id.starts_with(only.as_str()))
+    {
         let level = stage.recommended_level + plus;
         let team: Vec<UnitDef> = TEAM
             .iter()

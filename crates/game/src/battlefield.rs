@@ -180,6 +180,9 @@ pub struct AnimatedArt {
     #[serde(default)]
     pub faces_left: Vec<String>,
     pub clips: HashMap<String, SheetClip>,
+    /// Оттенок поверх листа (новые враги на рисунке прежних, пока нет своего арта).
+    #[serde(default)]
+    pub tint: Option<[f32; 3]>,
 }
 
 /// Толчок рига назад в начале нарисованного поражения (с).
@@ -768,7 +771,8 @@ fn spawn_model(
             uv_transform: first.map_or(Affine2::IDENTITY, |c| art.uv(c, 0)),
             ..default()
         });
-        parts.push((material.clone(), Color::WHITE, true));
+        let base = art.tint.map_or(Color::WHITE, |t| Color::srgb(t[0], t[1], t[2]));
+        parts.push((material.clone(), base, true));
         flipbook = Some(Flipbook {
             material: material.clone(),
             art: art.clone(),
