@@ -71,6 +71,17 @@ pub struct Seam {
     pub image: String,
     pub gap: f32,
     pub overlap: f32,
+    /// Какой край перехода резче — его прикрывает полоса облаков (выбирает map_seams.py).
+    pub clouds: SeamEdge,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub enum SeamEdge {
+    /// У низа верхней главы.
+    Upper,
+    /// У верха нижней главы.
+    Lower,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -405,17 +416,22 @@ fn spawn_map(
                         },
                     ));
                 }
-                // Стыки глав — под полосами облаков: с переходом — по краям перехода, без него —
-                // одна полоса на самом стыке.
+                // На каждом стыке глав — одна полоса облаков: у перехода на его более резком
+                // крае, без перехода — на самом стыке.
                 for below in 0..map.chapters.len().saturating_sub(1) {
                     let upper = &map.chapters[below + 1];
                     let upper_bottom = tops[below + 1] + upper.height;
                     let lower_theme = map.chapters[below].theme;
-                    if below < map.seams.len() {
-                        map_sky::spawn_seam_clouds(canvas, assets, tops[below], lower_theme);
-                        map_sky::spawn_seam_clouds(canvas, assets, upper_bottom, upper.theme);
-                    } else {
-                        map_sky::spawn_seam_clouds(canvas, assets, upper_bottom, lower_theme);
+                    match map.seams.get(below).map(|seam| seam.clouds) {
+                        Some(SeamEdge::Upper) => {
+                            map_sky::spawn_seam_clouds(canvas, assets, upper_bottom, upper.theme)
+                        }
+                        Some(SeamEdge::Lower) => {
+                            map_sky::spawn_seam_clouds(canvas, assets, tops[below], lower_theme)
+                        }
+                        None => {
+                            map_sky::spawn_seam_clouds(canvas, assets, upper_bottom, lower_theme)
+                        }
                     }
                 }
                 for (c, page) in map.chapters.iter().enumerate() {
