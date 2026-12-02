@@ -118,7 +118,7 @@
   ],
   "seams": [
     { "image": "map/seam_12.png", "gap": 320, "overlap": 80, "clouds": "lower" },
-    { "image": "map/seam_23.png", "gap": 320, "overlap": 80, "clouds": "upper" },
+    { "image": "map/seam_23.png", "gap": 320, "overlap": 80, "clouds": "lower" },
     { "image": "map/seam_34.png", "gap": 320, "overlap": 80, "clouds": "upper" },
     { "image": "map/seam_45.png", "gap": 320, "overlap": 80, "clouds": "upper" },
     { "image": "map/seam_56.png", "gap": 320, "overlap": 80, "clouds": "upper" }
