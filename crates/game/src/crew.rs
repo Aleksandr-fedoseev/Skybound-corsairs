@@ -689,6 +689,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<CrewDirty>()
         .init_resource::<Formation>()
         .init_resource::<Archive>()
+        .init_resource::<LevelHold>()
         .init_resource::<Dragging>()
         .init_resource::<CrewTab>()
         .init_resource::<ClassFilter>()
@@ -709,6 +710,7 @@ pub fn plugin(app: &mut App) {
                 formation_wheel,
                 remember_formation_scroll,
                 remember_archive_scroll,
+                hold_level_up,
             )
                 .run_if(in_state(Screen::Crew)),
         );
@@ -2735,6 +2737,9 @@ fn level_button(
     });
     pressable(&mut button);
     button.observe(level_up);
+    button.observe(|_: On<PointerPress>, mut hold: ResMut<LevelHold>| {
+        hold.0 = Some(HOLD_DELAY);
+    });
 }
 
 /// Поднять уровень героя в карточке, если хватает журналов и серебра.
@@ -2745,41 +2750,79 @@ fn level_up(
     selected: Res<Selected>,
     mut roster: ResMut<Roster>,
     mut profile: ResMut<Profile>,
-    mut toast: ResMut<Toast>,
     mut dirty: ResMut<CrewDirty>,
-    screen: Res<BattleScreen>,
     mut sfx: MessageWriter<Sfx>,
     mut deeds: MessageWriter<Deed>,
 ) {
-    let Some(id) = selected.0.clone() else {
-        return;
-    };
-    let level = roster.level(&id);
-    if level >= crew.level_cap(roster.stars(&id)) {
-        toast.show("Потолок уровня — дальше растить звёздами");
-        return;
+    if let Some(id) = selected.0.clone()
+        && raise_level(&crew, &id, &mut roster, &mut profile)
+    {
+        sfx.write(Sfx("levelup"));
+        deeds.write(Deed("levelup"));
+        dirty.0 = true;
+    }
+}
+
+/// Поднять уровень героя, если не потолок и хватает журналов и серебра. Чего не хватает — видно
+/// на кнопке красным, поэтому без подписей.
+fn raise_level(crew: &CrewData, id: &str, roster: &mut Roster, profile: &mut Profile) -> bool {
+    let level = roster.level(id);
+    if level >= crew.level_cap(roster.stars(id)) {
+        return false;
     }
     let cost = crew.level_cost(level);
     if profile.journals < cost.journals || profile.silver < cost.silver {
-        toast.show(&format!(
-            "Не хватает: нужно {} журналов и {} серебра — добудьте в боях",
-            cost.journals, cost.silver
-        ));
-        return;
+        return false;
     }
     profile.journals -= cost.journals;
     profile.silver -= cost.silver;
-    if let Some(hero) = roster.heroes.get_mut(&id) {
+    if let Some(hero) = roster.heroes.get_mut(id) {
         hero.level += 1;
     }
-    let name = screen
-        .data
-        .hero(&id)
-        .map_or(id.as_str(), |h| h.name.as_str());
-    toast.show(&format!("{name}: уровень {}", level + 1));
-    sfx.write(Sfx("levelup"));
-    deeds.write(Deed("levelup"));
-    dirty.0 = true;
+    true
+}
+
+/// Кнопку уровня держат — уровни идут подряд (после короткой паузы), пока хватает журналов.
+#[derive(Resource, Default)]
+struct LevelHold(Option<f32>);
+
+/// Пауза перед повтором и шаг повтора, с.
+const HOLD_DELAY: f32 = 0.45;
+const HOLD_STEP: f32 = 0.12;
+
+#[allow(clippy::too_many_arguments)]
+fn hold_level_up(
+    time: Res<Time>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    touches: Res<Touches>,
+    mut hold: ResMut<LevelHold>,
+    crew: Res<CrewData>,
+    selected: Res<Selected>,
+    mut roster: ResMut<Roster>,
+    mut profile: ResMut<Profile>,
+    mut dirty: ResMut<CrewDirty>,
+    mut sfx: MessageWriter<Sfx>,
+) {
+    let Some(left) = hold.0.as_mut() else {
+        return;
+    };
+    // Отпустили где угодно — повтор кончился.
+    if !mouse.pressed(MouseButton::Left) && touches.iter().next().is_none() {
+        hold.0 = None;
+        return;
+    }
+    *left -= time.delta_secs();
+    if *left > 0.0 {
+        return;
+    }
+    *left = HOLD_STEP;
+    match selected.0.clone() {
+        Some(id) if raise_level(&crew, &id, &mut roster, &mut profile) => {
+            sfx.write(Sfx("levelup"));
+            dirty.0 = true;
+        }
+        _ => hold.0 = None,
+    }
 }
 
 /// Три умения героя: уровень, потолок от звёзд, цена следующего уровня; тап — повысить.

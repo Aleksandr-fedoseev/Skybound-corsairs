@@ -863,7 +863,15 @@ fn refresh_card(
             chips(b, |row| {
                 let mut goals = row.spawn(Node::default());
                 goals.with_children(|g| {
-                    crate::stars::goal_row(g, &assets, &fonts, &def.goals, (have, 0), Some(&squad));
+                    crate::stars::goal_row(
+                        g,
+                        &assets,
+                        &fonts,
+                        &def.goals,
+                        (have, 0),
+                        Some(&squad),
+                        46.0,
+                    );
                 });
                 pressable(&mut goals);
                 goals.observe(

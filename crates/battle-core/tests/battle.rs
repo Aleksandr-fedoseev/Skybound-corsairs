@@ -902,3 +902,55 @@ fn turn_limit_ends_the_battle() {
     assert_eq!(battle.outcome(), Some(Outcome::Defeat));
     assert!(battle.turn() <= 11, "ход {}", battle.turn());
 }
+
+#[test]
+fn drain_heals_and_strip_removes_shields() {
+    let mut vamp = unit("vamp", Element::Steel, 1000, 100, 1000);
+    vamp.basic = ability(
+        "Кистень",
+        vec![
+            (Target::SingleEnemy, Effect::Strip),
+            (
+                Target::SingleEnemy,
+                Effect::Drain {
+                    multiplier: 1.0,
+                    share: 0.5,
+                },
+            ),
+        ],
+    );
+    // Быстрый враг ходит первым: вешает себе щит и провокацию.
+    let mut guard = unit("guard", Element::Wind, 1_000_000, 1, 3000);
+    guard.basic = ability(
+        "Строй",
+        vec![
+            (Target::Myself, Effect::Shield { percent: 0.001 }),
+            (
+                Target::Myself,
+                Effect::Status {
+                    status: StatusKind::Taunt,
+                    turns: 2,
+                    power: 1.0,
+                },
+            ),
+        ],
+    );
+    let mut battle = Battle::new(vec![vamp], vec![guard], SHIP, 1);
+    battle.set_hp(UnitId(0), 500);
+    while battle.current() != Some(UnitId(0)) {
+        battle.auto_step();
+    }
+    assert!(battle.unit(UnitId(1)).shield > 0, "щит висит до удара");
+    assert!(battle.unit(UnitId(1)).status(StatusKind::Taunt).is_some());
+    let events = battle.act(Action::basic(None)).unwrap();
+    assert!(battle.unit(UnitId(0)).hp > 500, "вампиризм лечит");
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Healed { source, target, .. } if *source == UnitId(0) && *target == UnitId(0)))
+    );
+    // Щит и провокация на враге снимаются.
+    let enemy = battle.unit(UnitId(1));
+    assert_eq!(enemy.shield, 0);
+    assert!(enemy.status(StatusKind::Taunt).is_none());
+}

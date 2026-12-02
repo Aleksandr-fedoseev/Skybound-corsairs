@@ -236,10 +236,11 @@ pub fn goal_row(
     goals: &[Goal],
     (have, fresh): (u8, u8),
     fit: Option<&Squad>,
+    size: f32,
 ) {
     parent
         .spawn(Node {
-            column_gap: px(14),
+            column_gap: px(size * 0.3),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
             ..default()
@@ -262,8 +263,8 @@ pub fn goal_row(
                     Pickable::IGNORE,
                 ))
                 .with_children(|cell| {
-                    goal_icon(cell, assets, fonts, goal, 46.0, true);
-                    let size = if fresh & (1 << i) != 0 { 24.0 } else { 18.0 };
+                    goal_icon(cell, assets, fonts, goal, size, true);
+                    let size = size * if fresh & (1 << i) != 0 { 0.52 } else { 0.4 };
                     cell.spawn((
                         Node {
                             position_type: PositionType::Absolute,

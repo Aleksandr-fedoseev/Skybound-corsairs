@@ -329,6 +329,7 @@ struct MenuView<'w> {
     profile: Res<'w, Profile>,
     progress: Res<'w, Progress>,
     screen: Res<'w, BattleScreen>,
+    roster: Res<'w, crate::crew::Roster>,
     ship_data: Res<'w, ShipData>,
     ship: Res<'w, Ship>,
     open: Res<'w, OpenCompartment>,
@@ -497,7 +498,9 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 crate::storage::button(r, assets, fonts, profile.chests.values().sum());
             });
             slide(root, Vec2::new(0.0, 200.0), false, |r| {
-                voyage(r, fonts, next, done)
+                let squad = crate::stars::Squad::new(&screen.data, &view.roster.team, view.roster.front);
+                let have = progress.stars.get(&next.id).copied().unwrap_or(0);
+                voyage(r, (assets, fonts), next, done, (have, &squad))
             });
             // Улучшения отсеков — только на осмотре: выезжают снизу на место «В поход».
             slide(root, Vec2::new(0.0, 200.0), true, |r| {
@@ -1814,7 +1817,14 @@ fn shipyard_tile(
 #[derive(Resource, Default)]
 pub(crate) struct TilePage(pub usize);
 
-fn voyage(root: &mut ChildSpawnerCommands, fonts: &Fonts, next: &game_data::StageDef, done: bool) {
+/// «В поход»: следующий этап, его цели звёзд (тап — окно целей) и кнопка боя.
+fn voyage(
+    root: &mut ChildSpawnerCommands,
+    (assets, fonts): (&AssetServer, &Fonts),
+    next: &game_data::StageDef,
+    done: bool,
+    (have, squad): (u8, &crate::stars::Squad),
+) {
     root.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -1846,16 +1856,49 @@ fn voyage(root: &mut ChildSpawnerCommands, fonts: &Fonts, next: &game_data::Stag
                     };
                     crate::style::pill(row, fonts, stage, Color::srgb(0.24, 0.2, 0.3));
                 });
-                info.spawn(crate::style::heading(
-                    fonts,
-                    next.name.clone(),
-                    23.0,
-                    Color::srgb(1.0, 0.93, 0.78),
+                info.spawn((
+                    crate::style::heading(
+                        fonts,
+                        next.name.clone(),
+                        18.0,
+                        Color::srgb(1.0, 0.93, 0.78),
+                    ),
+                    TextLayout::no_wrap(),
                 ));
             });
+        // Цели звёзд — видно ещё до боя, как на карточке этапа.
+        let mut goals = panel.spawn(Node::default());
+        goals.with_children(|g| {
+            crate::stars::goal_row(g, assets, fonts, &next.goals, (have, 0), Some(squad), 34.0);
+        });
+        let id = next.id.clone();
+        pressable(&mut goals);
+        goals.observe(
+            move |_: On<PointerClick>,
+                  mut commands: Commands,
+                  screen: Res<BattleScreen>,
+                  roster: Res<crate::crew::Roster>,
+                  progress: Res<Progress>,
+                  look: (Res<AssetServer>, Res<Fonts>)| {
+                let Some(def) = screen.data.stages.iter().find(|s| s.id == id) else {
+                    return;
+                };
+                let squad = crate::stars::Squad::new(&screen.data, &roster.team, roster.front);
+                crate::stars::open_goals(
+                    &mut commands,
+                    &look.0,
+                    &look.1,
+                    &screen.data,
+                    &def.goals,
+                    progress.stars.get(&def.id).copied().unwrap_or(0),
+                    &squad,
+                    Screen::Menu,
+                );
+            },
+        );
         let mut go = panel.spawn((
             Node {
-                width: px(140),
+                width: px(120),
                 height: px(56),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,

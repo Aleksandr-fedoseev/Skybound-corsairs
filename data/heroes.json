@@ -106,8 +106,8 @@
       "name": "Туманная завеса",
       "cooldown": 3,
       "effects": [
-        { "target": "all_enemies", "type": "status", "status": "blind", "turns": 2, "power": 0.2 },
-        { "target": "all_allies", "type": "advance", "fraction": 0.2 }
+        { "target": "all_enemies", "type": "status", "status": "blind", "turns": 2, "power": 0.15 },
+        { "target": "all_allies", "type": "advance", "fraction": 0.15 }
       ]
     },
     "ultimate": {
@@ -139,14 +139,14 @@
       "name": "Перевязка",
       "cooldown": 2,
       "effects": [
-        { "target": "single_ally", "type": "mend", "percent": 0.08 },
+        { "target": "single_ally", "type": "mend", "percent": 0.07 },
         { "target": "single_ally", "type": "cleanse" }
       ]
     },
     "ultimate": {
       "name": "Целебный бриз",
       "effects": [
-        { "target": "all_allies", "type": "heal", "percent": 0.15 },
+        { "target": "all_allies", "type": "heal", "percent": 0.13 },
         { "target": "all_allies", "type": "status", "status": "regen", "turns": 2, "power": 0.03 }
       ]
     }
@@ -158,7 +158,7 @@
     "role": "boarder",
     "class": "tank",
     "element": "steel",
-    "base_stats": { "max_hp": 1500, "atk": 65, "def": 90, "spd": 92 },
+    "base_stats": { "max_hp": 1420, "atk": 65, "def": 84, "spd": 92 },
     "growth": { "max_hp": 90, "atk": 3, "def": 5, "spd": 0 },
     "passive": { "name": "Хороший обед", "type": "hearty", "heal": 0.02 },
     "basic": {
@@ -189,7 +189,7 @@
     "role": "duelist",
     "class": "damage",
     "element": "mist",
-    "base_stats": { "max_hp": 960, "atk": 82, "def": 42, "spd": 122 },
+    "base_stats": { "max_hp": 960, "atk": 92, "def": 42, "spd": 122 },
     "growth": { "max_hp": 50, "atk": 4, "def": 3, "spd": 0 },
     "passive": { "name": "Тень", "type": "shadow", "dodge": 0.3, "counter": 0.6 },
     "basic": {
@@ -336,7 +336,7 @@
     "role": "gunner",
     "class": "damage",
     "element": "wind",
-    "base_stats": { "max_hp": 1000, "atk": 98, "def": 45, "spd": 112 },
+    "base_stats": { "max_hp": 1100, "atk": 116, "def": 45, "spd": 112 },
     "growth": { "max_hp": 50, "atk": 5, "def": 3, "spd": 0 },
     "passive": { "name": "Охотница за щитами", "type": "breaker", "bonus": 0.35 },
     "basic": {
@@ -347,14 +347,14 @@
       "name": "Сорвать щиты",
       "cooldown": 3,
       "effects": [
-        { "target": "single_enemy", "type": "damage", "multiplier": 1.3 },
+        { "target": "single_enemy", "type": "damage", "multiplier": 2.0 },
         { "target": "single_enemy", "type": "strip" }
       ]
     },
     "ultimate": {
       "name": "Гарпунный шквал",
       "effects": [
-        { "target": "all_enemies", "type": "damage", "multiplier": 1.2 },
+        { "target": "all_enemies", "type": "damage", "multiplier": 1.9 },
         { "target": "all_enemies", "type": "strip" }
       ]
     }
@@ -366,12 +366,12 @@
     "role": "boarder",
     "class": "tank",
     "element": "lightning",
-    "base_stats": { "max_hp": 1400, "atk": 76, "def": 68, "spd": 96 },
+    "base_stats": { "max_hp": 1400, "atk": 82, "def": 68, "spd": 96 },
     "growth": { "max_hp": 78, "atk": 3, "def": 4, "spd": 0 },
     "passive": { "name": "Последний рубеж", "type": "last_stand", "below": 0.35, "guard": 0.3 },
     "basic": {
       "name": "Цепной кистень",
-      "effects": [{ "target": "single_enemy", "type": "drain", "multiplier": 1.0, "share": 0.3 }]
+      "effects": [{ "target": "single_enemy", "type": "drain", "multiplier": 1.0, "share": 0.4 }]
     },
     "skill": {
       "name": "Вытянуть силы",
@@ -384,7 +384,7 @@
     },
     "ultimate": {
       "name": "Грозовая жатва",
-      "effects": [{ "target": "all_enemies", "type": "drain", "multiplier": 0.9, "share": 0.4 }]
+      "effects": [{ "target": "all_enemies", "type": "drain", "multiplier": 1.1, "share": 0.4 }]
     }
   }
 ]

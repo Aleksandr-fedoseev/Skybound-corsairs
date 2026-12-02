@@ -1194,7 +1194,7 @@ pub fn draw_summary(
         commands.entity(entity).with_children(|col| {
             // Звёзды этапа: три цели, взятые сейчас впервые — крупнее.
             if let Some((have, fresh, goals)) = &sum.stars {
-                crate::stars::goal_row(col, &assets, &fonts, goals, (*have, *fresh), None);
+                crate::stars::goal_row(col, &assets, &fonts, goals, (*have, *fresh), None, 46.0);
             }
             if !sum.gains.is_empty() {
                 col.spawn(Node {
