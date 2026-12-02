@@ -45,8 +45,7 @@
       "name": "Стена ветра",
       "cooldown": 3,
       "effects": [
-        { "target": "all_allies", "type": "status", "status": "fortify", "turns": 2, "power": 0.25 },
-        { "target": "all_enemies", "type": "delay", "fraction": 0.15 }
+        { "target": "all_allies", "type": "status", "status": "fortify", "turns": 2, "power": 0.3 }
       ]
     },
     "ultimate": {
@@ -106,8 +105,7 @@
       "name": "Туманная завеса",
       "cooldown": 3,
       "effects": [
-        { "target": "all_enemies", "type": "status", "status": "blind", "turns": 2, "power": 0.15 },
-        { "target": "all_allies", "type": "advance", "fraction": 0.15 }
+        { "target": "all_enemies", "type": "status", "status": "blind", "turns": 2, "power": 0.2 }
       ]
     },
     "ultimate": {
@@ -352,10 +350,10 @@
       ]
     },
     "ultimate": {
-      "name": "Гарпунный шквал",
+      "name": "Пробоина в борту",
       "effects": [
-        { "target": "all_enemies", "type": "damage", "multiplier": 1.9 },
-        { "target": "all_enemies", "type": "strip" }
+        { "target": "all_enemies", "type": "damage", "multiplier": 1.5 },
+        { "target": "all_enemies", "type": "status", "status": "knocked", "turns": 1, "power": 0.3 }
       ]
     }
   },
@@ -371,20 +369,23 @@
     "passive": { "name": "Последний рубеж", "type": "last_stand", "below": 0.35, "guard": 0.3 },
     "basic": {
       "name": "Цепной кистень",
-      "effects": [{ "target": "single_enemy", "type": "drain", "multiplier": 1.0, "share": 0.4 }]
+      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
     },
     "skill": {
       "name": "Вытянуть силы",
       "cooldown": 3,
       "aim": "strongest",
       "effects": [
-        { "target": "single_enemy", "type": "drain", "multiplier": 1.4, "share": 0.5 },
-        { "target": "single_enemy", "type": "delay", "fraction": 0.2 }
+        { "target": "single_enemy", "type": "drain", "multiplier": 1.6, "share": 0.6 }
       ]
     },
     "ultimate": {
-      "name": "Грозовая жатва",
-      "effects": [{ "target": "all_enemies", "type": "drain", "multiplier": 1.1, "share": 0.4 }]
+      "name": "Грозовые оковы",
+      "effects": [
+        { "target": "all_enemies", "type": "damage", "multiplier": 1.0 },
+        { "target": "all_enemies", "type": "status", "status": "mark", "turns": 2, "power": 0.3 },
+        { "target": "all_enemies", "type": "delay", "fraction": 0.2 }
+      ]
     }
   }
 ]

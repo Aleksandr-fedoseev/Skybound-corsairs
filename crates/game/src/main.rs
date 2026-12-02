@@ -46,6 +46,7 @@ mod style;
 mod summary;
 mod supplies;
 mod tavern;
+mod tutorial;
 mod view;
 
 use bevy::prelude::*;
@@ -136,6 +137,7 @@ fn main() {
     .add_plugins(cabin_screen::plugin)
     .add_plugins(stars::plugin)
     .add_plugins(boss::plugin)
+    .add_plugins(tutorial::plugin)
     .add_plugins(style::plugin)
     .add_message::<Shown>()
     .init_resource::<summary::ResultSummary>()

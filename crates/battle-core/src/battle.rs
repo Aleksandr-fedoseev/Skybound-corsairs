@@ -273,6 +273,14 @@ impl Battle {
         unit.hp = hp.clamp(1, unit.def.stats.max_hp);
     }
 
+    /// Ульта бойца заряжена сразу (обучение в первом бою).
+    pub fn fill_energy(&mut self, id: UnitId) {
+        let unit = &mut self.units[id.0];
+        if unit.def.ultimate.is_some() {
+            unit.energy = ENERGY_MAX;
+        }
+    }
+
     /// Особое правило боя: залп корабля заряжен с первого хода.
     pub fn charge_broadside(&mut self) {
         self.broadside = BROADSIDE_MAX;

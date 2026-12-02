@@ -82,8 +82,8 @@ HEROES = {
                       "rope uncoiling, a puff of air at the muzzle.",
             "skill": "Yanking the harpoon rope back with both hands, leaning back, as if tearing "
                      "a shield off an enemy on the right; metal shards flying.",
-            "ult": "Leaping in a spinning jump, firing a fan of glowing green harpoons to the "
-                   "right, swirling wind around her.",
+            "ult": "Firing a huge glowing harpoon that punches a hole in an enemy ship hull to "
+                   "the right, wind blast behind her, planks flying.",
             "hit": "Knocked back by a hit, one arm thrown up, wincing.",
             "death": "Defeated: sitting on the floor, harpoon gun dropped beside her, head low.",
             "victory": "Spinning the harpoon gun and resting it on her shoulders behind her neck, "
@@ -109,8 +109,8 @@ HEROES = {
                       "chain stretched, blue sparks trailing.",
             "skill": "Pulling glowing violet energy out of an enemy on the right with his open "
                      "palm, the energy streaming into his chest, flail held back.",
-            "ult": "Spinning the flail in a huge circle above his head, a ring of lightning "
-                   "around him, violet energy streams flowing into him from all sides.",
+            "ult": "Throwing his chain forward to the right, it splits into crackling lightning "
+                   "shackles that bind several enemies, glowing target marks above them.",
             "hit": "Taking a hit with gritted teeth, barely moving, one shoulder pushed back.",
             "death": "Defeated: kneeling, one hand on the ground, flail lying beside him.",
             "victory": "Standing tall, flail resting on his shoulder, a rare faint smile.",

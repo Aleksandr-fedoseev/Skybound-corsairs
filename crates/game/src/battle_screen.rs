@@ -212,6 +212,8 @@ pub struct BattleScreen {
     pub loading: bool,
     /// АВТО: ульты нажимаются сами. Без него ульты — только по тапу игрока.
     pub auto: bool,
+    /// Первый бой игры: автобой выключен, готовую ульту подсвечивает подсказка (`tutorial.rs`).
+    pub tutorial: bool,
     /// Экран надо собрать заново (новый бой с другим составом).
     pub rebuild: bool,
     /// Темп умения, которое сейчас показывается (свой эффект — свои паузы между попаданиями).
@@ -270,6 +272,7 @@ impl BattleScreen {
             paused: false,
             loading: false,
             auto: true,
+            tutorial: false,
             rebuild: true,
             spell: None,
             notice: None,
@@ -319,6 +322,10 @@ impl BattleScreen {
             self.broadside_power,
             self.seed,
         );
+        // Обучение: у первого героя ульта готова сразу — подсказка зовёт нажать.
+        if self.tutorial && !self.team.is_empty() {
+            self.battle.fill_energy(UnitId(0));
+        }
         self.reset_view();
     }
 
@@ -600,6 +607,16 @@ pub fn enter(
     screen.broadside_power = (ship.broadside(&ship_data) as f32 * bonus.broadside).round() as u32;
     let next = progress.next_stage(screen.data.stages.len());
     screen.stage = voyage.stage.unwrap_or(next);
+    // Самый первый бой — без автобоя: игрок сам жмёт ульты (подсказка — `tutorial.rs`). Дальше
+    // автобой снова включён, его можно выключить кнопкой.
+    let first = progress.cleared == 0 && screen.stage == 0 && screen.custom.is_none();
+    if first {
+        screen.auto = false;
+        screen.tutorial = true;
+    } else if screen.tutorial {
+        screen.auto = true;
+        screen.tutorial = false;
+    }
     // Кадры боя нужного этапа: `SKYBOUND_STAGE=1-7 SKYBOUND_SCREEN=battle …`.
     if let Ok(id) = std::env::var("SKYBOUND_STAGE")
         && let Some(i) = screen.data.stages.iter().position(|s| s.id == id)

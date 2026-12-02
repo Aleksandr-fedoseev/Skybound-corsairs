@@ -99,10 +99,10 @@
 | skill_yuna_2.png | powder orange | a marching banner with drums and charging silhouettes behind |
 | skill_zara_0.png | wind green | a barbed harpoon flying with its rope uncoiling |
 | skill_zara_1.png | wind green | a harpoon ripping a glowing shield into shards |
-| skill_zara_2.png | wind green | a fan of glowing green harpoons in a whirlwind |
-| skill_taras_0.png | lightning violet | an electrified spiked flail swinging, energy wisp flowing back |
+| skill_zara_2.png | wind green | a harpoon punching a big hole in a wooden ship hull, planks and splinters flying, enemies staggering |
+| skill_taras_0.png | lightning violet | an electrified spiked flail swinging in an arc |
 | skill_taras_1.png | violet | an open palm pulling glowing energy out of a dark silhouette |
-| skill_taras_2.png | lightning violet | a ring of lightning around a spinning flail, energy streams converging |
+| skill_taras_2.png | lightning violet | glowing lightning shackles and chains closing around several dark silhouettes, target marks above them |
 | passive_*.png | цвет стихии героя | символ пассивки: Дрейк — шипованный щит; Ива — щит с искрами; Вик — кинжал и капля яда; Юна — барабан с нотами; Зара — расколотый щит и гарпун; Тарас — щит-сердце с молнией |
 
 ## 4. Карточки Активностей (крупные, ~220×240, без фона)
@@ -132,3 +132,47 @@
 | map chapter 4 | A chain of floating ice islands in a frozen upper sky, crystal spires, aurora — map view from above with small islands for stage markers |
 | map chapter 5 | The imperial capital fleet anchored around a giant floating fortress city, searchlights through clouds |
 | battle background | Two airship decks side by side from a low side view: ours on the left, the enemy's on the right, clouds below |
+
+## 6. Арты героев (полный рост, для карточки и сплэша)
+
+Для веб-версии Gemini: прикрепить картинкой лист с готовыми героями (стойки Рэна, Каи и Мэй из
+`crates/game/assets/units/`) и вставить промпт целиком. Для конвейера анимаций — тот же текст
+уже лежит в `tools/sprites/gemini_hero.py` (`python3 tools/sprites/gemini_hero.py <id> design`).
+
+Общий блок:
+
+> The attached sheet shows fighters from my mobile anime sky-pirate gacha game. Match their
+> painted art style exactly: clean anime line art, soft cel shading with painterly texture, the
+> same proportions, rendering quality and level of detail. Draw ONE character only, full body
+> from head to boots, nothing cropped, standing on an invisible floor, facing three-quarters to
+> the right of the viewer. Plain pure white background, no floor, no shadow, no text, no frame,
+> no other characters.
+
+Сплэш для витрины найма (по желанию, второй запрос с готовым дизайном героя): *Same character
+as the attached design, dynamic key-art pose for a gacha summon screen, wind and light effects in
+the element color, dramatic low camera angle, upper body to knees, painted background of clouds
+and airships, no text.*
+
+### Дрейк (`drake`)
+
+> Character design: Drake, a former imperial navy cannoneer who deserted and became a sky-pirate defender. A tall, broad-chested man in his thirties, a bit taller than the average hero but not a giant, short dark-blond hair singed at the tips, soot smudges on his face, a burn scar on one cheek, a confident lopsided grin. Wears a scorched navy-blue imperial gunner coat with brass buttons and torn-off sleeves over a thick padded leather vest, a bandolier of paper powder charges, a round riveted iron buckler strapped to his left forearm, heavy boots. His weapon is a short heavy blunderbuss with a flared brass muzzle. Powder-orange, navy-blue and brass palette. Stubborn, protective, always steps in front of his friends. Pose: Calm standing pose, the blunderbuss resting on his shoulder, buckler on his arm, confident grin.
+
+### Ива (`iva`)
+
+> Character design: Iva, a young lamplighter and galvanic medic from the ruined cities beneath the clouds. A slim young woman, pale skin, long silver-white hair in a loose side braid, calm kind violet eyes, a few softly glowing blue freckles. Wears a long hooded dark-teal lamplighter coat with brass fittings, a leather apron with medical pouches and glass vials, a small copper galvanic apparatus with coils on her back, fingerless gloves threaded with copper wires. She carries a tall lantern staff with a crackling violet-blue lightning crystal inside the lantern. Violet, teal and brass palette. Gentle and quiet, but brave. Pose: Calm standing pose holding the lantern staff upright beside her, a gentle smile.
+
+### Вик (`vik`)
+
+> Character design: Vik, a quiet sky-pirate saboteur and poisoner. A lean, wiry young man, messy dark hair with a toxic-green streak, narrow sly eyes, a dark cloth mask pulled down around his neck, a small smirk. Wears a dark grey hooded leather jacket covered in straps and pouches, steel bracers, a belt of small glowing green poison vials, fingerless gloves, soft quiet boots. His weapons are two curved steel daggers with green poison dripping from the edges. Steel-grey and toxic-green palette. Calm, precise and a little creepy. Pose: Relaxed standing pose, twirling one dagger in his fingers, the other dagger at his hip, smirking.
+
+### Юна (`yuna`)
+
+> Character design: Yuna, the energetic drummer of the sky-pirate boarding crew. A short, cheerful young woman, bright orange-red hair in two short pigtails, freckles, a big grin, a red headband. Wears a red sky-pirate sailor jacket with gold trim over a striped shirt, a short skirt over dark leggings, sturdy boots; a big brass-rimmed war drum strapped at her hip, two wooden drumsticks in her hands. Powder-orange, red and gold palette. Loud, fearless, full of rhythm. Pose: Standing with a drumstick resting on her shoulder and the other hand on the drum at her hip, big grin.
+
+### Зара (`zara`)
+
+> Character design: Zara, a young sky-pirate harpooner girl of about twenty, lean and athletic, sun-tanned, wind-tousled teal-green hair in a high ponytail with a few braids and feathers, sharp amber eyes, a cocky half smile. Wears a short sleeveless sea-green jacket with wind-whipped tails, a cropped linen shirt, a wide leather belt with brass hooks and coiled rope, fitted trousers tucked into tall boots, fingerless gloves, goggles pushed up on her head. Her weapon is a long brass harpoon gun with a barbed harpoon on a rope. Wind-green, sand and brass palette. Fearless, loves ripping the armour off big targets. Pose: Calm standing pose, the harpoon gun resting on her shoulder, confident smile.
+
+### Тарас (`taras`)
+
+> Character design: Taras, a towering grim sky-pirate brawler in his forties, broad and heavy but not a giant, long black hair tied back, thick black moustache, pale blue eyes that glow faintly with static, small lightning-shaped scars on his neck. Wears a long dark storm-grey leather coat with high collar over a chain-mail shirt, copper coils wrapped around his forearms, heavy boots with iron toe caps. His weapon is a big iron flail: a spiked ball on a chain, crackling with blue electricity. Storm-grey, copper and electric-violet palette. Quiet, stubborn, gets stronger the more he bleeds. Pose: Calm standing pose, the flail chain wrapped around his fist, ball hanging low.
