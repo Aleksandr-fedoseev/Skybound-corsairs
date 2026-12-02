@@ -311,6 +311,19 @@ fn effect_lines(ability: &Ability) -> Vec<String> {
                     "Поднимает павшего союзника с {}% здоровья",
                     pct(percent)
                 ),
+                Effect::Strip => format!(
+                    "Снимает с {} щит и усиления (защиту, регенерацию, провокацию)",
+                    match t {
+                        Target::AllEnemies => "всех врагов",
+                        _ => "цели",
+                    }
+                ),
+                Effect::Drain { multiplier, share } => format!(
+                    "Урон {}: {}% атаки, {}% нанесённого лечит бьющего",
+                    foes(t),
+                    pct(multiplier),
+                    pct(share)
+                ),
                 Effect::Detonate { multiplier } => format!(
                     "Взрывает яд на {}: весь его оставшийся урон сразу, ×{}%",
                     match t {
@@ -370,6 +383,14 @@ pub fn passive(p: &PassiveDef) -> String {
         Passive::Hearty { heal } => format!(
             "В начале каждого своего хода восстанавливает {}% здоровья",
             hp_pct(heal)
+        ),
+        Passive::Breaker { bonus } => {
+            format!("Урон по врагам под щитом больше на {}%", pct(bonus))
+        }
+        Passive::LastStand { below, guard } => format!(
+            "Когда здоровья меньше {}%, урон по нему меньше на {}%",
+            pct(below),
+            pct(guard)
         ),
         Passive::Venom { per_stack } => format!(
             "Урон по отравленным больше на {}% за каждый заряд яда",

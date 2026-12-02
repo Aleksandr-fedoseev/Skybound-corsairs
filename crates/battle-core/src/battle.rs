@@ -1247,6 +1247,36 @@ impl Battle {
                         }
                     }
                     Effect::Revive { .. } => {}
+                    Effect::Strip => {
+                        let unit = &mut self.units[target.0];
+                        if unit.shield > 0 {
+                            unit.shield = 0;
+                            events.push(Event::ShieldBroken { unit: target });
+                        }
+                        let good: Vec<StatusKind> = self.units[target.0]
+                            .statuses
+                            .iter()
+                            .map(|s| s.kind)
+                            .filter(|k| !k.harmful())
+                            .collect();
+                        for kind in good {
+                            self.remove_status(target, kind, events);
+                        }
+                    }
+                    Effect::Drain { multiplier, share } => {
+                        let dealt = self.attack(actor, target, multiplier, single, false, events);
+                        let unit = &mut self.units[actor.0];
+                        if unit.is_alive() && dealt > 0 {
+                            let max = unit.def.stats.max_hp;
+                            let amount = ((dealt as f32 * share).round() as u32).min(max - unit.hp);
+                            unit.hp += amount;
+                            events.push(Event::Healed {
+                                source: actor,
+                                target: actor,
+                                amount,
+                            });
+                        }
+                    }
                     Effect::SeizeWind => {
                         // Стихия, которой больше всего среди живых своих; при равенстве — своя.
                         let own = self.units[actor.0].def.element;
@@ -1279,7 +1309,7 @@ impl Battle {
         single: bool,
         force_crit: bool,
         events: &mut Vec<Event>,
-    ) {
+    ) -> u32 {
         let (a, t) = (&self.units[actor.0], &self.units[target.0]);
         if single
             && a.side != t.side
@@ -1289,7 +1319,7 @@ impl Battle {
             events.push(Event::Dodged { unit: target });
             // Ответный удар: от него не уклониться, и он не порождает новых.
             self.attack(target, actor, counter, false, false, events);
-            return;
+            return 0;
         }
         let (a, t) = (&self.units[actor.0], &self.units[target.0]);
         let mut k = multiplier;
@@ -1334,6 +1364,18 @@ impl Battle {
         if let Some(knocked) = t.status(StatusKind::Knocked) {
             k *= 1.0 + knocked.power;
         }
+        // «Охотница за щитами»: по цели под щитом — сильнее.
+        if t.shield > 0
+            && let Some(Passive::Breaker { bonus }) = a.passive()
+        {
+            k *= 1.0 + bonus;
+        }
+        // «Последний рубеж»: раненый держится крепче.
+        if let Some(Passive::LastStand { below, guard }) = t.passive()
+            && t.hp_ratio() < below
+        {
+            k *= 1.0 - guard;
+        }
         let mark = t.status(StatusKind::Mark).map(|m| m.power);
         let raw = a.def.stats.atk as f32 * k * (1.0 + mark.unwrap_or(0.0));
         let weakness = a.def.element.is_strong_against(t.def.element);
@@ -1357,6 +1399,7 @@ impl Battle {
         {
             self.advance(actor, advance, events);
         }
+        dealt
     }
 
     fn fire_broadside(&mut self, events: &mut Vec<Event>) {

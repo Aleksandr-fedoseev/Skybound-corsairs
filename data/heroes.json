@@ -103,11 +103,11 @@
       ]
     },
     "skill": {
-      "name": "Попутный ветер",
+      "name": "Туманная завеса",
       "cooldown": 3,
       "effects": [
-        { "target": "all_allies", "type": "advance", "fraction": 0.25 },
-        { "target": "all_allies", "type": "status", "status": "empower", "turns": 2, "power": 0.2 }
+        { "target": "all_enemies", "type": "status", "status": "blind", "turns": 2, "power": 0.2 },
+        { "target": "all_allies", "type": "advance", "fraction": 0.2 }
       ]
     },
     "ultimate": {
@@ -235,9 +235,9 @@
     "ultimate": {
       "name": "Пороховая бочка",
       "effects": [
-        { "target": "all_enemies", "type": "damage", "multiplier": 1.0 },
-        { "target": "myself", "type": "status", "status": "taunt", "turns": 2, "power": 1.0 },
-        { "target": "myself", "type": "shield", "percent": 0.2 }
+        { "target": "all_enemies", "type": "damage", "multiplier": 1.2 },
+        { "target": "all_enemies", "type": "status", "status": "sunder", "turns": 2, "power": 0.25 },
+        { "target": "all_enemies", "type": "delay", "fraction": 0.15 }
       ]
     }
   },
@@ -327,6 +327,64 @@
         { "target": "all_allies", "type": "advance", "fraction": 0.4 },
         { "target": "all_allies", "type": "status", "status": "empower", "turns": 2, "power": 0.3 }
       ]
+    }
+  },
+  {
+    "id": "zara",
+    "name": "Зара",
+    "title": "Гарпунщица",
+    "role": "gunner",
+    "class": "damage",
+    "element": "wind",
+    "base_stats": { "max_hp": 1000, "atk": 98, "def": 45, "spd": 112 },
+    "growth": { "max_hp": 50, "atk": 5, "def": 3, "spd": 0 },
+    "passive": { "name": "Охотница за щитами", "type": "breaker", "bonus": 0.35 },
+    "basic": {
+      "name": "Гарпун",
+      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
+    },
+    "skill": {
+      "name": "Сорвать щиты",
+      "cooldown": 3,
+      "effects": [
+        { "target": "single_enemy", "type": "damage", "multiplier": 1.3 },
+        { "target": "single_enemy", "type": "strip" }
+      ]
+    },
+    "ultimate": {
+      "name": "Гарпунный шквал",
+      "effects": [
+        { "target": "all_enemies", "type": "damage", "multiplier": 1.2 },
+        { "target": "all_enemies", "type": "strip" }
+      ]
+    }
+  },
+  {
+    "id": "taras",
+    "name": "Тарас",
+    "title": "Грозовой кистень",
+    "role": "boarder",
+    "class": "tank",
+    "element": "lightning",
+    "base_stats": { "max_hp": 1400, "atk": 76, "def": 68, "spd": 96 },
+    "growth": { "max_hp": 78, "atk": 3, "def": 4, "spd": 0 },
+    "passive": { "name": "Последний рубеж", "type": "last_stand", "below": 0.35, "guard": 0.3 },
+    "basic": {
+      "name": "Цепной кистень",
+      "effects": [{ "target": "single_enemy", "type": "drain", "multiplier": 1.0, "share": 0.3 }]
+    },
+    "skill": {
+      "name": "Вытянуть силы",
+      "cooldown": 3,
+      "aim": "strongest",
+      "effects": [
+        { "target": "single_enemy", "type": "drain", "multiplier": 1.4, "share": 0.5 },
+        { "target": "single_enemy", "type": "delay", "fraction": 0.2 }
+      ]
+    },
+    "ultimate": {
+      "name": "Грозовая жатва",
+      "effects": [{ "target": "all_enemies", "type": "drain", "multiplier": 0.9, "share": 0.4 }]
     }
   }
 ]

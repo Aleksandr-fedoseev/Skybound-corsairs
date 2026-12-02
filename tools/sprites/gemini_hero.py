@@ -63,6 +63,59 @@ HEROES = {
                        "belly, hook hanging from his shoulder.",
         },
     },
+    "zara": {
+        "who": (
+            "Zara, a young sky-pirate harpooner girl of about twenty, lean and athletic, sun-"
+            "tanned, wind-tousled teal-green hair in a high ponytail with a few braids and "
+            "feathers, sharp amber eyes, a cocky half smile. Wears a short sleeveless sea-green "
+            "jacket with wind-whipped tails, a cropped linen shirt, a wide leather belt with "
+            "brass hooks and coiled rope, fitted trousers tucked into tall boots, fingerless "
+            "gloves, goggles pushed up on her head. Her weapon is a long brass harpoon gun with "
+            "a barbed harpoon on a rope. Wind-green, sand and brass palette. Fearless, loves "
+            "ripping the armour off big targets."
+        ),
+        "poses": {
+            "design": "Calm standing pose, the harpoon gun resting on her shoulder, confident smile.",
+            "idle": "Light battle stance, knees bent, harpoon gun held at the hip pointing right, "
+                    "rope loop in her other hand.",
+            "attack": "Firing the harpoon gun to the right, the barbed harpoon flying out with its "
+                      "rope uncoiling, a puff of air at the muzzle.",
+            "skill": "Yanking the harpoon rope back with both hands, leaning back, as if tearing "
+                     "a shield off an enemy on the right; metal shards flying.",
+            "ult": "Leaping in a spinning jump, firing a fan of glowing green harpoons to the "
+                   "right, swirling wind around her.",
+            "hit": "Knocked back by a hit, one arm thrown up, wincing.",
+            "death": "Defeated: sitting on the floor, harpoon gun dropped beside her, head low.",
+            "victory": "Spinning the harpoon gun and resting it on her shoulders behind her neck, "
+                       "winking at the viewer.",
+        },
+    },
+    "taras": {
+        "who": (
+            "Taras, a towering grim sky-pirate brawler in his forties, broad and heavy but not "
+            "a giant, long black hair tied back, thick black moustache, pale blue eyes that "
+            "glow faintly with static, small lightning-shaped scars on his neck. Wears a long "
+            "dark storm-grey leather coat with high collar over a chain-mail shirt, copper "
+            "coils wrapped around his forearms, heavy boots with iron toe caps. His weapon is a "
+            "big iron flail: a spiked ball on a chain, crackling with blue electricity. Storm-"
+            "grey, copper and electric-violet palette. Quiet, stubborn, gets stronger the more "
+            "he bleeds."
+        ),
+        "poses": {
+            "design": "Calm standing pose, the flail chain wrapped around his fist, ball hanging low.",
+            "idle": "Heavy battle stance, feet wide, flail swinging slowly at his side, sparks "
+                    "running along the chain.",
+            "attack": "Swinging the electrified flail in an overhead arc at an enemy on the right, "
+                      "chain stretched, blue sparks trailing.",
+            "skill": "Pulling glowing violet energy out of an enemy on the right with his open "
+                     "palm, the energy streaming into his chest, flail held back.",
+            "ult": "Spinning the flail in a huge circle above his head, a ring of lightning "
+                   "around him, violet energy streams flowing into him from all sides.",
+            "hit": "Taking a hit with gritted teeth, barely moving, one shoulder pushed back.",
+            "death": "Defeated: kneeling, one hand on the ground, flail lying beside him.",
+            "victory": "Standing tall, flail resting on his shoulder, a rare faint smile.",
+        },
+    },
     "drake": {
         "who": (
             "Drake, a former imperial navy cannoneer who deserted and became a sky-pirate "

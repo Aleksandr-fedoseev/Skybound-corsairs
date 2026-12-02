@@ -862,6 +862,19 @@ def passive_icon(hero, element, kind, size=160):
         d.polygon([(s * .3, s * .76), (s * .36, s * .8), (s * .72, s * .3), (s * .72, s * .2), (s * .62, s * .24)], fill=(225, 230, 240), outline=dark)
         d.ellipse((s * .52, s * .5, s * .72, s * .74), fill=(150, 230, 80), outline=dark)
         d.polygon([(s * .62, s * .4), (s * .7, s * .56), (s * .54, s * .56)], fill=(150, 230, 80))
+    elif kind == "breaker":
+        # Расколотый щит и гарпун.
+        pts = [(s * .42, s * .2), (s * .7, s * .3), (s * .66, s * .58), (s * .42, s * .8), (s * .2, s * .58), (s * .16, s * .3)]
+        d.polygon(pts, fill=(200, 205, 215), outline=dark)
+        d.line([(s * .44, s * .2), (s * .36, s * .46), (s * .48, s * .56), (s * .4, s * .8)], fill=dark, width=w)
+        d.line((s * .48, s * .6, s * .84, s * .22), fill=(150, 100, 50), width=w)
+        d.polygon([(s * .84, s * .16), (s * .9, s * .3), (s * .76, s * .24)], fill=white, outline=dark)
+    elif kind == "last_stand":
+        # Сердце-щит: держится раненым.
+        pts = [(s * .5, s * .18), (s * .78, s * .28), (s * .74, s * .58), (s * .5, s * .84), (s * .26, s * .58), (s * .22, s * .28)]
+        d.polygon(pts, fill=(120, 140, 200), outline=dark)
+        d.rectangle((s * .45, s * .32, s * .55, s * .62), fill=(240, 80, 70))
+        d.rectangle((s * .34, s * .42, s * .66, s * .52), fill=(240, 80, 70))
     return im.resize((size, size), Image.LANCZOS)
 
 

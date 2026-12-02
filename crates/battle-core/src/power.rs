@@ -64,6 +64,8 @@ fn ability_worth(a: &Ability) -> f32 {
                 Effect::Energy { amount } => amount as f32 / 40.0 * area,
                 Effect::Revive { percent } => percent * HEAL_WORTH * 2.0,
                 Effect::Detonate { multiplier } => multiplier * area,
+                Effect::Drain { multiplier, share } => multiplier * (1.0 + share) * area,
+                Effect::Strip => 0.4 * area,
                 _ => 0.0,
             }
         })

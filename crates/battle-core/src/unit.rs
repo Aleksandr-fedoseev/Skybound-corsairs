@@ -180,6 +180,10 @@ pub enum Passive {
     Venom { per_stack: f32 },
     /// В начале своего хода лечится на долю `heal` здоровья.
     Hearty { heal: f32 },
+    /// По цели под щитом урон больше на `bonus`.
+    Breaker { bonus: f32 },
+    /// Здоровья меньше доли `below` — урон по бойцу меньше на `guard`.
+    LastStand { below: f32, guard: f32 },
 }
 
 impl Passive {
@@ -203,6 +207,8 @@ impl Passive {
             Passive::Galvanic { bonus } => *bonus *= k,
             Passive::Venom { per_stack } => *per_stack *= k,
             Passive::Hearty { heal } => *heal *= k,
+            Passive::Breaker { bonus } => *bonus *= k,
+            Passive::LastStand { guard, .. } => *guard = (*guard * k).min(0.6),
         }
     }
 }
@@ -254,6 +260,10 @@ pub enum Effect {
     Revive { percent: f32 },
     /// Взорвать яд на цели: весь урон, что он нанёс бы до конца, ×`multiplier` сразу.
     Detonate { multiplier: f32 },
+    /// Снять защиту: сбить щит и снять усиления (регенерацию, усиление, защиту, провокацию).
+    Strip,
+    /// Удар, часть нанесённого урона (`share`) лечит бьющего.
+    Drain { multiplier: f32, share: f32 },
 }
 
 impl Effect {
@@ -264,7 +274,8 @@ impl Effect {
             | Effect::Blast { multiplier, .. }
             | Effect::Chain { multiplier }
             | Effect::Barrage { multiplier, .. }
-            | Effect::Detonate { multiplier } => Some(multiplier),
+            | Effect::Detonate { multiplier }
+            | Effect::Drain { multiplier, .. } => Some(multiplier),
             Effect::Status {
                 status: StatusKind::Burn | StatusKind::Poison,
                 power,
@@ -292,6 +303,7 @@ impl Effect {
                 | Effect::Chain { .. }
                 | Effect::Barrage { .. }
                 | Effect::Detonate { .. }
+                | Effect::Drain { .. }
         )
     }
 }
