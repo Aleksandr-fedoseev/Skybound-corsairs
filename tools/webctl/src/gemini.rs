@@ -121,7 +121,7 @@ fn send_and_wait(b: &mut Bidi, text: &str, secs: u64) -> Res<()> {
              const r = rs[rs.length - 1]; const v = r.querySelector('video'); if (v && v.src) return 'ok'; \
              if ([...r.querySelectorAll('img')].some(i => i.naturalWidth > 300)) return 'ok'; \
              const t = r.innerText.replace(/\\s+/g, ' ').trim(); \
-             return /sorry|try again|capacity|limit|unable|can.t|hard time|something else|не могу|попробуйте/i.test(t) ? 'ОТКАЗ: ' + t.slice(0, 200) : null }})()"
+             return /sorry|try again|capacity|limit|unable|can.t|hard time|not able|something else|не могу|попробуйте/i.test(t) ? 'ОТКАЗ: ' + t.slice(0, 200) : null }})()"
         ),
         secs,
     )?;

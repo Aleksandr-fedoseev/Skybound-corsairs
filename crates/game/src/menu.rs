@@ -27,8 +27,6 @@ pub(crate) const BRASS: Color = Color::srgb(0.79, 0.59, 0.25);
 pub(crate) const PARCHMENT: Color = Color::srgb(0.965, 0.906, 0.784);
 pub(crate) const MUTED: Color = Color::srgb(0.80, 0.72, 0.58);
 pub(crate) const GOLD: Color = Color::srgb(0.95, 0.76, 0.31);
-pub(crate) const GO: Color = Color::srgb(0.85, 0.51, 0.17);
-pub(crate) const GO_EDGE: Color = Color::srgb(1.0, 0.89, 0.63);
 const ETHER: Color = Color::srgb(0.18, 0.61, 0.58);
 pub(crate) const RED_DOT: Color = Color::srgb(0.88, 0.29, 0.23);
 /// Сколько отсеков помещается в ряд под кораблём.

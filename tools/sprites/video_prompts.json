@@ -64,5 +64,10 @@
     "idle_full": "Animate this exact flying storm manta ray creature as a seamless hovering loop for a 2D game sprite: it hovers in place in the air, its big wings slowly undulate up and down in a smooth wave, its long tail sways, small blue lightning sparks flicker along its body and wing edges. The last frame returns to the first pose so the clip loops.",
     "attack_full": "Animate this exact flying storm manta ray creature for a 2D game attack sprite: starting from this pose it beats its wings once, lunges forward toward the side of the picture it is facing and lashes its tail, a bright blue lightning bolt crackles forward from its body, then it glides back to the starting pose and stays still. The attack happens in the first second.",
     "hit_full": "Animate this exact flying storm manta ray creature for a 2D game hit-reaction sprite: it is struck by an invisible heavy blow from the side of the picture it is facing (no attacker, no weapon or object flies in, at most a small white impact flash), it recoils backward, its wings fold and tremble, sparks scatter, then it recovers into the starting hovering pose and stays still. The hit happens in the first half second."
+  },
+  "map_ship": {
+    "bg": "green",
+    "tail": "The camera is completely static: no zoom, no pan, no cut. Keep the flat solid {bg} background exactly unchanged, no shadows, no clouds, no new objects, same painted anime art style and colors. The airship stays centered in place.",
+    "idle_full": "Animate this exact wooden sky-pirate airship as a seamless hovering loop for a 2D game map icon: the airship gently bobs and rocks softly in the air, the two small rear wind-turbines spin steadily, the two small white sails flutter lightly in the breeze, and the tiny lantern glows warmly. The last frame returns smoothly to the first pose so the clip loops."
   }
 }
