@@ -82,8 +82,8 @@ HEROES = {
                       "rope uncoiling, a puff of air at the muzzle.",
             "skill": "Yanking the harpoon rope back with both hands, leaning back, as if tearing "
                      "a shield off an enemy on the right; metal shards flying.",
-            "ult": "Firing a huge glowing harpoon that punches a hole in an enemy ship hull to "
-                   "the right, wind blast behind her, planks flying.",
+            "ult": "Firing her most powerful shot to the right: the harpoon just leaving the muzzle glows bright turquoise "
+                   "and is wrapped in a tight spiral of turquoise wind, her hair and jacket tails blown back.",
             "hit": "Knocked back by a hit, one arm thrown up, wincing.",
             "death": "Defeated: sitting on the floor, harpoon gun dropped beside her, head low.",
             "victory": "Spinning the harpoon gun and resting it on her shoulders behind her neck, "

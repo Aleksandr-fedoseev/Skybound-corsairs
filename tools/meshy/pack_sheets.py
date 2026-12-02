@@ -30,6 +30,7 @@ ap.add_argument("--frames", help="папка с кадрами вместо art/
 ap.add_argument("--pages", action="store_true",
                 help="каждый клип — свой лист units/<id>/<клип>.png: много кадров, плавно")
 ap.add_argument("--white-holes", action="store_true", help="белые просветы внутри рисунков — прозрачные (цепь Борга)")
+ap.add_argument("--center", action="store_true", help="середина холста — середина кадра (листы поз: ноги посередине)")
 a = ap.parse_args()
 UNIT = a.id or a.name
 
@@ -49,7 +50,7 @@ def outlined(im):
 
 sys.path.insert(0, str(ROOT / "tools" / "sprites"))
 from defringe import choke, defringe, white_holes  # noqa: E402
-from heads import HEAD_X, head_top  # noqa: E402
+from heads import STANCE_X, head_top  # noqa: E402
 
 
 def from_video(clip: str) -> bool:
@@ -70,6 +71,12 @@ def clean(clip: str, im: Image.Image) -> Image.Image:
 
 frames = {c: [clean(c, Image.open(p).convert("RGBA")) for p in sorted((src / c).glob("*.png"))]
           for c in clips}
+
+
+# Свечение поз (keypose.py) — под телом: чистка края его не касается.
+for c in clips:
+    for i, p in enumerate(sorted((src / c / "glow").glob("*.png"))):
+        frames[c][i] = Image.alpha_composite(Image.open(p).convert("RGBA"), frames[c][i].convert("RGBA"))
 
 
 def top_pad(c):
@@ -104,6 +111,10 @@ for imgs in frames.values():
                 min(union[0], box[0]), min(union[1], box[1]), max(union[2], box[2]), max(union[3], box[3]))
 pad = 4
 left, top, right, bottom = union[0] - pad, union[1] - pad, union[2] + pad, union[3] + pad
+if a.center:
+    mid = frames[clips[0]][0].width // 2
+    half = max(mid - left, right - mid)
+    left, right = mid - half, mid + half
 crop_w, crop_h = right - left, bottom - top
 # Где ноги: нижний непрозрачный ряд первого кадра ожидания, в долях высоты рамки снизу.
 alpha = np.asarray(frames[clips[0]][0].crop((left, top, right, bottom)))[:, :, 3]
@@ -206,10 +217,10 @@ data[UNIT] = {
     "body": body,
     "clips": meta,
 }
-if UNIT in HEAD_X:
+if a.center and UNIT in STANCE_X:
     # Голова в кадре стойки (доли ширины и высоты сверху) — для портретов make_ui.py.
     first = frames[clips[0]][0]
-    x = HEAD_X[UNIT] * first.width
+    x = left + STANCE_X[UNIT] * crop_w
     y = head_top(np.asarray(first)[..., 3], x)
     data[UNIT]["head"] = [round((x - left) / crop_w, 3), round((y - top) / crop_h, 3)]
 lines = ["{"] + [f'  "{k}": {json.dumps(v, ensure_ascii=False)}' + ("," if i < len(data) - 1 else "")

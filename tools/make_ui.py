@@ -177,7 +177,20 @@ def icon(kind, size=64):
 
 
 def portrait_crop(hero, anim):
-    """Голова и плечи из первого кадра рисованной позы."""
+    """Голова и плечи: из парадного образа (art/2d/<id>/design.png, не в git) или первого кадра позы."""
+    art = Path("art/2d") / hero / "design.png"
+    if art.exists():
+        sys.path.insert(0, str(Path(__file__).parent / "sprites"))
+        from heads import HEAD_X, head_top
+        from painted_frames import cutout
+
+        im = cutout(art)
+        x0, _, _, y1 = im.getbbox()
+        cx = round(HEAD_X[hero] * im.width)
+        y0 = head_top(np.asarray(im)[:, :, 3], cx)
+        side = int((y1 - y0) * 0.36)
+        left, top = cx - side // 2, y0 - side // 12
+        return im.crop((left, top, left + side, top + side))
     info = anim.get(hero)
     path = UNITS / f"{hero}.png"
     if not info or not path.exists():
@@ -240,7 +253,8 @@ def medallion(hero, element, rarity, name, anim, size=192):
     rgb = np.array(col, float)[None, None, :] * shade
     bg = finish(rgb, (r < 0.94) * 255)
     im.alpha_composite(bg)
-    face = enemy_face(hero, anim) if rarity == "ENEMY" else portrait_crop(hero, anim)
+    painted = rarity != "ENEMY" or "head" in anim.get(hero, {})   # боссы с местом головы — как герои
+    face = portrait_crop(hero, anim) if painted else enemy_face(hero, anim)
     if face is not None:
         face = face.resize((int(big * 0.92), int(big * 0.92)), Image.LANCZOS)
         layer = Image.new("RGBA", (big, big), (0, 0, 0, 0))
@@ -1309,12 +1323,15 @@ if __name__ == "__main__":
         cut_sheets(sys.argv[2:])
         sys.exit()
     if sys.argv[1:2] == ["heroes"]:
-        # Портрет и фигура только названных героев: остальных не трогаем.
+        # Портрет и фигура только названных героев и боссов: остальных не трогаем.
         anim = json.load(open("data/animated.json"))
         for h in json.load(open("data/heroes.json")):
             if h["id"] in sys.argv[2:]:
                 save(f"hero_{h['id']}.png", medallion(h["id"], h["element"], "HERO", h["name"], anim))
                 save(f"full_{h['id']}.png", figure(h["id"], anim))
+        for e in json.load(open("data/enemies.json")):
+            if e["id"] in sys.argv[2:]:
+                save(f"unit_{e['id']}.png", medallion(e["id"], e["element"], "ENEMY", e["name"], anim))
         sys.exit()
     if sys.argv[1:] == ["passives"]:
         OUT.mkdir(parents=True, exist_ok=True)

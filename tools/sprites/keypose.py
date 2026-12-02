@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from heads import GAPS
+from heads import CHAIN, GAPS, GLASS, WHITE
 
 FOOT_MARGIN = 24   # ноги — на столько пикселей выше нижнего края холста
 EDGE_FADE = 0.04   # эффекты, упёртые в край рисунка (дым, вихрь), гаснут на этой доле ширины
@@ -28,6 +28,91 @@ def load(root, clip):
         if p.exists():
             return Image.open(p).convert("RGB")
     raise SystemExit(f"нет картинки {clip} в {root}")
+
+
+def glow_of(img, hero):
+    """Свечение, дым и вспышки вокруг тела: (где они и белый фон, слой с настоящей прозрачностью).
+
+    Свет нарисован поверх белого: от края листа идём по светлому, пока не упрёмся в тёмный контур
+    фигуры, и вычитаем белый. Белая сердцевина молнии остаётся: прозрачность узких провалов — по соседям.
+    """
+    rgb = np.asarray(img).astype(np.float32)
+    lo, hi = rgb.min(axis=2), rgb.max(axis=2)
+    chroma = hi - lo
+    if hero in WHITE:
+        light = ((hi >= 245) & (chroma > 30) & (lo > 95)) | ((chroma < 14) & (lo > 236))
+    else:
+        light = ((hi >= 238) & (lo > 95)) | ((chroma < 34) & (lo > 168))
+    # Сужаем проход на пиксель: сквозь щели в контуре внутрь фигуры не протекает.
+    work = Image.fromarray(light.astype(np.uint8) * 255, "L").filter(ImageFilter.MinFilter(3))
+    ImageDraw.floodfill(work, (0, 0), 128)
+    region = np.asarray(Image.fromarray((np.asarray(work) == 128).astype(np.uint8) * 255, "L").filter(ImageFilter.MaxFilter(3))) > 0
+    region &= light
+    gray = np.clip(1 - chroma / 40, 0, 1)
+    # Плотнее, чем строгое вычитание белого: свет остаётся светлым, а не тёмно-синим.
+    a = np.where(region, np.clip((250 - lo) / 120, 0, 1), 0)
+
+    def spread(x, size, kind):
+        return np.asarray(Image.fromarray((np.clip(x, 0, 1) * 255).astype(np.uint8), "L").filter(kind(size))) / 255.0
+
+    # Сглаженный край самой фигуры — не свет: у контура берём не больше, чем светит рядом.
+    near = spread((~region).astype(np.float32), 7, ImageFilter.MaxFilter) > 0.5
+    far = np.where(near, 0, a)
+    # Белая сердцевина вспышки и молнии: провал уже 1/20 холста заполняется по соседям (на 1/4 размера).
+    quarter = Image.fromarray((far * 255).astype(np.uint8), "L").resize((img.width // 4, img.height // 4), Image.Resampling.BOX)
+    k = max(5, (img.width // 80) | 1)
+
+    def filled(k):
+        closed = quarter.filter(ImageFilter.MaxFilter(k)).filter(ImageFilter.MinFilter(k))
+        soft = closed.filter(ImageFilter.GaussianBlur(k / 5))
+        # Размытие не выходит за край света: дымки вокруг нет.
+        return np.minimum(*(np.asarray(q.resize(img.size, Image.Resampling.BILINEAR)) / 255.0 for q in (closed, soft)))
+
+    # Чуть тёплая сердцевина вспышки — шире; чисто белое внутри кольца остаётся фоном.
+    core = np.where((chroma > 6) & (lo > 150), np.maximum(filled(k), filled(31)), filled(k))
+    core = np.where(core > 0.12, np.clip(core * 1.35, 0, 1), 0)
+    a = np.where(near, np.minimum(a, spread(far, 9, ImageFilter.MaxFilter)), np.maximum(a, core))
+    a = np.where(region, a, 0)
+    fg = np.clip((rgb - (1 - a[..., None]) * 255) / np.maximum(a[..., None], 1e-3), 0, 255)
+    # Дым на белом нарисован серым — на тёмной палубе он светлый.
+    fg += (np.array([232.0, 236, 242]) - fg) * (gray * 0.6)[..., None]
+    # Под краем фигуры рядом со светом — её же цвет: чистка края не даёт тёмного шва между ними.
+    under = ~region & (spread(np.where(a > 0.25, 1.0, 0.0), 11, ImageFilter.MaxFilter) > 0.5)
+    fg = np.where(under[..., None], rgb, fg)
+    a = np.where(under, 1.0, np.where(a < 0.02, 0, a))
+    return region, Image.fromarray(np.dstack([fg, a * 255]).round().astype(np.uint8), "RGBA")
+
+
+def dark_gaps(rgb, outside, hero):
+    """Просветы на листе поз: белые пятна в тёмной обводке. Глаза мельче самого малого просвета."""
+    lo, hi = rgb.min(axis=2), rgb.max(axis=2)
+    pure = (lo >= 243) & (hi - lo < 10) & ~outside
+    spots = Image.fromarray(pure.astype(np.uint8) * 255, "L").filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(5))
+    lit = (hi > 215) & (hi - lo > 28)
+    left = set(map(tuple, np.argwhere(np.asarray(spots) > 0).tolist()))
+    out = np.zeros(outside.shape, bool)
+    while left:
+        stack = [left.pop()]
+        blob = []
+        while stack:
+            y, x = stack.pop()
+            blob.append((y, x))
+            for n in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if n in left:
+                    left.remove(n)
+                    stack.append(n)
+        if len(blob) < (26 if hero in CHAIN else 60):
+            continue
+        ys, xs = np.array(blob).T
+        y0, x0 = max(ys.min() - 4, 0), max(xs.min() - 4, 0)
+        box = np.zeros((ys.max() + 5 - y0, xs.max() + 5 - x0), np.uint8)
+        box[ys - y0, xs - x0] = 255
+        ring = (np.asarray(Image.fromarray(box).filter(ImageFilter.MaxFilter(7))) > 0) & (box == 0)
+        near = (slice(y0, y0 + box.shape[0]), slice(x0, x0 + box.shape[1]))
+        ring = ring[: lo[near].shape[0], : lo[near].shape[1]]
+        if (hero not in GLASS or lit[near][ring].mean() < 0.15) and lo[near][ring].mean() < 150:
+            out[ys, xs] = True
+    return out
 
 
 def small_gaps(rgb, outside):
@@ -52,7 +137,7 @@ def small_gaps(rgb, outside):
     return out
 
 
-def mask_of(img, gaps=False):
+def mask_of(img, gaps=False, glow=None, hero=""):
     rgb = np.asarray(img).astype(np.int16)
     whiteish = (rgb.min(axis=2) > 232) & (rgb.max(axis=2) - rgb.min(axis=2) < 14)
     work = Image.fromarray(whiteish.astype(np.uint8) * 255, "L").copy()
@@ -65,6 +150,8 @@ def mask_of(img, gaps=False):
             ImageDraw.floodfill(work, (x, y), 128)
             arr = np.asarray(work)
     outside = arr == 128
+    if glow is not None:
+        outside = outside | glow
     # Замкнутые куски фона (внутри вихря, между рукой и телом): крупные области чисто белого.
     # Порог строже, чем у фона у края, и только крупные пятна — светлая одежда не страдает.
     pure = (rgb.min(axis=2) > 246) & (rgb.max(axis=2) - rgb.min(axis=2) < 8)
@@ -73,9 +160,12 @@ def mask_of(img, gaps=False):
         Image.fromarray(pure.astype(np.uint8) * 255, "L")
         .filter(ImageFilter.MinFilter(k)).filter(ImageFilter.MaxFilter(k))
     ) > 0
-    outside |= islands
-    if gaps:
-        outside |= small_gaps(rgb, outside)
+    if glow is not None:
+        outside |= dark_gaps(rgb, outside, hero) if gaps else islands
+    else:
+        outside |= islands
+        if gaps:
+            outside |= small_gaps(rgb, outside)
     alpha = Image.fromarray((~outside).astype(np.uint8) * 255, "L")
     # Убрать пыль, смягчить край на пиксель.
     alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
@@ -106,13 +196,16 @@ def main():
             big = img.resize((round(size[0] * k), round(size[1] * k)), Image.Resampling.LANCZOS)
             img = Image.new("RGB", size, (255, 255, 255))
             img.paste(big, ((size[0] - big.width) // 2, size[1] - big.height))
-        alpha = mask_of(img, root.name in GAPS)
+        region = layer = None
+        if (root / "poses.png").exists():   # лист поз (pose_sheet.py): свечение — отдельным слоем
+            region, layer = glow_of(img, root.name)
+        alpha = mask_of(img, root.name in GAPS, region, root.name)
         a = np.asarray(alpha) > 64
         rows = np.nonzero(a.any(axis=1))[0]
-        out.append((clip, img, alpha, rows.max()))
+        out.append((clip, img, alpha, rows.max(), layer))
 
     w, h = out[0][1].size
-    for clip, img, alpha, foot in out:
+    for clip, img, alpha, foot, layer in out:
         rgba = img.convert("RGBA")
         rgba.putalpha(alpha)
         canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -122,6 +215,11 @@ def main():
         for old in d.glob("*.png"):
             old.unlink()
         canvas.save(d / "0000.png")
+        if layer is not None:
+            canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            canvas.paste(layer, (0, (h - FOOT_MARGIN) - foot))
+            (d / "glow").mkdir(exist_ok=True)
+            canvas.save(d / "glow" / "0000.png")
         print(f"{clip}: ноги {foot} → {h - FOOT_MARGIN}")
 
 
