@@ -24,6 +24,8 @@ const Z_CLOUD: f32 = Z_FLOATING - 5.0;
 const Z_RAIN: f32 = Z_FLOATING - 4.5;
 const Z_BOLT: f32 = Z_FLOATING - 4.0;
 const LEAVES: usize = 9;
+/// Ширина рисунка стены ветра к высоте (fx/wind_wall.png).
+const WALL_ASPECT: f32 = 0.78;
 const LEAF: Color = Color::srgb(0.55, 0.9, 0.45);
 const RAIN: Color = Color::srgba(0.78, 0.86, 1.0, 0.55);
 const BOLT_GLOW: Color = Color::srgba(0.55, 0.75, 1.0, 0.5);
@@ -38,6 +40,7 @@ pub enum SpellFx {
     Thrust,
     WhirlSlash,
     ThunderStrike,
+    WindWall,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -82,6 +85,10 @@ pub struct Tuning {
     /// Сколько живёт разрез клинка (с); откуда бьёт молния с неба (высота на поле).
     pub slash_time: f32,
     pub sky_y: f32,
+    /// Стена ветра: высота купола в ростах бойца, сколько живёт (с), оборотов вихря в секунду.
+    pub wall_height: f32,
+    pub wall_time: f32,
+    pub wall_spin_hz: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -225,6 +232,22 @@ enum Piece {
     },
 }
 
+/// Стена ветра: вихревой купол вокруг союзника — поднимается, крутится и тает.
+#[derive(Component)]
+pub struct WindWallFx {
+    age: f32,
+    /// Пауза до появления (замах), с.
+    delay: f32,
+    life: f32,
+    spin_hz: f32,
+}
+
+/// Слой купола; второй — отражённый, вместе они дают вращение.
+#[derive(Component)]
+pub struct WindWallLayer {
+    mirrored: bool,
+}
+
 /// Круговой взмах: эллипс вокруг пояса, внутри крутится кольцо-комета.
 #[derive(Component)]
 pub struct WhirlFx {
@@ -257,6 +280,21 @@ fn targets(queue: &std::collections::VecDeque<Event>, actor: UnitId) -> Vec<Unit
                     out.push(target);
                 }
             }
+            Event::AbilityUsed { .. } | Event::TurnStarted { .. } | Event::BattleEnded { .. } => {
+                break;
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Кому досталось усиление умения: статусы сразу после него.
+fn buffed(queue: &std::collections::VecDeque<Event>) -> Vec<UnitId> {
+    let mut out = Vec::new();
+    for event in queue {
+        match *event {
+            Event::StatusApplied { unit, .. } if !out.contains(&unit) => out.push(unit),
             Event::AbilityUsed { .. } | Event::TurnStarted { .. } | Event::BattleEnded { .. } => {
                 break;
             }
@@ -405,6 +443,49 @@ pub fn spawn_spells(
         };
         let windup = screen.windup(*unit, *kind);
         let gap = spell.hit_gap.unwrap_or(screen.look.hit_gap);
+        if fx == SpellFx::WindWall {
+            let image = assets.load("fx/wind_wall.png");
+            for (i, ally) in buffed(&screen.queue).into_iter().enumerate() {
+                let Some((at, h, _)) = place(ally) else {
+                    continue;
+                };
+                let wall_h = h * tune.wall_height;
+                let size = Vec2::new(wall_h * WALL_ASPECT, wall_h);
+                commands
+                    .spawn((
+                        SpellRoot,
+                        WindWallFx {
+                            age: 0.0,
+                            delay: windup + i as f32 * 0.08,
+                            life: tune.wall_time,
+                            spin_hz: tune.wall_spin_hz,
+                        },
+                        // Низ купола — на палубе под бойцом.
+                        Transform::from_xyz(at.x, at.y - h * 0.06, Z_TORNADO)
+                            .with_scale(Vec3::ZERO),
+                        Visibility::default(),
+                    ))
+                    .with_children(|w| {
+                        for mirrored in [false, true] {
+                            w.spawn((
+                                WindWallLayer { mirrored },
+                                Sprite {
+                                    image: image.clone(),
+                                    custom_size: Some(size),
+                                    flip_x: mirrored,
+                                    ..default()
+                                },
+                                Transform::from_xyz(
+                                    0.0,
+                                    wall_h * 0.5,
+                                    if mirrored { 0.1 } else { 0.0 },
+                                ),
+                            ));
+                        }
+                    });
+            }
+            continue;
+        }
         let hits: Vec<(Vec2, f32)> = targets(&screen.queue, *unit)
             .into_iter()
             .filter_map(|t| place(t).map(|(at, h, _)| (at, h)))
@@ -413,6 +494,8 @@ pub fn spawn_spells(
             continue;
         };
         match fx {
+            // Стена ветра запущена выше: у неё цели — союзники, а не попадания.
+            SpellFx::WindWall => {}
             SpellFx::Gust => {
                 let hand = home + Vec2::new(facing * height * 0.3, height * 0.55);
                 let length = height * tune.gust_length;
@@ -901,6 +984,41 @@ pub fn animate_blades(
         sprite.color = Color::WHITE.with_alpha(1.0 - fade * fade);
         if slash.timer.is_finished() {
             commands.entity(entity).despawn();
+        }
+    }
+}
+
+/// Стена ветра: вырастает из палубы, крутится (два слоя сменяют друг друга) и тает.
+pub fn animate_wind_walls(
+    mut commands: Commands,
+    time: Res<Time>,
+    screen: Res<BattleScreen>,
+    mut walls: Query<(Entity, &mut WindWallFx, &mut Transform, &Children)>,
+    mut layers: Query<(&WindWallLayer, &mut Sprite)>,
+) {
+    let dt = crate::fx::fx_delta(&time, &screen).as_secs_f32();
+    for (entity, mut wall, mut transform, children) in &mut walls {
+        wall.age += dt;
+        let t = (wall.age - wall.delay) / wall.life;
+        if t < 0.0 {
+            continue;
+        }
+        if t >= 1.0 {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        // Быстро поднимается из палубы, в конце расходится шире и гаснет.
+        let rise = (t / 0.2).min(1.0);
+        let rise = 1.0 - (1.0 - rise).powi(3);
+        let fade = ((1.0 - t) / 0.35).min(1.0);
+        let spread = 1.0 + 0.15 * (1.0 - fade);
+        transform.scale = Vec3::new(spread * (0.7 + 0.3 * rise), rise * spread, 1.0);
+        let turn = (wall.age * wall.spin_hz * TAU).sin() * 0.5 + 0.5;
+        for child in children.iter() {
+            if let Ok((layer, mut sprite)) = layers.get_mut(child) {
+                let share = if layer.mirrored { turn } else { 1.0 - turn };
+                sprite.color = Color::WHITE.with_alpha(fade * (0.45 + 0.55 * share));
+            }
         }
     }
 }

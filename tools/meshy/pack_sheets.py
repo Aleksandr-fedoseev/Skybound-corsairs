@@ -72,27 +72,29 @@ frames = {c: [clean(c, Image.open(p).convert("RGBA")) for p in sorted((src / c).
           for c in clips}
 
 
-def top_pad(c):
+def top_pad(c, key="top_pad"):
     m = src / c / "meta.json"
-    return json.loads(m.read_text()).get("top_pad", 0) if m.exists() else 0
+    return json.loads(m.read_text()).get(key, 0) if m.exists() else 0
 
 
 # Клипы с запасом сверху (крюк над головой): остальные кадры опускаем на тот же запас — общая система
 # координат, ноги на одной линии.
+# То же слева (смерч вокруг бойца): остальные кадры сдвигаем вправо на тот же запас.
 PAD = max(top_pad(c) for c in clips)
+PAD_L = max(top_pad(c, "left_pad") for c in clips)
 
 
-def lowered(im, shift):
-    can = Image.new("RGBA", (im.width, im.height + shift))
-    can.paste(im, (0, shift))
+def lowered(im, shift, right=0):
+    can = Image.new("RGBA", (im.width + right, im.height + shift))
+    can.paste(im, (right, shift))
     return can
 
 
-if PAD:
+if PAD or PAD_L:
     for c in clips:
-        shift = PAD - top_pad(c)
-        if shift:
-            frames[c] = [lowered(im, shift) for im in frames[c]]
+        shift, right = PAD - top_pad(c), PAD_L - top_pad(c, "left_pad")
+        if shift or right:
+            frames[c] = [lowered(im, shift, right) for im in frames[c]]
 
 # Общая рамка по всем кадрам.
 union = None

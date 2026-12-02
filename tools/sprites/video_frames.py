@@ -143,7 +143,7 @@ def white_patches(rgb: np.ndarray) -> np.ndarray:
     return out
 
 
-def key(rgb: np.ndarray, bg_color: str = "green", despill_all: bool = False) -> np.ndarray:
+def key(rgb: np.ndarray, bg_color: str = "green", despill_all: bool = False, unmix: bool = False) -> np.ndarray:
     """RGB-кадр на ровном фоне → RGBA без фона."""
     f = rgb.astype(np.float32)
     r, g, b = f[..., 0], f[..., 1], f[..., 2]
@@ -196,6 +196,15 @@ def key(rgb: np.ndarray, bg_color: str = "green", despill_all: bool = False) -> 
             r, b = np.minimum(r, g), np.minimum(b, g)
         else:
             g = np.minimum(g, np.maximum(r, b))
+    if unmix and bg_color == "magenta":
+        # У бойца нет своего пурпурного (Сора): «пурпурность» min(r, b) − g — доля фона k в
+        # смеси с ним. Убрать её из цвета и из непрозрачности — ветер и кайма без сиреневого.
+        k = np.clip((np.minimum(r, b) - g) / bg_rgb[[0, 2]].min(), 0.0, 0.95)
+        keep = 1.0 - k
+        r = np.clip((r - k * bg_rgb[0]) / keep, 0.0, 255.0)
+        g = np.clip((g - k * bg_rgb[1]) / keep, 0.0, 255.0)
+        b = np.clip((b - k * bg_rgb[2]) / keep, 0.0, 255.0)
+        alpha = alpha * keep
     out = np.dstack([r, g, b, alpha * 255.0])
     out[alpha <= 0.0] = 0.0
     return out.round().astype(np.uint8)
@@ -227,6 +236,12 @@ def main():
                     help="картинка в той же рамке (заготовка ref.png): масштаб и место — по ней, а не по позе")
     ap.add_argument("--room-top", type=int, default=0,
                     help="запас холста сверху, px (крюк над головой); pack_sheets выравнивает по meta top_pad")
+    ap.add_argument("--room-left", type=int, default=0,
+                    help="запас холста слева, px (смерч вокруг бойца); pack_sheets выравнивает по meta left_pad")
+    ap.add_argument("--room-bottom", type=int, default=0,
+                    help="запас холста снизу, px (вихрь у ног ниже подошв); координаты не сдвигает")
+    ap.add_argument("--unmix", action="store_true",
+                    help="пурпурный фон: всё пурпурное — смесь с фоном (у бойца своего пурпурного нет)")
     ap.add_argument("--flip",action="store_true", help="отразить: генератор развернул бойца (сверить по кадрам с позой)")
     a = ap.parse_args()
 
@@ -252,7 +267,7 @@ def main():
     pick = pick[:-1] if a.loop else pick  # последний кадр цикла = первый
     if a.white_patches:
         raw = [white_patches(raw[i]) if i in pick else raw[i] for i in range(len(raw))]
-    keyed = [key(raw[i], a.bg, a.despill) for i in pick]
+    keyed = [key(raw[i], a.bg, a.despill, a.unmix) for i in pick]
 
     # подгонка к нынешней позе: высота и низ-центр рамки первого кадра
     rx0, ry0, rx1, ry1 = bbox(np.asarray(ref)[..., 3])
@@ -274,8 +289,9 @@ def main():
     for p in clip_dir.glob("*.png"):
         p.unlink()
     # холст шире позы вправо — туда летят вспышки и удары (влево нельзя: сдвинутся координаты)
-    W, H = ref.size[0] + ROOM_RIGHT, ref.size[1] + a.room_top
+    W, H = ref.size[0] + ROOM_RIGHT + a.room_left, ref.size[1] + a.room_top + a.room_bottom
     dy += a.room_top
+    dx += a.room_left
     for i, f in enumerate(keyed):
         im = Image.fromarray(f, "RGBA")
         im = im.resize((round(im.width * s), round(im.height * s)), Image.Resampling.LANCZOS)
@@ -292,6 +308,8 @@ def main():
         meta["pingpong"] = False
     if a.room_top:
         meta["top_pad"] = a.room_top
+    if a.room_left:
+        meta["left_pad"] = a.room_left
     (clip_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False) + "\n")
     print(f"{clip_dir}: {len(keyed)} кадров, масштаб {s:.3f}")
 

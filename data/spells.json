@@ -10,12 +10,16 @@
     "rain_drops": 110,
     "bolt_time": 0.32,
     "slash_time": 0.32,
-    "sky_y": 700.0
+    "sky_y": 700.0,
+    "wall_height": 1.35,
+    "wall_time": 1.6,
+    "wall_spin_hz": 1.2
   },
   "units": {
     "sora": {
-      "basic": { "fx": "gust", "windup": 0.35 },
-      "ultimate": { "fx": "storm", "windup": 1.2, "hit_gap": 0.22 }
+      "basic": { "fx": "gust", "windup": 0.45, "stay": true },
+      "skill": { "fx": "wind_wall", "windup": 0.5, "stay": true },
+      "ultimate": { "fx": "storm", "windup": 1.5, "hit_gap": 0.22, "stay": true }
     },
     "borg": {
       "basic": { "windup": 0.73, "release": 0.4, "hand": [0.28, 0.76], "stay": true, "hook": true },

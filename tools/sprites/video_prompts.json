@@ -69,5 +69,14 @@
     "bg": "green",
     "tail": "The camera is completely static: no zoom, no pan, no cut. Keep the flat solid {bg} background exactly unchanged, no shadows, no clouds, no new objects, same painted anime art style and colors. The airship stays centered in place.",
     "idle_full": "Animate this exact wooden sky-pirate airship as a seamless hovering loop for a 2D game map icon: the airship gently bobs and rocks softly in the air, the two small rear wind-turbines spin steadily, the two small white sails flutter lightly in the breeze, and the tiny lantern glows warmly. The last frame returns smoothly to the first pose so the clip loops."
+  },
+  "sora": {
+    "bg": "magenta",
+    "who": "the green-haired wind shaman woman in white and teal robes",
+    "idle": "her very long green hair, wide sleeves and the translucent pale-blue ribbons float and ripple softly in a gentle breeze, the small swirl of green wind above her open palm spins slowly, the metal rings on her staff sway,",
+    "attack": "she swings the golden ring staff forward toward the right side of the picture in a quick sweeping arc, the rings jingle, and a sharp crescent gust of pale green wind bursts from the staff head and flies out of the picture to the right, her hair and ribbons whip toward the right",
+    "skill": "she plants the staff firmly beside her and raises her open hand, a tall shimmering curtain of swirling pale teal wind rises from the floor in front of her and around her like a protective wall, ribbons and hair lift upward, then the wind wall softly fades",
+    "ult": "she raises the golden ring staff high above her head with both hands and closes her eyes, a huge roaring tornado of bright green and teal wind spirals up around her whole body, her long hair, sleeves and ribbons whip wildly in the storm, leaves and sparkles fly, then the tornado bursts outward and fades",
+    "victory": "she twirls the ring staff once in her hand, a playful little whirlwind of green wind and sparkles spins around her, her hair floats up and she smiles warmly and winks"
   }
 }
