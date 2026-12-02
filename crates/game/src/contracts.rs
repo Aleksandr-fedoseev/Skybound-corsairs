@@ -1,10 +1,12 @@
 //! Доска контрактов: ежедневные поручения с наградой и бонус за все сразу.
 //!
-//! Прогресс идёт от дел в игре — сообщения `Deed`: победа, абордаж, уровень героя, сбор
-//! эфира, стройка. Новый день (по UTC) — новые поручения. Поручения — `data/contracts.json`.
+//! Каждый день (по UTC) — свой набор: одно постоянное поручение и случайные из `data/contracts.json`,
+//! только те, что игрок может выполнить сегодня (`Chances`). Прогресс идёт от дел в игре —
+//! сообщения `Deed`: победа, абордаж, уровень героя, стройка, Арена, экспедиция и другие.
 
 use std::collections::HashMap;
 
+use battle_core::{Element, Rng};
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -18,13 +20,17 @@ const SECONDS_PER_DAY: u64 = 86_400;
 
 #[derive(Resource, Deserialize)]
 pub struct ContractData {
-    pub daily: Vec<Contract>,
+    /// Поручение, которое есть каждый день.
+    pub always: String,
+    pub per_day: usize,
+    pub pool: Vec<Contract>,
     pub all_done: Reward,
 }
 
 #[derive(Deserialize)]
 pub struct Contract {
     pub id: String,
+    pub icon: String,
     pub text: String,
     /// Какое дело засчитывается (`Deed`).
     pub deed: String,
@@ -41,6 +47,7 @@ pub struct Reward {
     pub journals: u32,
     pub charts: u32,
     pub supplies: u32,
+    pub details: u32,
     pub chest: Option<crate::chests::ChestDrop>,
 }
 
@@ -53,6 +60,7 @@ impl Reward {
             ("journals", self.journals),
             ("charts", self.charts),
             ("supplies", self.supplies),
+            ("details", self.details),
         ]
         .into_iter()
         .filter(|(_, n)| *n > 0)
@@ -66,6 +74,124 @@ impl ContractData {
         serde_json::from_str(include_str!("../../../data/contracts.json"))
             .expect("data/contracts.json корректен")
     }
+
+    /// Поручения дня: постоянное, уже забранные (`keep`) и случайные из тех, что `can` выполнить.
+    /// Дела не повторяются, стихийное поручение — одно.
+    fn pick(&self, day: u64, keep: &[String], can: impl Fn(&str) -> bool) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .pool
+            .iter()
+            .filter(|c| c.id == self.always || keep.contains(&c.id))
+            .map(|c| c.id.clone())
+            .collect();
+        let mut rest: Vec<&Contract> = self
+            .pool
+            .iter()
+            .filter(|c| !out.contains(&c.id) && can(&c.deed))
+            .collect();
+        let mut rng = Rng::new(day.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        while out.len() < self.per_day && !rest.is_empty() {
+            let i = (rng.next_f32() * rest.len() as f32) as usize % rest.len();
+            let c = rest.swap_remove(i);
+            if c.deed.starts_with(ELEMENT_WIN) {
+                rest.retain(|r| !r.deed.starts_with(ELEMENT_WIN));
+            }
+            out.push(c.id.clone());
+        }
+        // На доске — в порядке данных: постоянное первым.
+        out.sort_by_key(|id| self.pool.iter().position(|c| &c.id == id));
+        out
+    }
+}
+
+/// Начало имени дела «победа с двумя героями стихии».
+const ELEMENT_WIN: &str = "win_";
+/// Столько героев стихии нужно в отряде для стихийного поручения.
+const ELEMENT_HEROES: usize = 2;
+
+fn element_win(element: Element) -> &'static str {
+    match element {
+        Element::Wind => "win_wind",
+        Element::Powder => "win_powder",
+        Element::Steel => "win_steel",
+        Element::Mist => "win_mist",
+        Element::Lightning => "win_lightning",
+    }
+}
+
+/// Дела за победу отрядом: по одному на стихию, которой в отряде хотя бы двое.
+pub fn squad_deeds(elements: &[Element]) -> Vec<Deed> {
+    let mut out = Vec::new();
+    for e in elements {
+        let deed = element_win(*e);
+        let n = elements.iter().filter(|x| *x == e).count();
+        if n >= ELEMENT_HEROES && !out.iter().any(|Deed(d)| *d == deed) {
+            out.push(Deed(deed));
+        }
+    }
+    out
+}
+
+/// По чему видно, выполнимо ли поручение сегодня.
+#[derive(bevy::ecs::system::SystemParam)]
+struct Chances<'w> {
+    screen: Res<'w, crate::battle_screen::BattleScreen>,
+    crew: Res<'w, crate::crew::CrewData>,
+    roster: Res<'w, crate::crew::Roster>,
+    ship: Res<'w, crate::ship::Ship>,
+    ship_data: Res<'w, crate::ship::ShipData>,
+    progress: Res<'w, crate::menu::Progress>,
+    gear: Res<'w, crate::gear::Gear>,
+    gear_data: Res<'w, crate::gear::GearData>,
+    cabins: Res<'w, crate::cabins::Cabins>,
+    arena: Res<'w, crate::arena::ArenaData>,
+    ruins: Res<'w, crate::ruins::RuinsData>,
+}
+
+/// Уровень дороже стольких журналов в день не просим: у прокачанных героев это несколько дней.
+const CHEAP_LEVEL: u32 = 1000;
+/// С какого этапа просим бой с боссом недели: раньше игрок не знает про Активности.
+const BOSS_FROM: usize = 5;
+
+impl Chances<'_> {
+    fn can(&self, deed: &str) -> bool {
+        let owned = self.roster.owned();
+        match deed {
+            "levelup" => owned.iter().any(|id| {
+                let level = self.roster.level(id);
+                level + 3 <= self.crew.level_cap(self.roster.stars(id))
+                    && self.crew.level_cost(level).journals <= CHEAP_LEVEL
+            }),
+            // Стройка, что идёт сейчас, слот освободит: смотрим на корабль без неё.
+            "build" => {
+                let mut ship = self.ship.clone();
+                ship.finish_build();
+                self.ship_data
+                    .compartments
+                    .iter()
+                    .any(|c| ship.next_step(&self.ship_data, &c.id).is_ok())
+            }
+            "expedition" => owned.len() > self.roster.team.len(),
+            "boss" => self.progress.cleared >= BOSS_FROM,
+            "arena" => self.progress.cleared >= self.arena.unlock_cleared,
+            "ruins" => self.progress.cleared >= self.ruins.unlock_cleared,
+            "enhance" => self
+                .gear
+                .items
+                .iter()
+                .any(|i| i.level + 2 <= self.gear_data.enhance.max),
+            "talk" => !self.cabins.pairs.is_empty(),
+            _ if deed.starts_with(ELEMENT_WIN) => {
+                let n = owned
+                    .iter()
+                    .filter_map(|id| self.screen.data.hero(id))
+                    .filter(|h| element_win(h.element) == deed)
+                    .count();
+                n >= ELEMENT_HEROES
+            }
+            _ => true,
+        }
+    }
 }
 
 /// Дело, которое может засчитаться в контракт.
@@ -78,6 +204,9 @@ pub struct Contracts {
     pub day: u64,
     pub counts: HashMap<String, u32>,
     pub claimed: Vec<String>,
+    /// Поручения этого дня (id).
+    #[serde(default)]
+    pub picked: Vec<String>,
     pub bonus_claimed: bool,
 }
 
@@ -101,14 +230,27 @@ impl Contracts {
         self.counts.get(&c.deed).copied().unwrap_or(0) >= c.need
     }
 
+    /// Поручения дня с доски.
+    fn today_list<'a>(&self, data: &'a ContractData) -> Vec<&'a Contract> {
+        data.pool
+            .iter()
+            .filter(|c| self.picked.contains(&c.id))
+            .collect()
+    }
+
+    /// Все поручения дня выполнены и забраны.
+    fn all_claimed(&self) -> bool {
+        !self.picked.is_empty() && self.picked.iter().all(|id| self.claimed.contains(id))
+    }
+
     /// Есть ли что забрать — для красной точки на кнопке.
     pub fn claimable(&self, data: &ContractData) -> bool {
         let today = self.day == Self::today();
-        let any = data
-            .daily
+        let any = self
+            .today_list(data)
             .iter()
             .any(|c| today && self.done(c) && !self.claimed.contains(&c.id));
-        let all = today && !self.bonus_claimed && self.claimed.len() >= data.daily.len();
+        let all = today && !self.bonus_claimed && self.all_claimed();
         any || all
     }
 }
@@ -122,7 +264,23 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Contracts>()
         .init_resource::<BoardOpen>()
         .add_message::<Deed>()
-        .add_systems(Update, count_deeds);
+        .add_systems(Update, (new_day, count_deeds).chain());
+}
+
+/// Новый день (или сохранение без набора) — новая доска.
+fn new_day(
+    data: Res<ContractData>,
+    chances: Chances,
+    mut contracts: ResMut<Contracts>,
+    mut rebuild: ResMut<MenuRebuild>,
+) {
+    if contracts.day == Contracts::today() && !contracts.picked.is_empty() {
+        return;
+    }
+    contracts.roll_day();
+    let keep = contracts.claimed.clone();
+    contracts.picked = data.pick(contracts.day, &keep, |deed| chances.can(deed));
+    rebuild.0 = true;
 }
 
 fn count_deeds(
@@ -132,10 +290,7 @@ fn count_deeds(
 ) {
     let mut any = false;
     for Deed(kind) in deeds.read() {
-        if !any {
-            contracts.roll_day();
-            any = true;
-        }
+        any = true;
         *contracts.counts.entry(kind.to_string()).or_insert(0) += 1;
     }
     // Красная точка на «Контрактах» должна загореться сразу.
@@ -223,7 +378,7 @@ pub fn board(
             );
         });
 
-        for c in &data.daily {
+        for c in contracts.today_list(data) {
             let have = count(&c.deed).min(c.need);
             let state = if claimed(&c.id) {
                 Row::Claimed
@@ -236,6 +391,7 @@ pub fn board(
                 p,
                 assets,
                 fonts,
+                &c.icon,
                 &c.text,
                 Some((have, c.need)),
                 &c.reward.items(),
@@ -243,7 +399,7 @@ pub fn board(
                 Claim::One(c.id.clone()),
             );
         }
-        let all = data.daily.iter().all(|c| claimed(&c.id));
+        let all = today && contracts.all_claimed();
         let bonus_state = if today && contracts.bonus_claimed {
             Row::Claimed
         } else if all {
@@ -251,13 +407,14 @@ pub fn board(
         } else {
             Row::Progress
         };
-        let done = data.daily.iter().filter(|c| claimed(&c.id)).count() as u32;
+        let done = contracts.picked.iter().filter(|id| claimed(id)).count() as u32;
         row(
             p,
             assets,
             fonts,
+            "ui/icon_chest_contracts.png",
             "Все поручения дня",
-            Some((done, data.daily.len() as u32)),
+            Some((done, contracts.picked.len() as u32)),
             &data.all_done.items(),
             bonus_state,
             Claim::Bonus,
@@ -283,6 +440,7 @@ fn row(
     parent: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
+    icon: &str,
     title: &str,
     progress: Option<(u32, u32)>,
     reward: &[(&str, u32)],
@@ -307,6 +465,16 @@ fn row(
             }),
         ))
         .with_children(|r| {
+            r.spawn((
+                Node {
+                    width: px(46),
+                    height: px(46),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                ImageNode::new(assets.load(icon.to_string())),
+                Pickable::IGNORE,
+            ));
             r.spawn(Node {
                 flex_grow: 1.0,
                 flex_direction: FlexDirection::Column,
@@ -384,10 +552,12 @@ fn claim_reward(
     mut rebuild: ResMut<MenuRebuild>,
     mut sfx: MessageWriter<Sfx>,
 ) {
-    contracts.roll_day();
+    if contracts.day != Contracts::today() {
+        return;
+    }
     let reward = match &claim {
         Claim::One(id) => {
-            let Some(c) = data.daily.iter().find(|c| &c.id == id) else {
+            let Some(c) = data.pool.iter().find(|c| &c.id == id) else {
                 return;
             };
             if !contracts.done(c) || contracts.claimed.contains(id) {
@@ -397,7 +567,7 @@ fn claim_reward(
             c.reward
         }
         Claim::Bonus => {
-            if contracts.bonus_claimed || contracts.claimed.len() < data.daily.len() {
+            if contracts.bonus_claimed || !contracts.all_claimed() {
                 return;
             }
             contracts.bonus_claimed = true;
@@ -408,6 +578,7 @@ fn claim_reward(
     spoils.profile.doubloons += reward.doubloons;
     spoils.profile.charts += reward.charts;
     spoils.profile.supplies += reward.supplies;
+    spoils.profile.details += reward.details;
     crate::chests::ChestDrop::put(reward.chest, &mut spoils.profile);
     sfx.write(Sfx("coin"));
     rebuild.0 = true;
@@ -423,11 +594,48 @@ mod tests {
         let mut c = Contracts::default();
         c.roll_day();
         assert!(!c.claimable(&data));
-        let first = &data.daily[0];
+        c.picked = data.pick(c.day, &[], |_| true);
+        let first = &data.pool[0];
         c.counts.insert(first.deed.clone(), first.need);
         assert!(c.claimable(&data));
         c.claimed.push(first.id.clone());
         assert!(!c.claimable(&data));
+    }
+
+    #[test]
+    fn board_changes_daily_and_stays_doable() {
+        let data = ContractData::bundled();
+        let boards: Vec<_> = (0..30).map(|d| data.pick(d, &[], |_| true)).collect();
+        for b in &boards {
+            assert_eq!(b.len(), data.per_day);
+            assert_eq!(b[0], data.always);
+            let elements = data
+                .pool
+                .iter()
+                .filter(|c| b.contains(&c.id) && c.deed.starts_with(ELEMENT_WIN));
+            assert!(elements.count() <= 1);
+        }
+        assert!(boards.windows(2).filter(|w| w[0] == w[1]).count() <= 1);
+        // Строить нечего — стройки на доске нет, а поручений всё равно пять.
+        let simple = ["win", "convoy", "ether", "hire", "expedition"];
+        for d in 0..30 {
+            let b = data.pick(d, &[], |deed| simple.contains(&deed));
+            assert_eq!(b.len(), 5);
+            assert!(!b.contains(&"build1".to_string()));
+        }
+        // Уже забранное сегодня с доски не пропадает.
+        assert!(
+            data.pick(3, &["build1".into()], |_| false)
+                .contains(&"build1".to_string())
+        );
+    }
+
+    #[test]
+    fn squad_of_two_counts_for_its_element() {
+        use Element::*;
+        let deeds = squad_deeds(&[Wind, Steel, Wind, Steel]);
+        assert_eq!(deeds.len(), 2);
+        assert!(squad_deeds(&[Wind, Steel, Mist, Powder]).is_empty());
     }
 
     #[test]

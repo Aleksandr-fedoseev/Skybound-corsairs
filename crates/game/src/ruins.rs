@@ -138,13 +138,24 @@ impl RuinsData {
         self.reward(floor).times(room.reward_times.max(1))
     }
 
-    pub fn enemies(&self, cleared: usize, floor: u32, room: &Room) -> Vec<(String, u32)> {
+    pub fn enemies(
+        &self,
+        cleared: usize,
+        week: u64,
+        floor: u32,
+        room: &Room,
+    ) -> Vec<(String, u32)> {
         let level = self.level(cleared, floor) + room.level_add;
-        self.floor(floor)
+        let mut out: Vec<(String, u32)> = self
+            .floor(floor)
             .enemies
             .iter()
             .map(|id| (id.clone(), level))
-            .collect()
+            .collect();
+        if let Some(theme) = crate::weekly::themes().ruins(week, cleared) {
+            theme.apply(&mut out);
+        }
+        out
     }
 
     /// Бой в зале: здоровье после лечения зала, павшие так и остаются павшими.
@@ -175,7 +186,7 @@ impl RuinsData {
         CustomFight {
             title,
             kind: FightKind::Ruins(floor, choice),
-            enemies: self.enemies(cleared, floor, room),
+            enemies: self.enemies(cleared, week, floor, room),
             silver: 0,
             planks: 0,
             journals: 0,
@@ -416,7 +427,7 @@ fn floor_rooms(
                 13.0,
                 style::INK_SOFT,
             ));
-            let enemies = data.enemies(cleared, floor, room);
+            let enemies = data.enemies(cleared, week, floor, room);
             let ids: Vec<String> = enemies.iter().map(|(id, _)| id.clone()).collect();
             crate::map::enemies_row(card, assets, fonts, &ids, None, style::INK);
             let reward = data.room_reward(floor, room);

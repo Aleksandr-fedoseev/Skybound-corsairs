@@ -5,8 +5,8 @@
 //! Второе число — то, что стоит писать в `recommended_level`.
 //! У боссов с замахом `recommended_level` — по ручной игре (`--example manual`): автобою нужно
 //! на 1–2 уровня больше, и здесь он это покажет.
-//! `-- [число боёв] abyss` — только Бездна, этажи 1–60 (таблица для tools/economy.py).
-//! `-- [число боёв] ruins` — спуск в Руины подряд с переносом здоровья при 10, 15 и 20 этапах.
+//! `-- [число боёв] abyss` — только Бездна, этажи 1–80 (таблица для tools/economy.py).
+//! `-- [число боёв] ruins` — спуск в Руины подряд с переносом здоровья, без темы и с каждой темой врагов.
 //! `-- [число боёв] blockade` — оборона Блокады подряд: перенос здоровья, флагманы, ветер,
 //!   усиления каждые две волны (берётся лучшее из трёх по порядку `BOON_ORDER`).
 //! `-- [число боёв] arena` — доля побед отряда над соперниками Арены своего уровня ±.
@@ -15,6 +15,7 @@ use std::path::Path;
 
 use battle_core::{Battle, Element, Outcome, Ship, UnitDef};
 use game_data::GameData;
+use game_data::themes::{Theme, Themes};
 use serde_json::Value;
 
 const TEAM: [&str; 4] = ["borg", "ren", "kaya", "mei"];
@@ -66,6 +67,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // Состав этажа — как в crates/game/src/abyss.rs (AbyssData::enemies).
     let abyss = read("abyss.json")?;
+    let themes = Themes::parse(&std::fs::read_to_string(dir.join("themes.json"))?)?;
     let n = |k: &str| abyss[k].as_f64().unwrap_or(0.0);
     let pool: Vec<String> = abyss["enemy_pool"]
         .as_array()
@@ -78,17 +80,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return arena(&data, &read("arena.json")?, runs);
     }
     if mode.as_deref() == Some("blockade") {
-        return blockade(&data, &read("events.json")?["blockade"], runs);
+        return blockade(&data, &read("events.json")?["blockade"], &themes, runs);
     }
     if mode.as_deref() == Some("ruins") {
-        return ruins(&data, &read("ruins.json")?, runs);
+        return ruins(&data, &read("ruins.json")?, &themes, runs);
     }
     let abyss_only = mode.as_deref() == Some("abyss");
     if abyss_only {
         fights.clear();
     }
     let floors: Vec<u32> = if abyss_only {
-        (1..=60).collect()
+        (1..=80).collect()
     } else {
         vec![1, 3, 5, 7, 9, 10, 11, 13, 15, 19, 20, 21, 25, 29, 30, 40]
     };
@@ -104,8 +106,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .collect();
         if floor.is_multiple_of(n("boss_every") as u32) {
             enemies.truncate(2);
-            let boss = abyss["boss"].as_str().unwrap_or("").to_string();
-            enemies.insert(1, (boss, level.saturating_sub(3).max(1)));
+            let (key, boss_level) = match themes.abyss(floor) {
+                Some(_) => (
+                    "deep_boss",
+                    (level as f64 * n("deep_boss_times")) as u32,
+                ),
+                None => ("boss", level.saturating_sub(3).max(1)),
+            };
+            let boss = abyss[key].as_str().unwrap_or("").to_string();
+            enemies.insert(1, (boss, boss_level));
+        }
+        if let Some(theme) = themes.abyss(floor) {
+            theme.apply(&mut enemies);
         }
         fights.push((format!("Бездна, этаж {floor}"), enemies, None, None));
     }
@@ -156,14 +168,41 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Бойцы по id и уровню, с заменой по теме.
+fn foes(data: &GameData, ids: &Value, level: u32, theme: Option<&Theme>) -> Vec<UnitDef> {
+    let mut list: Vec<(String, u32)> = ids
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| Some((e.as_str()?.to_string(), level)))
+        .collect();
+    if let Some(t) = theme {
+        t.apply(&mut list);
+    }
+    list.iter()
+        .map(|(id, l)| data.enemy(id).expect("враг").to_unit(*l))
+        .collect()
+}
+
 /// Руины — весь спуск подряд, как в игре: здоровье переходит из боя в бой, павшие выбывают
 /// (без залов: ни родника, ни хранилища). Для каждого уровня отряда — средняя глубина и доля
 /// полных спусков. «Рек.» — рекомендуемый уровень следующего этапа главы.
-fn ruins(data: &GameData, ruins: &Value, runs: u64) -> Result<(), Box<dyn std::error::Error>> {
+fn ruins(
+    data: &GameData,
+    ruins: &Value,
+    themes: &Themes,
+    runs: u64,
+) -> Result<(), Box<dyn std::error::Error>> {
     let base = ruins["base_level"].as_f64().unwrap_or(0.0);
     let per = ruins["level_per_stage"].as_f64().unwrap_or(0.0);
     let floors: Vec<&Value> = ruins["floors"].as_array().into_iter().flatten().collect();
-    for cleared in [10usize, 15, 20] {
+    // Без темы — при 10, 15 и 20 этапах, дальше каждая тема — там, где она открывается.
+    let runs_at: Vec<(usize, Option<&Theme>)> = [10usize, 15, 20, 30, 40, 50]
+        .map(|c| (c, None))
+        .into_iter()
+        .chain(themes.themes.iter().map(|t| (t.from_cleared, Some(t))))
+        .collect();
+    for (cleared, theme) in runs_at {
         let rec = data
             .stages
             .get(cleared)
@@ -174,15 +213,13 @@ fn ruins(data: &GameData, ruins: &Value, runs: u64) -> Result<(), Box<dyn std::e
             .map(|f| {
                 let add = f["add"].as_i64().unwrap_or(0);
                 let level = ((base + per * cleared as f64).round() as i64 + add).max(1) as u32;
-                f["enemies"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|e| Some(data.enemy(e.as_str()?)?.to_unit(level)))
-                    .collect()
+                self::foes(data, &f["enemies"], level, theme)
             })
             .collect();
-        println!("Руины при {cleared} пройденных этапах (рек. ур. {rec}):");
+        println!(
+            "Руины при {cleared} пройденных этапах (рек. ур. {rec}), {}:",
+            theme.map_or("без темы", |t| t.name.as_str())
+        );
         for level in rec.saturating_sub(4).max(1)..=rec + 6 {
             let mut depth_sum = 0;
             let mut cleared_all = 0;
@@ -255,13 +292,18 @@ const BOON_ORDER: [&str; 10] = [
 ];
 
 /// Блокада — как в crates/game/src/blockade.rs: уровень от прогресса, флагманы, ветер, усиления.
-fn blockade(data: &GameData, b: &Value, runs: u64) -> Result<(), Box<dyn std::error::Error>> {
+fn blockade(
+    data: &GameData,
+    b: &Value,
+    themes: &Themes,
+    runs: u64,
+) -> Result<(), Box<dyn std::error::Error>> {
     let f = |v: &Value, k: &str| v[k].as_f64().unwrap_or(0.0) as f32;
     let waves: Vec<&Value> = b["waves"].as_array().into_iter().flatten().collect();
     let boons: Vec<&Value> = b["boons"].as_array().into_iter().flatten().collect();
     let every = b["boon_every"].as_u64().unwrap_or(2) as usize;
     let choices = b["choices"].as_u64().unwrap_or(3) as usize;
-    for cleared in [10usize, 15, 20] {
+    for cleared in [10usize, 15, 20, 49, 50] {
         let rec = data
             .stages
             .get(cleared)
@@ -314,12 +356,7 @@ fn blockade(data: &GameData, b: &Value, runs: u64) -> Result<(), Box<dyn std::er
                         })
                         .collect();
                     let level_w = (base + w["add"].as_i64().unwrap_or(0)).max(1) as u32;
-                    let foes: Vec<UnitDef> = w["enemies"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|e| Some(data.enemy(e.as_str()?)?.to_unit(level_w)))
-                        .collect();
+                    let foes = self::foes(data, &w["enemies"], level_w, themes.blockade(cleared));
                     let wind = w["wind"].as_str().and_then(|x| {
                         serde_json::from_value::<Element>(Value::String(x.into())).ok()
                     });

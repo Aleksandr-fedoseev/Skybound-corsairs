@@ -22,7 +22,6 @@ use crate::view::Fonts;
 pub struct BossData {
     pub name: String,
     pub attempts_per_day: u32,
-    pub hp_multiplier: f32,
     pub turn_limit: u32,
     pub level_offset: i32,
     pub weeks: Vec<BossWeek>,
@@ -32,6 +31,11 @@ pub struct BossData {
 #[derive(Deserialize)]
 pub struct BossWeek {
     pub boss: String,
+    /// Босс выходит, когда пройдено столько этапов: боссы глав — после своей главы.
+    #[serde(default)]
+    pub from_cleared: usize,
+    /// Во сколько раз больше здоровья: подобрано так, чтобы попытка снимала у всех поровну.
+    pub hp: f32,
     #[serde(default)]
     pub adds: Vec<String>,
     #[serde(default)]
@@ -51,6 +55,9 @@ pub struct WeeklyBoss {
     pub week: u64,
     /// Уровень босса на эту неделю — от прогресса в начале недели.
     pub level: u32,
+    /// Какой босс (номер в `weeks`) — тоже на всю неделю.
+    #[serde(default)]
+    pub which: usize,
     /// Урон за неделю.
     pub damage: u64,
     /// Сколько ступеней уже выдано.
@@ -70,19 +77,27 @@ impl BossData {
             .expect("data/boss.json корректен")
     }
 
-    pub fn this_week(&self) -> &BossWeek {
-        &self.weeks[week() as usize % self.weeks.len()]
+    pub fn get(&self, which: usize) -> &BossWeek {
+        &self.weeks[which.min(self.weeks.len() - 1)]
+    }
+
+    /// Босс недели `week` для игрока с `cleared` этапами: по кругу из открытых.
+    fn pick(&self, week: u64, cleared: usize) -> usize {
+        let open: Vec<usize> = (0..self.weeks.len())
+            .filter(|i| self.weeks[*i].from_cleared <= cleared)
+            .collect();
+        open[week as usize % open.len()]
     }
 
     /// Здоровье босса на уровне `level` — от него считаются ступени.
-    pub fn boss_hp(&self, data: &GameData, level: u32) -> u64 {
-        data.enemy(&self.this_week().boss).map_or(1, |e| {
-            (e.to_unit(level).stats.max_hp as f32 * self.hp_multiplier) as u64
-        })
+    pub fn boss_hp(&self, data: &GameData, which: usize, level: u32) -> u64 {
+        let w = self.get(which);
+        data.enemy(&w.boss)
+            .map_or(1, |e| (e.to_unit(level).stats.max_hp as f32 * w.hp) as u64)
     }
 
-    pub fn fight(&self, level: u32) -> CustomFight {
-        let w = self.this_week();
+    pub fn fight(&self, which: usize, level: u32) -> CustomFight {
+        let w = self.get(which);
         let mut enemies = vec![(w.boss.clone(), level)];
         enemies.extend(w.adds.iter().map(|a| (a.clone(), level)));
         CustomFight {
@@ -97,7 +112,7 @@ impl BossData {
             charged: false,
             boost: Default::default(),
             wind: w.wind,
-            enemy_hp: self.hp_multiplier,
+            enemy_hp: w.hp,
             turn_limit: Some(self.turn_limit),
         }
     }
@@ -105,11 +120,12 @@ impl BossData {
 
 impl WeeklyBoss {
     /// Новая неделя — новый босс: уровень от рекомендуемого уровня следующего этапа.
-    fn roll(&mut self, data: &BossData, recommended: u32) {
+    fn roll(&mut self, data: &BossData, cleared: usize, recommended: u32) {
         let w = week();
         if self.week != w {
             *self = Self {
                 week: w,
+                which: data.pick(w, cleared),
                 level: (recommended as i32 + data.level_offset).max(1) as u32,
                 ..default()
             };
@@ -136,7 +152,7 @@ impl WeeklyBoss {
         game: &GameData,
         profile: &mut Profile,
     ) -> Summary {
-        let hp = data.boss_hp(game, self.level).max(1);
+        let hp = data.boss_hp(game, self.which, self.level).max(1);
         self.damage += damage as u64;
         let mut sum = Summary::new(format!("Урон по боссу: {}", style::compact(damage)));
         while let Some(m) = data.milestones.get(self.reached) {
@@ -170,7 +186,7 @@ pub fn spend_attempt(
     game: &GameData,
     progress: &Progress,
 ) -> bool {
-    boss.roll(data, recommended(game, progress));
+    boss.roll(data, progress.cleared, recommended(game, progress));
     if boss.attempts_left(data) == 0 {
         return false;
     }
@@ -189,6 +205,7 @@ pub fn card(
     progress: &Progress,
 ) {
     let fresh = boss.week != week();
+    let which = current(data, boss, progress);
     let level = if fresh {
         (recommended(game, progress) as i32 + data.level_offset).max(1) as u32
     } else {
@@ -204,8 +221,8 @@ pub fn card(
     } else {
         boss.attempts_left(data)
     };
-    let hp = data.boss_hp(game, level).max(1);
-    let w = data.this_week();
+    let hp = data.boss_hp(game, which, level).max(1);
+    let w = data.get(which);
     style::banner(
         col,
         assets,
@@ -296,13 +313,22 @@ pub fn card(
                 }
                 *voyage = Voyage {
                     stage: None,
-                    custom: Some(data.fight(boss.level)),
+                    custom: Some(data.fight(boss.which, boss.level)),
                     from: Screen::Activities,
                 };
                 requests.write(VoyageRequest);
             },
         );
     });
+}
+
+/// Номер босса этой недели: у начатой недели — запомненный, у новой — какой выйдет.
+pub fn current(data: &BossData, boss: &WeeklyBoss, progress: &Progress) -> usize {
+    if boss.week == week() {
+        boss.which
+    } else {
+        data.pick(week(), progress.cleared)
+    }
 }
 
 /// Строка состояния для сводки Активностей.
@@ -324,8 +350,8 @@ mod tests {
         let data = BossData::bundled();
         let game = GameData::bundled().unwrap();
         let mut boss = WeeklyBoss::default();
-        boss.roll(&data, 10);
-        let hp = data.boss_hp(&game, boss.level);
+        boss.roll(&data, 10, 10);
+        let hp = data.boss_hp(&game, boss.which, boss.level);
         let mut profile = Profile::new(&crate::menu::MenuData::bundled().start);
         let before = profile.doubloons;
         let first = (data.milestones[0].share * hp as f32) as u32;
@@ -337,10 +363,23 @@ mod tests {
     }
 
     #[test]
+    fn chapter_bosses_come_after_their_chapters() {
+        let data = BossData::bundled();
+        let seen = |cleared| {
+            let mut v: Vec<usize> = (0..60).map(|w| data.pick(w, cleared)).collect();
+            v.sort();
+            v.dedup();
+            v.len()
+        };
+        assert_eq!(seen(0), 3);
+        assert_eq!(seen(60), data.weeks.len());
+    }
+
+    #[test]
     fn attempts_run_out_for_the_day() {
         let data = BossData::bundled();
         let mut boss = WeeklyBoss::default();
-        boss.roll(&data, 10);
+        boss.roll(&data, 10, 10);
         for _ in 0..data.attempts_per_day {
             assert!(boss.attempts_left(&data) > 0);
             boss.attempts += 1;

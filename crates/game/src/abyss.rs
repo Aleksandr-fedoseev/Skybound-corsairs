@@ -16,6 +16,7 @@ use crate::ship::{Ship, ShipData};
 use crate::story::VoyageRequest;
 use crate::style::{self, INK, INK_SOFT, Look, Skin};
 use crate::view::Fonts;
+use crate::weekly::Mode;
 
 const BRIGHT: Color = Color::srgb(1.0, 0.93, 0.78);
 
@@ -37,6 +38,10 @@ pub enum Page {
 pub struct AbyssData {
     pub enemy_pool: Vec<String>,
     pub boss: String,
+    /// Босс этажей с темой (до замены по теме).
+    pub deep_boss: String,
+    /// Во сколько раз уровень такого босса выше уровня этажа.
+    pub deep_boss_times: f32,
     pub boss_every: u32,
     pub base_level: u32,
     pub level_per_floor: f32,
@@ -87,6 +92,7 @@ impl AbyssData {
         let level = (self.base_level + ((floor - 1) as f32 * self.level_per_floor) as u32)
             .saturating_sub(extra * self.level_drop_per_extra)
             .max(1);
+        let theme = crate::weekly::themes().abyss(floor);
         let pool = &self.enemy_pool;
         let mut out: Vec<(String, u32)> = (0..count)
             .map(|i| (pool[((floor + i) as usize) % pool.len()].clone(), level))
@@ -94,7 +100,17 @@ impl AbyssData {
         if self.is_boss(floor) {
             // Босс в центре, по бокам — его свита.
             out.truncate(2);
-            out.insert(1, (self.boss.clone(), level.saturating_sub(3).max(1)));
+            let boss = match theme {
+                Some(_) => (
+                    self.deep_boss.clone(),
+                    (level as f32 * self.deep_boss_times) as u32,
+                ),
+                None => (self.boss.clone(), level.saturating_sub(3).max(1)),
+            };
+            out.insert(1, boss);
+        }
+        if let Some(theme) = theme {
+            theme.apply(&mut out);
         }
         out
     }
@@ -350,7 +366,7 @@ fn hub(root: &mut ChildSpawnerCommands, view: &View, floor: u32, boats: u32) {
         (
             "event",
             format!("Ивент недели: {}", view.event_data.current_name()),
-            "Особые правила и награды — раз в неделю".to_string(),
+            Sub::Line("Особые правила и награды — раз в неделю".into()),
             format!(
                 "осталось {}",
                 crate::events::days_left(crate::events::week_left())
@@ -360,35 +376,35 @@ fn hub(root: &mut ChildSpawnerCommands, view: &View, floor: u32, boats: u32) {
         (
             "boss",
             view.boss.0.name.clone(),
-            "Каждую неделю — новый босс, урон копится за неделю".to_string(),
+            Sub::Chips(vec![boss_chip(view)]),
             crate::boss::status(&view.boss.0, &view.boss.1),
             Page::Boss,
         ),
         (
             "abyss",
             "Бездна облаков".to_string(),
-            "Башня вверх без конца, каждый 10-й этаж — босс".to_string(),
+            Sub::Chips(vec![view.weekly.chip(Mode::Abyss)]),
             format!("этаж {floor}"),
             Page::Abyss,
         ),
         (
             "ruins",
             view.ruins.0.name.clone(),
-            "10 залов, здоровье не восстанавливается".to_string(),
+            Sub::Chips(ruins_chips(view)),
             ruins_status(view),
             Page::Ruins,
         ),
         (
             "arena",
             view.arena.0.name.clone(),
-            "Отряды других капитанов, лига недели".to_string(),
+            Sub::Line("Отряды других капитанов, лига недели".into()),
             arena_status(view),
             Page::Arena,
         ),
         (
             "expeditions",
             "Экспедиции".to_string(),
-            "Свободные герои уходят на шлюпках за добычей".to_string(),
+            Sub::Line("Свободные герои уходят на шлюпках за добычей".into()),
             if back > 0 {
                 format!("вернулись: {back} — забрать добычу!")
             } else {
@@ -442,7 +458,22 @@ fn hub(root: &mut ChildSpawnerCommands, view: &View, floor: u32, boats: u32) {
                 })
                 .with_children(|c| {
                     c.spawn(style::ink(fonts, title, 18.0, INK));
-                    c.spawn(text(fonts, sub, false, 12.0, INK_SOFT));
+                    match sub {
+                        Sub::Line(line) => {
+                            c.spawn(text(fonts, line, false, 12.0, INK_SOFT));
+                        }
+                        Sub::Chips(chips) => {
+                            c.spawn(Node {
+                                column_gap: px(6),
+                                ..default()
+                            })
+                            .with_children(|row| {
+                                for (label, color) in chips {
+                                    style::pill(row, fonts, label, color);
+                                }
+                            });
+                        }
+                    }
                     c.spawn(Node {
                         justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::Center,
@@ -466,6 +497,37 @@ fn hub(root: &mut ChildSpawnerCommands, view: &View, floor: u32, boats: u32) {
             });
         }
     });
+}
+
+/// Вторая строка карточки: о режиме словами или плашками — что в нём на этой неделе.
+enum Sub {
+    Line(String),
+    Chips(Vec<(String, Color)>),
+}
+
+/// Босс недели: имя на цвете его ветра.
+fn boss_chip(view: &View) -> (String, Color) {
+    let (data, boss) = (&*view.boss.0, &*view.boss.1);
+    let w = data.get(crate::boss::current(data, boss, &view.progress));
+    let name = view
+        .screen
+        .data
+        .enemy(&w.boss)
+        .map_or(String::new(), |e| e.name.clone());
+    let color = w
+        .wind
+        .map_or(Color::srgb(0.45, 0.18, 0.14), crate::weekly::wind_color);
+    (name, color)
+}
+
+/// Руины: правило недели и кто в них поселился.
+fn ruins_chips(view: &View) -> Vec<(String, Color)> {
+    let mut chips = vec![view.weekly.chip(Mode::Ruins)];
+    let theme = crate::weekly::themes().ruins(crate::events::week(), view.progress.cleared);
+    if let Some(theme) = theme {
+        chips.push((theme.name.clone(), Color::srgb(0.45, 0.18, 0.14)));
+    }
+    chips
 }
 
 fn ruins_status(view: &View) -> String {
@@ -613,7 +675,7 @@ fn section_page(root: &mut ChildSpawnerCommands, view: &View, page: Page, floor:
             col,
             &view.assets,
             fonts,
-            (&view.ruins.0, view.weekly.chip(crate::weekly::Mode::Ruins)),
+            (&view.ruins.0, view.weekly.chip(Mode::Ruins)),
             &view.ruins.1,
             screen,
             view.progress.cleared,
@@ -654,7 +716,7 @@ fn abyss_card(
     floor: u32,
 ) {
     let ids: Vec<String> = data.enemies(floor).into_iter().map(|(id, _)| id).collect();
-    let mut chips = vec![weekly.chip(crate::weekly::Mode::Abyss)];
+    let mut chips = vec![weekly.chip(Mode::Abyss)];
     if data.is_boss(floor) {
         chips.push(("БОСС".to_string(), Color::srgb(0.62, 0.2, 0.16)));
     }
@@ -682,7 +744,7 @@ fn abyss_card(
                   mut voyage: ResMut<Voyage>,
                   mut requests: MessageWriter<VoyageRequest>| {
                 let mut fight = data.fight(floor);
-                weekly.apply(crate::weekly::Mode::Abyss, &mut fight);
+                weekly.apply(Mode::Abyss, &mut fight);
                 *voyage = Voyage {
                     stage: None,
                     custom: Some(fight),

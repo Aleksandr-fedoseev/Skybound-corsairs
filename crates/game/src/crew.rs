@@ -101,6 +101,8 @@ pub struct MergePlan {
     pub to: u32,
     pub own: u32,
     pub fodder: Vec<(String, u32)>,
+    /// Носовые фигуры вместо недостающего корма — их списывает тот, кто сливает.
+    pub figureheads: u32,
 }
 
 /// Слияние на следующую звезду глазами игрока: сколько мест и чем они заполнены.
@@ -113,6 +115,10 @@ pub struct MergeView {
     /// Мест под корм и кто их займёт (id героя на каждую копию; лишние свои — тоже).
     pub fodder_need: u32,
     pub fodder: Vec<String>,
+    /// Сколько пустых мест корма закроют носовые фигуры (сначала всегда уходят копии).
+    pub figureheads: u32,
+    /// Сколько фигур всего есть у игрока.
+    pub figureheads_have: u32,
     pub element: Element,
     /// Кем можно кормить: герои той же стихии и сколько копий каждый отдаст (сам герой —
     /// лишними сверх своих мест).
@@ -121,13 +127,17 @@ pub struct MergeView {
 
 impl MergeView {
     pub fn ready(&self) -> bool {
-        self.own_have >= self.own_need && self.fodder.len() as u32 >= self.fodder_need
+        self.own_have >= self.own_need && self.fodder_have() >= self.fodder_need
+    }
+
+    pub fn fodder_have(&self) -> u32 {
+        self.fodder.len() as u32 + self.figureheads
     }
 
     /// Сколько мест заполнено и сколько всего: «3/5».
     pub fn progress(&self) -> (u32, u32) {
         (
-            self.own_have.min(self.own_need) + self.fodder.len() as u32,
+            self.own_have.min(self.own_need) + self.fodder_have(),
             self.own_need + self.fodder_need,
         )
     }
@@ -439,11 +449,16 @@ impl Roster {
             .collect()
     }
 
-    /// Что нужно для следующей звезды. Корм: сначала копии R-героев той же стихии, потом
-    /// реже, потом лишние свои копии.
     /// Что нужно на следующую звезду и что из этого уже есть: места под свои копии и под корм
-    /// (копии героев той же стихии, нехватку закрывают лишние свои). `None` — звёзд больше нет.
-    pub fn merge_view(&self, data: &GameData, crew: &CrewData, id: &str) -> Option<MergeView> {
+    /// (копии героев той же стихии, потом лишние свои, остаток — носовые фигуры из `figureheads`).
+    /// `None` — звёзд больше нет.
+    pub fn merge_view(
+        &self,
+        data: &GameData,
+        crew: &CrewData,
+        id: &str,
+        figureheads: u32,
+    ) -> Option<MergeView> {
         let hero = data.hero(id)?;
         let stars = self.stars(id);
         if stars >= crew.max_stars() {
@@ -488,12 +503,16 @@ impl Roster {
                 (h.id.clone(), n)
             })
             .collect();
+        let figureheads_have = figureheads;
+        let figureheads = figureheads.min(rule.fodder - fodder.len() as u32);
         Some(MergeView {
             to: stars + 1,
             own_need: rule.copies,
             own_have: own,
             fodder_need: rule.fodder,
             fodder,
+            figureheads,
+            figureheads_have,
             element: hero.element,
             candidates,
         })
@@ -504,9 +523,10 @@ impl Roster {
         data: &GameData,
         crew: &CrewData,
         id: &str,
+        figureheads: u32,
     ) -> Result<MergePlan, String> {
         let view = self
-            .merge_view(data, crew, id)
+            .merge_view(data, crew, id, figureheads)
             .ok_or("Максимум звёзд или нет такого героя")?;
         if view.own_have < view.own_need {
             return Err(format!(
@@ -517,7 +537,7 @@ impl Roster {
         if !view.ready() {
             return Err(format!(
                 "Не хватает корма: ещё {} копий героев стихии «{}» или своих",
-                view.fodder_need - view.fodder.len() as u32,
+                view.fodder_need - view.fodder_have(),
                 element_label(view.element)
             ));
         }
@@ -536,6 +556,7 @@ impl Roster {
             to: view.to,
             own,
             fodder,
+            figureheads: view.figureheads,
         })
     }
 
@@ -766,20 +787,22 @@ fn spawn_crew(
         &cabin,
         &cabin.formation,
         &|id: &str| cabin.exps.is_away(id),
-        &PowerInfo::new(&power, &roster),
+        &PowerInfo::new(&power, &roster, profile.figureheads),
     );
 }
 
-/// Мощь для экрана Экипажа: отряд с кораблём, корабль и каждый нанятый герой.
+/// Для экрана Экипажа: мощь отряда с кораблём и каждого нанятого героя, фигуры для слияния.
 struct PowerInfo {
+    figureheads: u32,
     /// Сила отряда — уже вместе с кораблём.
     team: u32,
     heroes: HashMap<String, u32>,
 }
 
 impl PowerInfo {
-    fn new(power: &crate::power::Power, roster: &Roster) -> Self {
+    fn new(power: &crate::power::Power, roster: &Roster, figureheads: u32) -> Self {
         Self {
+            figureheads,
             team: power.team(),
             heroes: roster
                 .owned()
@@ -920,7 +943,7 @@ fn rebuild_crew(
         &cabin,
         &cabin.formation,
         &|id: &str| cabin.exps.is_away(id),
-        &PowerInfo::new(&power, &roster),
+        &PowerInfo::new(&power, &roster, profile.figureheads),
     );
 }
 
@@ -1031,7 +1054,7 @@ fn build(
                 },
             );
             {
-                let merge = roster.merge_view(data, crew, &hero.id);
+                let merge = roster.merge_view(data, crew, &hero.id, profile.figureheads);
                 let gear = gear_info(cabin, profile, &hero.id);
                 let skill_open = cabin.skill_open.0;
                 let cabin = cabin_info(cabin, &hero.id);
@@ -1122,7 +1145,7 @@ fn hero_grid(
                 power.hero(&hero.id),
                 None,
                 roster
-                    .merge_view(data, crew, &hero.id)
+                    .merge_view(data, crew, &hero.id, power.figureheads)
                     .is_some_and(|v| v.ready()),
             );
         }
@@ -1315,7 +1338,7 @@ fn archive_view(
                 crew.arrivals.get(&hero.id).copied(),
                 roster.owns(&hero.id)
                     && roster
-                        .merge_view(data, crew, &hero.id)
+                        .merge_view(data, crew, &hero.id, power.figureheads)
                         .is_some_and(|v| v.ready()),
             );
         }
@@ -2557,6 +2580,7 @@ fn hero_gear_act(
     mut toast: ResMut<Toast>,
     mut dirty: ResMut<CrewDirty>,
     mut sfx: MessageWriter<Sfx>,
+    mut deeds: MessageWriter<Deed>,
 ) {
     let Some(hero) = selected.0.clone() else {
         return;
@@ -2584,6 +2608,7 @@ fn hero_gear_act(
                 profile.silver -= silver;
                 profile.details -= details;
                 sfx.write(Sfx("hammer"));
+                deeds.write(Deed("enhance"));
             }
         }
     }
@@ -2802,6 +2827,7 @@ fn hold_level_up(
     mut profile: ResMut<Profile>,
     mut dirty: ResMut<CrewDirty>,
     mut sfx: MessageWriter<Sfx>,
+    mut deeds: MessageWriter<Deed>,
 ) {
     let Some(left) = hold.0.as_mut() else {
         return;
@@ -2819,6 +2845,7 @@ fn hold_level_up(
     match selected.0.clone() {
         Some(id) if raise_level(&crew, &id, &mut roster, &mut profile) => {
             sfx.write(Sfx("levelup"));
+            deeds.write(Deed("levelup"));
             dirty.0 = true;
         }
         _ => hold.0 = None,
@@ -3505,7 +3532,7 @@ pub(crate) fn element_id(element: Element) -> &'static str {
 
 /// Место под копию в окне слияния: медальон героя, который уйдёт, или пустое — значок
 /// того, кто нужен (сам герой притушен, корм — значок стихии).
-fn merge_slot(parent: &mut ChildSpawnerCommands, assets: &AssetServer, fill: Result<&str, String>) {
+fn merge_slot(parent: &mut ChildSpawnerCommands, assets: &AssetServer, image: String, full: bool) {
     const SLOT: f32 = 58.0;
     parent
         .spawn((
@@ -3519,32 +3546,30 @@ fn merge_slot(parent: &mut ChildSpawnerCommands, assets: &AssetServer, fill: Res
                 ..default()
             },
             BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.35)),
-            BorderColor::all(match fill {
-                Ok(_) => GOLD,
-                Err(_) => Color::srgba(1.0, 1.0, 1.0, 0.18),
+            BorderColor::all(if full {
+                GOLD
+            } else {
+                Color::srgba(1.0, 1.0, 1.0, 0.18)
             }),
             Pickable::IGNORE,
         ))
-        .with_children(|slot| match fill {
-            Ok(id) => {
-                slot.spawn(style::medallion(assets, id, SLOT, false));
-            }
-            Err(image) => {
-                slot.spawn((
-                    Node {
-                        width: px(SLOT),
-                        height: px(SLOT),
-                        ..default()
-                    },
-                    ImageNode {
-                        image: assets.load(image),
-                        color: Color::srgba(0.5, 0.5, 0.55, 0.45),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ));
-            }
-        });
+        .with_child((
+            Node {
+                width: px(SLOT),
+                height: px(SLOT),
+                ..default()
+            },
+            ImageNode {
+                image: assets.load(image),
+                color: if full {
+                    Color::WHITE
+                } else {
+                    Color::srgba(0.5, 0.5, 0.55, 0.45)
+                },
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
 }
 
 /// Окно слияния — без слов: звёзды «сейчас › будет», места под свои копии и корм (заполненные —
@@ -3622,29 +3647,23 @@ fn merge_popup(
         // Места: свои копии, потом корм той же стихии. Справа — сколько есть из скольких.
         let own_image = format!("ui/hero_{}.png", hero.id);
         let element_image = format!("ui/element_{}.png", element_id(view.element));
+        let fodder_slot = |i: usize| match view.fodder.get(i) {
+            Some(id) => (format!("ui/hero_{id}.png"), true),
+            None if (i as u32) < view.fodder_have() => ("ui/icon_figureheads.png".into(), true),
+            None => (element_image.clone(), false),
+        };
         let rows = [
             (
                 view.own_have.min(view.own_need),
                 view.own_need,
                 (0..view.own_need)
-                    .map(|i| {
-                        if i < view.own_have {
-                            Ok(hero.id.as_str())
-                        } else {
-                            Err(own_image.clone())
-                        }
-                    })
+                    .map(|i| (own_image.clone(), i < view.own_have))
                     .collect::<Vec<_>>(),
             ),
             (
-                view.fodder.len() as u32,
+                view.fodder_have(),
                 view.fodder_need,
-                (0..view.fodder_need as usize)
-                    .map(|i| match view.fodder.get(i) {
-                        Some(id) => Ok(id.as_str()),
-                        None => Err(element_image.clone()),
-                    })
-                    .collect(),
+                (0..view.fodder_need as usize).map(fodder_slot).collect(),
             ),
         ];
         for (have, need, slots) in rows {
@@ -3657,8 +3676,8 @@ fn merge_popup(
                 ..default()
             })
             .with_children(|row| {
-                for fill in slots {
-                    merge_slot(row, assets, fill);
+                for (image, full) in slots {
+                    merge_slot(row, assets, image, full);
                 }
                 row.spawn(style::heading(
                     fonts,
@@ -3701,6 +3720,17 @@ fn merge_popup(
                                 if *n > 0 { PARCHMENT } else { MUTED },
                             ));
                         });
+                }
+                // Носовые фигуры закроют то, на что копий не хватило.
+                if view.figureheads_have > 0 {
+                    style::costs(
+                        strip,
+                        assets,
+                        fonts,
+                        &[("figureheads", view.figureheads_have)],
+                        26.0,
+                        PARCHMENT,
+                    );
                 }
             });
         }
@@ -3864,6 +3894,7 @@ fn merge_hero(
     selected: Res<Selected>,
     screen: Res<BattleScreen>,
     mut roster: ResMut<Roster>,
+    mut profile: ResMut<Profile>,
     mut dirty: ResMut<CrewDirty>,
     mut sfx: MessageWriter<Sfx>,
     mut open: ResMut<SkillOpen>,
@@ -3873,8 +3904,9 @@ fn merge_hero(
     };
     // Не собрано — кнопка серая, а чего не хватает, видно по пустым местам.
     // Готово — звёзды в карточке прибавятся сами, звук — как у редкого найма.
-    if let Ok(plan) = roster.merge_plan(&screen.data, &crew, &id) {
+    if let Ok(plan) = roster.merge_plan(&screen.data, &crew, &id, profile.figureheads) {
         roster.merge(&id, &plan);
+        profile.figureheads -= plan.figureheads;
         open.0 = None;
         sfx.write(Sfx("ssr"));
         dirty.0 = true;
@@ -3984,10 +4016,10 @@ mod tests {
     fn merge_needs_copies() {
         let (data, crew) = (data(), crew());
         let mut roster = Roster::new(&crew);
-        assert!(roster.merge_plan(&data, &crew, "ren").is_err());
+        assert!(roster.merge_plan(&data, &crew, "ren", 0).is_err());
         roster.recruit("ren"); // копия
         let plan = roster
-            .merge_plan(&data, &crew, "ren")
+            .merge_plan(&data, &crew, "ren", 0)
             .expect("до 2★ хватает одной копии");
         roster.merge("ren", &plan);
         assert_eq!(roster.stars("ren"), 2);
@@ -4000,13 +4032,13 @@ mod tests {
         let mut roster = Roster::new(&crew);
         // Мэй и Сора — ветер. Мэй до 2★, потом до 3★: 1 своя копия + 2 корма.
         roster.recruit("mei");
-        let p = roster.merge_plan(&data, &crew, "mei").unwrap();
+        let p = roster.merge_plan(&data, &crew, "mei", 0).unwrap();
         roster.merge("mei", &p);
         roster.recruit("sora");
         roster.recruit("sora");
         roster.recruit("sora"); // у Соры 2 копии
         roster.recruit("mei");
-        let plan = roster.merge_plan(&data, &crew, "mei").unwrap();
+        let plan = roster.merge_plan(&data, &crew, "mei", 0).unwrap();
         assert_eq!(plan.own, 1);
         assert_eq!(plan.fodder, vec![("sora".to_string(), 2)]);
         roster.merge("mei", &plan);
@@ -4019,15 +4051,34 @@ mod tests {
         let (data, crew) = (data(), crew());
         let mut roster = Roster::new(&crew);
         roster.recruit("borg");
-        let p = roster.merge_plan(&data, &crew, "borg").unwrap();
+        let p = roster.merge_plan(&data, &crew, "borg", 0).unwrap();
         roster.merge("borg", &p);
         // У стали других героев нет: 3★ — 1 копия + 2 своих вместо корма.
         for _ in 0..3 {
             roster.recruit("borg");
         }
-        let plan = roster.merge_plan(&data, &crew, "borg").unwrap();
+        let plan = roster.merge_plan(&data, &crew, "borg", 0).unwrap();
         assert_eq!(plan.own, 3);
         assert!(plan.fodder.is_empty());
+    }
+
+    #[test]
+    fn figureheads_fill_only_missing_fodder() {
+        let (data, crew) = (data(), crew());
+        let mut roster = Roster::new(&crew);
+        roster.recruit("mei");
+        let p = roster.merge_plan(&data, &crew, "mei", 9).unwrap();
+        assert_eq!(p.figureheads, 0, "на 2★ корма не нужно");
+        roster.merge("mei", &p);
+        // Своей копии нет — фигуры её не заменяют.
+        assert!(roster.merge_plan(&data, &crew, "mei", 9).is_err());
+        roster.recruit("mei");
+        roster.recruit("sora");
+        roster.recruit("sora"); // у Соры одна копия — второе место закроет фигура
+        assert!(roster.merge_plan(&data, &crew, "mei", 0).is_err());
+        let plan = roster.merge_plan(&data, &crew, "mei", 9).unwrap();
+        assert_eq!(plan.fodder, vec![("sora".to_string(), 1)]);
+        assert_eq!(plan.figureheads, 1);
     }
 
     #[test]

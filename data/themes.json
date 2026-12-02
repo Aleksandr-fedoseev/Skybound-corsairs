@@ -1,0 +1,25 @@
+{
+  "themes": [
+    { "id": "depths", "name": "обитатели глубин", "from_cleared": 30,
+      "swap": {
+        "imperial_marine": ["diver_marine", 0.78], "imperial_gunner": ["scavenger", 0.82], "storm_ray": ["cloud_jelly", 1.0],
+        "mist_hound": ["deep_eel", 1.12], "aeromancer": ["rust_automaton", 1.03], "archive_guardian": ["mother_of_depths", 0.9] } },
+    { "id": "clans", "name": "кланы и гвардия", "from_cleared": 40,
+      "swap": {
+        "imperial_marine": ["clan_raider", 0.5], "imperial_gunner": ["clan_gunner", 0.85], "storm_ray": ["imperial_duelist", 0.53],
+        "mist_hound": ["imperial_duelist", 0.92], "aeromancer": ["silver_guard", 1.08], "archive_guardian": ["severin", 0.6] } },
+    { "id": "storm", "name": "твари бури", "from_cleared": 50,
+      "swap": {
+        "imperial_marine": ["cloud_wraith", 0.69], "imperial_gunner": ["thunder_eel", 0.7], "storm_ray": ["storm_wisp", 0.97],
+        "mist_hound": ["storm_hound", 1.0], "aeromancer": ["thunder_eel", 0.72], "archive_guardian": ["storm_hydra", 0.45] } },
+    { "id": "flagship", "name": "флот Вейла", "from_cleared": 60,
+      "swap": {
+        "imperial_marine": ["vale_marine", 0.88], "imperial_gunner": ["flagship_gunner", 0.86], "storm_ray": ["heart_spark", 0.76],
+        "mist_hound": ["imperial_duelist", 0.92],
+        "archive_guardian": ["vale", 0.62] } }
+  ],
+  "abyss_from": 31,
+  "abyss_floors": 10,
+  "blockade_theme": "flagship",
+  "blockade_from_cleared": 50
+}

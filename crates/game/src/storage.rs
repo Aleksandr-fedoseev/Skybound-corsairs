@@ -74,12 +74,13 @@ fn dev_chests_key(
     }
 }
 
-/// Цвет редкости: обычная, редкая, эпическая.
+/// Цвет редкости: обычная, редкая, эпическая, легендарная.
 pub fn rarity_color(rarity: usize) -> Color {
     match rarity {
         0 => Color::srgb(0.42, 0.5, 0.4),
         1 => Color::srgb(0.25, 0.48, 0.85),
-        _ => Color::srgb(0.62, 0.3, 0.85),
+        2 => Color::srgb(0.62, 0.3, 0.85),
+        _ => Color::srgb(0.95, 0.58, 0.12),
     }
 }
 
@@ -356,7 +357,7 @@ fn chest_cell(
     );
 }
 
-/// Выбранный сундук: имя, откуда, что внутри (снаряжение, шанс эпического, ресурсы) и кнопки.
+/// Выбранный сундук: имя, откуда, что внутри (снаряжение, шансы редкого, ресурсы) и кнопки.
 fn chest_details(
     p: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -366,7 +367,6 @@ fn chest_details(
     have: u32,
 ) {
     let def = data.def(kind);
-    let epic: u32 = def.rarity.iter().skip(2).sum();
     let total: u32 = def.rarity.iter().sum::<u32>().max(1);
     p.spawn((
         Node {
@@ -396,22 +396,28 @@ fn chest_details(
                 15.0,
                 PARCHMENT,
             ));
-            line.spawn((
-                Node {
-                    margin: UiRect::left(px(8)),
-                    width: px(12),
-                    height: px(12),
-                    border_radius: BorderRadius::MAX,
-                    ..default()
-                },
-                BackgroundColor(rarity_color(2)),
-            ));
-            line.spawn(style::heading(
-                fonts,
-                format!("{}%", epic * 100 / total),
-                15.0,
-                PARCHMENT,
-            ));
+            // Шансы эпического и легендарного — точками цвета редкости.
+            for (rarity, weight) in def.rarity.iter().enumerate().skip(2) {
+                if *weight == 0 {
+                    continue;
+                }
+                line.spawn((
+                    Node {
+                        margin: UiRect::left(px(8)),
+                        width: px(12),
+                        height: px(12),
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    },
+                    BackgroundColor(rarity_color(rarity)),
+                ));
+                line.spawn(style::heading(
+                    fonts,
+                    format!("{}%", weight * 100 / total),
+                    15.0,
+                    PARCHMENT,
+                ));
+            }
             line.spawn(Node {
                 width: px(10),
                 ..default()
@@ -746,7 +752,7 @@ fn items_tab(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, 
         (
             "figureheads",
             "Носовые фигуры",
-            "Заменят копию героя при слиянии звёзд — скоро",
+            "Заменяют копии других героев при слиянии звёзд",
             profile.figureheads,
         ),
     ];
@@ -801,7 +807,7 @@ fn resources_tab(
         (
             "storm_cores",
             "Буревые ядра",
-            "Отсеки 8–10 и легендарное снаряжение — скоро",
+            "Легендарное снаряжение в Мастерской",
             (style::compact(profile.storm_cores), false),
         ),
     ];

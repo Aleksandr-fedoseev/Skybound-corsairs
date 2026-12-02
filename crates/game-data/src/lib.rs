@@ -3,6 +3,8 @@
 //! Баланс живёт в JSON, а не в коде: его можно менять без пересборки логики,
 //! а позже — загружать с сервера.
 
+pub mod themes;
+
 use std::collections::HashSet;
 use std::fmt;
 use std::path::Path;

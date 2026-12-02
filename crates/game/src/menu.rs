@@ -356,6 +356,10 @@ struct MenuView<'w> {
         Res<'w, crate::chests::ChestData>,
         Res<'w, crate::storage::StoragePick>,
     ),
+    calendar: (
+        Res<'w, crate::calendar::CalendarData>,
+        Res<'w, crate::calendar::Calendar>,
+    ),
 }
 
 fn spawn_menu(mut commands: Commands, view: MenuView) {
@@ -491,14 +495,15 @@ fn build(commands: &mut Commands, view: &MenuView) {
             clouds(root, assets, &ship_data.scene, true);
             // Кнопки главной на осмотре уезжают за края, «Назад» выезжает.
             slide(root, Vec2::new(0.0, -260.0), false, |r| {
-                contracts_button(r, fonts, view.contracts.claimable(&view.contract_data));
+                contracts_button(r, assets, fonts, view.contracts.claimable(&view.contract_data));
                 shipyard_button(r, fonts);
                 crate::help::corner(r, fonts, "ship", 148.0, 33.0);
                 crate::ladder::button(r, assets, fonts);
                 crate::storage::button(r, assets, fonts, profile.chests.values().sum());
             });
             slide(root, Vec2::new(0.0, 200.0), false, |r| {
-                let squad = crate::stars::Squad::new(&screen.data, &view.roster.team, view.roster.front);
+                let squad =
+                    crate::stars::Squad::new(&screen.data, &view.roster.team, view.roster.front);
                 let have = progress.stars.get(&next.id).copied().unwrap_or(0);
                 voyage(r, (assets, fonts), next, done, (have, &squad))
             });
@@ -528,7 +533,11 @@ fn build(commands: &mut Commands, view: &MenuView) {
             .with_children(|title| {
                 // Имя в одну строку: длинное («Золотой сокол») — мельче, а не в две строки.
                 let name = format!("«{}»", ship.current(ship_data).name);
-                let size = if name.chars().count() > 12 { 27.0 } else { 32.0 };
+                let size = if name.chars().count() > 12 {
+                    27.0
+                } else {
+                    32.0
+                };
                 title.spawn((
                     crate::style::heading(fonts, name, size, Color::WHITE),
                     TextLayout::no_wrap(),
@@ -595,14 +604,17 @@ fn build(commands: &mut Commands, view: &MenuView) {
                     if let Some(max) = workshop {
                         crate::gear::workshop_section(
                             p,
+                            assets,
                             fonts,
                             &view.gear_data,
-                            &view.gear,
                             max,
                             profile,
                         );
                     }
                 });
+            }
+            if view.calendar.1.due(progress) {
+                crate::calendar::panel(root, assets, fonts, &view.calendar.0, &view.calendar.1);
             }
             spawn_toast(root, fonts);
         });
@@ -1509,7 +1521,12 @@ fn top_bar(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts,
 }
 
 /// Кнопка контрактов справа на главной (ивент недели — в Активностях, рейтинг — слева).
-fn contracts_button(root: &mut ChildSpawnerCommands, fonts: &Fonts, ready: bool) {
+fn contracts_button(
+    root: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    ready: bool,
+) {
     let mut button = root.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -1525,8 +1542,16 @@ fn contracts_button(root: &mut ChildSpawnerCommands, fonts: &Fonts, ready: bool)
         crate::style::Skin(crate::style::Look::TabOff),
     ));
     button.with_children(|b| {
-        b.spawn(crate::style::heading(fonts, "Контракты", 15.0, PARCHMENT));
-        b.spawn(text(fonts, "задания", false, 12.0, MUTED));
+        b.spawn((
+            Node {
+                width: px(30),
+                height: px(30),
+                ..default()
+            },
+            ImageNode::new(assets.load("ui/act_contracts.png")),
+            Pickable::IGNORE,
+        ));
+        b.spawn(crate::style::heading(fonts, "Контракты", 12.0, PARCHMENT));
         if ready {
             b.spawn((
                 Node {
@@ -2693,6 +2718,28 @@ fn count_victory(
             sum
         }
     };
+    // Дела для контрактов: победа отрядом стихии и бои режимов.
+    if outcome == Outcome::Victory {
+        let elements: Vec<_> = screen
+            .team
+            .iter()
+            .filter_map(|m| screen.data.hero(&m.id))
+            .map(|h| h.element)
+            .collect();
+        deeds.write_batch(crate::contracts::squad_deeds(&elements));
+    }
+    match screen.custom.as_ref().map(|f| f.kind) {
+        Some(FightKind::Boss) => {
+            deeds.write(Deed("boss"));
+        }
+        Some(FightKind::Arena(_)) if outcome == Outcome::Victory => {
+            deeds.write(Deed("arena"));
+        }
+        Some(FightKind::Ruins(..)) if outcome == Outcome::Victory => {
+            deeds.write(Deed("ruins"));
+        }
+        _ => {}
+    }
     result.set(summary);
 }
 

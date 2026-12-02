@@ -9,10 +9,11 @@ mod audio;
 mod battle_screen;
 mod battle_stats;
 mod battlefield;
-mod boss;
 mod blockade;
+mod boss;
 mod cabin_screen;
 mod cabins;
+mod calendar;
 mod chest_reveal;
 mod chests;
 mod contracts;
@@ -140,6 +141,7 @@ fn main() {
     .add_plugins(boss::plugin)
     .add_plugins(tutorial::plugin)
     .add_plugins(weekly::plugin)
+    .add_plugins(calendar::plugin)
     .add_plugins(style::plugin)
     .add_message::<Shown>()
     .init_resource::<summary::ResultSummary>()

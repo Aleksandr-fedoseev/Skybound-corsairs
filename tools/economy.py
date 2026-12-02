@@ -51,6 +51,8 @@ def abyss_levels():
 
 
 ABYSS = abyss_levels()
+# Поручения меняются по дням; модель берёт типичный набор из дел, которые умеет считать.
+DAILY = [c for c in contracts["pool"] if c["deed"] in ("win", "convoy", "levelup", "ether", "build")]
 
 
 def level_cost(level):
@@ -163,11 +165,11 @@ class Player:
         self.deeds[kind] = self.deeds.get(kind, 0) + n
 
     def claim(self):
-        for c in contracts["daily"]:
+        for c in DAILY:
             if c["id"] not in self.claimed and self.deeds.get(c["deed"], 0) >= c["need"]:
                 self.claimed.add(c["id"])
                 self.reward(c["reward"])
-        if len(self.claimed) == len(contracts["daily"]) and "all" not in self.claimed:
+        if len(self.claimed) == len(DAILY) and "all" not in self.claimed:
             self.claimed.add("all")
             self.reward(contracts["all_done"])
 

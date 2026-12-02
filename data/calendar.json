@@ -1,0 +1,20 @@
+{
+  "first_week": [
+    { "silver": 300, "supplies": 40 },
+    { "letters": 3 },
+    { "journals": 500 },
+    { "doubloons": 150 },
+    { "chest": { "kind": "abyss", "n": 2 } },
+    { "figureheads": 2 },
+    { "letters": 10 }
+  ],
+  "weekly": [
+    { "silver": 1000 },
+    { "supplies": 40 },
+    { "journals": 800 },
+    { "charts": 2 },
+    { "storm_cores": 1 },
+    { "doubloons": 100 },
+    { "letters": 3 }
+  ]
+}
