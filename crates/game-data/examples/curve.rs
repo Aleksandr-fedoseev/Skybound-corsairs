@@ -9,6 +9,7 @@
 //! `-- [число боёв] ruins` — спуск в Руины подряд с переносом здоровья, без темы и с каждой темой врагов.
 //! `-- [число боёв] blockade` — оборона Блокады подряд: перенос здоровья, флагманы, ветер,
 //!   усиления каждые две волны (берётся лучшее из трёх по порядку `BOON_ORDER`).
+//! `-- [число боёв] regatta` — с какого уровня отряд берёт каждый этап Регаты, по темам врагов.
 //! `-- [число боёв] arena` — доля побед отряда над соперниками Арены своего уровня ±.
 
 use std::path::Path;
@@ -82,6 +83,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if mode.as_deref() == Some("blockade") {
         return blockade(&data, &read("events.json")?["blockade"], &themes, runs);
     }
+    if mode.as_deref() == Some("regatta") {
+        return regatta(&data, &read("events.json")?["regatta"], &themes, runs);
+    }
     if mode.as_deref() == Some("ruins") {
         return ruins(&data, &read("ruins.json")?, &themes, runs);
     }
@@ -107,10 +111,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if floor.is_multiple_of(n("boss_every") as u32) {
             enemies.truncate(2);
             let (key, boss_level) = match themes.abyss(floor) {
-                Some(_) => (
-                    "deep_boss",
-                    (level as f64 * n("deep_boss_times")) as u32,
-                ),
+                Some(_) => ("deep_boss", (level as f64 * n("deep_boss_times")) as u32),
                 None => ("boss", level.saturating_sub(3).max(1)),
             };
             let boss = abyss[key].as_str().unwrap_or("").to_string();
@@ -139,7 +140,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut at50 = None;
         let mut at80 = None;
         for level in 1..=MAX_LEVEL {
-            let rate = win_rate(&data, level, &foes, wind, runs);
+            let rate = win_rate(&data, level, &foes, wind, 1, runs);
             if at50.is_none() && rate >= 0.5 {
                 at50 = Some(level);
             }
@@ -282,6 +283,62 @@ fn ruins(
                 floors_line.join("")
             );
         }
+    }
+    Ok(())
+}
+
+/// Регата — как в crates/game/src/events.rs: уровень врага — доля рекомендуемого, ульты быстрее.
+/// Для каждого этапа — уровень отряда, с которого он берётся в 80% боёв.
+fn regatta(
+    data: &GameData,
+    r: &Value,
+    themes: &Themes,
+    runs: u64,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let energy = r["energy_rate"].as_u64().unwrap_or(1) as u32;
+    let plus = r["level_plus"].as_f64().unwrap_or(0.0);
+    let runs_at: Vec<(usize, Option<&Theme>)> = [5usize, 10, 15, 20, 30, 40, 50, 59]
+        .map(|c| (c, None))
+        .into_iter()
+        .chain(themes.themes.iter().flat_map(|t| {
+            [t.from_cleared, 59]
+                .into_iter()
+                .map(move |c| (c.min(59), Some(t)))
+        }))
+        .collect();
+    for (cleared, theme) in runs_at {
+        let rec = data.stages[cleared].recommended_level;
+        let need: Vec<String> = r["legs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|leg| {
+                let mut list: Vec<(String, u32)> = leg["enemies"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|e| {
+                        let level = (rec as f64 + plus) * e[1].as_f64()?;
+                        Some((e[0].as_str()?.to_string(), (level.round() as u32).max(1)))
+                    })
+                    .collect();
+                if let Some(t) = theme {
+                    t.apply(&mut list);
+                }
+                let foes: Vec<UnitDef> = list
+                    .iter()
+                    .map(|(id, l)| data.enemy(id).expect("враг").to_unit(*l))
+                    .collect();
+                (1..=80)
+                    .find(|&l| win_rate(data, l, &foes, None, energy, runs) >= 0.8)
+                    .map_or(">80".into(), |l| format!("{l:>3}"))
+            })
+            .collect();
+        println!(
+            "Регата, рек. ур. {rec:>2}: этапы с ур. {} · {}",
+            need.join(" "),
+            theme.map_or("без темы", |t| t.name.as_str())
+        );
     }
     Ok(())
 }
@@ -455,7 +512,7 @@ fn arena(data: &GameData, arena: &Value, runs: u64) -> Result<(), Box<dyn std::e
                         data.hero(id).expect("герой").to_unit(foe_level)
                     })
                     .collect();
-                wins += win_rate(data, level, &foes, None, runs / teams as u64 + 1);
+                wins += win_rate(data, level, &foes, None, 1, runs / teams as u64 + 1);
             }
             println!(
                 "ур. {level:>2} против «{}» (ур. {foe_level}): {:.0}% побед",
@@ -480,6 +537,7 @@ fn win_rate(
     level: u32,
     foes: &[UnitDef],
     wind: Option<Element>,
+    energy: u32,
     runs: u64,
 ) -> f64 {
     let team: Vec<UnitDef> = TEAM
@@ -497,6 +555,7 @@ fn win_rate(
                 seed,
             );
             battle.set_wind(wind);
+            battle.set_energy_rate(energy);
             let mut steps = 0;
             while battle.outcome().is_none() && steps < 2000 {
                 battle.auto_step();

@@ -233,6 +233,56 @@ HEROES = {
             "victory": "Twirling both drumsticks and winking, one foot kicked up, happy.",
         },
     },
+    # Боссы: стоят справа, поэтому смотрят влево.
+    "severin": {
+        "facing": "left",
+        "who": (
+            "Severin, Admiral Vale's personal duelist: a tall elegant man in his thirties with "
+            "long silver hair tied back, a pristine white uniform coat with gold trim, immaculate "
+            "white gloves, a long slender sabre, calm honourable expression. White, gold and navy "
+            "palette."
+        ),
+        "poses": {
+            "design": "Calm upright standing pose, the sabre lowered at his side, the other hand "
+                      "behind his back.",
+            "idle": "Classic duelling guard, side-on, the sabre pointed at the opponent on the "
+                    "left, the free hand behind his back, coat tails hanging still.",
+            "attack": "A long precise fencing lunge to the left, sabre arm fully stretched, coat "
+                      "tails flying back.",
+            "skill": "A spinning sabre slash, the blade leaving a thin silver arc around him, "
+                     "coat and hair swirling.",
+            "ult": "Sabre raised upright before his face in a duellist's salute, the blade shining "
+                   "with bright silver-gold light, sharp gusts of wind around him.",
+            "hit": "Knocked half a step back, free hand pressed to his shoulder, teeth clenched, "
+                   "hair loosened.",
+            "death": "Defeated: down on one knee, leaning on the sabre planted in the floor, head "
+                     "bowed with dignity.",
+        },
+    },
+    "vale": {
+        "facing": "left",
+        "who": (
+            "Admiral Vale: a tall cold aristocrat in his fifties in an immaculate black-and-gold "
+            "admiral's uniform with epaulettes and a long cape, grey slicked hair, monocle, an "
+            "engraved flintlock pistol in one hand, polite icy smile."
+        ),
+        "poses": {
+            "design": "Upright commanding pose, the pistol held low, the other hand behind his "
+                      "back, the cape falling straight.",
+            "idle": "Standing tall and relaxed, the pistol held at his hip towards the left, chin "
+                    "raised, icy smile.",
+            "attack": "Firing the pistol to the left with a straight arm, muzzle flash and smoke, "
+                      "face unmoved.",
+            "skill": "Commanding gesture: one gloved hand thrown forward to the left giving the "
+                     "order to fire, the cape flaring.",
+            "ult": "Both arms spread, the cape billowing, violet storm lightning gathering around "
+                   "his raised hand, cold triumphant look.",
+            "hit": "Recoiling from a hit, monocle flying off, one arm shielding his chest, "
+                   "outraged look.",
+            "death": "Defeated: fallen to his knees, the pistol dropped beside him, uniform torn, "
+                     "staring down in disbelief.",
+        },
+    },
 }
 
 
@@ -300,13 +350,14 @@ def main():
     spec = HEROES[hero]
     out = ROOT / "art/2d" / hero
     out.mkdir(parents=True, exist_ok=True)
+    solo = SOLO.replace("to the right", f"to the {spec.get('facing', 'right')}")
     wanted = sys.argv[2:] or [p for p in spec["poses"] if not (out / f"{p}.png").exists()]
     api_key = gemini_ui.key()
     style = {"inline_data": {"mime_type": "image/jpeg", "data": b64(style_sheet())}}
     for pose in wanted:
         parts = [style]
         if pose == "design":
-            text = STYLE + SOLO + "Character design: " + spec["who"] + " Pose: " + spec["poses"][pose]
+            text = STYLE + solo + "Character design: " + spec["who"] + " Pose: " + spec["poses"][pose]
         else:
             design = out / "design.png"
             if not design.exists():
@@ -315,7 +366,7 @@ def main():
             text = (
                 STYLE + "The second picture is the character design of " + hero.capitalize()
                 + f". Keep {spec.get('pronoun', 'his')} face, body, outfit, colors and weapon "
-                "exactly the same. " + SOLO
+                "exactly the same. " + solo
                 + "Pose: " + spec["poses"][pose]
             )
         parts.append({"text": text})

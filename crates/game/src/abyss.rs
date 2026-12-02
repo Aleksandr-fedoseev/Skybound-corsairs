@@ -660,6 +660,7 @@ fn section_page(root: &mut ChildSpawnerCommands, view: &View, page: Page, floor:
                 &view.profile,
                 &owned,
                 (view.progress.cleared, &view.roster.team),
+                crate::boss::recommended(&screen.data, &view.progress),
             );
         }
         Page::Boss => crate::boss::card(

@@ -85,20 +85,21 @@
   "regatta": {
     "name": "Небесная регата",
     "energy_rate": 2,
+    "level_plus": 8,
     "legs": [
       {
         "enemies": [
           [
             "storm_ray",
-            5
+            2.0
           ],
           [
             "storm_ray",
-            5
+            2.0
           ],
           [
             "storm_ray",
-            5
+            2.0
           ]
         ],
         "reward": {
@@ -110,15 +111,15 @@
         "enemies": [
           [
             "imperial_marine",
-            8
+            2.2
           ],
           [
             "imperial_gunner",
-            8
+            2.2
           ],
           [
             "imperial_marine",
-            8
+            2.2
           ]
         ],
         "reward": {
@@ -129,20 +130,20 @@
       {
         "enemies": [
           [
-            "storm_ray",
-            15
+            "mist_hound",
+            1.4
           ],
           [
             "storm_ray",
-            15
+            1.4
           ],
           [
             "storm_ray",
-            15
+            1.4
           ],
           [
-            "storm_ray",
-            15
+            "mist_hound",
+            1.4
           ]
         ],
         "reward": {
@@ -154,19 +155,19 @@
         "enemies": [
           [
             "imperial_marine",
-            18
+            2.1
           ],
           [
             "imperial_gunner",
-            18
+            2.1
           ],
           [
-            "imperial_gunner",
-            18
+            "aeromancer",
+            2.1
           ],
           [
             "imperial_marine",
-            18
+            2.1
           ]
         ],
         "reward": {
@@ -178,15 +179,15 @@
         "enemies": [
           [
             "storm_ray",
-            8
+            1.5
           ],
           [
-            "storm_leviathan",
-            8
+            "archive_guardian",
+            1.5
           ],
           [
             "storm_ray",
-            8
+            1.5
           ]
         ],
         "reward": {

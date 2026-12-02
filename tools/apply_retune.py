@@ -24,13 +24,6 @@ for stage, levels in zip(stages, res["stages"]):
         enemy["level"] = level
 dump(DATA / "stages.json", stages)
 
-events = json.loads((DATA / "events.json").read_text())
-for key, part in (("regatta", "legs"),):
-    for fight, levels in zip(events[key][part], res[key]):
-        for pair, level in zip(fight["enemies"], levels):
-            pair[1] = level
-dump(DATA / "events.json", events)
-
 text = (DATA / "convoys.json").read_text()
 lines = iter(res["convoys"])
 
