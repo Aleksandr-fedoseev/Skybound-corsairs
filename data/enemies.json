@@ -601,7 +601,7 @@
     },
     "skill": {
       "name": "Хватка",
-      "cooldown": 2,
+      "cooldown": 4,
       "effects": [
         {
           "target": "single_enemy",
@@ -610,8 +610,9 @@
         },
         {
           "target": "single_enemy",
-          "type": "delay",
-          "fraction": 0.35
+          "type": "grab",
+          "turns": 2,
+          "break_at": 0.08
         }
       ],
       "aim": "support"

@@ -15,7 +15,14 @@ const HEAL_ULT_THRESHOLD: f32 = 0.7;
 pub fn choose_action(battle: &Battle, actor: UnitId) -> Action {
     let unit = battle.unit(actor);
     let enemy_target = pick_enemy_target(battle, actor);
-    let Some(skill) = unit.def.skill.as_ref().filter(|_| unit.skill_ready()) else {
+    // Пока держит — сжимает того, кого схватил; новая хватка подождёт.
+    let holding = battle.holds(actor).is_some();
+    let Some(skill) = unit
+        .def
+        .skill
+        .as_ref()
+        .filter(|s| unit.skill_ready() && !(holding && s.grabs()))
+    else {
         return Action::basic(enemy_target);
     };
     if skill.heals() {
@@ -36,8 +43,23 @@ pub fn pick_enemy_target(battle: &Battle, actor: UnitId) -> Option<UnitId> {
 
 /// Цель удара «один враг» по правилу умения (решение #140).
 pub fn aim_target(battle: &Battle, actor: UnitId, aim: Aim) -> Option<UnitId> {
+    let foes: Vec<&Unit> = battle
+        .alive(battle.unit(actor).side.opposite())
+        .collect();
+    aim_among(battle, actor, aim, foes)
+}
+
+/// То же, но только среди тех, кого никто не держит (цель хватки).
+pub fn aim_free(battle: &Battle, actor: UnitId, aim: Aim) -> Option<UnitId> {
+    let foes: Vec<&Unit> = battle
+        .alive(battle.unit(actor).side.opposite())
+        .filter(|u| u.held_by().is_none())
+        .collect();
+    aim_among(battle, actor, aim, foes)
+}
+
+fn aim_among(battle: &Battle, actor: UnitId, aim: Aim, foes: Vec<&Unit>) -> Option<UnitId> {
     let attacker = battle.unit(actor);
-    let foes: Vec<&Unit> = battle.alive(attacker.side.opposite()).collect();
     let weakest = |list: &[&Unit]| {
         list.iter()
             .min_by(|a, b| {
@@ -79,7 +101,7 @@ pub fn aim_target(battle: &Battle, actor: UnitId, aim: Aim) -> Option<UnitId> {
 
 /// Удар по построению. Враг бьёт отряд: боец фронта попадает под удар в `FRONT_WEIGHT` раз
 /// чаще бойца тыла (бросок хода — `Battle::line_roll`). Герой (и бой без линий): сначала тот,
-/// кто замахивается (его удар можно сорвать), затем со слабостью к стихии атакующего, затем
+/// кто замахивается (его удар можно сорвать), затем тот, кто держит своего, затем со слабостью к стихии атакующего, затем
 /// с наименьшим здоровьем.
 fn line_target(battle: &Battle, attacker: &Unit, foes: &[&Unit]) -> Option<UnitId> {
     // Провокация: удар по построению идёт в провоцирующего.
@@ -104,6 +126,7 @@ fn line_target(battle: &Battle, attacker: &Unit, foes: &[&Unit]) -> Option<UnitI
         .min_by_key(|u| {
             (
                 u.charging.is_none(),
+                battle.holds(u.id).is_none(),
                 !attacker.def.element.is_strong_against(u.def.element),
                 u.hp,
                 u.id,
@@ -124,6 +147,10 @@ pub fn should_use_ultimate(battle: &Battle, id: UnitId) -> bool {
     let Some(ult) = &battle.unit(id).def.ultimate else {
         return false;
     };
+    // Схваченный вырывается ультой, какой бы она ни была.
+    if battle.unit(id).held_by().is_some() {
+        return true;
+    }
     // Воскрешение — как только есть павший.
     let side = battle.unit(id).side;
     let fallen = battle

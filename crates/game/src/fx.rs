@@ -417,6 +417,29 @@ pub fn spawn_effects(
                 );
                 screen_fx.shake = Some((once(look.screen_shake_time), look.screen_shake_px));
             }
+            Event::Grabbed { unit, .. } => {
+                let unit = screen.battle.unit(*unit);
+                // Врага в хватке игроку спасать не надо.
+                if unit.side == Side::Ally {
+                    set_band(
+                        format!("{} В ХВАТКЕ!\nУЛЬТА ВЫРВЕТ", unit.def.name.to_uppercase()),
+                        Color::srgb(0.35, 0.9, 0.85),
+                        look.banner_ult * 1.5,
+                    );
+                }
+                screen_fx.shake = Some((once(look.screen_shake_time), look.screen_shake_px));
+            }
+            Event::Struggled { unit } => {
+                if let Some((at, height)) = place(&models, *unit) {
+                    float(&mut commands, head(at, height, 0.0), "ход пропущен".into(), STATUS, 16.0, look.float_time, look.float_px * 0.5, 1.0);
+                }
+            }
+            Event::Freed { unit, .. } => {
+                if let Some((at, height)) = place(&models, *unit) {
+                    burst(&mut commands, &assets, "smoke", at + Vec2::Y * height * 0.5, height * 0.9, 0.0, false, 0.5, 0.3, 0.0);
+                    float(&mut commands, head(at, height, 0.0), "на свободе!".into(), HEAL, DAMAGE_SIZE * 0.8, look.float_time, look.float_px, look.pop_scale);
+                }
+            }
             Event::BroadsideFired => {
                 set_band("ЗАЛП КОРАБЛЯ!".into(), BROADSIDE, look.banner_ult);
                 screen_fx.shake = Some((once(look.screen_shake_time), look.screen_shake_px * 1.3));

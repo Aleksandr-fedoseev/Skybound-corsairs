@@ -117,6 +117,9 @@ pub enum StatusKind {
     Sunder,
     /// Провокация: удары врагов «по построению» идут в этого бойца (решение #142).
     Taunt,
+    /// Схвачен: пропускает свои ходы, держит `source`. Сила — сколько урона ещё надо нанести
+    /// держащему, чтобы он отпустил.
+    Grabbed,
 }
 
 impl StatusKind {
@@ -264,6 +267,10 @@ pub enum Effect {
     Strip,
     /// Удар, часть нанесённого урона (`share`) лечит бьющего.
     Drain { multiplier: f32, share: f32 },
+    /// Схватить цель: она пропускает `turns` своих ходов, а бьющий до тех пор бьёт только её.
+    /// Отпускает, получив урон в долю `break_at` своего здоровья, погибнув или когда схваченный
+    /// жмёт ульту. Последнего свободного бойца не схватить.
+    Grab { turns: u32, break_at: f32 },
 }
 
 impl Effect {
@@ -361,6 +368,12 @@ pub struct Ability {
 }
 
 impl Ability {
+    pub fn grabs(&self) -> bool {
+        self.effects
+            .iter()
+            .any(|e| matches!(e.effect, Effect::Grab { .. }))
+    }
+
     pub fn heals(&self) -> bool {
         self.effects
             .iter()
@@ -459,6 +472,11 @@ impl Unit {
 
     pub fn status(&self, kind: StatusKind) -> Option<&Status> {
         self.statuses.iter().find(|s| s.kind == kind)
+    }
+
+    /// Кто держит бойца, если он схвачен.
+    pub fn held_by(&self) -> Option<UnitId> {
+        self.status(StatusKind::Grabbed).map(|s| s.source)
     }
 
     pub fn passive(&self) -> Option<Passive> {

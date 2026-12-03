@@ -204,6 +204,8 @@ pub struct BattleScreen {
     pub shown_wind: Option<battle_core::Element>,
     /// Кто сейчас замахивается (красное кольцо под ним).
     pub shown_charging: Option<UnitId>,
+    /// Кто кого держит: (схваченный, держащий).
+    pub shown_grips: Vec<(UnitId, UnitId)>,
     pub queue: VecDeque<Event>,
     pub wait: f32,
     pub speed: u32,
@@ -266,6 +268,7 @@ impl BattleScreen {
             shown_outcome: None,
             shown_wind: None,
             shown_charging: None,
+            shown_grips: Vec::new(),
             queue: VecDeque::new(),
             wait: 0.0,
             speed: 1,
@@ -347,6 +350,7 @@ impl BattleScreen {
         self.shown_outcome = None;
         self.shown_wind = self.battle.wind();
         self.shown_charging = None;
+        self.shown_grips.clear();
         self.queue.clear();
         self.stats = battle_core::BattleStats::new(&self.battle);
         self.spell = None;
@@ -410,7 +414,8 @@ impl BattleScreen {
             }
             Event::WindChanged { .. } => look.broadside_windup,
             // Замах — пауза подольше: игрок успевает понять, что пора жать ульты.
-            Event::Charging { .. } => look.broadside_windup * 1.5,
+            Event::Charging { .. } | Event::Grabbed { .. } => look.broadside_windup * 1.5,
+            Event::Struggled { .. } | Event::Freed { .. } => look.defeat_pause,
             Event::ChargeBroken { .. } => look.defeat_pause,
             Event::TurnStarted { .. } | Event::StatusEnded { .. } | Event::BattleEnded { .. } => {
                 0.0
@@ -458,9 +463,12 @@ impl BattleScreen {
             Event::StatusEnded { unit, status } => {
                 self.shown_status[unit.0].retain(|s| *s != status)
             }
+            Event::Grabbed { unit, by } => self.shown_grips.push((unit, by)),
+            Event::Freed { unit, .. } => self.shown_grips.retain(|(v, _)| *v != unit),
             Event::Defeated { unit } => {
                 self.shown_hp[unit.0] = 0;
                 self.shown_status[unit.0].clear();
+                self.shown_grips.retain(|(v, by)| *v != unit && *by != unit);
             }
             Event::WindChanged { wind, .. } => self.shown_wind = Some(wind),
             Event::Charging { unit, .. } => self.shown_charging = Some(unit),

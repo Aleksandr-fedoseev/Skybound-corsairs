@@ -57,7 +57,7 @@ fn new_request(b: &mut Bidi, tool: &str, refs: &[PathBuf], text: &str, secs: u64
     // Второй вошедший аккаунт Google (свои лимиты): GEMINI_USER=1 → gemini.google.com/u/1/app.
     let url = match std::env::var("GEMINI_USER") {
         Ok(n) if !n.is_empty() => format!("https://gemini.google.com/u/{n}/app?hl=en"),
-        _ => "https://gemini.google.com/app".to_string(),
+        _ => "https://gemini.google.com/app?hl=en".to_string(),
     };
     b.cmd("browsingContext.navigate", json!({"context": b.tab, "url": url, "wait": "complete"}))?;
     wait(b, "document.querySelector('.ql-editor')", 30)?;

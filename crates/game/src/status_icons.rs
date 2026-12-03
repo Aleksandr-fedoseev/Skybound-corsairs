@@ -34,6 +34,7 @@ pub fn icon(kind: StatusKind) -> &'static str {
         StatusKind::Poison => "ui/status_poison.png",
         StatusKind::Sunder => "ui/status_sunder.png",
         StatusKind::Taunt => "ui/status_taunt.png",
+        StatusKind::Grabbed => "ui/status_grabbed.png",
     }
 }
 
@@ -50,6 +51,7 @@ pub fn label(kind: StatusKind) -> &'static str {
         StatusKind::Poison => "яд",
         StatusKind::Sunder => "броня пробита",
         StatusKind::Taunt => "провокация",
+        StatusKind::Grabbed => "в хватке",
     }
 }
 

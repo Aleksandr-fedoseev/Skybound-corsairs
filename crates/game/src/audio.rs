@@ -198,6 +198,15 @@ fn battle_sounds(
                     sfx.write(Sfx("hit_1"));
                 }
             }
+            Event::Grabbed { .. } => {
+                sfx.write(Sfx("hammer"));
+            }
+            Event::Struggled { .. } => {
+                sfx.write(Sfx("hit_1"));
+            }
+            Event::Freed { .. } => {
+                sfx.write(Sfx("crit"));
+            }
             // Уклонение — свист мимо; «Не сегодня» — звон спасения.
             Event::Dodged { .. } => {
                 sfx.write(Sfx("flip"));

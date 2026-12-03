@@ -310,7 +310,10 @@ pub struct SkyDim;
 #[derive(Component)]
 pub struct UnitModel {
     pub id: UnitId,
+    /// Где боец стоит сейчас: свой слот или место у того, кого держит.
     pub home: Vec2,
+    /// Слот бойца на поле.
+    pub slot: Vec2,
     pub height: f32,
     /// Рост нарисованной фигуры до макушки (px): по нему — эффекты и цифры над бойцом.
     pub body_h: f32,
@@ -489,6 +492,10 @@ pub struct ModelAnim {
     /// Секунды с начала клипа (для клипов листа со своей длительностью).
     pub elapsed: f32,
     pub flash: f32,
+    /// Хватка 0..1: держащий дотянулся до цели, схваченный поднят.
+    pub grip: f32,
+    /// Где стоит тот, кого боец держит или только что отпустил.
+    pub grip_to: Option<Vec2>,
 }
 
 impl ModelAnim {
@@ -924,6 +931,7 @@ fn spawn_model(
         UnitModel {
             id,
             home,
+            slot: home,
             height: h,
             body_h: head_y,
             facing,
@@ -935,6 +943,8 @@ fn spawn_model(
             timer: Timer::from_seconds(0.01, TimerMode::Once),
             elapsed: 0.0,
             flash: 0.0,
+            grip: 0.0,
+            grip_to: None,
         },
         ModelParts { parts },
         // Ниже на экране — ближе к зрителю, значит выше по слою.
@@ -956,21 +966,39 @@ fn ease_out(t: f32) -> f32 {
     1.0 - (1.0 - t).powi(3)
 }
 
+/// Секунды, за которые держащий дотягивается до цели.
+const GRIP_TIME: f32 = 0.35;
+/// Держащий встаёт на столько своего роста от схваченного: завиток щупальца ложится на него.
+const GRIP_REACH: f32 = 0.85;
+/// И на столько выше: завиток у пояса, а не у ног.
+const GRIP_RISE: f32 = 0.18;
+/// Схваченный поднят на столько своего роста.
+const GRIP_LIFT: f32 = 0.07;
+
 /// Доля клипа смерти, пока боец с рисованным поражением ещё в позе удара.
 const DEATH_RECOIL: f32 = 0.3;
+
+type AnimatedModels<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut UnitModel,
+        &'static mut ModelAnim,
+        &'static ModelParts,
+        &'static Children,
+        Option<&'static Flipbook>,
+        &'static mut Transform,
+    ),
+    (Without<Rig>, Without<Overhead>),
+>;
 
 /// Анимации моделей: дыхание всегда, поверх — рывок, отброс, смерть, победа.
 pub fn animate_models(
     time: Res<Time>,
     screen: Res<BattleScreen>,
-    mut models: Query<(
-        &UnitModel,
-        &mut ModelAnim,
-        &ModelParts,
-        &Children,
-        Option<&Flipbook>,
-    )>,
+    mut models: AnimatedModels,
     mut rigs: Query<&mut Transform, With<Rig>>,
+    mut overheads: Query<&mut Transform, (With<Overhead>, Without<Rig>)>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
     let look = &screen.look;
@@ -980,12 +1008,41 @@ pub fn animate_models(
         time.delta().mul_f32(screen.speed as f32)
     };
     let now = time.elapsed_secs();
-    for (model, mut anim, parts, children, flipbook) in &mut models {
+    let homes: Vec<(UnitId, Vec2)> = models.iter().map(|(m, ..)| (m.id, m.slot)).collect();
+    for (mut model, mut anim, parts, children, flipbook, mut root) in &mut models {
+        let held = screen.shown_grips.iter().any(|(v, _)| *v == model.id);
+        let victim = screen
+            .shown_grips
+            .iter()
+            .find(|(_, by)| *by == model.id)
+            .and_then(|(v, _)| homes.iter().find(|(id, _)| id == v));
+        let pull = dt.as_secs_f32() / GRIP_TIME;
+        anim.grip = if held || victim.is_some() {
+            (anim.grip + pull).min(1.0)
+        } else {
+            (anim.grip - pull).max(0.0)
+        };
+        if let Some((_, to)) = victim {
+            anim.grip_to = Some(*to);
+        } else if anim.grip == 0.0 {
+            anim.grip_to = None;
+        }
+        // Держащий перебирается к схваченному весь: с полоской здоровья и кольцом, удары летят туда.
+        let spot = anim.grip_to.map_or(model.slot, |to| {
+            let by = to + Vec2::new(-model.facing * GRIP_REACH, GRIP_RISE) * model.height;
+            model.slot.lerp(by, ease_out(anim.grip))
+        });
+        if model.home != spot {
+            model.home = spot;
+            // Поверх схваченного, пока держит.
+            let depth = anim.grip_to.map_or(model.slot.y, |to| to.y.min(model.slot.y) - 30.0);
+            root.translation = spot.extend(Z_MODELS - depth / 100.0);
+        }
         anim.timer.tick(dt);
         anim.elapsed += dt.as_secs_f32();
         let t = anim.timer.fraction();
         let h = model.height;
-        let phase = model.home.x * 0.01;
+        let phase = model.slot.x * 0.01;
         let breath = (2.0 * PI * now / look.idle_period + phase).sin();
         let mut offset = Vec2::ZERO;
         let mut scale = Vec2::new(1.0, 1.0 + look.idle_amp * breath);
@@ -1082,8 +1139,15 @@ pub fn animate_models(
         // Кадр спрайт-листа: зацикленные клипы — по часам, остальные — на время клипа рига
         // (смерть замирает на последнем кадре).
         // Начало смерти — поза удара, потом поза поражения.
-        let pose = if anim.clip == Clip::Death && t < DEATH_RECOIL && !death_film {
+        let pose = if (anim.clip == Clip::Death && t < DEATH_RECOIL && !death_film)
+            || (held && anim.clip == Clip::Idle)
+        {
             Clip::Hit { dir: Vec2::ZERO }
+        } else if let Some((_, to)) = victim
+            && anim.clip != Clip::Death
+        {
+            // Держит — остаётся в позе удара, дотянувшись до схваченного.
+            Clip::Attack { to: *to, big: false, skill: false }
         } else {
             anim.clip
         };
@@ -1138,6 +1202,20 @@ pub fn animate_models(
         }
         anim.flash = (anim.flash - dt.as_secs_f32() / look.flash_time.max(0.01)).max(0.0);
 
+        // Хватка: держащий стоит над схваченным и не бегает, тот висит и бьётся.
+        if anim.clip != Clip::Death && anim.grip > 0.0 {
+            let k = ease_out(anim.grip);
+            if anim.grip_to.is_some() {
+                let squeeze = if matches!(anim.clip, Clip::Attack { .. }) { (PI * t).sin() } else { 0.0 };
+                offset = Vec2::ZERO;
+                angle = 0.02 * (now * 5.0).sin();
+                scale = Vec2::new(1.0 + 0.06 * squeeze, 1.0 - 0.06 * squeeze);
+            } else {
+                offset += Vec2::new(h * 0.02 * (now * 19.0).sin(), h * GRIP_LIFT) * k;
+                angle += 0.09 * (now * 7.0).sin() * k;
+            }
+        }
+
         // Поверх любого действия.
         if model.hover && anim.clip != Clip::Death {
             // Парение: медленно вверх-вниз с креном, частые взмахи крыльев.
@@ -1146,6 +1224,11 @@ pub fn animate_models(
             scale.y *= 1.0 + 0.08 * (2.0 * PI * now / 0.55 + phase * 9.0).sin();
         }
         for child in children.iter() {
+            // Полоска держащего отходит вбок, чтобы не закрыть здоровье схваченного.
+            if let Ok(mut bars) = overheads.get_mut(child) {
+                let aside = if anim.grip_to.is_some() { anim.grip } else { 0.0 };
+                bars.translation.x = -model.facing * BAR_WIDTH * 0.5 * aside;
+            }
             if let Ok(mut rig) = rigs.get_mut(child) {
                 rig.translation = Vec3::new(offset.x, offset.y, rig.translation.z);
                 rig.rotation = Quat::from_rotation_z(angle);
@@ -1242,6 +1325,9 @@ pub fn refresh_overhead(
             Color::NONE
         } else if screen.shown_charging == Some(*id) {
             Color::srgba(1.0, 0.25, 0.15, 0.45 + 0.5 * fast)
+        } else if screen.shown_grips.iter().any(|(_, by)| by == id) {
+            // держащего надо бить, как и замахивающегося
+            Color::srgba(1.0, 0.25, 0.15, 0.35 + 0.35 * pulse)
         } else if screen.shown_current == Some(*id) {
             // мягкая тёплая метка: белый овал на палубе бросался в глаза
             Color::srgba(1.0, 0.85, 0.45, 0.3)

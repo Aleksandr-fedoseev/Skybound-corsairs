@@ -954,3 +954,82 @@ fn drain_heals_and_strip_removes_shields() {
     assert_eq!(enemy.shield, 0);
     assert!(enemy.status(StatusKind::Taunt).is_none());
 }
+
+/// Отряд из двух героев против щупальца, которое хватает первым же ходом.
+fn grab_battle(grip_hp: u32, break_at: f32, ally_atk: u32) -> Battle {
+    let mut tentacle = unit("tentacle", Element::Mist, grip_hp, 1, 300);
+    tentacle.skill = Some(Ability {
+        cooldown: 1,
+        aim: Aim::Support,
+        ..ability(
+            "Хватка",
+            vec![(Target::SingleEnemy, Effect::Grab { turns: 2, break_at })],
+        )
+    });
+    let mut medic = unit("medic", Element::Wind, 1_000_000, 1, 100);
+    medic.role = Some(Role::Medic);
+    medic.ultimate = Some(hit(1.0));
+    let fighter = unit("fighter", Element::Wind, 1_000_000, ally_atk, 100);
+    Battle::new(vec![medic, fighter], vec![tentacle], SHIP, 7)
+}
+
+const MEDIC: UnitId = UnitId(0);
+const FIGHTER: UnitId = UnitId(1);
+const TENTACLE: UnitId = UnitId(2);
+
+#[test]
+fn grabbed_unit_skips_two_turns_then_is_freed() {
+    let mut battle = grab_battle(1_000_000, 1.0, 1);
+    let mut events = Vec::new();
+    for _ in 0..12 {
+        // Последнего свободного не схватить, сколько бы умение ни срабатывало.
+        assert!(battle.unit(FIGHTER).held_by().is_none());
+        events.extend(battle.auto_turn());
+        if events.iter().any(|e| matches!(e, Event::Freed { .. })) {
+            break;
+        }
+    }
+    let grabbed = Event::Grabbed {
+        unit: MEDIC,
+        by: TENTACLE,
+    };
+    assert!(events.contains(&grabbed), "события: {events:?}");
+    let skipped = events
+        .iter()
+        .filter(|e| **e == Event::Struggled { unit: MEDIC })
+        .count();
+    assert_eq!(skipped, 2);
+    let acted = events
+        .iter()
+        .any(|e| matches!(e, Event::AbilityUsed { unit, .. } if *unit == MEDIC));
+    assert!(!acted, "схваченный не ходит");
+}
+
+#[test]
+fn grip_breaks_by_damage_or_death_of_the_holder() {
+    for (hp, break_at) in [(1_000_000, 0.0001), (50, 10.0)] {
+        let mut battle = grab_battle(hp, break_at, 500);
+        battle.auto_turn();
+        assert_eq!(battle.holds(TENTACLE), Some(MEDIC));
+        let mut events = Vec::new();
+        while battle.outcome().is_none() && battle.holds(TENTACLE).is_some() {
+            events.extend(battle.auto_turn());
+        }
+        let freed = Event::Freed {
+            unit: MEDIC,
+            by: TENTACLE,
+        };
+        assert!(events.contains(&freed), "события: {events:?}");
+    }
+}
+
+#[test]
+fn ultimate_breaks_out_of_the_grip() {
+    let mut battle = grab_battle(1_000_000, 1.0, 1);
+    battle.auto_turn();
+    assert_eq!(battle.unit(MEDIC).held_by(), Some(TENTACLE));
+    battle.fill_energy(MEDIC);
+    let events = battle.use_ultimate(MEDIC, None).unwrap();
+    assert!(events.iter().any(|e| matches!(e, Event::Freed { .. })));
+    assert!(battle.unit(MEDIC).held_by().is_none());
+}

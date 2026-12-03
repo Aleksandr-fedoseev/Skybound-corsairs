@@ -59,6 +59,8 @@ fn ability_worth(a: &Ability) -> f32 {
                         StatusKind::Poison => power * turns * 1.2,
                         StatusKind::Sunder => power * turns * 0.6,
                         StatusKind::Taunt => turns * 0.3,
+                        // Вешается только хваткой (`Effect::Grab`).
+                        StatusKind::Grabbed => 0.0,
                     }
                 }
                 Effect::Energy { amount } => amount as f32 / 40.0 * area,
@@ -66,6 +68,7 @@ fn ability_worth(a: &Ability) -> f32 {
                 Effect::Detonate { multiplier } => multiplier * area,
                 Effect::Drain { multiplier, share } => multiplier * (1.0 + share) * area,
                 Effect::Strip => 0.4 * area,
+                Effect::Grab { turns, .. } => turns as f32 * 0.5,
                 _ => 0.0,
             }
         })

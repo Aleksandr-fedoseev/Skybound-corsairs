@@ -875,6 +875,7 @@ STATUS = {
     "poison": (110, 190, 60),
     "sunder": (150, 120, 100),
     "taunt": (220, 60, 40),
+    "grabbed": (40, 150, 150),
 }
 
 
@@ -947,6 +948,20 @@ def status_icon(kind, size=64):
         # Знак вызова: восклицательный знак.
         d.rounded_rectangle((s * .43, s * .16, s * .57, s * .62), s // 20, fill=white)
         d.ellipse((s * .42, s * .68, s * .58, s * .84), fill=white)
+    elif kind == "grabbed":
+        # Завиток щупальца, сужается к кончику: светлая кромка, бирюза, присоски.
+        d.ellipse((w * .7, w * .7, s - w * .7, s - w * .7), fill=(34, 40, 44), outline=(250, 240, 215), width=round(w * 1.1))
+        n = 160
+        path = []
+        for i in range(n + 1):
+            k = i / n
+            a, r = np.pi * (.75 + 2.9 * k), s * (.335 - .27 * k)
+            path.append((s * .5 + r * np.cos(a), s * .5 + r * np.sin(a), s * (.085 - .05 * k)))
+        for grow, c in ((s * .022, (250, 240, 215)), (0, (70, 205, 195))):
+            for x, y, r in path:
+                d.ellipse((x - r - grow, y - r - grow, x + r + grow, y + r + grow), fill=c)
+        for x, y, r in path[8:110:17]:
+            d.ellipse((x - r * .45, y - r * .45, x + r * .45, y + r * .45), fill=(225, 255, 245))
     return im.resize((size, size), Image.LANCZOS)
 
 

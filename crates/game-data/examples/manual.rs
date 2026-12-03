@@ -2,7 +2,8 @@
 //!
 //! Запуск: `cargo run -p game-data --example manual --release -- [этап] [боёв]`
 //! Автобой жмёт ульты, как только они готовы. «Вдумчивый игрок» придерживает ульты с уроном,
-//! когда у врага скоро замах, и сбивает замах всем сразу; лечит, только когда кто-то ранен.
+//! когда у врага скоро замах, и сбивает замах всем сразу; лечит, только когда кто-то ранен;
+//! схваченный вырывается ультой.
 //! Печатает долю побед обоих по уровням отряда.
 
 use std::path::Path;
@@ -117,7 +118,9 @@ fn play(b: &mut Battle, smart: bool) -> Option<Outcome> {
                 .effects
                 .iter()
                 .any(|e| matches!(e.effect, Effect::Damage { .. }));
-            let use_it = if ult.heals() && !damage {
+            let use_it = if b.unit(id).held_by().is_some() {
+                true
+            } else if ult.heals() && !damage {
                 wounded
             } else {
                 charging || !soon
