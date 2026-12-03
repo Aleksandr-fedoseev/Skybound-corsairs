@@ -160,13 +160,13 @@ fn goal_icon(
         Goal::NoLosses => ("ui/goal_alive.png".into(), None),
         Goal::Turns { n } => ("ui/goal_turns.png".into(), Some(n.to_string())),
         Goal::Element { element, n } => (
-            format!("ui/element_{}.png", crate::crew::element_id(*element)),
+            format!("ui/goal_{}.png", crate::crew::element_id(*element)),
             Some(n.to_string()),
         ),
-        Goal::Without { class } => (format!("ui/class_{}.png", class.id()), None),
+        Goal::Without { class } => (format!("ui/goal_{}.png", class.id()), None),
         Goal::MaxHeroes { n } => ("ui/goal_squad.png".into(), Some(n.to_string())),
-        Goal::Formation { .. } => (String::new(), None),
-        Goal::Hero { id } => (format!("ui/hero_{id}.png"), None),
+        Goal::Formation { .. } => ("ui/goal_formation.png".into(), None),
+        Goal::Hero { .. } => ("ui/goal_frame.png".into(), None),
     };
     parent
         .spawn((
@@ -176,19 +176,13 @@ fn goal_icon(
                 flex_shrink: 0.0,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                border_radius: BorderRadius::MAX,
                 ..default()
             },
-            BackgroundColor(Color::srgb(0.16, 0.11, 0.07)),
             Pickable::IGNORE,
         ))
         .with_children(|c| {
             if let Goal::Formation { front } = goal {
-                crate::crew::shape_dots(c, *front);
-                return;
-            }
-            c.spawn(image(assets, path, size));
-            if let Goal::Without { .. } = goal {
+                // Пустой медальон, на нём — схема рядов.
                 c.spawn((
                     Node {
                         position_type: PositionType::Absolute,
@@ -196,9 +190,34 @@ fn goal_icon(
                         height: px(size),
                         ..default()
                     },
-                    ImageNode::new(assets.load("ui/goal_no.png")),
+                    ImageNode::new(assets.load(path)),
                     Pickable::IGNORE,
                 ));
+                crate::crew::shape_dots(c, *front);
+                return;
+            }
+            // Картинка доли `k` от медальона, по его середине.
+            let inside = |path: String, k: f32| {
+                (
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(size * (1.0 - k) / 2.0),
+                        top: px(size * (1.0 - k) / 2.0),
+                        width: px(size * k),
+                        height: px(size * k),
+                        ..default()
+                    },
+                    ImageNode::new(assets.load(path)),
+                    Pickable::IGNORE,
+                )
+            };
+            if let Goal::Hero { id } = goal {
+                // Портрет — под рамкой: своё кольцо портрета она закрывает.
+                c.spawn(inside(format!("ui/hero_{id}.png"), 0.86));
+            }
+            c.spawn(image(assets, path, size));
+            if let Goal::Without { .. } = goal {
+                c.spawn(inside("ui/goal_no.png".into(), 0.74));
             }
             // Число — плашкой в нижнем левом углу, а не поверх рисунка.
             if let Some(label) = label.filter(|_| numbered) {
@@ -226,9 +245,9 @@ fn goal_icon(
         });
 }
 
-/// Цели этапа в ряд: значок цели и звезда в углу (горит — взята). `fresh` — взятые только что
+/// Цели этапа в ряд: медальон цели и звезда в углу (горит — взята). `fresh` — взятые только что
 /// (звезда крупнее). `fit` — как цели на состав подходят нынешнему отряду: зелёное или красное
-/// кольцо.
+/// сияние.
 pub fn goal_row(
     parent: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -240,7 +259,7 @@ pub fn goal_row(
 ) {
     parent
         .spawn(Node {
-            column_gap: px(size * 0.3),
+            column_gap: px(size * 0.36),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
             ..default()
@@ -248,23 +267,23 @@ pub fn goal_row(
         .with_children(|row| {
             for (i, goal) in goals.iter().enumerate() {
                 let lit = have & (1 << i) != 0;
-                let ring = match fit.and_then(|s| fits(goal, s)) {
-                    Some(true) => GOOD,
-                    Some(false) => BAD,
-                    None => Color::srgba(1.0, 1.0, 1.0, 0.2),
+                // Сияние вокруг медальона: цель на состав подходит отряду или нет; у прочих — тень.
+                let (glow, spread) = match fit.and_then(|s| fits(goal, s)) {
+                    Some(true) => (GOOD.with_alpha(0.85), 1.0),
+                    Some(false) => (BAD.with_alpha(0.85), 1.0),
+                    None => (Color::srgba(0.0, 0.0, 0.0, 0.45), 0.0),
                 };
                 row.spawn((
                     Node {
-                        border: UiRect::all(px(2)),
                         border_radius: BorderRadius::MAX,
                         ..default()
                     },
-                    BorderColor::all(ring),
+                    BoxShadow::new(glow, px(0), px(0), px(spread), px(4)),
                     Pickable::IGNORE,
                 ))
                 .with_children(|cell| {
                     goal_icon(cell, assets, fonts, goal, size, true);
-                    let size = size * if fresh & (1 << i) != 0 { 0.52 } else { 0.4 };
+                    let size = size * if fresh & (1 << i) != 0 { 0.5 } else { 0.38 };
                     cell.spawn((
                         Node {
                             position_type: PositionType::Absolute,
@@ -360,7 +379,7 @@ pub fn open_goals(
                 })
                 .with_children(|row| {
                     // Число уже в тексте рядом — на значке его нет.
-                    goal_icon(row, assets, fonts, goal, 46.0, false);
+                    goal_icon(row, assets, fonts, goal, 56.0, false);
                     let color = match fits(goal, squad) {
                         Some(true) => GOOD,
                         Some(false) => BAD,

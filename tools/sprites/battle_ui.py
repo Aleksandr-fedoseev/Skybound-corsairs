@@ -15,6 +15,7 @@ import numpy as np
 from PIL import Image
 
 from heads import HEAD_X, head_top
+from painted_frames import cutout
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "crates/game/assets/ui/battle"
@@ -40,13 +41,17 @@ def unkey(rgb: np.ndarray) -> Image.Image:
 
 
 def card(hero: str):
+    design = ROOT / "art/2d" / hero / "design.png"   # парадный образ лучше боевой стойки
     src = ROOT / "art/2d" / hero / "frames/idle/0000.png"
-    if not src.exists():
+    if design.exists():
+        im = cutout(design)
+    elif src.exists():
+        im = Image.open(src).convert("RGBA")
+    else:
         return
-    im = Image.open(src).convert("RGBA")
     box = im.getbbox()
     head = None
-    if hero in HEAD_X:
+    if design.exists() and hero in HEAD_X:
         x = HEAD_X[hero] * im.width
         y = head_top(np.asarray(im)[..., 3], x)
         head = round(x) - box[0]

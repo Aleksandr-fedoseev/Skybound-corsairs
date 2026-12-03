@@ -18,7 +18,7 @@ type Column = (&'static str, Color, fn(&UnitStats) -> u32);
 
 const COLUMNS: [Column; 3] = [
     (
-        "ui/status_empower.png",
+        "ui/stats_damage.png",
         Color::srgb(0.88, 0.33, 0.24),
         |s| s.dealt,
     ),

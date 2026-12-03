@@ -177,7 +177,20 @@ def icon(kind, size=64):
 
 
 def portrait_crop(hero, anim):
-    """Голова и плечи из первого кадра рисованной позы."""
+    """Голова и плечи: из парадного образа (art/2d/<id>/design.png, не в git) или первого кадра позы."""
+    art = Path("art/2d") / hero / "design.png"
+    if art.exists():
+        sys.path.insert(0, str(Path(__file__).parent / "sprites"))
+        from heads import HEAD_X, head_top
+        from painted_frames import cutout
+
+        im = cutout(art)
+        x0, _, _, y1 = im.getbbox()
+        cx = round(HEAD_X[hero] * im.width)
+        y0 = head_top(np.asarray(im)[:, :, 3], cx)
+        side = int((y1 - y0) * 0.36)
+        left, top = cx - side // 2, y0 - side // 12
+        return im.crop((left, top, left + side, top + side))
     info = anim.get(hero)
     path = UNITS / f"{hero}.png"
     if not info or not path.exists():
@@ -240,7 +253,8 @@ def medallion(hero, element, rarity, name, anim, size=192):
     rgb = np.array(col, float)[None, None, :] * shade
     bg = finish(rgb, (r < 0.94) * 255)
     im.alpha_composite(bg)
-    face = enemy_face(hero, anim) if rarity == "ENEMY" else portrait_crop(hero, anim)
+    painted = rarity != "ENEMY" or "head" in anim.get(hero, {})   # боссы с местом головы — как герои
+    face = portrait_crop(hero, anim) if painted else enemy_face(hero, anim)
     if face is not None:
         face = face.resize((int(big * 0.92), int(big * 0.92)), Image.LANCZOS)
         layer = Image.new("RGBA", (big, big), (0, 0, 0, 0))
@@ -415,8 +429,13 @@ SHEETS = {
     "passives_1": (3, 3, [f"passive_{h}" for h in ("drake", "iva", "vik", "yuna", "zara", "taras")], (160, 160)),
     "badges": (3, 3, [
         "element_wind", "element_lightning", "element_powder", "element_steel", "element_mist",
-        "goal_win", "goal_alive", "goal_squad", "goal_turns",
+        None, None, None, None,
     ], (96, 96)),
+    # Медальоны целей звёзд: золотая рамка с розой ветров; стихии — в той же рамке (goal_elements).
+    "goals": (3, 3, [
+        "goal_win", "goal_alive", "goal_squad", "goal_turns", "goal_tank", "goal_damage",
+        "goal_support", "goal_formation", "goal_no",
+    ], (144, 144)),
     "status": (3, 4, [
         "status_burn", "status_blind", "status_mark", "status_knocked", "status_regen", "status_empower",
         "status_fortify", "status_poison", "status_sunder", "status_taunt", None, None,
@@ -444,7 +463,7 @@ INSET = {"gear": 34}
 # этой доли ячейки. У сабель — только у гарды: клинок того же серого цвета.
 HOLES = {
     "icon_lock": 0, "bond": 0, "icon_gear_boots": 0, "icon_gear_charm": 0, "icon_settings": 0,
-    "icon_ladder": 0, "icon_gear_weapon": .7, "class_damage": .7,
+    "icon_ladder": 0, "goal_no": 0, "icon_gear_weapon": .7, "class_damage": .7,
 }
 
 
@@ -511,6 +530,54 @@ def small_badge(im, size):
     return out.resize(size, Image.LANCZOS)
 
 
+def goal_elements(base):
+    """Рамка медальона целей отдельно (портрет героя кладёт под неё игра) и стихии в такой же рамке."""
+    s = 576
+    base = fit(base, (s, s))
+    yy, xx = np.mgrid[0:s, 0:s]
+    r = np.hypot(xx - s / 2, yy - s / 2) / (s / 2)
+    edge = GOAL_INNER
+    a = np.asarray(base).copy()
+    a[..., 3] = np.minimum(a[..., 3], np.clip((r - edge) * s / 4 + .5, 0, 1) * 255).astype(np.uint8)
+    frame = Image.fromarray(a, "RGBA")
+    frame.resize((144, 144), Image.LANCZOS).save(OUT / "goal_frame.png")
+    sheet = Image.open(SRC / "sheets" / "badges.png").convert("RGB")
+    for i, el in enumerate(("wind", "lightning", "powder", "steel", "mist")):
+        # Эмаль со знаком без своего кольца — во всю середину рамки.
+        cell = cut_cell(sheet, i % 3, i // 3, 3, 3)
+        cell = cell.resize((round(s * (edge + .02) / .79), ) * 2, Image.LANCZOS)
+        disc = np.asarray(cell).copy()
+        n = cell.width
+        y2, x2 = np.mgrid[0:n, 0:n]
+        disc[..., 3] = (np.hypot(x2 - n / 2, y2 - n / 2) < s / 2 * (edge + .02)) * 255
+        out = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        out.alpha_composite(Image.fromarray(disc, "RGBA"), ((s - n) // 2,) * 2 if n <= s else (0, 0))
+        out.alpha_composite(frame)
+        out.resize((144, 144), Image.LANCZOS).save(OUT / f"goal_{el}.png")
+
+
+GOAL_INNER = .7   # радиус эмали медальона целей в долях половины картинки
+
+
+def damage_badge(size=64):
+    """Урон в итогах боя: сабля в красном круге — в пару к зелёному кресту и синему щиту."""
+    s = size * 4
+    yy, xx = np.mgrid[0:s, 0:s]
+    r = np.hypot(xx - s / 2, yy - s / 2) / (s / 2)
+    glow = np.clip(1.25 - r * .95, .35, 1.2)[..., None]
+    red = np.clip(np.array([176, 34, 26]) * glow, 0, 255)
+    rgb = np.where((r < .86)[..., None], red, np.array([250, 240, 215]))
+    im = Image.fromarray(np.dstack([rgb, (r < .995) * 255]).astype(np.uint8), "RGBA")
+    blade = Image.open(OUT / "stat_atk.png").convert("RGBA")
+    blade = fit(blade.crop(blade.getbbox()), (round(s * .72), round(s * .72)))
+    shade = Image.new("RGBA", blade.size, (40, 4, 4, 0))
+    shade.putalpha(blade.getchannel("A").point(lambda v: v * 150 // 255))
+    at = (s - blade.width) // 2
+    im.alpha_composite(shade, (at + s // 50, at + s // 36))
+    im.alpha_composite(blade, (at, at))
+    return im.resize((size, size), Image.LANCZOS)
+
+
 def cut_sheets(names=()):
     """Листы из Gemini поверх временных иконок; `python3 tools/make_ui.py sheets [лист…]` — только они."""
     for name in names or SHEETS:
@@ -534,6 +601,10 @@ def cut_sheets(names=()):
             elif not out.endswith("_open"):
                 fit(im, size).save(OUT / f"{out}.png")
             print("  ", f"{out}.png", "(лист)")
+        if "goal_formation" in icons:
+            goal_elements(icons["goal_formation"])
+        if "stat_atk" in icons:
+            damage_badge().save(OUT / "stats_damage.png")
         if "bond" in icons:
             # Пустое звено — то же самое, потемневшее.
             a = np.asarray(fit(icons["bond"], size)).astype(float)
@@ -1309,12 +1380,15 @@ if __name__ == "__main__":
         cut_sheets(sys.argv[2:])
         sys.exit()
     if sys.argv[1:2] == ["heroes"]:
-        # Портрет и фигура только названных героев: остальных не трогаем.
+        # Портрет и фигура только названных героев и боссов: остальных не трогаем.
         anim = json.load(open("data/animated.json"))
         for h in json.load(open("data/heroes.json")):
             if h["id"] in sys.argv[2:]:
                 save(f"hero_{h['id']}.png", medallion(h["id"], h["element"], "HERO", h["name"], anim))
                 save(f"full_{h['id']}.png", figure(h["id"], anim))
+        for e in json.load(open("data/enemies.json")):
+            if e["id"] in sys.argv[2:]:
+                save(f"unit_{e['id']}.png", medallion(e["id"], e["element"], "ENEMY", e["name"], anim))
         sys.exit()
     if sys.argv[1:] == ["passives"]:
         OUT.mkdir(parents=True, exist_ok=True)
