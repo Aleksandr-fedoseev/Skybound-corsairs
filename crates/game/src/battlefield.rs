@@ -966,6 +966,10 @@ fn ease_out(t: f32) -> f32 {
     1.0 - (1.0 - t).powi(3)
 }
 
+/// Выше этого (px от середины экрана) — очередь ходов: макушка с полоской туда не заходят.
+const BARS_CEILING: f32 = 284.0;
+/// Место под значки статусов над полоской.
+const STATUS_ROOM: f32 = 20.0;
 /// Секунды, за которые держащий дотягивается до цели.
 const GRIP_TIME: f32 = 0.35;
 /// Держащий встаёт на столько своего роста от схваченного: завиток щупальца ложится на него.
@@ -1228,6 +1232,10 @@ pub fn animate_models(
             if let Ok(mut bars) = overheads.get_mut(child) {
                 let aside = if anim.grip_to.is_some() { anim.grip } else { 0.0 };
                 bars.translation.x = -model.facing * BAR_WIDTH * 0.5 * aside;
+                // Крупный босс: полоска (и значки над ней) не уходят под очередь ходов.
+                let icons = screen.shown_status.get(model.id.0).is_some_and(|s| !s.is_empty());
+                let room = BARS_CEILING - if icons { STATUS_ROOM } else { 0.0 };
+                bars.translation.y = (room - root.translation.y - model.body_h).min(0.0);
             }
             if let Ok(mut rig) = rigs.get_mut(child) {
                 rig.translation = Vec3::new(offset.x, offset.y, rig.translation.z);

@@ -757,7 +757,7 @@
     "id": "3-boss",
     "name": "Мать глубин",
     "recommended_level": 29,
-    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 75}],
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 78}],
     "wind": "mist",
     "enemies": [
       {

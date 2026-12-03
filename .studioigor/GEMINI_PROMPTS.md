@@ -11,7 +11,7 @@
 «match the style of the attached icon exactly».
 
 **Готово 2026-12-02** (листы в `assets/ui_src/sheets/`, нарезка `python3 tools/make_ui.py sheets [лист]`):
-разделы 1–4, кроме пассивок прежних героев. Цели звёзд — лист goals: медальоны в золотой рамке с розой ветров. Шесть героев (раздел 6), Северин и Вейл готовы: образ и боевые позы. Рисовать ещё: остальные враги (7–8), фоны (5). Позы просить ОДНИМ листом 16:9 без образца (семь рисунков одного героя, внешность описать подробно): с образцом Gemini отказывает, а внутри листа лицо и одежда одинаковые. Нарезка — tools/sprites/pose_sheet.py, дальше keypose.py и pack_sheets.py --center.
+разделы 1–4, кроме пассивок прежних героев. Цели звёзд — лист goals: медальоны в золотой рамке с розой ветров. Шесть героев (раздел 6), Северин и Вейл готовы: образ и боевые позы. Враги глав 4–6 (7–8) готовы. Рисовать ещё: фоны (5). Позы просить ОДНИМ листом 16:9 без образца (семь рисунков одного героя, внешность описать подробно): с образцом Gemini отказывает, а внутри листа лицо и одежда одинаковые. Нарезка — tools/sprites/pose_sheet.py, дальше keypose.py и pack_sheets.py --center.
 Листом 3×3 на сером фоне (#D0D0D0), формат 1:1 и без образца Gemini рисует надёжнее всего:
 `GEMINI_RATIO=1:1 webctl gemini-image лист.png текст.txt`. Отказы случайные — повторить через полминуты.
 Значки статусов в бою — около 22 px: `small_badge` в `make_ui.py` срезает кольцо и делает символ крупнее.
@@ -184,34 +184,8 @@ and airships, no text.*
 
 > Character design: Taras, a towering grim sky-pirate brawler in his forties, broad and heavy but not a giant, long black hair tied back, thick black moustache, pale blue eyes that glow faintly with static, small lightning-shaped scars on his neck. Wears a long dark storm-grey leather coat with high collar over a chain-mail shirt, copper coils wrapped around his forearms, heavy boots with iron toe caps. His weapon is a big iron flail: a spiked ball on a chain, crackling with blue electricity. Storm-grey, copper and electric-violet palette. Quiet, stubborn, gets stronger the more he bleeds. Pose: Calm standing pose, the flail chain wrapped around his fist, ball hanging low.
 
-## 7. Новые враги глав 4–5 (сейчас — перекраски прежних)
+## 7–8. Враги глав 4–6 — готово 2026-12-04
 
-Для конвейера анимаций — как герои (`gemini_hero.py`, позы idle / attack / skill / hit / death,
-лицом **влево**: враги стоят справа). Общий блок — как в разделе 6, но «facing three-quarters to
-the LEFT of the viewer».
-
-| id | Кто | Промпт (Character design) |
-|---|---|---|
-| clan_raider | Налётчик клана | A scruffy sky-pirate raider of a rival clan: patched red bandana, mismatched leather armour, a boarding cutlass and a grappling hook on a rope, gold earrings, wild grin. Rust-red and brown palette. |
-| clan_gunner | Пушкарь Морриган | A stocky pirate gunner of Queen Morrigan's clan carrying a small swivel cannon (falconet) on his shoulder, powder-burned leather apron, bandolier of powder charges, goggles. Orange-amber and brass palette. |
-| silver_guard | Гвардеец Северина | An elite imperial guardsman in polished silver-white plate armour with spiked pauldrons, tall white plumed helmet, heavy broadsword and a tower shield with a silver eagle. White, silver and navy palette. |
-| imperial_duelist | Имперский дуэлянт | A slim imperial duelist in a white-and-navy fencing uniform with a half cape, white gloves, a thin rapier, an arrogant smirk, light on his feet. |
-| war_automaton | Абордажный автоматон | A hulking steam-powered boarding automaton of the Empire: riveted dark-steel body, a battering-ram fist and a pincer claw, glowing blue boiler core, imperial eagle painted on the chest. |
-| severin | Северин (босс) | Severin, Admiral Vale's personal duelist: a tall elegant man in his thirties with long silver hair tied back, a pristine white uniform coat with gold trim, immaculate white gloves, a long slender sabre, calm honourable expression. White, gold and navy palette. |
-| storm_wisp | Буревой огонёк | A small living ball of lightning with a glowing yellow core, crackling tendrils and two bright eyes, floating. |
-| thunder_eel | Громовой угорь | A long flying eel made of storm clouds and violet lightning, glowing stripes along its body, open toothy mouth. |
-| storm_hound | Грозовая гончая | A lean wolf-like beast made of dark storm cloud, violet lightning running down its spine, glowing eyes, mid-pounce. |
-| cloud_wraith | Облачный призрак | A ghostly hooded figure woven from grey mist with long trailing sleeves, pale cold glow inside the hood, soft healing light between its hands. |
-| hydra_head | Голова гидры | One serpent head of a storm hydra rising from clouds on a long neck, scales crackling with violet electricity, poison dripping from its fangs. |
-| storm_hydra | Штормовая гидра (босс) | A colossal three-headed storm hydra rising from a thunderstorm, each head crowned with lightning, dark violet scales, wings of cloud, the central head roaring. |
-
-## 8. Враги главы 6 (сейчас — перекраски прежних)
-
-| id | Кто | Промпт (Character design) |
-|---|---|---|
-| vale_marine | Морпех флагмана | An elite imperial flagship marine in dark navy armour with gold trim, a heavy boarding broadsword and a small round shield, stern face under a tall black helmet. |
-| flagship_gunner | Канонир флагмана | An imperial flagship musketeer in a dark navy coat with gold buttons, a long rifled musket with a brass spyglass sight, calm marksman's squint. |
-| imperial_alchemist | Имперский алхимик | An imperial field alchemist in a green-stained leather coat and a brass-and-glass gas mask, belts of glowing green vials, throwing a flask. |
-| heart_spark | Искра Сердца | A swirling spark of white-gold storm energy shaped like a small comet with a glowing core, trailing wind ribbons. |
-| vale | Адмирал Вейл (босс) | Admiral Vale: a tall cold aristocrat in his fifties in an immaculate black-and-gold admiral's uniform with epaulettes and a long cape, grey slicked hair, monocle, an engraved flintlock pistol in one hand, polite icy smile. |
-| heart_guardian | Страж Сердца (босс) | An ancient colossal guardian automaton of the old world made of white stone and gold, glowing runes and a radiant heart-crystal in its chest, huge fists, shielding light around it. |
+Все 16 врагов нарисованы, промпты листов поз — в `tools/sprites/enemy_sheets.py`
+(`python3 tools/sprites/enemy_sheets.py <id>` пишет `art/2d/<id>/poses.txt`), лицом **вправо**: игра
+отражает врагов сама. Если одна поза вышла мельче других — `keypose.py … attack@1.6`.

@@ -10,16 +10,21 @@ HEAD_X = {"drake": .538, "iva": .494, "vik": .489, "yuna": .6, "zara": .547, "ta
           "severin": .49, "vale": .5}
 # Доля ширины кадра боевой стойки (pack_sheets.py --center): портрет там, где образа под рукой нет.
 STANCE_X = {"drake": .504, "iva": .53, "vik": .6, "yuna": .54, "zara": .543, "taras": .533,
-            "severin": .49, "vale": .542}
-
-
+            "severin": .49, "vale": .542, "heart_guardian": .524,
+            "hydra_head": .615, "thunder_eel": .87, "imperial_duelist": .485,
+            "heart_spark": .79, "storm_hound": .745}
+# Сторона портрета в долях роста, если голова крупная для него (зверь на четырёх лапах, шар). Обычно .36.
+FACE = {"heart_spark": 1.05, "storm_hound": .62}
 
 # У кого вырезать и мелкие белые просветы внутри фигуры (между рукой и телом, в петлях верёвки,
 # между молниями). Не для одетых в белое: Северина, Мэй.
-GAPS = {"drake", "iva", "vik", "yuna", "zara", "taras", "vale"}
+GAPS = {"drake", "iva", "vik", "yuna", "zara", "taras", "vale", "storm_hydra", "hydra_head",
+        "storm_hound", "cloud_wraith", "silver_guard", "war_automaton", "clan_raider",
+        "clan_gunner", "imperial_duelist", "vale_marine", "flagship_gunner", "imperial_alchemist", "heart_spark",
+        "thunder_eel"}
 
-# Белое внутри — стекло фонаря, а не просвет, если рядом цветной свет.
-GLASS = {"iva"}
+# Белое внутри — стекло фонаря или горящая полоса, а не просвет, если рядом цветной свет.
+GLASS = {"iva", "thunder_eel"}
 # Одет в белое: серый дым от одежды не отличить, прозрачным делаем только цветной свет.
 WHITE = {"severin"}
 # Звенья цепи: просветы мельче обычного.

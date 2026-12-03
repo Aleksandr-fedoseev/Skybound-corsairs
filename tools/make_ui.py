@@ -205,7 +205,10 @@ def portrait_crop(hero, anim):
     if "head" in info:
         # Голова отмечена (рядом с ней оружие, см. tools/sprites/heads.py).
         cx, y0 = round(info["head"][0] * fw), round(info["head"][1] * fh)
-        side = int((y1 - y0) * 0.36)
+        sys.path.insert(0, str(Path(__file__).parent / "sprites"))
+        from heads import FACE
+
+        side = int((y1 - y0) * FACE.get(hero, 0.36))
         left = cx - side // 2
         return frame.crop((left, y0 - side // 12, left + side, y0 - side // 12 + side))
     height = y1 - y0

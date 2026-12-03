@@ -134,9 +134,11 @@ ENEMIES = {
          "defeated: down on one knee, leaning on the broadsword, helmet bowed"]),
     "flagship_gunner": (
         "a tall lean flagship musketeer in a long dark navy coat with gold buttons and a black tricorn hat, a calm squint, "
-        "a neat moustache, a long rifled musket with a brass spyglass sight, a black leather cartridge belt",
+        "a neat moustache, a long rifled musket with a brass spyglass sight, a black leather cartridge belt, black boots; the "
+        "head is exactly the same size in all five drawings",
         ["standing upright, the musket held across the chest, looking right",
-         "attack: firing the musket from the shoulder to the right, muzzle flash and a puff of smoke",
+         "attack: standing on both legs, the whole body from hat to boots visible, firing the musket from the shoulder to the right, muzzle "
+         "flash and a puff of smoke",
          "special: down on one knee, taking careful aim to the right through the spyglass, a thin red glint on the lens",
          "hit: staggering backwards, the hat slipping, one arm raised",
          "defeated: sitting on the floor, head down, the hat and the musket lying beside him"]),

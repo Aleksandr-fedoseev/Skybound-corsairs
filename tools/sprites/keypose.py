@@ -202,6 +202,7 @@ def main():
     scales = {c.split("@")[0]: float(c.split("@")[1]) if "@" in c else 1.0 for c in sys.argv[2:]}
     out = []
     size = None
+    wide = max(1.0, *scales.values())   # увеличенная поза шире: холст растёт, чтобы вспышку не срезало
     for clip in clips:
         img = load(root, clip)
         # Позы, нарисованные в другом размере (тот же кадр 3:4), — к размеру первой: рост одинаковый.
@@ -209,11 +210,11 @@ def main():
         if img.size != size:
             img = img.resize(size, Image.Resampling.LANCZOS)
         k = scales[clip]
-        if k != 1.0:
-            # Крупнее/мельче вокруг низа кадра (ноги остаются внизу), холст прежний, фон белый.
+        if wide != 1.0 or k != 1.0:
+            # Крупнее/мельче вокруг низа кадра (ноги остаются внизу), высота холста прежняя, фон белый.
             big = img.resize((round(size[0] * k), round(size[1] * k)), Image.Resampling.LANCZOS)
-            img = Image.new("RGB", size, (255, 255, 255))
-            img.paste(big, ((size[0] - big.width) // 2, size[1] - big.height))
+            img = Image.new("RGB", (round(size[0] * wide), size[1]), (255, 255, 255))
+            img.paste(big, ((img.width - big.width) // 2, size[1] - big.height))
         region = layer = None
         if (root / "poses.png").exists():   # лист поз (pose_sheet.py): свечение — отдельным слоем
             region, layer = glow_of(img, root.name)
