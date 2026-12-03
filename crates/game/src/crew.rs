@@ -625,8 +625,27 @@ struct Archive {
 #[derive(Component)]
 struct ArchiveScroll;
 
-/// Что крутит колесо мыши: расстановка или архив.
-type Scrolled = Or<(With<FormationScroll>, With<ArchiveScroll>)>;
+/// Прокрутка сетки команды: держится, пока смотрят карточку героя.
+#[derive(Resource, Default)]
+struct GridScroll(f32);
+
+/// Сколько палец прошёл с нажатия по сетке героев — протяжка не открывает карточку.
+#[derive(Resource, Default)]
+struct TileDrag(f32);
+
+/// Дальше этого (px) — прокрутка, а не нажатие на героя.
+const TAP_SLOP: f32 = 12.0;
+
+/// Прокручиваемая сетка команды.
+#[derive(Component)]
+struct TeamScroll;
+
+/// Что крутит колесо мыши: расстановка, архив или сетка команды.
+type Scrolled = Or<(
+    With<FormationScroll>,
+    With<ArchiveScroll>,
+    With<TeamScroll>,
+)>;
 
 fn formation_wheel(
     mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
@@ -650,6 +669,17 @@ fn remember_archive_scroll(
     for pos in &lists {
         if archive.scroll != pos.0.y {
             archive.scroll = pos.0.y;
+        }
+    }
+}
+
+fn remember_grid_scroll(
+    lists: Query<&ScrollPosition, With<TeamScroll>>,
+    mut grid: ResMut<GridScroll>,
+) {
+    for pos in &lists {
+        if grid.0 != pos.0.y {
+            grid.0 = pos.0.y;
         }
     }
 }
@@ -710,6 +740,8 @@ pub fn plugin(app: &mut App) {
         .init_resource::<CrewDirty>()
         .init_resource::<Formation>()
         .init_resource::<Archive>()
+        .init_resource::<GridScroll>()
+        .init_resource::<TileDrag>()
         .init_resource::<LevelHold>()
         .init_resource::<Dragging>()
         .init_resource::<CrewTab>()
@@ -718,9 +750,10 @@ pub fn plugin(app: &mut App) {
         .add_systems(OnEnter(Screen::Crew), spawn_crew)
         .add_systems(
             OnExit(Screen::Crew),
-            |mut f: ResMut<Formation>, mut a: ResMut<Archive>| {
+            |mut f: ResMut<Formation>, mut a: ResMut<Archive>, mut g: ResMut<GridScroll>| {
                 *f = Formation::default();
                 *a = Archive::default();
+                g.0 = 0.0;
             },
         )
         .add_systems(
@@ -731,6 +764,7 @@ pub fn plugin(app: &mut App) {
                 formation_wheel,
                 remember_formation_scroll,
                 remember_archive_scroll,
+                remember_grid_scroll,
                 hold_level_up,
             )
                 .run_if(in_state(Screen::Crew)),
@@ -834,6 +868,7 @@ struct CabinView<'w> {
     skill_open: Res<'w, SkillOpen>,
     formation: Res<'w, Formation>,
     archive: Res<'w, Archive>,
+    grid_scroll: Res<'w, GridScroll>,
     exps: Res<'w, crate::expeditions::Expeditions>,
 }
 
@@ -1029,7 +1064,7 @@ fn build(
                     roster,
                     crew,
                     power,
-                    cabin.filter.0,
+                    (cabin.filter.0, cabin.grid_scroll.0),
                     &roster
                         .team
                         .iter()
@@ -1114,21 +1149,41 @@ fn hero_grid(
     roster: &Roster,
     crew: &CrewData,
     power: &PowerInfo,
-    filter: Option<HeroClass>,
+    (filter, scroll): (Option<HeroClass>, f32),
     paired: &[String],
 ) {
     class_filter_row(root, assets, fonts, filter, 210.0);
-    root.spawn(Node {
-        position_type: PositionType::Absolute,
-        top: px(260),
-        left: px(10),
-        right: px(10),
-        flex_wrap: FlexWrap::Wrap,
-        column_gap: px(10),
-        row_gap: px(12),
-        ..default()
-    })
-    .with_children(|grid| {
+    // Героев больше, чем влезает до нижнего меню: сетка прокручивается колесом и пальцем.
+    let mut list = root.spawn((
+        TeamScroll,
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(260),
+            left: px(10),
+            right: px(10),
+            bottom: px(90),
+            flex_wrap: FlexWrap::Wrap,
+            align_content: AlignContent::FlexStart,
+            column_gap: px(10),
+            row_gap: px(12),
+            padding: UiRect::bottom(px(8)),
+            overflow: Overflow::scroll_y(),
+            ..default()
+        },
+        ScrollPosition(Vec2::new(0.0, scroll)),
+    ));
+    list.observe(|_: On<PointerPress>, mut drag: ResMut<TileDrag>| drag.0 = 0.0)
+        .observe(
+            |ev: On<PointerDrag>,
+             mut lists: Query<&mut ScrollPosition, With<TeamScroll>>,
+             mut drag: ResMut<TileDrag>| {
+                drag.0 += ev.delta.length();
+                for mut pos in &mut lists {
+                    pos.0.y = (pos.0.y - ev.delta.y).max(0.0);
+                }
+            },
+        );
+    list.with_children(|grid| {
         // В сетке — только команда; кто придёт позже, видно в «Архиве».
         for hero in data
             .heroes
@@ -1319,13 +1374,17 @@ fn archive_view(
         },
         ScrollPosition(Vec2::new(0.0, scroll)),
     ));
-    list.observe(
-        |ev: On<PointerDrag>, mut lists: Query<&mut ScrollPosition, With<ArchiveScroll>>| {
-            for mut pos in &mut lists {
-                pos.0.y = (pos.0.y - ev.delta.y).max(0.0);
-            }
-        },
-    );
+    list.observe(|_: On<PointerPress>, mut drag: ResMut<TileDrag>| drag.0 = 0.0)
+        .observe(
+            |ev: On<PointerDrag>,
+             mut lists: Query<&mut ScrollPosition, With<ArchiveScroll>>,
+             mut drag: ResMut<TileDrag>| {
+                drag.0 += ev.delta.length();
+                for mut pos in &mut lists {
+                    pos.0.y = (pos.0.y - ev.delta.y).max(0.0);
+                }
+            },
+        );
     list.with_children(|grid| {
         for hero in heroes {
             hero_tile(
@@ -2012,9 +2071,13 @@ fn hero_tile(
     pressable(&mut tile);
     tile.observe(
         move |_: On<PointerClick>,
+              drag: Res<TileDrag>,
               mut selected: ResMut<Selected>,
               mut skill: ResMut<SkillOpen>,
               mut dirty: ResMut<CrewDirty>| {
+            if drag.0 > TAP_SLOP {
+                return;
+            }
             selected.0 = Some(id.clone());
             skill.0 = None;
             dirty.0 = true;
