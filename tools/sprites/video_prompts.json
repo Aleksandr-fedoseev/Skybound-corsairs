@@ -78,5 +78,59 @@
     "skill": "she plants the staff firmly beside her and raises her open hand, a tall shimmering curtain of swirling pale teal wind rises from the floor in front of her and around her like a protective wall, ribbons and hair lift upward, then the wind wall softly fades",
     "ult": "she raises the golden ring staff high above her head with both hands and closes her eyes, a huge roaring tornado of bright green and teal wind spirals up around her whole body, her long hair, sleeves and ribbons whip wildly in the storm, leaves and sparkles fly, then the tornado bursts outward and fades",
     "victory": "she twirls the ring staff once in her hand, a playful little whirlwind of green wind and sparkles spins around her, her hair floats up and she smiles warmly and winks"
+  },
+  "drake": {
+    "bg": "green",
+    "who": "the broad-shouldered gunner man in a navy coat with a round iron buckler",
+    "idle": "his coat tails sway slightly, he shifts his weight, the short brass blunderbuss in one hand and the iron buckler on the other arm, a confident lopsided grin,",
+    "attack": "he raises the short brass blunderbuss and fires it forward toward the right side of the picture at point-blank range: a huge bright orange muzzle flash, a cloud of grey smoke and sparks, the strong recoil rocks him back half a step",
+    "skill": "he slams the stock of the blunderbuss against his round iron buckler with a loud clang and thrusts the buckler forward toward the right, a glowing orange shockwave ring bursts out from the buckler, he shouts a challenge",
+    "ult": "he pulls out a small wooden powder keg with a sparking fuse, swings it back and hurls it far forward out of the picture to the right, bright orange flames and embers flare up around his boots and coat",
+    "victory": "he rests the blunderbuss on his shoulder, blows the smoke from its muzzle and flexes his arm with a grin"
+  },
+  "iva": {
+    "bg": "green",
+    "who": "the silver-haired young woman in a long dark-teal coat holding a lantern staff",
+    "idle": "her long silver braid and coat hem sway gently, the violet crystal inside the lantern pulses softly with tiny sparks,",
+    "attack": "she thrusts the lantern staff forward toward the right side of the picture, the violet crystal in the lantern flares brightly and a crackling violet-blue lightning bolt shoots out of the lantern and flies out of the picture to the right",
+    "skill": "she raises the lantern staff high, the lantern glows bright blue and a large translucent shimmering blue protective bubble expands around her whole body, then softly fades",
+    "ult": "she kneels on one knee, presses her free hand to the floor and lifts the lantern, a tall column of bright blue-white healing lightning rises upward from her hand into the sky, her braid and coat lift in the glow, then the light fades and she stands up",
+    "victory": "she lifts the glowing lantern, waves with her free hand and smiles warmly"
+  },
+  "vik": {
+    "bg": "magenta",
+    "who": "the lean young man in a dark grey hooded jacket with two curved daggers",
+    "idle": "he crouches lightly in a ready stance, twirls one curved dagger in his fingers, green poison drips from the blades, the green vials on his belt glow softly,",
+    "attack": "he lunges forward toward the right side of the picture and slashes twice with both curved daggers, green poison sprays from the blades leaving bright toxic-green arcs in the air, then springs back into his stance",
+    "skill": "he darts forward toward the right and drives one dagger forward in a single powerful thrust, a burst of white steel sparks and metal shards, then pulls back",
+    "ult": "he pulls three glowing green poison vials from his belt and hurls them forward out of the picture to the right, a big billowing cloud of bright toxic-green gas bursts in front of him",
+    "victory": "he flips a dagger into the air, catches it and pulls his mask up with a sly smirk"
+  },
+  "yuna": {
+    "bg": "green",
+    "who": "the orange-haired drummer girl with a red war drum",
+    "idle": "her orange pigtails and sash bounce slightly as she taps a quiet rhythm on the drum, grinning,",
+    "attack": "she beats the big red drum once hard with both drumsticks, a glowing golden ring-shaped sound wave bursts from the drum and flies forward out of the picture to the right",
+    "skill": "she plays a fast rolling rhythm on the drum, several glowing golden rings of sound spread out around her in all directions, she cheers loudly",
+    "ult": "she jumps up and slams both drumsticks onto the drum with all her strength, a huge burst of bright golden energy and sound rings explodes around her, her pigtails fly up and she shouts a battle cry",
+    "victory": "she twirls a drumstick in her fingers, does a happy little hop and laughs"
+  },
+  "zara": {
+    "bg": "magenta",
+    "who": "the teal-haired harpooner girl with a long brass harpoon gun",
+    "idle": "her teal ponytail and the tails of her sea-green jacket flutter in the wind, she shifts the long harpoon gun in her hands, the coiled rope at her belt sways,",
+    "attack": "she aims the long brass harpoon gun forward toward the right side of the picture and fires: the barbed harpoon shoots out of the picture to the right trailing its rope, the recoil jerks her shoulder back, then she reels the rope in",
+    "skill": "she fires the harpoon forward out of the picture to the right, then grabs the taut rope with both hands and yanks it back hard, glowing blue shards of a shattered magic shield fly back toward her and scatter",
+    "ult": "she braces her feet and fires a huge harpoon wrapped in a spiralling teal wind vortex that blasts forward out of the picture to the right with a powerful gust, her hair and jacket are whipped back by the wind",
+    "victory": "she rests the harpoon gun on her shoulder, pushes up her goggles and gives a cocky grin"
+  },
+  "taras": {
+    "bg": "green",
+    "who": "the tall grim man with a black moustache in a long grey coat, holding a spiked iron flail",
+    "idle": "he stands heavy and calm, the spiked flail ball sways slowly on its chain, small blue sparks crackle along the chain and the copper coils on his forearms,",
+    "attack": "he whirls the spiked flail ball on its chain over his head once and smashes it forward toward the right side of the picture, bright blue electric sparks crackle along the chain",
+    "skill": "he stretches his open hand forward toward the right, crackling violet lightning streams into his palm from the right side of the picture and runs up his arm along the copper coils, he clenches his fist and absorbs it",
+    "ult": "he raises the flail high, a bolt of lightning from above strikes the spiked ball, then he slams it down onto the floor and crackling chains of violet-blue lightning race forward along the floor out of the picture to the right",
+    "victory": "he rests the flail on his shoulder and raises a fist, lightning sparks dancing over his knuckles, with a grim smile"
   }
 }

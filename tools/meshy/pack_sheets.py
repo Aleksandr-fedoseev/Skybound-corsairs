@@ -58,12 +58,18 @@ def from_video(clip: str) -> bool:
     return m.exists() and str(json.loads(m.read_text()).get("source", "")).endswith(".mp4")
 
 
+def packed(clip: str) -> bool:
+    """Кадр вынут из готового листа (уже чистый): второй раз край не поджимать."""
+    m = src / clip / "meta.json"
+    return m.exists() and json.loads(m.read_text()).get("packed", False)
+
+
 def clean(clip: str, im: Image.Image) -> Image.Image:
     """Рисунок с белого фона: убрать белую кайму, поджать и затемнить край (кадры из видео уже
     почищены при нарезке)."""
     if not a.frames:
         return outlined(im)  # рендер 3D: свой тёмный контур
-    if from_video(clip):
+    if from_video(clip) or packed(clip):
         return im
     im = defringe(im)
     return choke(white_holes(im) if a.white_holes else im)
