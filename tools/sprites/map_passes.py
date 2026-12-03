@@ -26,6 +26,7 @@ SOLID = 0.98  # строка «сплошная», если почти все п
 PURE, EDGE = 70.0, 150.0  # расстояние до пурпура: ближе PURE — фон, дальше EDGE — рисунок
 HALO = 6  # px вокруг плотного рисунка, где полупрозрачное остаётся
 STRAY = 0.02  # отдельный кусок крупнее этой доли гряды — не её часть, убрать
+MIST = 56  # строк у нижнего края, где гряда растворяется
 REACH = 0.004  # размах отдельного куска (доля картинки): шире — контур или пятно, а не обломок
 
 
@@ -109,6 +110,23 @@ def band_rows(rgb: np.ndarray) -> slice:
     return slice(top, bottom + 1)
 
 
+def mist(img: Image.Image) -> Image.Image:
+    """Нижний край гряды растворяется: у обрывов, упёртых в край рисунка, нет ровного среза.
+    Тонкие горизонтальные обрывки под грядой (след образца) убираются."""
+    a = np.asarray(img).astype(np.float32).copy()
+    solid = a[..., 3] > 24
+    rows = solid.mean(1)
+    # Обрывок: полоска не толще 8 строк, отделённая от гряды пустыми строками.
+    filled = np.nonzero(rows > 0.0005)[0]
+    runs = np.split(filled, np.nonzero(np.diff(filled) > 1)[0] + 1)
+    while len(runs) > 1 and len(runs[-1]) <= 8:
+        a[runs.pop()[0]:, :, 3] = 0
+    end = runs[-1][-1] + 1
+    ramp = np.clip((end - 1 - np.arange(a.shape[0])) / MIST, 0, 1)
+    a[..., 3] *= (ramp * ramp * (3 - 2 * ramp))[:, None]
+    return Image.fromarray(a.round().astype(np.uint8), "RGBA")
+
+
 def make_in(lower: str, upper: str, out: Path) -> None:
     """Образец для Gemini (1080×1920): сверху низ верхней главы, снизу верх нижней, между ними —
     градиент; Gemini рисует гряду посередине на пурпуре."""
@@ -150,7 +168,7 @@ for raw in sorted((ROOT / "art/2d/map/passes").glob("p*_raw.png")):
     core = (round(run[0] / 2), round(run[-1] / 2))
     height = round(img.height / 2)
     dst = ROOT / f"crates/game/assets/map/pass_{nn}.png"
-    img.save(dst, optimize=True)
+    mist(img).save(dst, optimize=True)
     print(f"{dst.relative_to(ROOT)}: высота {height}, сплошная середина {core[0]}–{core[1]}")
     passes.append({"image": f"map/pass_{nn}.png", "height": height, "core": list(core)})
 

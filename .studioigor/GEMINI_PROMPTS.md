@@ -11,7 +11,7 @@
 «match the style of the attached icon exactly».
 
 **Готово 2026-12-02** (листы в `assets/ui_src/sheets/`, нарезка `python3 tools/make_ui.py sheets [лист]`):
-разделы 1–4, кроме пассивок прежних героев. Цели звёзд — лист goals: медальоны в золотой рамке с розой ветров. Шесть героев (раздел 6), Северин и Вейл готовы: образ и боевые позы. Враги глав 4–6 (7–8) готовы. Рисовать ещё: фоны (5). Позы просить ОДНИМ листом 16:9 без образца (семь рисунков одного героя, внешность описать подробно): с образцом Gemini отказывает, а внутри листа лицо и одежда одинаковые. Нарезка — tools/sprites/pose_sheet.py, дальше keypose.py и pack_sheets.py --center.
+разделы 1–4, кроме пассивок прежних героев. Цели звёзд — лист goals: медальоны в золотой рамке с розой ветров. Шесть героев (раздел 6), Северин и Вейл готовы: образ и боевые позы. Враги глав 4–6 (7–8) готовы. Карты глав 4–6 готовы. Рисовать ещё: фоны боёв глав 4–6 (5). Позы просить ОДНИМ листом 16:9 без образца (семь рисунков одного героя, внешность описать подробно): с образцом Gemini отказывает, а внутри листа лицо и одежда одинаковые. Нарезка — tools/sprites/pose_sheet.py, дальше keypose.py и pack_sheets.py --center.
 Листом 3×3 на сером фоне (#D0D0D0), формат 1:1 и без образца Gemini рисует надёжнее всего:
 `GEMINI_RATIO=1:1 webctl gemini-image лист.png текст.txt`. Отказы случайные — повторить через полминуты.
 Значки статусов в бою — около 22 px: `small_badge` в `make_ui.py` срезает кольцо и делает символ крупнее.
@@ -126,7 +126,10 @@
 | act_boss.png | есть (Левиафан в грозе) — можно оставить |
 | act_contracts.png | есть |
 
-## 5. Фоны глав 4–5 и боёв (540×960, вертикальные)
+## 5. Фоны боёв глав 4–6 (540×960, вертикальные)
+
+Карты глав 4–6 готовы 2026-12-04: один рисунок 9:16 на главу (десять мест от низа к верху, края — только облака),
+сборка `python3 tools/sprites/map_chapters.py`. Осталось: свои фоны боя у глав 4–6.
 
 Общий блок (без пурпурного фона):
 
@@ -135,9 +138,6 @@
 
 | Файл | Что изображено |
 |---|---|
-| map/haven.jpg (глава 4, сейчас — перекраска карты главы 1) | Pirate Haven: a lawless floating island crowded with a hundred pirate ships chained together, wooden piers and towers, colorful clan flags, a big powder warehouse, map view from above with ten small open spots for stage markers along a winding route |
-| map/heart.jpg (глава 6, сейчас — перекраска карты главы 2) | The Heart of the Storm: a dark empty sky below the storm nest with a giant glowing heart-shaped crystal engine of the old world in the centre, the imperial flagship and fleet anchored around it, map view from above with ten spots for stage markers |
-| map/nest.jpg (глава 5, сейчас — перекраска карты главы 3) | The Storm Nest: islands circling inside a giant violet thunderstorm vortex, lightning between rocks, a glowing heart of light far below, map view from above with ten spots for stage markers spiralling inward |
 | battle background | Two airship decks side by side from a low side view: ours on the left, the enemy's on the right, clouds below |
 
 ## 6. Арты героев (полный рост, для карточки и сплэша)
