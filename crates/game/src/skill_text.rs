@@ -297,6 +297,9 @@ fn effect_lines(ability: &Ability) -> Vec<String> {
                             "Провокация на {turns}: одиночные удары врагов идут в {}, кроме умений, что выбирают цель сами",
                             if t == Target::Myself { "этого бойца" } else { whom }
                         ),
+                        StatusKind::Ward => format!(
+                            "Эфирный барьер на {whom} на {turns}: дальние удары и заклинания не проходят, пока не сбит щит"
+                        ),
                     }
                 }
                 Effect::Cleanse => format!("Снимает с {} горение, ослепление и метки", ally_gen(t)),
@@ -391,6 +394,10 @@ pub fn passive(p: &PassiveDef) -> String {
             "Когда здоровья меньше {}%, урон по нему меньше на {}%",
             pct(below),
             pct(guard)
+        ),
+        Passive::AetherWard { cut } => format!(
+            "Дальние удары и заклинания по нему слабее на {}%, а пока на нём щит — не проходят вовсе",
+            pct(cut)
         ),
         Passive::Venom { per_stack } => format!(
             "Урон по отравленным больше на {}% за каждый заряд яда",

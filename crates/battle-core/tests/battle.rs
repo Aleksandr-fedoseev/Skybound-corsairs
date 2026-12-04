@@ -11,6 +11,7 @@ fn ability(name: &str, effects: Vec<(Target, Effect)>) -> Ability {
         charge: false,
         break_at: None,
         aim: Aim::Line,
+        reach: Reach::Melee,
     }
 }
 
@@ -953,4 +954,110 @@ fn drain_heals_and_strip_removes_shields() {
     let enemy = battle.unit(UnitId(1));
     assert_eq!(enemy.shield, 0);
     assert!(enemy.status(StatusKind::Taunt).is_none());
+}
+
+/// Боец со щитом и эфирным барьером на 5 ходов (как «Вызов» Дрейка) против одного врага.
+fn warded_vs(reach: Reach, atk: u32) -> Battle {
+    let mut knight = unit("knight", Element::Mist, 1000, 1, 1000);
+    knight.skill = Some(ability(
+        "Вызов",
+        vec![
+            (Target::Myself, Effect::Shield { percent: 0.1 }),
+            (
+                Target::Myself,
+                Effect::Status {
+                    status: StatusKind::Ward,
+                    turns: 5,
+                    power: 1.0,
+                },
+            ),
+        ],
+    ));
+    let mut foe = unit("foe", Element::Wind, 1_000_000, atk, 1);
+    foe.basic.reach = reach;
+    let mut b = Battle::new(vec![knight], vec![foe], SHIP, 3);
+    b.set_damage_scale(1.0);
+    b.act(Action::skill(None)).unwrap();
+    b
+}
+
+/// Ход врага: шагаем, пока он не ударит.
+fn foe_strikes(b: &mut Battle) -> Vec<Event> {
+    let mut events = Vec::new();
+    while !events
+        .iter()
+        .any(|e| matches!(e, Event::Damage { target: UnitId(0), .. } | Event::Warded { .. }))
+    {
+        events.extend(b.auto_step());
+    }
+    events
+}
+
+#[test]
+fn ward_stops_ranged_and_magic_but_not_melee() {
+    for reach in [Reach::Ranged, Reach::Magic] {
+        let mut b = warded_vs(reach, 50);
+        let events = foe_strikes(&mut b);
+        assert!(events.contains(&Event::Warded { unit: UnitId(0) }), "{reach:?}");
+        assert_eq!(b.unit(UnitId(0)).hp, 1000);
+        assert_eq!(b.unit(UnitId(0)).shield, 100, "щит цел: удар не дошёл");
+    }
+    let mut b = warded_vs(Reach::Melee, 50);
+    let events = foe_strikes(&mut b);
+    assert!(!events.iter().any(|e| matches!(e, Event::Warded { .. })));
+    assert!(b.unit(UnitId(0)).shield < 100, "ближний удар бьёт в щит");
+}
+
+#[test]
+fn broken_shield_ends_the_ward() {
+    // Ближний удар сильнее щита: щит сбит — барьер гаснет, следующий выстрел проходит.
+    let mut b = warded_vs(Reach::Melee, 400);
+    let events = foe_strikes(&mut b);
+    assert!(events.contains(&Event::ShieldBroken { unit: UnitId(0) }));
+    assert!(b.unit(UnitId(0)).status(StatusKind::Ward).is_none());
+}
+
+#[test]
+fn aether_ward_passive_softens_ranged_hits() {
+    let damage = |reach: Reach, passive: bool| {
+        let mut knight = unit("knight", Element::Mist, 1_000_000, 1, 1);
+        if passive {
+            knight = with_passive(knight, Passive::AetherWard { cut: 0.4 });
+        }
+        let mut foe = unit("foe", Element::Wind, 1_000_000, 200, 1000);
+        foe.basic.reach = reach;
+        let mut b = Battle::new(vec![knight], vec![foe], SHIP, 11);
+        b.set_damage_scale(1.0);
+        foe_strikes(&mut b)
+            .iter()
+            .find_map(|e| match e {
+                Event::Damage { target: UnitId(0), amount, .. } => Some(*amount as f32),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let (plain, cut) = (damage(Reach::Ranged, false), damage(Reach::Ranged, true));
+    assert!((cut / plain - 0.6).abs() < 0.02, "дальний удар слабее на 40%: {plain} → {cut}");
+    let (plain, same) = (damage(Reach::Melee, false), damage(Reach::Melee, true));
+    assert!((same / plain - 1.0).abs() < 0.02, "ближний — как был: {plain} → {same}");
+}
+
+#[test]
+fn aether_ward_passive_blocks_ranged_while_shielded() {
+    let mut knight = with_passive(
+        unit("knight", Element::Mist, 1000, 1, 1000),
+        Passive::AetherWard { cut: 0.4 },
+    );
+    knight.skill = Some(ability(
+        "Вызов",
+        vec![(Target::Myself, Effect::Shield { percent: 0.1 })],
+    ));
+    let mut foe = unit("foe", Element::Wind, 1_000_000, 50, 1);
+    foe.basic.reach = Reach::Ranged;
+    let mut b = Battle::new(vec![knight], vec![foe], SHIP, 5);
+    b.set_damage_scale(1.0);
+    b.act(Action::skill(None)).unwrap();
+    let events = foe_strikes(&mut b);
+    assert!(events.contains(&Event::Warded { unit: UnitId(0) }));
+    assert_eq!(b.unit(UnitId(0)).shield, 100);
 }

@@ -619,6 +619,12 @@ pub fn spawn_effects(
                     float(&mut commands, head(at, height, 0.0), "уклон!".into(), SHIFT, DAMAGE_SIZE * 0.9, look.float_time, look.float_px, look.pop_scale);
                 }
             }
+            Event::Warded { unit } => {
+                if let Some((at, height)) = place(&models, *unit) {
+                    burst(&mut commands, &assets, "impact", at + Vec2::Y * height * 0.55, height * 0.7, 0.0, false, 0.4, 0.2, 0.0);
+                    float(&mut commands, head(at, height, 0.0), "барьер!".into(), SHIFT, DAMAGE_SIZE * 0.9, look.float_time, look.float_px, look.pop_scale);
+                }
+            }
             Event::Saved { unit, by } => {
                 let (who, saved) = (&screen.battle.unit(*by).def.name, &screen.battle.unit(*unit).def.name);
                 set_band(format!("{} — «НЕ СЕГОДНЯ!»\n{} ОСТАЁТСЯ В СТРОЮ", who.to_uppercase(), saved.to_uppercase()), HEAL, look.banner_ult);

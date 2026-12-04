@@ -117,6 +117,9 @@ pub enum StatusKind {
     Sunder,
     /// Провокация: удары врагов «по построению» идут в этого бойца (решение #142).
     Taunt,
+    /// Эфирный барьер: дальние удары и заклинания по бойцу не проходят; сбили щит — барьер
+    /// гаснет (решение #188).
+    Ward,
 }
 
 impl StatusKind {
@@ -124,7 +127,11 @@ impl StatusKind {
     pub fn harmful(self) -> bool {
         !matches!(
             self,
-            StatusKind::Regen | StatusKind::Empower | StatusKind::Fortify | StatusKind::Taunt
+            StatusKind::Regen
+                | StatusKind::Empower
+                | StatusKind::Fortify
+                | StatusKind::Taunt
+                | StatusKind::Ward
         )
     }
 }
@@ -184,6 +191,9 @@ pub enum Passive {
     Breaker { bonus: f32 },
     /// Здоровья меньше доли `below` — урон по бойцу меньше на `guard`.
     LastStand { below: f32, guard: f32 },
+    /// Дальние удары и заклинания по бойцу слабее на `cut`, а пока на нём щит — не проходят
+    /// вовсе (решение #188).
+    AetherWard { cut: f32 },
 }
 
 impl Passive {
@@ -209,6 +219,7 @@ impl Passive {
             Passive::Hearty { heal } => *heal *= k,
             Passive::Breaker { bonus } => *bonus *= k,
             Passive::LastStand { guard, .. } => *guard = (*guard * k).min(0.6),
+            Passive::AetherWard { cut } => *cut = (*cut * k).min(0.7),
         }
     }
 }
@@ -308,6 +319,23 @@ impl Effect {
     }
 }
 
+/// Чем бьёт умение: вблизи, издалека или магией (решение #188). Дальнее и магию гасит
+/// эфирный барьер.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reach {
+    #[default]
+    Melee,
+    Ranged,
+    Magic,
+}
+
+impl Reach {
+    pub fn is_melee(&self) -> bool {
+        *self == Reach::Melee
+    }
+}
+
 /// В кого бьёт умение с целью «один враг» (решение #140). Не `Line` — цель выбирается сама,
 /// даже если игрок нажал на другого врага.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -358,6 +386,9 @@ pub struct Ability {
     /// В кого бьют эффекты «один враг».
     #[serde(default, skip_serializing_if = "Aim::is_line")]
     pub aim: Aim,
+    /// Вблизи, издалека или магией.
+    #[serde(default, skip_serializing_if = "Reach::is_melee")]
+    pub reach: Reach,
 }
 
 impl Ability {

@@ -399,6 +399,7 @@ impl BattleScreen {
             | Event::Burned { .. }
             | Event::Poisoned { .. }
             | Event::Dodged { .. }
+            | Event::Warded { .. }
             | Event::Assist { .. }
             | Event::StatusApplied { .. }
             | Event::Advanced { .. }

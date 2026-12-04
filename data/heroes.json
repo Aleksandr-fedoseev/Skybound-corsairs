@@ -214,28 +214,27 @@
     "title": "Живая баррикада",
     "role": "boarder",
     "class": "tank",
-    "element": "powder",
+    "element": "mist",
     "base_stats": { "max_hp": 1350, "atk": 70, "def": 75, "spd": 95 },
     "growth": { "max_hp": 80, "atk": 3, "def": 4, "spd": 0 },
-    "passive": { "name": "Шипы", "type": "thorns", "reflect": 0.25 },
+    "passive": { "name": "Эфирный барьер", "type": "aether_ward", "cut": 0.3 },
     "basic": {
-      "name": "Мушкетон в упор",
+      "name": "Удар мечом",
       "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
     },
     "skill": {
       "name": "Вызов",
-      "cooldown": 3,
+      "cooldown": 2,
       "effects": [
         { "target": "myself", "type": "status", "status": "taunt", "turns": 2, "power": 1.0 },
         { "target": "myself", "type": "shield", "percent": 0.12 }
       ]
     },
     "ultimate": {
-      "name": "Пороховая бочка",
+      "name": "Эфирная стена",
       "effects": [
-        { "target": "all_enemies", "type": "damage", "multiplier": 1.2 },
-        { "target": "all_enemies", "type": "status", "status": "sunder", "turns": 2, "power": 0.25 },
-        { "target": "all_enemies", "type": "delay", "fraction": 0.15 }
+        { "target": "all_allies", "type": "status", "status": "ward", "turns": 1, "power": 1.0 },
+        { "target": "all_allies", "type": "status", "status": "fortify", "turns": 1, "power": 0.3 }
       ]
     }
   },

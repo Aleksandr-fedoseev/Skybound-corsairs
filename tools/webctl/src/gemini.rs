@@ -34,14 +34,25 @@ pub fn image(b: &mut Bidi, out: &str, prompt_file: &str, refs: &[String]) -> Res
     let text = read_prompt(prompt_file)?;
     let refs: Vec<PathBuf> = refs.iter().map(PathBuf::from).collect();
     new_request(b, "Create image", &refs, &text, 300)?;
-    download(b, "text:Download full size image", Path::new(out))
+    download_last_image(b, Path::new(out))
+}
+
+/// Скачать картинку из последнего ответа: кнопка «Download full size» теперь есть и у загруженного
+/// образца, поиск по подписи брал его. Помечаем кнопку скачивания внутри последнего ответа.
+fn download_last_image(b: &mut Bidi, out: &Path) -> Res<String> {
+    let mark = "(() => { document.querySelectorAll('[data-webctl-dl]').forEach(e => e.removeAttribute('data-webctl-dl')); \
+                const rs = document.querySelectorAll('model-response'); const r = rs[rs.length - 1]; if (!r) return null; \
+                const bs = [...r.querySelectorAll('button')].filter(e => /download/i.test((e.getAttribute('aria-label') || '') + ' ' + e.innerText)); \
+                const e = bs.pop(); if (!e) return null; e.setAttribute('data-webctl-dl', '1'); return true })()";
+    wait(b, mark, 30)?;
+    download(b, "[data-webctl-dl]", out)
 }
 
 /// `gemini-edit <выход.png> <файл с текстом>` — правка в открытом чате (образцы уже в нём).
 pub fn edit(b: &mut Bidi, out: &str, prompt_file: &str) -> Res<String> {
     let text = read_prompt(prompt_file)?;
     send_and_wait(b, &text, 300)?;
-    download(b, "text:Download full size image", Path::new(out))
+    download_last_image(b, Path::new(out))
 }
 
 fn read_prompt(file: &str) -> Res<String> {

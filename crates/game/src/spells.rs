@@ -41,6 +41,8 @@ pub enum SpellFx {
     WhirlSlash,
     ThunderStrike,
     WindWall,
+    /// Эфирный купол Дрейка: та же стена, другой рисунок.
+    AetherWall,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -443,8 +445,12 @@ pub fn spawn_spells(
         };
         let windup = screen.windup(*unit, *kind);
         let gap = spell.hit_gap.unwrap_or(screen.look.hit_gap);
-        if fx == SpellFx::WindWall {
-            let image = assets.load("fx/wind_wall.png");
+        if matches!(fx, SpellFx::WindWall | SpellFx::AetherWall) {
+            let image = assets.load(if fx == SpellFx::AetherWall {
+                "fx/aether_wall.png"
+            } else {
+                "fx/wind_wall.png"
+            });
             for (i, ally) in buffed(&screen.queue).into_iter().enumerate() {
                 let Some((at, h, _)) = place(ally) else {
                     continue;
@@ -495,7 +501,7 @@ pub fn spawn_spells(
         };
         match fx {
             // Стена ветра запущена выше: у неё цели — союзники, а не попадания.
-            SpellFx::WindWall => {}
+            SpellFx::WindWall | SpellFx::AetherWall => {}
             SpellFx::Gust => {
                 let hand = home + Vec2::new(facing * height * 0.3, height * 0.55);
                 let length = height * tune.gust_length;

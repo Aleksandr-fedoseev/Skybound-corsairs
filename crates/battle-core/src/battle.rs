@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::ai;
 use crate::rng::Rng;
 use crate::unit::{
-    Ability, Effect, Element, Passive, Side, Status, StatusKind, Target, Unit, UnitDef, UnitId,
+    Ability, Effect, Element, Passive, Reach, Side, Status, StatusKind, Target, Unit, UnitDef, UnitId,
 };
 use crate::{
     BROADSIDE_MAX, BROADSIDE_PER_ACTION, CHARGE_BREAK, CHARGE_STUN, CHARGE_TIME, CRIT_CHANCE,
@@ -165,6 +165,10 @@ pub enum Event {
     Dodged {
         unit: UnitId,
     },
+    /// Дальний удар или заклинание погасли об эфирный барьер бойца.
+    Warded {
+        unit: UnitId,
+    },
     /// Боевой товарищ откликнулся на ульту `by`: получил энергию и сейчас ударит вместе.
     Assist {
         unit: UnitId,
@@ -234,6 +238,8 @@ pub struct Battle {
     bonds: Vec<Bond>,
     /// Предел ходов: после него бой кончается (босс недели).
     turn_limit: Option<u32>,
+    /// Чем бьёт умение, которое сейчас действует (ответные удары и залп — вблизи).
+    reach: Reach,
 }
 
 /// Пара боевых товарищей: когда один жмёт ульту, другой получает `energy` энергии ульты и
@@ -333,6 +339,7 @@ impl Battle {
             aim_roll: 0.0,
             bonds: Vec::new(),
             turn_limit: None,
+            reach: Reach::Melee,
         };
         let mut events = Vec::new();
         battle.check_outcome(&mut events);
@@ -1004,6 +1011,7 @@ impl Battle {
         });
         if shield_broken {
             events.push(Event::ShieldBroken { unit: target });
+            self.remove_status(target, StatusKind::Ward, events);
         }
         self.after_loss(target, saved, events);
     }
@@ -1091,7 +1099,20 @@ impl Battle {
             ai::aim_target(self, actor, aim)
         };
         let single_ally = self.resolve_single(actor, side, chosen);
+        self.reach = ability.reach;
+        self.apply_effects(actor, ability, single_enemy, single_ally, events);
+        self.reach = Reach::Melee;
+    }
 
+    fn apply_effects(
+        &mut self,
+        actor: UnitId,
+        ability: &Ability,
+        single_enemy: Option<UnitId>,
+        single_ally: Option<UnitId>,
+        events: &mut Vec<Event>,
+    ) {
+        let side = self.units[actor.0].side;
         for te in &ability.effects {
             if !self.units[actor.0].is_alive() {
                 return;
@@ -1107,7 +1128,7 @@ impl Battle {
                         if self.units[t.0].is_alive() || !self.units[actor.0].is_alive() {
                             break;
                         }
-                        target = ai::aim_target(self, actor, aim);
+                        target = ai::aim_target(self, actor, ability.aim);
                     }
                     continue;
                 }
@@ -1326,7 +1347,18 @@ impl Battle {
         {
             events.push(Event::Dodged { unit: target });
             // Ответный удар: от него не уклониться, и он не порождает новых.
+            let reach = std::mem::replace(&mut self.reach, Reach::Melee);
             self.attack(target, actor, counter, false, false, events);
+            self.reach = reach;
+            return 0;
+        }
+        // Эфирный барьер: дальнее и магия не проходят (статус или пассивка под щитом).
+        let shielded_ward = t.shield > 0 && matches!(t.passive(), Some(Passive::AetherWard { .. }));
+        if !self.reach.is_melee()
+            && a.side != t.side
+            && (t.status(StatusKind::Ward).is_some() || shielded_ward)
+        {
+            events.push(Event::Warded { unit: target });
             return 0;
         }
         let (a, t) = (&self.units[actor.0], &self.units[target.0]);
@@ -1377,6 +1409,12 @@ impl Battle {
             && let Some(Passive::Breaker { bonus }) = a.passive()
         {
             k *= 1.0 + bonus;
+        }
+        // «Эфирный барьер» (пассивка): дальнее и магия по бойцу слабее.
+        if !self.reach.is_melee()
+            && let Some(Passive::AetherWard { cut }) = t.passive()
+        {
+            k *= 1.0 - cut;
         }
         // «Последний рубеж»: раненый держится крепче.
         if let Some(Passive::LastStand { below, guard }) = t.passive()
@@ -1477,6 +1515,7 @@ impl Battle {
         });
         if shield_broken {
             events.push(Event::ShieldBroken { unit: target });
+            self.remove_status(target, StatusKind::Ward, events);
         }
         if broken {
             self.break_charge(target, events);

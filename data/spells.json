@@ -16,6 +16,10 @@
     "wall_spin_hz": 1.2
   },
   "units": {
+    "drake": {
+      "skill": { "fx": "aether_wall", "windup": 0.3, "stay": true },
+      "ultimate": { "fx": "aether_wall", "windup": 0.5, "stay": true }
+    },
     "sora": {
       "basic": { "fx": "gust", "windup": 0.45, "stay": true },
       "skill": { "fx": "wind_wall", "windup": 0.5, "stay": true },

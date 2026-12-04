@@ -81,12 +81,12 @@
   },
   "drake": {
     "bg": "green",
-    "who": "the broad-shouldered gunner man in a navy coat with a round iron buckler",
-    "idle": "his coat tails sway slightly, he shifts his weight, the short brass blunderbuss in one hand and the iron buckler on the other arm, a confident lopsided grin,",
-    "attack": "he raises the short brass blunderbuss and fires it forward toward the right side of the picture at point-blank range: a huge bright orange muzzle flash, a cloud of grey smoke and sparks, the strong recoil rocks him back half a step",
-    "skill": "he slams the stock of the blunderbuss against his round iron buckler with a loud clang and thrusts the buckler forward toward the right, a glowing orange shockwave ring bursts out from the buckler, he shouts a challenge",
-    "ult": "he pulls out a small wooden powder keg with a sparking fuse, swings it back and hurls it far forward out of the picture to the right, bright orange flames and embers flare up around his boots and coat",
-    "victory": "he rests the blunderbuss on his shoulder, blows the smoke from its muzzle and flexes his arm with a grin"
+    "who": "the blond knight in gold-and-silver plate armour and a long navy coat, holding a broadsword and a tall kite shield with a glowing blue crystal",
+    "idle": "his long navy coat tails sway slightly, the blue aether crystal in his shield pulses softly with light, he holds the broadsword low and the shield forward, calm and confident,",
+    "attack": "he steps forward toward the right side of the picture and swings the broadsword in a wide powerful horizontal slash, a bright silver arc of light follows the blade, then he returns to his guard stance",
+    "skill": "he thrusts the kite shield forward toward the right and shouts a challenge, the blue crystal in the shield flares brightly and a shimmering translucent hexagonal pale-blue energy barrier spreads in front of him, then softly fades",
+    "ult": "he plants the kite shield firmly on the floor and raises the broadsword high above his head, a huge translucent golden-blue dome of light rises around him from the floor and shines brightly, then slowly fades",
+    "victory": "he raises the broadsword high above his head and laughs, the shield crystal glowing"
   },
   "iva": {
     "bg": "green",

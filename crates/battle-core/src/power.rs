@@ -59,6 +59,7 @@ fn ability_worth(a: &Ability) -> f32 {
                         StatusKind::Poison => power * turns * 1.2,
                         StatusKind::Sunder => power * turns * 0.6,
                         StatusKind::Taunt => turns * 0.3,
+                        StatusKind::Ward => turns * 0.5,
                     }
                 }
                 Effect::Energy { amount } => amount as f32 / 40.0 * area,
