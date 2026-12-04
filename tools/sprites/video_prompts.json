@@ -91,7 +91,7 @@
   "iva": {
     "bg": "green",
     "who": "the silver-haired anime girl in a dark-teal hooded coat with a small cute glowing jellyfish floating by her shoulder",
-    "idle": "her silver braid and coat hem sway gently, the little glowing jellyfish bobs softly up and down beside her shoulder, tiny sparks twinkle around it,",
+    "idle": "the little glowing jellyfish bobs up and down beside her shoulder and its ribbon tentacles wave softly, tiny sparks twinkle around it, her silver braid and coat hem sway gently, she smiles at the jellyfish,",
     "attack": "she points forward toward the right side of the picture, the little jellyfish darts forward and shoots a crackling violet-blue lightning bolt that flies out of the picture to the right, then floats back to her shoulder",
     "skill": "she raises her open hand, the little jellyfish glows bright and spreads into a large translucent shimmering blue protective bubble around her whole body, then the bubble softly fades",
     "ult": "she cups her hands together under the little jellyfish, it flares up as bright as a lighthouse lamp, a tall column of blue-white healing light rises into the sky, her braid and coat lift in the glow, then the light fades",
@@ -109,8 +109,8 @@
   "yuna": {
     "bg": "green",
     "who": "the orange-haired pirate bard girl in a red coat with a small honey-wood guitar",
-    "idle": "her wavy orange hair and orange sash sway as she strums a quiet rhythm on the guitar and taps her foot, grinning,",
-    "attack": "she strikes one sharp chord on the guitar, a burst of bright orange sparks and a glowing golden music note shoot from the strings and fly forward out of the picture to the right",
+    "idle": "she plays the guitar the whole time: her right hand clearly strums up and down across the strings in a steady rhythm, the fingers of her left hand move along the guitar neck changing chords, she sways her hips and taps her foot to the beat, her wavy orange hair and the orange sash bounce, she grins,",
+    "attack": "she strums one powerful fast chord with a big sweep of her right arm down across the strings, a burst of bright orange sparks and a glowing golden music note shoot from the strings and fly forward out of the picture to the right, she leans into it with a fierce grin",
     "skill": "she plays a fast cheerful shanty on the guitar and sings, glowing golden music notes and warm sparks swirl up around her in all directions",
     "ult": "she spins once and plays a wild fiery guitar solo, a huge burst of bright orange-gold sparks and music notes explodes around her, her hair flies up and she shouts a battle cry",
     "victory": "she raises the guitar above her head, winks and laughs"
