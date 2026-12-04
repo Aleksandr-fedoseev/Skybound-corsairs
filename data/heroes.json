@@ -303,18 +303,18 @@
     "id": "yuna",
     "name": "Юна",
     "title": "Сердце абордажа",
-    "role": "drummer",
+    "role": "bard",
     "class": "support",
     "element": "powder",
     "base_stats": { "max_hp": 1000, "atk": 74, "def": 50, "spd": 118 },
     "growth": { "max_hp": 52, "atk": 3, "def": 3, "spd": 0 },
     "passive": { "name": "Ритм", "type": "rhythm", "energy": 15 },
     "basic": {
-      "name": "Сигнальный барабан",
+      "name": "Искристый аккорд",
       "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
     },
     "skill": {
-      "name": "Боевой барабан",
+      "name": "Шанти абордажа",
       "cooldown": 3,
       "effects": [{ "target": "all_allies", "type": "energy", "amount": 30 }]
     },

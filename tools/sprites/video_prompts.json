@@ -90,12 +90,12 @@
   },
   "iva": {
     "bg": "green",
-    "who": "the silver-haired young woman in a long dark-teal coat holding a lantern staff",
-    "idle": "her long silver braid and coat hem sway gently, the violet crystal inside the lantern pulses softly with tiny sparks,",
-    "attack": "she thrusts the lantern staff forward toward the right side of the picture, the violet crystal in the lantern flares brightly and a crackling violet-blue lightning bolt shoots out of the lantern and flies out of the picture to the right",
-    "skill": "she raises the lantern staff high, the lantern glows bright blue and a large translucent shimmering blue protective bubble expands around her whole body, then softly fades",
-    "ult": "she kneels on one knee, presses her free hand to the floor and lifts the lantern, a tall column of bright blue-white healing lightning rises upward from her hand into the sky, her braid and coat lift in the glow, then the light fades and she stands up",
-    "victory": "she lifts the glowing lantern, waves with her free hand and smiles warmly"
+    "who": "the silver-haired anime girl in a dark-teal hooded coat with a small cute glowing jellyfish floating by her shoulder",
+    "idle": "her silver braid and coat hem sway gently, the little glowing jellyfish bobs softly up and down beside her shoulder, tiny sparks twinkle around it,",
+    "attack": "she points forward toward the right side of the picture, the little jellyfish darts forward and shoots a crackling violet-blue lightning bolt that flies out of the picture to the right, then floats back to her shoulder",
+    "skill": "she raises her open hand, the little jellyfish glows bright and spreads into a large translucent shimmering blue protective bubble around her whole body, then the bubble softly fades",
+    "ult": "she cups her hands together under the little jellyfish, it flares up as bright as a lighthouse lamp, a tall column of blue-white healing light rises into the sky, her braid and coat lift in the glow, then the light fades",
+    "victory": "she hugs the little jellyfish to her cheek, waves and smiles warmly"
   },
   "vik": {
     "bg": "magenta",
@@ -108,12 +108,12 @@
   },
   "yuna": {
     "bg": "green",
-    "who": "the orange-haired drummer girl with a red war drum",
-    "idle": "her orange pigtails and sash bounce slightly as she taps a quiet rhythm on the drum, grinning,",
-    "attack": "she beats the big red drum once hard with both drumsticks, a glowing golden ring-shaped sound wave bursts from the drum and flies forward out of the picture to the right",
-    "skill": "she plays a fast rolling rhythm on the drum, several glowing golden rings of sound spread out around her in all directions, she cheers loudly",
-    "ult": "she jumps up and slams both drumsticks onto the drum with all her strength, a huge burst of bright golden energy and sound rings explodes around her, her pigtails fly up and she shouts a battle cry",
-    "victory": "she twirls a drumstick in her fingers, does a happy little hop and laughs"
+    "who": "the orange-haired pirate bard girl in a red coat with a small honey-wood guitar",
+    "idle": "her wavy orange hair and orange sash sway as she strums a quiet rhythm on the guitar and taps her foot, grinning,",
+    "attack": "she strikes one sharp chord on the guitar, a burst of bright orange sparks and a glowing golden music note shoot from the strings and fly forward out of the picture to the right",
+    "skill": "she plays a fast cheerful shanty on the guitar and sings, glowing golden music notes and warm sparks swirl up around her in all directions",
+    "ult": "she spins once and plays a wild fiery guitar solo, a huge burst of bright orange-gold sparks and music notes explodes around her, her hair flies up and she shouts a battle cry",
+    "victory": "she raises the guitar above her head, winks and laughs"
   },
   "zara": {
     "bg": "magenta",

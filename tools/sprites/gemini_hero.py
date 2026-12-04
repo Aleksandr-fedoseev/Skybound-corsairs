@@ -149,33 +149,30 @@ HEROES = {
     "iva": {
         "pronoun": "her",
         "who": (
-            "Iva, a young lamplighter and galvanic medic from the ruined cities beneath the "
-            "clouds. A slim young woman, pale skin, long silver-white hair in a loose side braid, "
-            "calm kind violet eyes, a few softly glowing blue freckles. Wears a long hooded "
-            "dark-teal lamplighter coat with brass fittings, a leather apron with medical pouches "
-            "and glass vials, a small copper galvanic apparatus with coils on her back, "
-            "fingerless gloves threaded with copper wires. She carries a tall lantern staff with "
-            "a crackling violet-blue lightning crystal inside the lantern. Violet, teal and brass "
-            "palette. Gentle and quiet, but brave."
+            "Iva, a lamplighter and storm medic from a drowned city beneath the clouds, a pretty "
+            "young anime woman with a slender figure, long silver-white hair in a loose side braid "
+            "with a glowing blue hair clip, gentle violet eyes, tiny glowing blue freckles. A fitted "
+            "dark-teal hooded lamplighter coat with a short cape and violet lining over a white "
+            "blouse, a short violet-teal pleated skirt, a belt with glowing blue medicine vials, "
+            "thigh-high dark stockings, teal brass-buckled boots. Her familiar floats by her "
+            "shoulder: a small cute round glowing violet-blue cloud jellyfish with a kawaii face "
+            "and short ribbon tentacles, tiny lightning sparks around it."
         ),
         "poses": {
-            "design": "Calm standing pose holding the lantern staff upright beside her, a gentle "
-                      "smile.",
-            "idle": "Ready stance, holding the lantern staff forward in both hands, small "
-                    "violet sparks crackling around the lantern.",
-            "attack": "Thrusting the lantern staff forward, a violet lightning bolt arcing from "
-                      "the lantern to an enemy on the right.",
-            "skill": "Raising the lantern high above her head, a translucent glowing bubble of "
-                     "violet-blue light spreading around her like a protective shield.",
-            "ult": "Kneeling on one knee with both palms pressed forward, a bright surge of "
-                   "healing blue-white lightning rising upward in a column of sparks, her braid "
-                   "lifted by the energy.",
-            "hit": "Flinching back from a hit, shielding her face with one arm, the lantern "
-                   "swinging.",
-            "death": "Defeated: sitting collapsed on the floor, the lantern staff lying beside "
-                     "her with its light dimmed.",
-            "victory": "Holding the glowing lantern up happily with a warm smile, the other hand "
-                       "waving.",
+            "design": "Standing, one hand raised playfully towards the little jellyfish, gentle smile.",
+            "idle": "Ready stance, one hand raised, the little jellyfish hovering by her shoulder "
+                    "with small sparks.",
+            "attack": "Pointing forward, the little jellyfish shooting a violet lightning bolt at "
+                      "an enemy on the right.",
+            "skill": "Hand raised, the jellyfish glowing and spreading into a translucent "
+                     "violet-blue bubble shield around her.",
+            "ult": "Hands cupped under the jellyfish which flares like a lighthouse lamp, a "
+                   "column of blue-white healing light rising, her braid lifted.",
+            "hit": "Flinching back from a hit, shielding her face with one arm, the jellyfish "
+                   "startled.",
+            "death": "Defeated: sitting collapsed on the floor, the dimmed jellyfish lying in "
+                     "her lap.",
+            "victory": "Hugging the little jellyfish to her cheek, waving, warm smile.",
         },
     },
     "vik": {
@@ -209,28 +206,25 @@ HEROES = {
     "yuna": {
         "pronoun": "her",
         "who": (
-            "Yuna, the energetic drummer of the sky-pirate boarding crew. A short, cheerful "
-            "young woman, bright orange-red hair in two short pigtails, freckles, a big grin, a "
-            "red headband. Wears a red sky-pirate sailor jacket with gold trim over a striped "
-            "shirt, a short skirt over dark leggings, sturdy boots; a big brass-rimmed war drum "
-            "strapped at her hip, two wooden drumsticks in her hands. Powder-orange, red and "
-            "gold palette. Loud, fearless, full of rhythm."
+            "Yuna, the cheerful bard of the sky-pirate boarding crew, a pretty curvy young anime "
+            "woman, wavy shoulder-length orange-red hair with a red bandana tied in a bow, amber "
+            "eyes, freckles, a cheeky grin. A cropped red coat with gold trim and epaulettes, a "
+            "black corset over a white off-shoulder blouse, an orange sash, short dark shorts, "
+            "thigh-high black boots with brass buckles. She plays a small honey-wood shanty "
+            "guitar with a red ribbon on the neck. Red, orange, gold and black palette."
         ),
         "poses": {
-            "design": "Standing with a drumstick resting on her shoulder and the other hand on "
-                      "the drum at her hip, big grin.",
-            "idle": "Bouncy ready stance, drumsticks raised over the drum at her hip, tapping a "
-                    "beat.",
-            "attack": "Striking her war drum hard, a golden shockwave ring of sound blasting "
-                      "toward an enemy on the right.",
-            "skill": "A fast drum roll with both sticks, glowing golden musical rings radiating "
-                     "around her.",
-            "ult": "Leaping in the air and beating the drum held high over her head, shouting "
-                   "a battle cry, golden energy bursting around her.",
-            "hit": "Knocked back from a hit, hugging her drum, wincing.",
-            "death": "Defeated: sitting on the floor leaning against her drum, drumsticks "
-                     "dropped, dizzy.",
-            "victory": "Twirling both drumsticks and winking, one foot kicked up, happy.",
+            "design": "Standing, strumming the guitar, winking, golden notes in the air.",
+            "idle": "Bouncy ready stance, strumming the guitar, tapping her foot.",
+            "attack": "Striking a sharp chord, orange sparks and a golden note flying at an "
+                      "enemy on the right.",
+            "skill": "Playing a fast shanty and singing, golden notes and sparks swirling around "
+                     "her.",
+            "ult": "A wild fiery guitar solo, a burst of orange-gold sparks and notes around "
+                   "her, hair flying, battle cry.",
+            "hit": "Knocked back from a hit, hugging her guitar, wincing.",
+            "death": "Defeated: sitting on the floor leaning on her guitar, dizzy.",
+            "victory": "Raising the guitar above her head, winking and laughing.",
         },
     },
     # Боссы: стоят справа, поэтому смотрят влево.

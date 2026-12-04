@@ -100,16 +100,16 @@
 | skill_vik_0.png | steel grey + poison green | a dagger dripping green poison |
 | skill_vik_1.png | steel grey | a blade splitting a steel breastplate in two |
 | skill_vik_2.png | poison green | a bursting green plague cloud with skull-shaped bubbles |
-| skill_yuna_0.png | powder orange | a drumstick hitting a war drum, sound rings |
-| skill_yuna_1.png | powder orange | a war drum with glowing energy notes flying upward |
-| skill_yuna_2.png | powder orange | a marching banner with drums and charging silhouettes behind |
+| skill_yuna_0.png | powder orange | a small honey-wood guitar with orange sparks flying from its strings |
+| skill_yuna_1.png | powder orange | glowing golden music notes swirling upward around a guitar neck |
+| skill_yuna_2.png | powder orange | a guitar raised high in a burst of fiery sparks, charging silhouettes behind |
 | skill_zara_0.png | wind green | a barbed harpoon flying with its rope uncoiling |
 | skill_zara_1.png | wind green | a harpoon ripping a glowing shield into shards |
 | skill_zara_2.png | wind green | a harpoon punching a big hole in a wooden ship hull, planks and splinters flying, enemies staggering |
 | skill_taras_0.png | lightning violet | an electrified spiked flail swinging in an arc |
 | skill_taras_1.png | violet | an open palm pulling glowing energy out of a dark silhouette |
 | skill_taras_2.png | lightning violet | glowing lightning shackles and chains closing around several dark silhouettes, target marks above them |
-| passive_*.png | цвет стихии героя | символ пассивки: Дрейк — шипованный щит; Ива — щит с искрами; Вик — кинжал и капля яда; Юна — барабан с нотами; Зара — расколотый щит и гарпун; Тарас — щит-сердце с молнией |
+| passive_*.png | цвет стихии героя | символ пассивки: Дрейк — шипованный щит; Ива — милая светящаяся медуза под щитом-пузырём; Вик — кинжал и капля яда; Юна — гитара с нотами; Зара — расколотый щит и гарпун; Тарас — щит-сердце с молнией |
 
 ## 4. Карточки Активностей (крупные, ~220×240, без фона)
 
@@ -166,7 +166,7 @@ and airships, no text.*
 
 ### Ива (`iva`)
 
-> Character design: Iva, a young lamplighter and galvanic medic from the ruined cities beneath the clouds. A slim young woman, pale skin, long silver-white hair in a loose side braid, calm kind violet eyes, a few softly glowing blue freckles. Wears a long hooded dark-teal lamplighter coat with brass fittings, a leather apron with medical pouches and glass vials, a small copper galvanic apparatus with coils on her back, fingerless gloves threaded with copper wires. She carries a tall lantern staff with a crackling violet-blue lightning crystal inside the lantern. Violet, teal and brass palette. Gentle and quiet, but brave. Pose: Calm standing pose holding the lantern staff upright beside her, a gentle smile.
+> Образ — `art/2d/concepts/redesign/iva_anime_2.png` (решение #193). Character design: Iva, a lamplighter and storm medic from a drowned city beneath the clouds, a pretty young anime woman, long silver-white side braid with a glowing blue hair clip, violet eyes, tiny glowing blue freckles, fitted dark-teal hooded coat with violet lining over a white blouse, short violet-teal pleated skirt, belt with glowing blue vials, thigh-high dark stockings, teal brass-buckled boots. Familiar: a small cute round glowing violet-blue cloud jellyfish with a kawaii face floating by her shoulder. Style as Mei.
 
 ### Вик (`vik`)
 
@@ -174,7 +174,7 @@ and airships, no text.*
 
 ### Юна (`yuna`)
 
-> Character design: Yuna, the energetic drummer of the sky-pirate boarding crew. A short, cheerful young woman, bright orange-red hair in two short pigtails, freckles, a big grin, a red headband. Wears a red sky-pirate sailor jacket with gold trim over a striped shirt, a short skirt over dark leggings, sturdy boots; a big brass-rimmed war drum strapped at her hip, two wooden drumsticks in her hands. Powder-orange, red and gold palette. Loud, fearless, full of rhythm. Pose: Standing with a drumstick resting on her shoulder and the other hand on the drum at her hip, big grin.
+> Образ — `art/2d/concepts/redesign/yuna_anime_1.png` (решение #193). Character design: Yuna, the cheerful bard of the boarding crew, a pretty curvy young anime woman, wavy orange-red hair with a red bandana bow, amber eyes, freckles, cheeky wink, cropped red coat with gold epaulettes, black corset over a white off-shoulder blouse, orange sash, short dark shorts, thigh-high black boots; a small honey-wood shanty guitar with a red ribbon. Style as Mei.
 
 ### Зара (`zara`)
 

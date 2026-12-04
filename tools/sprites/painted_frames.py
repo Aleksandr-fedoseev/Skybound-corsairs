@@ -63,7 +63,10 @@ def pose3d(src, names, out):
 
 
 def cutout(path):
-    img = Image.open(path).convert("RGB")
+    src = Image.open(path)
+    if src.mode == "RGBA" and src.getextrema()[3][0] < 255:
+        return src  # фон уже вырезан (концепт с цветного фона)
+    img = src.convert("RGB")
     rgba = img.convert("RGBA")
     rgba.putalpha(mask_of(img, Path(path).parent.name in GAPS))
     return rgba

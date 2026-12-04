@@ -57,8 +57,8 @@ pub enum Role {
     WindShaman,
     /// Саботажник: яды и ослабление.
     Saboteur,
-    /// Барабанщица: энергия ульт отряду.
-    Drummer,
+    /// Бард: энергия ульт отряду.
+    Bard,
 }
 
 impl Role {
@@ -66,7 +66,7 @@ impl Role {
     pub fn supports(self) -> bool {
         matches!(
             self,
-            Role::Medic | Role::Navigator | Role::WindShaman | Role::Drummer
+            Role::Medic | Role::Navigator | Role::WindShaman | Role::Bard
         )
     }
 }
