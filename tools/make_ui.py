@@ -430,6 +430,9 @@ SHEETS = {
     "skills_3": (3, 3, [f"skill_{h}_{i}" for h in ("drake", "iva", "vik") for i in range(3)], (128, 128)),
     "skills_4": (3, 3, [f"skill_{h}_{i}" for h in ("yuna", "zara", "taras") for i in range(3)], (128, 128)),
     "passives_1": (3, 3, [f"passive_{h}" for h in ("drake", "iva", "vik", "yuna", "zara", "taras")], (160, 160)),
+    "passives_2": (3, 3, [f"passive_{h}" for h in ("ren", "kaya", "mei", "borg", "sora", "lira", "tess")] + [None] * 2, (160, 160)),
+    # Отсеки корабля — в той же изометрии, что menu/module_* (assets/ship_modules.jpg).
+    "modules_2": (3, 1, ["../menu/module_galley", "../menu/module_workshop", "../menu/module_cabins"], (256, 256)),
     "badges": (3, 3, [
         "element_wind", "element_lightning", "element_powder", "element_steel", "element_mist",
         None, None, None, None,

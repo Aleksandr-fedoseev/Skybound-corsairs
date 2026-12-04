@@ -632,7 +632,14 @@ fn section_page(root: &mut ChildSpawnerCommands, view: &View, page: Page, floor:
             &screen.data,
             &view.progress,
         ),
-        Page::Abyss => abyss_card(col, &view.assets, fonts, (data, &view.weekly), floor),
+        Page::Abyss => abyss_card(
+            col,
+            &view.assets,
+            fonts,
+            (data, &view.weekly),
+            floor,
+            &view.power,
+        ),
         Page::Ruins => crate::ruins::section(
             col,
             &view.assets,
@@ -676,6 +683,7 @@ fn abyss_card(
     fonts: &Fonts,
     (data, weekly): (&AbyssData, &crate::weekly::WeeklyRules),
     floor: u32,
+    power: &crate::power::Power,
 ) {
     let ids: Vec<String> = data.enemies(floor).into_iter().map(|(id, _)| id).collect();
     let mut chips = vec![weekly.chip(Mode::Abyss)];
@@ -685,7 +693,21 @@ fn abyss_card(
     style::banner(col, assets, fonts, "abyss", format!("Этаж {floor}"), &chips);
     tile(col).with_children(|card| {
         crate::map::enemies_row(card, assets, fonts, &ids, None, PARCHMENT);
-        style::reward_row(card, assets, fonts, "", &floor_items(data, floor));
+        card.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|row| {
+            style::reward_row(row, assets, fonts, "", &floor_items(data, floor));
+            crate::power::need_chip(
+                row,
+                assets,
+                fonts,
+                power.recommended(data.floors.squad_level(floor)),
+                power.team(),
+            );
+        });
         let mut go = card.spawn((
             Node {
                 height: px(54),

@@ -121,16 +121,25 @@ pub fn plugin(app: &mut App) {
         .add_systems(Update, (tick, refresh));
 }
 
-pub fn galley_bubble(parent: &mut ChildSpawnerCommands, fonts: &Fonts, left: Val, top: Val) {
+pub fn galley_bubble(
+    parent: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    left: Val,
+    top: Val,
+) {
     let mut bubble = parent.spawn((
         GalleyBubble,
         Node {
             position_type: PositionType::Absolute,
             left,
             top,
+            // Под пузырём эфира: на главной корабль мелкий, и доли его высоты не хватает.
+            margin: UiRect::top(px(40)),
             height: px(34),
             padding: UiRect::horizontal(px(14)),
             align_items: AlignItems::Center,
+            column_gap: px(5),
             border: UiRect::all(px(2)),
             border_radius: BorderRadius::all(px(17)),
             ..default()
@@ -139,6 +148,7 @@ pub fn galley_bubble(parent: &mut ChildSpawnerCommands, fonts: &Fonts, left: Val
         BorderColor::all(Color::WHITE),
         Visibility::Hidden,
     ));
+    bubble.with_child(crate::menu::bubble_icon(assets, "ui/icon_supplies.png"));
     bubble.with_child(text(fonts, "", true, 14.0, Color::WHITE));
     pressable(&mut bubble);
     bubble.observe(
@@ -167,7 +177,7 @@ fn refresh(
         });
         for child in children {
             if let Ok(mut text) = texts.get_mut(*child) {
-                let value = format!("+{ready} припасов");
+                let value = format!("+{ready}");
                 if text.0 != value {
                     text.0 = value;
                 }

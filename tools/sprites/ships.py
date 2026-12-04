@@ -3,6 +3,7 @@
 
   python3 tools/sprites/ships.py            # все корабли
   python3 tools/sprites/ships.py lastochka  # один
+  python3 tools/sprites/ships.py rooms      # только вставить комнаты ROOMS в готовый разрез
 
 art/2d/ships/<id>/: cutaway.png — разрез с обставленными комнатами; exterior.png — тот же корабль
 снаружи (борт закрыт); locked.png — тот же разрез, комнаты заколочены. Все три — одна поза на чистом
@@ -88,6 +89,22 @@ def erase_propellers(ship, img):
     return Image.fromarray(a, "RGBA")
 
 
+# Комнаты, нарисованные отдельно и вставленные в разрез: картинка и место (x0, y0, x1, y1) в px
+# готового рисунка. У «Ласточки» вместо второй штурманской — Камбуз.
+ROOMS = {"lastochka": [("room_galley.png", (566, 463, 730, 577))]}
+
+
+def paste_rooms(ship, img):
+    for name, (x0, y0, x1, y1) in ROOMS.get(ship, []):
+        room = Image.open(ROOT / "assets" / "ui_src" / name).convert("RGB").resize((x1 - x0, y1 - y0), Image.Resampling.LANCZOS)
+        a = np.asarray(room).astype(np.float32) / 255
+        # Свет — как в соседних комнатах: ярче и теплее, тень под потолком.
+        a = np.clip((a ** 0.82 * 1.22 - 0.05) * np.array([1.06, 1.0, 0.9]), 0, 1)
+        a *= np.clip(0.55 + np.arange(a.shape[0]) / 14, 0, 1)[:, None, None]
+        img.paste(Image.fromarray((a * 255).astype(np.uint8)), (x0, y0))
+    return img
+
+
 def component(solid, x, y, limit):
     """Связный кусок с точкой (x, y), если он меньше `limit` px; иначе None."""
     seen, stack = {(x, y)}, [(x, y)]
@@ -118,6 +135,8 @@ def cut(ship):
         img = erase_propellers(ship, img)
         rgb = img.convert("RGB").filter(ImageFilter.UnsharpMask(1.2, 50, 2))
         rgb.putalpha(img.getchannel("A"))
+        if out == "hull":
+            rgb = paste_rooms(ship, rgb)
         rgb.save(dst / f"{out}.png", optimize=True)
         box = img.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox()
         print(f"{ship}/{out}.png рамка корабля {box}")
@@ -153,6 +172,11 @@ def scaffold():
 
 
 def main():
+    if sys.argv[1:] == ["rooms"]:
+        for ship in ROOMS:
+            path = OUT / ship / "hull.png"
+            paste_rooms(ship, Image.open(path).convert("RGBA")).save(path, optimize=True)
+        return
     if not sys.argv[1:]:
         scaffold()
         propeller().save(OUT.parent / "fx" / "propeller.png", optimize=True)

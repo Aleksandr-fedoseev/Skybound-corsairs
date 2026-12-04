@@ -257,6 +257,7 @@ pub fn plugin(app: &mut App) {
                 wheel_scroll,
                 drive_scroll,
                 refresh_title,
+                hide_banner_under_title,
                 refresh_chests,
                 refresh_card,
                 refresh_raid,
@@ -680,6 +681,9 @@ fn refresh_chests(
     });
 }
 
+/// Выше этой линии (до центра ленты) — место заголовка.
+const TITLE_CLEAR: f32 = 165.0;
+
 fn chapter_title(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts) {
     root.spawn((
         Node {
@@ -777,6 +781,24 @@ fn chapter_content(
     }
 }
 
+/// Лента «после босса» закрытой главы.
+#[derive(Component)]
+struct LockBanner;
+
+/// Лента закрытой главы, доехавшая до заголовка карты, прячется: иначе надпись ложится на надпись.
+fn hide_banner_under_title(
+    mut banners: Query<(&UiGlobalTransform, &ComputedNode, &mut Visibility), With<LockBanner>>,
+) {
+    for (at, node, mut vis) in &mut banners {
+        let y = at.translation.y * node.inverse_scale_factor();
+        vis.set_if_neq(if y < TITLE_CLEAR {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+    }
+}
+
 /// Закрытые главы — под дымкой (она редеет в переходе к открытой), у каждой лента
 /// «откроется после босса».
 fn fog(
@@ -833,6 +855,7 @@ fn fog(
                     Pickable::IGNORE,
                 ));
                 col.spawn((
+                    LockBanner,
                     Node {
                         width: px(420),
                         height: px(88),

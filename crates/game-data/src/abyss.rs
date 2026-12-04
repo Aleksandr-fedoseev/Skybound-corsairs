@@ -18,7 +18,10 @@ pub struct AbyssFloors {
     /// Каждые столько этажей — на одного врага больше (до `max_count`).
     pub more_every: u32,
     pub max_count: u32,
-    /// Уровень врагов по этажам с первого.
+    /// Рекомендуемый уровень отряда: с 1-го, столько за этаж и ещё столько на боссе.
+    pub squad_per_floor: f32,
+    pub squad_boss_plus: u32,
+    /// Уровень врагов по этажам с первого — подобран под рекомендуемый уровень отряда.
     pub levels: Vec<u32>,
     /// Глубже таблицы повторяются последние `levels_cycle` этажей (круг тем), и за каждый круг
     /// уровень растёт на `cycle_growth`.
@@ -29,6 +32,16 @@ pub struct AbyssFloors {
 impl AbyssFloors {
     pub fn is_boss(&self, floor: u32) -> bool {
         floor.is_multiple_of(self.boss_every)
+    }
+
+    /// Уровень отряда, с которым этаж проходится уверенно (80% побед автобоем).
+    pub fn squad_level(&self, floor: u32) -> u32 {
+        let boss = if self.is_boss(floor) {
+            self.squad_boss_plus
+        } else {
+            0
+        };
+        1 + ((floor - 1) as f32 * self.squad_per_floor) as u32 + boss
     }
 
     /// Уровень врагов этажа (этажи — с первого).

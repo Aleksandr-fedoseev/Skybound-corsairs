@@ -1,5 +1,5 @@
-//! Уровни врагов Бездны: порог стартового отряда (80% побед автобоем) растёт ровно, `PER_FLOOR`
-//! уровня за этаж, босс — на `BOSS_PLUS` уровней выше соседних этажей.
+//! Уровни врагов Бездны: порог стартового отряда (80% побед автобоем) растёт ровно, как
+//! рекомендуемый уровень этажа (`squad_*` в `data/abyss.json`).
 //!
 //! Запуск: `cargo run -p game-data --example abyss --release -- [боёв] [этажей]`
 //! Печатает этажи и строку `"levels": […]` для `data/abyss.json`.
@@ -12,8 +12,6 @@ use game_data::abyss::AbyssFloors;
 use game_data::themes::Themes;
 
 const TEAM: [&str; 4] = ["borg", "ren", "kaya", "mei"];
-const PER_FLOOR: f32 = 0.6;
-const BOSS_PLUS: u32 = 3;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arg = |i: usize, default: u32| -> Result<u32, std::num::ParseIntError> {
@@ -28,8 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut levels = Vec::new();
     for floor in 1..=count {
-        let boss = if floors.is_boss(floor) { BOSS_PLUS } else { 0 };
-        let squad = 1 + ((floor - 1) as f32 * PER_FLOOR) as u32 + boss;
+        let squad = floors.squad_level(floor);
         let team: Vec<UnitDef> = TEAM
             .iter()
             .map(|id| data.hero(id).expect("герой").to_unit(squad))
