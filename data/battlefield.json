@@ -52,26 +52,181 @@
     "1-7": { "same_as": "1-1" },
     "1-8": { "same_as": "1-1" },
     "1-9": { "same_as": "1-1" },
-    "2-1": { "same_as": "1-1" },
-    "2-2": { "same_as": "1-1" },
-    "2-3": { "same_as": "1-1" },
-    "2-4": { "same_as": "1-1" },
-    "2-5": { "same_as": "1-1" },
-    "2-6": { "same_as": "1-1" },
-    "2-7": { "same_as": "1-2" },
-    "2-8": { "same_as": "1-1" },
-    "2-9": { "same_as": "1-1" },
-    "2-boss": { "same_as": "1-1" },
-    "3-1": { "same_as": "1-2" },
-    "3-2": { "same_as": "1-1" },
-    "3-3": { "same_as": "1-2" },
-    "3-4": { "same_as": "1-1" },
-    "3-5": { "same_as": "1-1" },
-    "3-6": { "same_as": "1-2" },
-    "3-7": { "same_as": "1-1" },
-    "3-8": { "same_as": "1-1" },
-    "3-9": { "same_as": "1-1" },
-    "3-boss": { "same_as": "1-1" },
+    "2-1": {
+      "image": "battle/scene/city/sky.jpg", "layout": "scene",
+      "layers": [
+        { "image": "battle/scene/city/sky.jpg", "z": 0.05, "pan": [10.0, 38.0], "bob": [3.0, 23.0], "grow": 1.06 },
+        { "image": "battle/scene/1-1/ships.png", "z": 0.5, "bob": [7.0, 4.6], "roll": [0.7, 6.3], "pan": [3.0, 9.0], "pivot": [0.0, -40.0], "grow": 1.06, "carries": true },
+        { "image": "battle/scene/1-1/front.png", "z": 30.0, "bob": [7.0, 4.6], "roll": [0.7, 6.3], "pan": [3.0, 9.0], "pivot": [0.0, -40.0], "grow": 1.06 }
+      ],
+      "clouds": [
+        { "image": "battle/scene/1-1/cloud2.png", "y": 330.0, "speed": 9.0, "z": 0.2, "scale": 0.5, "alpha": 0.85, "x": -150.0 },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 230.0, "speed": 13.0, "z": 0.2, "scale": 0.55, "alpha": 0.8, "x": 200.0 },
+        { "image": "battle/scene/1-1/cloud4.png", "y": 120.0, "speed": 16.0, "z": 0.2, "scale": 0.5, "alpha": 0.7, "x": -40.0 },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -190.0, "speed": 20.0, "z": 0.2, "scale": 0.8, "x": 180.0 },
+        { "image": "battle/scene/1-1/cloud4.png", "y": -330.0, "speed": 26.0, "z": 0.2, "scale": 1.0, "x": -260.0 },
+        { "image": "battle/scene/1-1/cloud2.png", "y": -420.0, "speed": 30.0, "z": 0.2, "scale": 1.1, "alpha": 0.9, "x": 120.0 },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 40.0, "speed": 34.0, "z": 0.45, "scale": 1.3, "alpha": 0.35, "x": -330.0 },
+        { "image": "battle/scene/1-1/cloud1.png", "y": -270.0, "speed": 42.0, "z": 29.0, "scale": 1.3, "alpha": 0.9, "x": -100.0 },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -400.0, "speed": 55.0, "z": 31.0, "scale": 1.5, "alpha": 0.75, "x": 300.0 }
+      ],
+      "rays": { "image": "battle/scene/fx/rays.png", "z": 0.6, "alpha": [0.22, 0.5], "period": 7.0 },
+      "motes": { "image": "battle/scene/fx/mote.png", "count": 45, "area": [-270.0, -330.0, 270.0, 330.0], "size": [2.0, 5.0], "speed": 9.0, "alpha": 0.8, "z": 26.0 },
+      "wind": { "image": "battle/scene/fx/streak.png", "count": 7, "speed": [520.0, 820.0], "y": [-420.0, 380.0], "length": [70.0, 190.0], "alpha": 0.32, "z": 28.0 },
+      "birds": { "image": "battle/scene/fx/bird.png", "every": 11.0, "flock": [3, 6], "y": [180.0, 360.0], "speed": 55.0, "size": 16.0, "z": 0.3 }
+    },
+    "2-2": { "same_as": "2-1" },
+    "2-3": { "same_as": "2-1" },
+    "2-4": {
+      "image": "battle/scene/city_dusk/sky.jpg", "layout": "scene",
+      "layers": [
+        { "image": "battle/scene/city_dusk/sky.jpg", "z": 0.05, "pan": [10.0, 38.0], "bob": [3.0, 23.0], "grow": 1.06 },
+        { "image": "battle/scene/city_dusk/ships.png", "z": 0.5, "bob": [7.0, 4.6], "roll": [0.7, 6.3], "pan": [3.0, 9.0], "pivot": [0.0, -40.0], "grow": 1.06, "carries": true },
+        { "image": "battle/scene/city_dusk/front.png", "z": 30.0, "bob": [7.0, 4.6], "roll": [0.7, 6.3], "pan": [3.0, 9.0], "pivot": [0.0, -40.0], "grow": 1.06 }
+      ],
+      "clouds": [
+        { "image": "battle/scene/1-1/cloud2.png", "y": 330.0, "speed": 9.0, "z": 0.2, "scale": 0.5, "alpha": 0.85, "x": -150.0, "tint": [0.56, 0.52, 0.78] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 230.0, "speed": 13.0, "z": 0.2, "scale": 0.55, "alpha": 0.8, "x": 200.0, "tint": [0.56, 0.52, 0.78] },
+        { "image": "battle/scene/1-1/cloud4.png", "y": 120.0, "speed": 16.0, "z": 0.2, "scale": 0.5, "alpha": 0.7, "x": -40.0, "tint": [0.56, 0.52, 0.78] },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -190.0, "speed": 20.0, "z": 0.2, "scale": 0.8, "x": 180.0, "tint": [0.56, 0.52, 0.78] },
+        { "image": "battle/scene/1-1/cloud4.png", "y": -330.0, "speed": 26.0, "z": 0.2, "scale": 1.0, "x": -260.0, "tint": [0.56, 0.52, 0.78] },
+        { "image": "battle/scene/1-1/cloud2.png", "y": -420.0, "speed": 30.0, "z": 0.2, "scale": 1.1, "alpha": 0.9, "x": 120.0, "tint": [0.56, 0.52, 0.78] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 40.0, "speed": 34.0, "z": 0.45, "scale": 1.3, "alpha": 0.35, "x": -330.0, "tint": [0.56, 0.52, 0.78] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": -270.0, "speed": 42.0, "z": 29.0, "scale": 1.3, "alpha": 0.9, "x": -100.0, "tint": [0.56, 0.52, 0.78] },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -400.0, "speed": 55.0, "z": 31.0, "scale": 1.5, "alpha": 0.75, "x": 300.0, "tint": [0.56, 0.52, 0.78] }
+      ],
+      "motes": { "image": "battle/scene/fx/mote.png", "count": 45, "area": [-270.0, -330.0, 270.0, 330.0], "size": [2.0, 5.0], "speed": 9.0, "alpha": 0.8, "z": 26.0 },
+      "wind": { "image": "battle/scene/fx/streak.png", "count": 7, "speed": [520.0, 820.0], "y": [-420.0, 380.0], "length": [70.0, 190.0], "alpha": 0.32, "z": 28.0 }
+    },
+    "2-5": { "same_as": "2-1" },
+    "2-6": { "same_as": "2-4" },
+    "2-7": {
+      "image": "battle/scene/city_dusk/sky.jpg", "layout": "scene",
+      "enemy_slots": [[60.0, 170.0], [180.0, 200.0], [130.0, 70.0], [0.0, 60.0], [215.0, 95.0]],
+      "layers": [
+        { "image": "battle/scene/city_dusk/sky.jpg", "z": 0.05, "pan": [12.0, 30.0], "bob": [4.0, 17.0], "grow": 1.07 },
+        { "image": "battle/scene/city_storm/ships.png", "z": 0.5, "bob": [9.0, 3.6], "roll": [1.4, 4.8], "pan": [4.0, 7.0], "pivot": [0.0, -40.0], "grow": 1.06, "carries": true },
+        { "image": "battle/scene/city_storm/front.png", "z": 30.0, "bob": [9.0, 3.6], "roll": [1.4, 4.8], "pan": [4.0, 7.0], "pivot": [0.0, -40.0], "grow": 1.06 }
+      ],
+      "clouds": [
+        { "image": "battle/scene/1-1/cloud2.png", "y": 330.0, "speed": 18.0, "z": 0.2, "scale": 0.7, "alpha": 0.8, "x": -150.0, "tint": [0.56, 0.52, 0.78] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 150.0, "speed": 26.0, "z": 0.2, "scale": 0.9, "alpha": 0.7, "x": 200.0, "tint": [0.56, 0.52, 0.78] },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -200.0, "speed": 34.0, "z": 0.2, "scale": 1.0, "alpha": 0.8, "x": 60.0, "tint": [0.56, 0.52, 0.78] },
+        { "image": "battle/scene/1-1/cloud4.png", "y": -380.0, "speed": 40.0, "z": 0.2, "scale": 1.2, "alpha": 0.85, "x": -260.0, "tint": [0.56, 0.52, 0.78] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 0.0, "speed": 55.0, "z": 0.45, "scale": 1.5, "alpha": 0.3, "x": -330.0, "tint": [0.56, 0.52, 0.78] },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -420.0, "speed": 75.0, "z": 31.0, "scale": 1.6, "alpha": 0.7, "x": 300.0, "tint": [0.56, 0.52, 0.78] }
+      ],
+      "wind": { "image": "battle/scene/fx/streak.png", "count": 4, "speed": [700.0, 1000.0], "y": [-420.0, 380.0], "length": [120.0, 220.0], "alpha": 0.2, "z": 28.0 }
+    },
+    "2-8": { "same_as": "2-1" },
+    "2-9": { "same_as": "2-4" },
+    "2-boss": { "same_as": "2-4" },
+    "3-1": {
+      "image": "battle/scene/under/sky.jpg", "layout": "scene",
+      "enemy_slots": [[60.0, 170.0], [180.0, 200.0], [130.0, 70.0], [0.0, 60.0], [215.0, 95.0]],
+      "layers": [
+        { "image": "battle/scene/under/sky.jpg", "z": 0.05, "pan": [12.0, 30.0], "bob": [4.0, 17.0], "grow": 1.07 },
+        { "image": "battle/scene/under/ships.png", "z": 0.5, "bob": [9.0, 3.6], "roll": [1.4, 4.8], "pan": [4.0, 7.0], "pivot": [0.0, -40.0], "grow": 1.06, "carries": true },
+        { "image": "battle/scene/under/front.png", "z": 30.0, "bob": [9.0, 3.6], "roll": [1.4, 4.8], "pan": [4.0, 7.0], "pivot": [0.0, -40.0], "grow": 1.06 }
+      ],
+      "clouds": [
+        { "image": "battle/scene/1-1/cloud2.png", "y": 330.0, "speed": 18.0, "z": 0.2, "scale": 0.7, "alpha": 0.8, "x": -150.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 150.0, "speed": 26.0, "z": 0.2, "scale": 0.9, "alpha": 0.7, "x": 200.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -200.0, "speed": 34.0, "z": 0.2, "scale": 1.0, "alpha": 0.8, "x": 60.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud4.png", "y": -380.0, "speed": 40.0, "z": 0.2, "scale": 1.2, "alpha": 0.85, "x": -260.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 0.0, "speed": 55.0, "z": 0.45, "scale": 1.5, "alpha": 0.3, "x": -330.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -420.0, "speed": 75.0, "z": 31.0, "scale": 1.6, "alpha": 0.7, "x": 300.0, "tint": [0.3, 0.5, 0.5] }
+      ],
+      "motes": { "image": "battle/scene/fx/mote.png", "count": 60, "area": [-270.0, -400.0, 270.0, 330.0], "size": [2.0, 6.0], "speed": 7.0, "alpha": 0.9, "z": 26.0, "tint": [0.45, 1.0, 0.92] },
+      "wind": { "image": "battle/scene/fx/streak.png", "count": 4, "speed": [700.0, 1000.0], "y": [-420.0, 380.0], "length": [120.0, 220.0], "alpha": 0.2, "z": 28.0 }
+    },
+    "3-2": {
+      "image": "battle/scene/under/sky.jpg", "layout": "scene",
+      "layers": [
+        { "image": "battle/scene/under/sky.jpg", "z": 0.05, "pan": [10.0, 38.0], "bob": [3.0, 23.0], "grow": 1.06 },
+        { "image": "battle/scene/under_wreck/ships.png", "z": 0.5, "bob": [7.0, 4.6], "roll": [0.7, 6.3], "pan": [3.0, 9.0], "pivot": [0.0, -40.0], "grow": 1.06, "carries": true },
+        { "image": "battle/scene/under_wreck/front.png", "z": 30.0, "bob": [7.0, 4.6], "roll": [0.7, 6.3], "pan": [3.0, 9.0], "pivot": [0.0, -40.0], "grow": 1.06 }
+      ],
+      "clouds": [
+        { "image": "battle/scene/1-1/cloud2.png", "y": 330.0, "speed": 9.0, "z": 0.2, "scale": 0.5, "alpha": 0.85, "x": -150.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 230.0, "speed": 13.0, "z": 0.2, "scale": 0.55, "alpha": 0.8, "x": 200.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud4.png", "y": 120.0, "speed": 16.0, "z": 0.2, "scale": 0.5, "alpha": 0.7, "x": -40.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -190.0, "speed": 20.0, "z": 0.2, "scale": 0.8, "x": 180.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud4.png", "y": -330.0, "speed": 26.0, "z": 0.2, "scale": 1.0, "x": -260.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud2.png", "y": -420.0, "speed": 30.0, "z": 0.2, "scale": 1.1, "alpha": 0.9, "x": 120.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 40.0, "speed": 34.0, "z": 0.45, "scale": 1.3, "alpha": 0.35, "x": -330.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": -270.0, "speed": 42.0, "z": 29.0, "scale": 1.3, "alpha": 0.9, "x": -100.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -400.0, "speed": 55.0, "z": 31.0, "scale": 1.5, "alpha": 0.75, "x": 300.0, "tint": [0.3, 0.5, 0.5] }
+      ],
+      "motes": { "image": "battle/scene/fx/mote.png", "count": 60, "area": [-270.0, -400.0, 270.0, 330.0], "size": [2.0, 6.0], "speed": 7.0, "alpha": 0.9, "z": 26.0, "tint": [0.45, 1.0, 0.92] },
+      "wind": { "image": "battle/scene/fx/streak.png", "count": 7, "speed": [520.0, 820.0], "y": [-420.0, 380.0], "length": [70.0, 190.0], "alpha": 0.32, "z": 28.0 }
+    },
+    "3-3": { "same_as": "3-1" },
+    "3-4": { "same_as": "3-2" },
+    "3-5": { "same_as": "3-2" },
+    "3-6": { "same_as": "3-1" },
+    "3-7": { "same_as": "3-2" },
+    "3-8": {
+      "image": "battle/scene/under/sky.jpg", "layout": "scene",
+      "layers": [
+        { "image": "battle/scene/under/sky.jpg", "z": 0.05, "pan": [10.0, 38.0], "bob": [3.0, 23.0], "grow": 1.06 },
+        { "image": "battle/scene/under_navy/ships.png", "z": 0.5, "bob": [7.0, 4.6], "roll": [0.7, 6.3], "pan": [3.0, 9.0], "pivot": [0.0, -40.0], "grow": 1.06, "carries": true },
+        { "image": "battle/scene/under_wreck/front.png", "z": 30.0, "bob": [7.0, 4.6], "roll": [0.7, 6.3], "pan": [3.0, 9.0], "pivot": [0.0, -40.0], "grow": 1.06 }
+      ],
+      "clouds": [
+        { "image": "battle/scene/1-1/cloud2.png", "y": 330.0, "speed": 9.0, "z": 0.2, "scale": 0.5, "alpha": 0.85, "x": -150.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 230.0, "speed": 13.0, "z": 0.2, "scale": 0.55, "alpha": 0.8, "x": 200.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud4.png", "y": 120.0, "speed": 16.0, "z": 0.2, "scale": 0.5, "alpha": 0.7, "x": -40.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -190.0, "speed": 20.0, "z": 0.2, "scale": 0.8, "x": 180.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud4.png", "y": -330.0, "speed": 26.0, "z": 0.2, "scale": 1.0, "x": -260.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud2.png", "y": -420.0, "speed": 30.0, "z": 0.2, "scale": 1.1, "alpha": 0.9, "x": 120.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 40.0, "speed": 34.0, "z": 0.45, "scale": 1.3, "alpha": 0.35, "x": -330.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": -270.0, "speed": 42.0, "z": 29.0, "scale": 1.3, "alpha": 0.9, "x": -100.0, "tint": [0.3, 0.5, 0.5] },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -400.0, "speed": 55.0, "z": 31.0, "scale": 1.5, "alpha": 0.75, "x": 300.0, "tint": [0.3, 0.5, 0.5] }
+      ],
+      "motes": { "image": "battle/scene/fx/mote.png", "count": 60, "area": [-270.0, -400.0, 270.0, 330.0], "size": [2.0, 6.0], "speed": 7.0, "alpha": 0.9, "z": 26.0, "tint": [0.45, 1.0, 0.92] },
+      "wind": { "image": "battle/scene/fx/streak.png", "count": 7, "speed": [520.0, 820.0], "y": [-420.0, 380.0], "length": [70.0, 190.0], "alpha": 0.32, "z": 28.0 }
+    },
+    "3-9": {
+      "image": "battle/scene/kraken/sky.jpg", "layout": "scene",
+      "layers": [
+        { "image": "battle/scene/kraken/sky.jpg", "z": 0.05, "pan": [10.0, 38.0], "bob": [3.0, 23.0], "grow": 1.06 },
+        { "image": "battle/scene/under_wreck/ships.png", "z": 0.5, "bob": [7.0, 4.6], "roll": [0.7, 6.3], "pan": [3.0, 9.0], "pivot": [0.0, -40.0], "grow": 1.06, "carries": true },
+        { "image": "battle/scene/under_wreck/front.png", "z": 30.0, "bob": [7.0, 4.6], "roll": [0.7, 6.3], "pan": [3.0, 9.0], "pivot": [0.0, -40.0], "grow": 1.06 }
+      ],
+      "clouds": [
+        { "image": "battle/scene/1-1/cloud2.png", "y": 330.0, "speed": 9.0, "z": 0.2, "scale": 0.5, "alpha": 0.85, "x": -150.0, "tint": [0.46, 0.58, 0.55] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 230.0, "speed": 13.0, "z": 0.2, "scale": 0.55, "alpha": 0.8, "x": 200.0, "tint": [0.46, 0.58, 0.55] },
+        { "image": "battle/scene/1-1/cloud4.png", "y": 120.0, "speed": 16.0, "z": 0.2, "scale": 0.5, "alpha": 0.7, "x": -40.0, "tint": [0.46, 0.58, 0.55] },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -190.0, "speed": 20.0, "z": 0.2, "scale": 0.8, "x": 180.0, "tint": [0.46, 0.58, 0.55] },
+        { "image": "battle/scene/1-1/cloud4.png", "y": -330.0, "speed": 26.0, "z": 0.2, "scale": 1.0, "x": -260.0, "tint": [0.46, 0.58, 0.55] },
+        { "image": "battle/scene/1-1/cloud2.png", "y": -420.0, "speed": 30.0, "z": 0.2, "scale": 1.1, "alpha": 0.9, "x": 120.0, "tint": [0.46, 0.58, 0.55] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 40.0, "speed": 34.0, "z": 0.45, "scale": 1.3, "alpha": 0.35, "x": -330.0, "tint": [0.46, 0.58, 0.55] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": -270.0, "speed": 42.0, "z": 29.0, "scale": 1.3, "alpha": 0.9, "x": -100.0, "tint": [0.46, 0.58, 0.55] },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -400.0, "speed": 55.0, "z": 31.0, "scale": 1.5, "alpha": 0.75, "x": 300.0, "tint": [0.46, 0.58, 0.55] }
+      ],
+      "motes": { "image": "battle/scene/fx/mote.png", "count": 60, "area": [-270.0, -400.0, 270.0, 330.0], "size": [2.0, 6.0], "speed": 7.0, "alpha": 0.9, "z": 26.0, "tint": [0.45, 1.0, 0.92] },
+      "wind": { "image": "battle/scene/fx/streak.png", "count": 7, "speed": [520.0, 820.0], "y": [-420.0, 380.0], "length": [70.0, 190.0], "alpha": 0.32, "z": 28.0 }
+    },
+    "3-boss": {
+      "image": "battle/scene/kraken/sky.jpg", "layout": "scene",
+      "enemy_slots": [[60.0, 170.0], [180.0, 200.0], [130.0, 70.0], [0.0, 60.0], [215.0, 95.0]],
+      "layers": [
+        { "image": "battle/scene/kraken/sky.jpg", "z": 0.05, "pan": [12.0, 30.0], "bob": [4.0, 17.0], "grow": 1.07 },
+        { "image": "battle/scene/kraken/ships.png", "z": 0.5, "bob": [9.0, 3.6], "roll": [1.4, 4.8], "pan": [4.0, 7.0], "pivot": [0.0, -40.0], "grow": 1.06, "carries": true },
+        { "image": "battle/scene/kraken/front.png", "z": 30.0, "bob": [9.0, 3.6], "roll": [1.4, 4.8], "pan": [4.0, 7.0], "pivot": [0.0, -40.0], "grow": 1.06 }
+      ],
+      "clouds": [
+        { "image": "battle/scene/1-1/cloud2.png", "y": 330.0, "speed": 18.0, "z": 0.2, "scale": 0.7, "alpha": 0.8, "x": -150.0, "tint": [0.46, 0.58, 0.55] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 150.0, "speed": 26.0, "z": 0.2, "scale": 0.9, "alpha": 0.7, "x": 200.0, "tint": [0.46, 0.58, 0.55] },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -200.0, "speed": 34.0, "z": 0.2, "scale": 1.0, "alpha": 0.8, "x": 60.0, "tint": [0.46, 0.58, 0.55] },
+        { "image": "battle/scene/1-1/cloud4.png", "y": -380.0, "speed": 40.0, "z": 0.2, "scale": 1.2, "alpha": 0.85, "x": -260.0, "tint": [0.46, 0.58, 0.55] },
+        { "image": "battle/scene/1-1/cloud1.png", "y": 0.0, "speed": 55.0, "z": 0.45, "scale": 1.5, "alpha": 0.3, "x": -330.0, "tint": [0.46, 0.58, 0.55] },
+        { "image": "battle/scene/1-1/cloud3.png", "y": -420.0, "speed": 75.0, "z": 31.0, "scale": 1.6, "alpha": 0.7, "x": 300.0, "tint": [0.46, 0.58, 0.55] }
+      ],
+      "motes": { "image": "battle/scene/fx/mote.png", "count": 60, "area": [-270.0, -400.0, 270.0, 330.0], "size": [2.0, 6.0], "speed": 7.0, "alpha": 0.9, "z": 26.0, "tint": [0.45, 1.0, 0.92] },
+      "wind": { "image": "battle/scene/fx/streak.png", "count": 4, "speed": [700.0, 1000.0], "y": [-420.0, 380.0], "length": [120.0, 220.0], "alpha": 0.2, "z": 28.0 }
+    },
     "4-1": {
       "image": "battle/scene/haven_clan/sky.jpg", "layout": "scene",
       "layers": [
@@ -204,7 +359,7 @@
     "6-9": { "same_as": "6-1" },
     "6-boss": { "same_as": "6-2" }
   },
-  "fight_backgrounds": { "convoy": "2-2", "abyss": "1-9", "storm": "1-5", "regatta": "2-3", "blockade": "1-8", "ruins": "2-boss", "arena": "2-5" },
+  "fight_backgrounds": { "convoy": "2-2", "abyss": "3-4", "storm": "1-5", "regatta": "2-3", "blockade": "1-8", "ruins": "2-boss", "arena": "2-5" },
   "default": "diagonal",
   "hover": ["storm_ray", "cloud_jelly", "storm_leviathan", "deep_eel", "aeromancer",
     "storm_wisp", "thunder_eel", "cloud_wraith", "heart_spark"],

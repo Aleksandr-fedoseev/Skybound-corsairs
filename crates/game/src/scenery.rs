@@ -111,6 +111,13 @@ pub struct Motes {
     pub speed: f32,
     pub alpha: f32,
     pub z: f32,
+    /// Цвет: тёплая пыль на солнце, под облаками — бирюзовый планктон.
+    #[serde(default = "dust")]
+    pub tint: [f32; 3],
+}
+
+fn dust() -> [f32; 3] {
+    [1.0, 0.92, 0.75]
 }
 
 /// Порывы ветра: тонкие полосы слева направо.
@@ -281,7 +288,7 @@ pub fn spawn(commands: &mut Commands, assets: &AssetServer, root: Entity, sc: &S
             let sprite = Sprite {
                 image: assets.load(m.image.clone()),
                 custom_size: Some(Vec2::splat(size)),
-                color: Color::srgb(1.0, 0.92, 0.75),
+                color: Color::srgb_from_array(m.tint),
                 ..default()
             };
             let id = add(commands, (sprite, Transform::from_xyz(at.x, at.y, m.z)));

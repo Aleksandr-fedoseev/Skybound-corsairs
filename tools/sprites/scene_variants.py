@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Сцены боя глав 4–6: своё небо (Gemini) и корабли сцен 1-1 и 1-2 в новой окраске и свете.
+"""Сцены боя глав 2–6: своё небо (Gemini) и корабли сцен 1-1 и 1-2 в новой окраске и свете.
 
     GEMINI_RATIO=9:16 target/release/webctl gemini-image art/2d/bg/scene/sky_4.png art/2d/bg/scene/sky_4.txt
     python3 tools/sprites/scene_variants.py [сцена …]
@@ -18,14 +18,24 @@ SCENE = ROOT / "crates/game/assets/battle/scene"
 SKY = ROOT / "art/2d/bg/scene"
 # сцена: (небо, увеличение неба от нижнего края, корабли из сцены, окраска врага, свет)
 SCENES = {
+    "city": ("sky_2", 1.05, None, None, None),          # днём корабли и перила — прямо из 1-1
+    "city_dusk": ("sky_2n", 1.05, "1-1", None, "dusk"),
+    "city_storm": (None, 1.0, "1-2", None, "dusk_wet"),  # небо — из city_dusk
+    "under": ("sky_3", 1.0, "1-2", None, "deep"),
+    "under_wreck": (None, 1.0, "1-1", "rust", "deep_day"),   # небо — из under
+    "under_navy": (None, 1.0, "1-1", None, "deep_day"),      # небо — из under, перила — из under_wreck
+    "kraken": ("sky_3b", 1.0, "1-2", None, "deep"),
     "haven_clan": ("sky_4", 1.1, "1-1", "clan", "sunset"),
     "haven_navy": (None, 1.0, "1-1", None, "sunset"),   # небо и перила — из haven_clan
     "nest": ("sky_5", 1.0, "1-2", None, "storm"),
     "heart": ("sky_6", 1.0, "1-2", None, "heart"),
     "heart_fleet": ("sky_6", 1.0, "1-1", "vale", "heart_day"),
 }
+# Какие слои писать, если не оба: остальное берётся из соседней сцены (data/battlefield.json).
+LAYERS = {"city": (), "under_navy": ("ships",), "haven_navy": ("ships",)}
 # Окраска вражеского корабля: (тень, свет) для белого корпуса, синих полос, палубы.
 PAINT = {
+    "rust": {"hull": ((34, 26, 24), (150, 96, 66)), "navy": ((16, 44, 42), (70, 138, 122)), "deck": ((44, 40, 36), (186, 162, 130))},
     "clan": {"hull": ((46, 22, 18), (150, 84, 58)), "navy": ((60, 10, 12), (186, 44, 34)), "deck": ((40, 24, 18), (168, 112, 74))},
     "vale": {"hull": ((14, 14, 22), (74, 72, 88)), "navy": ((40, 10, 20), (128, 34, 46)), "deck": ((30, 18, 18), (138, 88, 66))},
 }
@@ -36,6 +46,10 @@ OUR_RAIL = [(0, 840), (237, 846), (412, 874), (482, 930), (512, 972), (642, 1056
 GANGWAY = [(560, 1030), (632, 1070), (672, 1050), (772, 905), (692, 888)]
 # Свет сцены: множитель, добавка в тенях, насыщенность.
 LIGHT = {
+    "dusk": ((0.72, 0.68, 0.94), (10, 6, 24), 0.9),
+    "dusk_wet": ((1.06, 1.0, 1.1), (8, 2, 10), 1.05),
+    "deep": ((0.80, 1.14, 1.0), (0, 8, 6), 0.95),
+    "deep_day": ((0.70, 0.88, 0.98), (4, 22, 30), 0.72),
     "sunset": ((1.06, 0.88, 0.76), (16, 4, 14), 1.0),
     "storm": ((1.04, 0.94, 1.12), (6, 0, 12), 1.1),
     "heart": ((0.86, 1.12, 1.06), (0, 8, 10), 0.95),
@@ -91,7 +105,7 @@ def lit(rgb, light):
     out = (lum + (rgb - lum) * sat) * np.array(mul) + np.array(add) * (1 - lum / 255)
     # Фонари и окна остаются тёплыми.
     lamp = np.clip((rgb[..., 0] - rgb[..., 2] - 90) / 60, 0, 1) * np.clip((rgb[..., 0] - 190) / 40, 0, 1)
-    if light in ("storm", "heart"):
+    if light in ("storm", "heart", "dusk_wet", "deep"):
         out = out * (1 - lamp[..., None]) + rgb * lamp[..., None]
     return out.clip(0, 255)
 
@@ -107,7 +121,7 @@ def main():
             w, h = im.width / zoom, im.height / zoom
             x = (im.width - w) / 2
             im.resize((1080, 1920), Image.LANCZOS, box=(x, im.height - h, x + w, im.height)).save(out / "sky.jpg", quality=90)
-        for layer in ("ships", "front") if sky else ("ships",):
+        for layer in LAYERS.get(name, ("ships", "front")):
             px = np.asarray(Image.open(SCENE / base / f"{layer}.png").convert("RGBA")).astype(float)
             rgb = px[..., :3]
             if layer == "ships" and paint:
