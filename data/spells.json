@@ -17,7 +17,7 @@
   },
   "units": {
     "drake": {
-      "basic": { "windup": 0.55 },
+      "basic": { "windup": 0.62 },
       "skill": { "fx": "aether_wall", "windup": 0.6, "stay": true },
       "ultimate": { "fx": "aether_wall", "windup": 1.3, "stay": true }
     },
