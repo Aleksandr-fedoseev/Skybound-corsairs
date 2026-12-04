@@ -8,40 +8,40 @@
       "boss": "storm_leviathan",
       "adds": [],
       "wind": "lightning",
-      "hp": 10
+      "hp": 11.5
     },
     {
       "boss": "archive_guardian",
       "adds": [],
       "wind": "steel",
-      "hp": 16
+      "hp": 16.5
     },
     {
       "boss": "mother_of_depths",
       "adds": [],
       "wind": "mist",
-      "hp": 11
+      "hp": 18
     },
     {
       "boss": "severin",
       "adds": [],
       "wind": "steel",
       "from_cleared": 40,
-      "hp": 9
+      "hp": 12
     },
     {
       "boss": "storm_hydra",
       "adds": [],
       "wind": "powder",
       "from_cleared": 50,
-      "hp": 7.5
+      "hp": 12
     },
     {
       "boss": "heart_guardian",
       "adds": [],
       "wind": "wind",
       "from_cleared": 60,
-      "hp": 10.5
+      "hp": 14.5
     }
   ],
   "milestones": [

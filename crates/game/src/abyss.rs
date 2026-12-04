@@ -5,6 +5,7 @@
 //! `data/abyss.json`, а не перечисляются вручную.
 
 use bevy::prelude::*;
+use game_data::abyss::AbyssFloors;
 use serde::{Deserialize, Serialize};
 
 use crate::Screen;
@@ -36,22 +37,8 @@ pub enum Page {
 
 #[derive(Resource, Deserialize)]
 pub struct AbyssData {
-    pub enemy_pool: Vec<String>,
-    pub boss: String,
-    /// Босс этажей с темой (до замены по теме).
-    pub deep_boss: String,
-    /// Во сколько раз уровень такого босса выше уровня этажа.
-    pub deep_boss_times: f32,
-    pub boss_every: u32,
-    pub base_level: u32,
-    pub level_per_floor: f32,
-    pub base_count: u32,
-    /// Каждые столько этажей — на одного врага больше (до `max_count`).
-    pub more_every: u32,
-    pub max_count: u32,
-    /// На столько уровней слабее враги, когда их становится на одного больше — без скачка.
-    #[serde(default)]
-    pub level_drop_per_extra: u32,
+    #[serde(flatten)]
+    pub floors: AbyssFloors,
     pub silver: u32,
     pub silver_per_floor: u32,
     pub journals: u32,
@@ -82,37 +69,11 @@ impl AbyssData {
     }
 
     pub fn is_boss(&self, floor: u32) -> bool {
-        floor.is_multiple_of(self.boss_every)
+        self.floors.is_boss(floor)
     }
 
-    /// Враги этажа: уровень растёт с глубиной, на каждом 10-м — босс.
     pub fn enemies(&self, floor: u32) -> Vec<(String, u32)> {
-        let count = (self.base_count + (floor - 1) / self.more_every).min(self.max_count);
-        let extra = count.saturating_sub(self.base_count);
-        let level = (self.base_level + ((floor - 1) as f32 * self.level_per_floor) as u32)
-            .saturating_sub(extra * self.level_drop_per_extra)
-            .max(1);
-        let theme = crate::weekly::themes().abyss(floor);
-        let pool = &self.enemy_pool;
-        let mut out: Vec<(String, u32)> = (0..count)
-            .map(|i| (pool[((floor + i) as usize) % pool.len()].clone(), level))
-            .collect();
-        if self.is_boss(floor) {
-            // Босс в центре, по бокам — его свита.
-            out.truncate(2);
-            let boss = match theme {
-                Some(_) => (
-                    self.deep_boss.clone(),
-                    (level as f32 * self.deep_boss_times) as u32,
-                ),
-                None => (self.boss.clone(), level.saturating_sub(3).max(1)),
-            };
-            out.insert(1, boss);
-        }
-        if let Some(theme) = theme {
-            theme.apply(&mut out);
-        }
-        out
+        self.floors.enemies(floor, crate::weekly::themes())
     }
 
     pub fn reward(&self, floor: u32) -> FloorReward {
@@ -835,13 +796,26 @@ mod tests {
         let lvl = |f: u32| data.enemies(f).iter().map(|(_, l)| *l).max().unwrap();
         assert!(lvl(20) > lvl(2));
         assert!(data.enemies(25).len() >= data.enemies(1).len());
+        // Глубже таблицы уровней Бездна тоже растёт.
+        let known = data.floors.levels.len() as u32;
+        assert!(lvl(known + 1) > lvl(known + 1 - data.floors.levels_cycle));
+        assert!(lvl(known + 200) > lvl(known));
     }
 
     #[test]
     fn boss_every_tenth_floor() {
         let data = AbyssData::bundled();
-        assert!(data.enemies(10).iter().any(|(id, _)| *id == data.boss));
-        assert!(!data.enemies(9).iter().any(|(id, _)| *id == data.boss));
+        assert!(
+            data.enemies(10)
+                .iter()
+                .any(|(id, _)| *id == data.floors.boss)
+        );
+        assert!(
+            !data
+                .enemies(9)
+                .iter()
+                .any(|(id, _)| *id == data.floors.boss)
+        );
         assert!(data.reward(10).doubloons > 0);
         assert_eq!(data.reward(9).doubloons, 0);
     }

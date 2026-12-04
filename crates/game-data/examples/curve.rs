@@ -16,6 +16,7 @@ use std::path::Path;
 
 use battle_core::{Battle, Element, Outcome, Ship, UnitDef};
 use game_data::GameData;
+use game_data::abyss::AbyssFloors;
 use game_data::themes::{Theme, Themes};
 use serde_json::Value;
 
@@ -66,16 +67,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             None,
         ));
     }
-    // Состав этажа — как в crates/game/src/abyss.rs (AbyssData::enemies).
-    let abyss = read("abyss.json")?;
+    let abyss: AbyssFloors =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("abyss.json"))?)?;
     let themes = Themes::parse(&std::fs::read_to_string(dir.join("themes.json"))?)?;
-    let n = |k: &str| abyss[k].as_f64().unwrap_or(0.0);
-    let pool: Vec<String> = abyss["enemy_pool"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|v| v.as_str().map(String::from))
-        .collect();
     let mode = std::env::args().nth(2);
     if mode.as_deref() == Some("arena") {
         return arena(&data, &read("arena.json")?, runs);
@@ -99,27 +93,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         vec![1, 3, 5, 7, 9, 10, 11, 13, 15, 19, 20, 21, 25, 29, 30, 40]
     };
     for floor in floors {
-        let count = (n("base_count") as u32 + (floor - 1) / n("more_every") as u32)
-            .min(n("max_count") as u32);
-        let extra = count - n("base_count") as u32;
-        let level = (n("base_level") as u32 + ((floor - 1) as f64 * n("level_per_floor")) as u32)
-            .saturating_sub(extra * n("level_drop_per_extra") as u32)
-            .max(1);
-        let mut enemies: Vec<(String, u32)> = (0..count)
-            .map(|i| (pool[((floor + i) as usize) % pool.len()].clone(), level))
-            .collect();
-        if floor.is_multiple_of(n("boss_every") as u32) {
-            enemies.truncate(2);
-            let (key, boss_level) = match themes.abyss(floor) {
-                Some(_) => ("deep_boss", (level as f64 * n("deep_boss_times")) as u32),
-                None => ("boss", level.saturating_sub(3).max(1)),
-            };
-            let boss = abyss[key].as_str().unwrap_or("").to_string();
-            enemies.insert(1, (boss, boss_level));
-        }
-        if let Some(theme) = themes.abyss(floor) {
-            theme.apply(&mut enemies);
-        }
+        let enemies = abyss.enemies(floor, &themes);
         fights.push((format!("Бездна, этаж {floor}"), enemies, None, None));
     }
 

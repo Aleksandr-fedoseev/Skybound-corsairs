@@ -2,7 +2,7 @@
   "name": "Руины старого мира",
   "unlock_cleared": 10,
   "base_level": 2,
-  "level_per_stage": 0.65,
+  "level_per_stage": 0.76,
   "floors": [
     { "enemies": ["imperial_marine", "imperial_gunner", "imperial_marine"], "add": 4 },
     { "enemies": ["storm_ray", "storm_ray", "imperial_gunner", "storm_ray"], "add": 3 },
