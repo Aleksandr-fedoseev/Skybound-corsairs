@@ -70,7 +70,8 @@ def main():
 
     clip_dir.mkdir(parents=True, exist_ok=True)
     for p in clip_dir.iterdir():
-        p.unlink()
+        # свечение поз (glow/ от keypose.py) относится к старым кадрам — убрать вместе с ними
+        shutil.rmtree(p) if p.is_dir() else p.unlink()
     for i, im in enumerate(out):
         im.save(clip_dir / f"{i:04d}.png")
     seq = [int(v) for v in a.seq.split(",")]
