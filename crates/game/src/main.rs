@@ -203,6 +203,7 @@ fn main() {
                 spells::animate_blades,
                 spells::animate_whirls,
                 spells::animate_wind_walls,
+                spells::animate_flyers,
                 fx::animate_band,
                 fx::animate_screen,
             ),

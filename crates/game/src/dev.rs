@@ -6,7 +6,8 @@
 //! `SKYBOUND_RECORD_SECONDS` секунд (по умолчанию 8) с момента SKYBOUND_SHOT_AT; видео —
 //! `ffmpeg -framerate 30 -i <папка>/%04d.png …`.
 //! `SKYBOUND_PLAY=mei:hit` — в бою раз в 2 с проигрывать клип у героя (hit, attack, skill, ult, shield, death — раз в 4 с, victory) — смотреть
-//! анимацию, не дожидаясь, пока по нему ударят.
+//! анимацию, не дожидаясь, пока по нему ударят. `SKYBOUND_PLAY=iva:cast` — настоящая ульта героя
+//! (энергия заполняется сама) с её эффектами.
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -134,6 +135,10 @@ fn play_clip(
                     .and_then(|c| c.seconds)
                     .unwrap_or(0.0);
                 anim.play(clip, screen.look.attack_time.max(own));
+            }
+            "cast" => {
+                screen.battle.fill_energy(model.id);
+                screen.try_ultimate(model.id);
             }
             "shield" => {
                 // Щит то есть, то сбит: смотреть цепи и серую полоску.

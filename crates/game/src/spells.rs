@@ -4,8 +4,10 @@
 //! задевает цели по очереди (урон каждой — когда смерч до неё дошёл). Буря — над врагами
 //! сгущается туча, льёт дождь, в каждого бьёт молния. Клинки (Рэн): укол, круговой удар (кольцо
 //! взмаха крутится вокруг бойца и бежит с ним к цели, потом разрез по цели),
-//! гроза — молния с неба в поднятые сабли, рывок, молния и крест-разрез по цели. Какое умение каким
-//! эффектом показано и его темп — в `data/spells.json`.
+//! гроза — молния с неба в поднятые сабли, рывок, молния и крест-разрез по цели. Юна: ноты аккорда
+//! волной во врага, шанти — ноты к союзникам, соло — огненное кольцо и пламя над отрядом. Ива:
+//! медуза бьёт фиолетовой молнией, пускает пузыри-щиты к союзникам, на ульте вспыхивает маяком —
+//! столбы света на отряд. Какое умение каким эффектом показано и его темп — в `data/spells.json`.
 
 use std::collections::HashMap;
 use std::f32::consts::TAU;
@@ -30,6 +32,16 @@ const LEAF: Color = Color::srgb(0.55, 0.9, 0.45);
 const RAIN: Color = Color::srgba(0.78, 0.86, 1.0, 0.55);
 const BOLT_GLOW: Color = Color::srgba(0.55, 0.75, 1.0, 0.5);
 const BOLT_CORE: Color = Color::srgb(0.95, 0.97, 1.0);
+const GLOW_BLUE: Color = Color::srgb(0.8, 0.9, 1.0);
+/// Огонь Юны (порох) и золото её шанти.
+const FIRE: Color = Color::srgb(1.0, 0.62, 0.25);
+const GOLD: Color = Color::srgb(1.0, 0.86, 0.45);
+/// Молния медузы Ивы: сиреневое свечение, бело-сиреневая сердцевина.
+const JELLY_GLOW: Color = Color::srgba(0.72, 0.5, 1.0, 0.55);
+const JELLY_CORE: Color = Color::srgb(0.96, 0.9, 1.0);
+const JELLY: Color = Color::srgb(0.75, 0.65, 1.0);
+/// Свет маяка Ивы.
+const BEACON: Color = Color::srgb(0.85, 0.95, 1.0);
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -43,6 +55,18 @@ pub enum SpellFx {
     WindWall,
     /// Эфирный купол Дрейка: та же стена, другой рисунок.
     AetherWall,
+    /// Юна: аккорд — три ноты волной летят в цель и разрываются огненным кольцом.
+    Chord,
+    /// Юна: шанти — ноты взлетают над ней и разлетаются к каждому союзнику.
+    Shanty,
+    /// Юна: огненное соло — кольцо огня от неё по палубе, веер нот, пламя над отрядом.
+    Solo,
+    /// Ива: медуза бьёт сиреневой молнией.
+    JellyZap,
+    /// Ива: медуза пускает пузыри, у союзников они раздуваются в щиты.
+    BubbleWard,
+    /// Ива: медуза вспыхивает маяком, на отряд падают столбы света, павший встаёт.
+    Beacon,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -188,7 +212,8 @@ pub struct Raindrop {
 #[derive(Component)]
 pub struct Bolt {
     timer: Timer,
-    glow: bool,
+    /// Цвет в начале: дальше молния мерцает и гаснет.
+    color: Color,
 }
 
 /// Вспышка: свечение в месте удара молнии или белый проблеск на весь экран.
@@ -221,7 +246,40 @@ enum Piece {
     /// Молния с неба в точку; толщина — множитель.
     SkyBolt { to: Vec2, width: f32 },
     /// Свечение в точке.
-    Glow { at: Vec2, size: f32 },
+    Glow { at: Vec2, size: f32, color: Color },
+    /// Летящий рисунок (нота, пузырь, искра): по дуге (`arc` — подъём середины), с волной поперёк
+    /// пути (`wave`), крутится (`spin` оборотов за полёт).
+    Fly {
+        image: &'static str,
+        from: Vec2,
+        to: Vec2,
+        size: f32,
+        flight: f32,
+        arc: f32,
+        wave: f32,
+        spin: f32,
+        color: Color,
+    },
+    /// Молния своего цвета от точки к точке.
+    Zap {
+        from: Vec2,
+        to: Vec2,
+        width: f32,
+        glow: Color,
+        core: Color,
+    },
+    /// Рисунок в точке: проявляется за `fade_in` (доля), растёт на `grow`, колышется (`wobble`),
+    /// тает к концу (пузырь, столб света, кольцо).
+    Pulse {
+        image: &'static str,
+        at: Vec2,
+        size: Vec2,
+        seconds: f32,
+        grow: f32,
+        fade_in: f32,
+        wobble: f32,
+        color: Color,
+    },
     /// Короткие разряды во все стороны.
     Arcs { at: Vec2, radius: f32 },
     /// Белый проблеск на весь экран и тряска.
@@ -264,6 +322,28 @@ pub struct SlashFx {
     size: Vec2,
 }
 
+/// Летящий рисунок (Piece::Fly).
+#[derive(Component)]
+pub struct Flyer {
+    age: f32,
+    flight: f32,
+    from: Vec2,
+    to: Vec2,
+    arc: f32,
+    wave: f32,
+    spin: f32,
+}
+
+/// Рисунок на месте (Piece::Pulse).
+#[derive(Component)]
+pub struct PulseFx {
+    timer: Timer,
+    grow: f32,
+    fade_in: f32,
+    wobble: f32,
+    alpha: f32,
+}
+
 fn once(seconds: f32) -> Timer {
     Timer::from_seconds(seconds.max(0.01), TimerMode::Once)
 }
@@ -297,6 +377,31 @@ fn buffed(queue: &std::collections::VecDeque<Event>) -> Vec<UnitId> {
     for event in queue {
         match *event {
             Event::StatusApplied { unit, .. } if !out.contains(&unit) => out.push(unit),
+            Event::AbilityUsed { .. } | Event::TurnStarted { .. } | Event::BattleEnded { .. } => {
+                break;
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Кого умение бойца прикрыло щитом, вылечило или подняло (`true` — поднятый павший).
+fn helped(queue: &std::collections::VecDeque<Event>, actor: UnitId) -> Vec<(UnitId, bool)> {
+    let mut out: Vec<(UnitId, bool)> = Vec::new();
+    for event in queue {
+        match *event {
+            Event::Shielded { source, target, .. } | Event::Healed { source, target, .. }
+                if source == actor =>
+            {
+                if !out.iter().any(|(u, _)| *u == target) {
+                    out.push((target, false));
+                }
+            }
+            Event::Revived { unit, by, .. } if by == actor => {
+                out.retain(|(u, _)| *u != unit);
+                out.insert(0, (unit, true));
+            }
             Event::AbilityUsed { .. } | Event::TurnStarted { .. } | Event::BattleEnded { .. } => {
                 break;
             }
@@ -343,7 +448,8 @@ fn zigzag(from: Vec2, to: Vec2, steps: usize, jitter: f32, seed: &mut u32) -> Ve
     let mut points = vec![from];
     for i in 1..steps {
         let k = i as f32 / steps as f32;
-        points.push(from.lerp(to, k) + Vec2::new((next(seed) - 0.5) * jitter, 0.0));
+        let across = (to - from).perp().normalize_or(Vec2::X);
+        points.push(from.lerp(to, k) + across * (next(seed) - 0.5) * jitter);
     }
     points.push(to);
     let down = (to - from).normalize_or(Vec2::NEG_Y);
@@ -370,12 +476,27 @@ fn spawn_bolt(
     width: f32,
     seconds: f32,
 ) {
-    for (glow, w, color) in [(true, 22.0, BOLT_GLOW), (false, 5.5, BOLT_CORE)] {
+    spawn_bolt_colored(commands, meshes, materials, lines, width, seconds, BOLT_GLOW, BOLT_CORE);
+}
+
+/// Молния своих цветов: свечение и сердцевина.
+#[allow(clippy::too_many_arguments)]
+fn spawn_bolt_colored(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<ColorMaterial>,
+    lines: &[Vec<Vec2>],
+    width: f32,
+    seconds: f32,
+    glow_color: Color,
+    core_color: Color,
+) {
+    for (glow, w, color) in [(true, 22.0, glow_color), (false, 5.5, core_color)] {
         commands.spawn((
             SpellRoot,
             Bolt {
                 timer: once(seconds),
-                glow,
+                color,
             },
             Mesh2d(meshes.add(bolt_mesh(lines, w * width))),
             MeshMaterial2d(materials.add(color)),
@@ -385,7 +506,7 @@ fn spawn_bolt(
 }
 
 /// Свечение в точке: вспыхивает и расходится (Spark).
-fn glow_sprite(assets: &AssetServer, at: Vec2, size: f32, seconds: f32) -> impl Bundle {
+fn glow_sprite(assets: &AssetServer, at: Vec2, size: f32, seconds: f32, color: Color) -> impl Bundle {
     (
         SpellRoot,
         Spark {
@@ -396,7 +517,7 @@ fn glow_sprite(assets: &AssetServer, at: Vec2, size: f32, seconds: f32) -> impl 
         Sprite {
             image: assets.load("fx/glow.png"),
             custom_size: Some(Vec2::splat(size)),
-            color: Color::srgb(0.8, 0.9, 1.0),
+            color,
             ..default()
         },
         Transform::from_xyz(at.x, at.y, Z_BOLT + 0.2),
@@ -492,6 +613,43 @@ pub fn spawn_spells(
             }
             continue;
         }
+        // Рост нарисованной фигуры (рисованный боец бывает выше своего слота) и откуда летит
+        // эффект: гитара Юны, медуза Ивы (`hand` в spells.json, в ростах фигуры).
+        let stature = screen
+            .field
+            .animated
+            .get(&actor.def.id)
+            .map_or(height, |art| (art.top - art.foot) * art.height * height);
+        let [ahead, up] = spell.hand.unwrap_or([0.3, 0.55]);
+        let hand = home + Vec2::new(facing * stature * ahead, stature * up);
+        let release = spell.release.unwrap_or(0.3);
+        let mut seed = (time.elapsed_secs() * 1000.0) as u32 | 1;
+        if matches!(fx, SpellFx::Shanty | SpellFx::Solo | SpellFx::BubbleWard | SpellFx::Beacon) {
+            // Союзники: у Юны — весь живой отряд (энергия и ускорение без своих событий), у Ивы —
+            // кого прикрыла, вылечила или подняла.
+            let allies: Vec<(Vec2, f32, bool)> = if matches!(fx, SpellFx::Shanty | SpellFx::Solo) {
+                screen
+                    .battle
+                    .units()
+                    .iter()
+                    .filter(|u| u.side == actor.side && screen.shown_hp[u.id.0] > 0)
+                    .filter_map(|u| place(u.id).map(|(at, h, _)| (at, h, false)))
+                    .collect()
+            } else {
+                helped(&screen.queue, *unit)
+                    .into_iter()
+                    .filter_map(|(u, up)| place(u).map(|(at, h, _)| (at, h, up)))
+                    .collect()
+            };
+            let steps = match fx {
+                SpellFx::Shanty => shanty(hand, stature, release, &allies, &mut seed),
+                SpellFx::Solo => solo(hand, home, stature, release, &allies, &mut seed),
+                SpellFx::BubbleWard => bubble_ward(hand, stature, release, &allies, &mut seed),
+                _ => beacon(hand, stature, release, &allies, &mut seed),
+            };
+            commands.spawn(blades(steps, &time));
+            continue;
+        }
         let hits: Vec<(Vec2, f32)> = targets(&screen.queue, *unit)
             .into_iter()
             .filter_map(|t| place(t).map(|(at, h, _)| (at, h)))
@@ -500,8 +658,21 @@ pub fn spawn_spells(
             continue;
         };
         match fx {
-            // Стена ветра запущена выше: у неё цели — союзники, а не попадания.
-            SpellFx::WindWall | SpellFx::AetherWall => {}
+            // Стена ветра и умения на союзников запущены выше: у них цели — союзники.
+            SpellFx::WindWall
+            | SpellFx::AetherWall
+            | SpellFx::Shanty
+            | SpellFx::Solo
+            | SpellFx::BubbleWard
+            | SpellFx::Beacon => {}
+            SpellFx::Chord => {
+                let hit = first + Vec2::new(0.0, first_h * 0.55);
+                commands.spawn(blades(chord(hand, hit, first_h, stature, release, windup, &mut seed), &time));
+            }
+            SpellFx::JellyZap => {
+                let hit = first + Vec2::new(0.0, first_h * 0.55);
+                commands.spawn(blades(jelly_zap(hand, hit, first_h, stature, release, windup), &time));
+            }
             SpellFx::Gust => {
                 let hand = home + Vec2::new(facing * height * 0.3, height * 0.55);
                 let length = height * tune.gust_length;
@@ -670,6 +841,7 @@ pub fn spawn_spells(
                             Piece::Glow {
                                 at: hit,
                                 size: first_h * 0.9,
+                                color: GLOW_BLUE,
                             },
                         ),
                         (
@@ -706,6 +878,7 @@ pub fn spawn_spells(
                         Piece::Glow {
                             at: hit,
                             size: first_h * 1.2,
+                            color: GLOW_BLUE,
                         },
                     ),
                     (
@@ -762,6 +935,7 @@ pub fn spawn_spells(
                             Piece::Glow {
                                 at: sabers,
                                 size: height * 0.9,
+                                color: GLOW_BLUE,
                             },
                         ),
                         (
@@ -797,6 +971,7 @@ pub fn spawn_spells(
                             Piece::Glow {
                                 at: hit,
                                 size: first_h * 1.2,
+                                color: GLOW_BLUE,
                             },
                         ),
                         (windup, cut(-0.75)),
@@ -806,6 +981,7 @@ pub fn spawn_spells(
                             Piece::Glow {
                                 at: hit,
                                 size: first_h * 1.8,
+                                color: GLOW_BLUE,
                             },
                         ),
                         (
@@ -822,6 +998,229 @@ pub fn spawn_spells(
             }
         }
     }
+}
+
+/// Нота: летит волной, чуть покачиваясь.
+fn note(from: Vec2, to: Vec2, size: f32, flight: f32, arc: f32, wave: f32, color: Color) -> Piece {
+    Piece::Fly {
+        image: "fx/note.png",
+        from,
+        to,
+        size,
+        flight,
+        arc,
+        wave,
+        spin: 0.0,
+        color,
+    }
+}
+
+/// Искра или светлячок: маленькое свечение, летит и гаснет.
+fn mote(from: Vec2, to: Vec2, size: f32, flight: f32, wave: f32, color: Color) -> Piece {
+    Piece::Fly {
+        image: "fx/glow.png",
+        from,
+        to,
+        size,
+        flight,
+        arc: 0.0,
+        wave,
+        spin: 0.0,
+        color,
+    }
+}
+
+fn pulse(image: &'static str, at: Vec2, size: Vec2, seconds: f32, grow: f32, color: Color) -> Piece {
+    Piece::Pulse {
+        image,
+        at,
+        size,
+        seconds,
+        grow,
+        fade_in: 0.0,
+        wobble: 0.0,
+        color,
+    }
+}
+
+/// Аккорд Юны: вспышка у гитары, три ноты волной в цель, к удару — огненное кольцо.
+fn chord(hand: Vec2, hit: Vec2, target_h: f32, s: f32, release: f32, windup: f32, seed: &mut u32) -> Vec<(f32, Piece)> {
+    let mut steps = vec![(release - 0.03, Piece::Glow { at: hand, size: s * 0.55, color: FIRE })];
+    for i in 0..3 {
+        let start = release + i as f32 * 0.07;
+        let jitter = Vec2::new((next(seed) - 0.5) * target_h * 0.3, (next(seed) - 0.5) * target_h * 0.3);
+        let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+        steps.push((
+            start,
+            note(hand, hit + jitter, s * (0.34 - i as f32 * 0.04), windup - start + i as f32 * 0.04, s * 0.2, s * 0.13 * side, Color::WHITE),
+        ));
+    }
+    steps.extend([
+        (windup, pulse("fx/fire_ring.png", hit, Vec2::splat(target_h * 0.5), 0.4, 1.4, Color::WHITE)),
+        (windup, Piece::Glow { at: hit, size: target_h * 1.0, color: FIRE }),
+        (windup + 0.08, Piece::Glow { at: hit, size: target_h * 0.6, color: GOLD }),
+    ]);
+    steps
+}
+
+/// Шанти Юны: золотое кольцо вокруг неё, ноты взлетают и разлетаются к каждому союзнику.
+fn shanty(hand: Vec2, s: f32, release: f32, allies: &[(Vec2, f32, bool)], seed: &mut u32) -> Vec<(f32, Piece)> {
+    let mut steps = vec![
+        (release, Piece::Glow { at: hand, size: s * 1.0, color: GOLD }),
+        (release, pulse("fx/fire_ring.png", hand, Vec2::splat(s * 0.6), 0.7, 2.2, GOLD)),
+        (release + 0.12, pulse("fx/fire_ring.png", hand, Vec2::splat(s * 0.4), 0.6, 2.0, Color::WHITE)),
+    ];
+    for i in 0..10 {
+        let dx = (next(seed) - 0.5) * s * 0.9;
+        steps.push((
+            release + i as f32 * 0.05,
+            note(hand, hand + Vec2::new(dx, s * (0.7 + next(seed) * 0.5)), s * 0.28, 0.6, 0.0, s * 0.1, GOLD),
+        ));
+    }
+    let top = hand + Vec2::Y * s * 0.8;
+    for (j, (at, h, _)) in allies.iter().enumerate() {
+        let start = release + 0.4 + j as f32 * 0.09;
+        let chest = *at + Vec2::Y * h * 0.6;
+        steps.extend([
+            (start, note(top, chest, s * 0.32, 0.45, s * 0.35, s * 0.08, Color::WHITE)),
+            (start + 0.08, note(top, chest, s * 0.24, 0.45, s * 0.5, -s * 0.08, GOLD)),
+            (start + 0.5, Piece::Glow { at: chest, size: h * 1.3, color: GOLD }),
+            (start + 0.5, pulse("fx/fire_ring.png", chest, Vec2::splat(h * 0.5), 0.5, 1.4, GOLD)),
+        ]);
+    }
+    steps
+}
+
+/// Огненное соло Юны: вспышка, кольцо огня расходится по палубе, веер нот, пламя над отрядом.
+fn solo(hand: Vec2, home: Vec2, s: f32, release: f32, allies: &[(Vec2, f32, bool)], seed: &mut u32) -> Vec<(f32, Piece)> {
+    let center = home + Vec2::Y * s * 0.5;
+    let mut steps = vec![
+        (release, Piece::Flash),
+        (release, Piece::Glow { at: hand, size: s * 1.5, color: FIRE }),
+        (release, pulse("fx/fire_ring.png", center, Vec2::splat(s * 0.8), 0.8, 3.5, Color::WHITE)),
+        (release + 0.15, pulse("fx/fire_ring.png", center, Vec2::splat(s * 0.6), 0.7, 2.5, FIRE)),
+    ];
+    for i in 0..12 {
+        let dir = Vec2::from_angle(i as f32 * TAU / 12.0 + next(seed) * 0.3);
+        steps.push((
+            release + 0.05,
+            note(hand, hand + dir * s * (1.3 + next(seed) * 0.6), s * 0.3, 0.65, 0.0, s * 0.06, if i % 3 == 0 { GOLD } else { Color::WHITE }),
+        ));
+    }
+    for (j, (at, h, _)) in allies.iter().enumerate() {
+        let start = release + 0.35 + j as f32 * 0.08;
+        let body = *at + Vec2::Y * h * 0.45;
+        steps.extend([
+            (start, Piece::Pulse {
+                image: "fx/glow.png",
+                at: body,
+                size: Vec2::new(h * 1.4, h * 1.9),
+                seconds: 1.1,
+                grow: 0.15,
+                fade_in: 0.2,
+                wobble: 0.06,
+                color: FIRE,
+            }),
+            (start, pulse("fx/fire_ring.png", *at + Vec2::Y * h * 0.1, Vec2::new(h * 0.9, h * 0.3), 0.6, 0.8, FIRE)),
+        ]);
+        for k in 0..4 {
+            let x = (next(seed) - 0.5) * h * 0.6;
+            steps.push((
+                start + k as f32 * 0.12,
+                mote(*at + Vec2::new(x, h * 0.1), *at + Vec2::new(x * 0.5, h * 1.3), h * 0.3, 0.7, h * 0.1, FIRE),
+            ));
+        }
+    }
+    steps
+}
+
+/// Разряд медузы Ивы: медуза копит свет, сиреневая молния в цель и вторая, тоньше, следом.
+fn jelly_zap(hand: Vec2, hit: Vec2, target_h: f32, s: f32, release: f32, windup: f32) -> Vec<(f32, Piece)> {
+    let zap = |width: f32| Piece::Zap { from: hand, to: hit, width, glow: JELLY_GLOW, core: JELLY_CORE };
+    vec![
+        (release, Piece::Glow { at: hand, size: s * 0.45, color: JELLY }),
+        (windup - 0.15, Piece::Glow { at: hand, size: s * 0.6, color: JELLY }),
+        (windup - 0.06, zap(1.0)),
+        (windup, Piece::Glow { at: hit, size: target_h * 1.1, color: JELLY }),
+        (windup, Piece::Arcs { at: hit, radius: target_h * 0.4 }),
+        (windup + 0.1, zap(0.55)),
+    ]
+}
+
+/// Оберег Ивы: медуза пускает пузыри, у каждого союзника пузырь раздувается в щит.
+fn bubble_ward(hand: Vec2, s: f32, release: f32, allies: &[(Vec2, f32, bool)], seed: &mut u32) -> Vec<(f32, Piece)> {
+    let mut steps = vec![(release, Piece::Glow { at: hand, size: s * 0.6, color: JELLY })];
+    for (j, (at, h, _)) in allies.iter().enumerate() {
+        let start = release + 0.1 + j as f32 * 0.09;
+        let chest = *at + Vec2::Y * h * 0.5;
+        let flight = 0.45 + next(seed) * 0.1;
+        steps.extend([
+            (start, Piece::Fly {
+                image: "fx/bubble.png",
+                from: hand,
+                to: chest,
+                size: s * 0.2,
+                flight,
+                arc: s * 0.35,
+                wave: s * 0.05,
+                spin: 0.3,
+                color: Color::WHITE,
+            }),
+            (start + flight, Piece::Pulse {
+                image: "fx/bubble.png",
+                at: chest,
+                size: Vec2::splat(h * 1.3),
+                seconds: 1.5,
+                grow: 0.08,
+                fade_in: 0.12,
+                wobble: 0.04,
+                color: Color::WHITE.with_alpha(0.9),
+            }),
+            (start + flight, Piece::Glow { at: chest, size: h * 0.7, color: JELLY }),
+        ]);
+    }
+    steps
+}
+
+/// Маяк Ивы: медуза вспыхивает, на каждого союзника падает столб света и поднимаются искры;
+/// поднятого павшего — столб шире и ярче.
+fn beacon(hand: Vec2, s: f32, release: f32, allies: &[(Vec2, f32, bool)], seed: &mut u32) -> Vec<(f32, Piece)> {
+    let mut steps = vec![
+        (release, Piece::Flash),
+        (release, Piece::Glow { at: hand, size: s * 2.0, color: BEACON }),
+        (release, pulse("fx/glow.png", hand, Vec2::splat(s * 1.2), 1.2, 1.8, JELLY)),
+        (release + 0.1, pulse("fx/fire_ring.png", hand, Vec2::splat(s * 0.5), 0.7, 2.5, BEACON)),
+    ];
+    for (j, (at, h, revived)) in allies.iter().enumerate() {
+        let start = release + 0.3 + j as f32 * 0.1;
+        let (w, k) = if *revived { (2.2, 1.0) } else { (1.5, 0.95) };
+        let beam_h = h * 4.5;
+        steps.extend([
+            (start, Piece::Pulse {
+                image: "fx/beam.png",
+                at: *at + Vec2::Y * (beam_h * 0.5 - h * 0.1),
+                size: Vec2::new(h * w, beam_h),
+                seconds: 1.3,
+                grow: 0.0,
+                fade_in: 0.2,
+                wobble: 0.02,
+                color: BEACON.with_alpha(k),
+            }),
+            (start + 0.15, Piece::Glow { at: *at + Vec2::Y * h * 0.5, size: h * w * 1.1, color: BEACON }),
+            (start + 0.15, pulse("fx/glow.png", *at + Vec2::Y * h * 0.05, Vec2::new(h * 1.6, h * 0.5), 1.0, 0.3, BEACON)),
+        ]);
+        if *revived {
+            steps.push((start + 0.15, pulse("fx/fire_ring.png", *at + Vec2::Y * h * 0.15, Vec2::new(h * 1.2, h * 0.4), 0.7, 1.0, BEACON)));
+        }
+        for m in 0..5 {
+            let x = (next(seed) - 0.5) * h * 0.7;
+            steps.push((
+                start + 0.1 + m as f32 * 0.12,
+                mote(*at + Vec2::new(x, h * 0.05), *at + Vec2::new(x * 0.6, h * 1.3), h * 0.16, 0.8, h * 0.06, BEACON),
+            ));
+        }
+    }
+    steps
 }
 
 fn blades(steps: Vec<(f32, Piece)>, time: &Time) -> impl Bundle {
@@ -903,8 +1302,88 @@ pub fn animate_blades(
                         tune.bolt_time,
                     );
                 }
-                Piece::Glow { at, size } => {
-                    commands.spawn(glow_sprite(&assets, at, size, 0.35));
+                Piece::Glow { at, size, color } => {
+                    commands.spawn(glow_sprite(&assets, at, size, 0.35, color));
+                }
+                Piece::Fly {
+                    image,
+                    from,
+                    to,
+                    size,
+                    flight,
+                    arc,
+                    wave,
+                    spin,
+                    color,
+                } => {
+                    commands.spawn((
+                        SpellRoot,
+                        Flyer {
+                            age: 0.0,
+                            flight,
+                            from,
+                            to,
+                            arc,
+                            wave,
+                            spin,
+                        },
+                        Sprite {
+                            image: assets.load(image),
+                            custom_size: Some(Vec2::splat(size)),
+                            color,
+                            ..default()
+                        },
+                        Transform::from_xyz(from.x, from.y, Z_BOLT + 0.25)
+                            .with_scale(Vec3::splat(0.3)),
+                    ));
+                }
+                Piece::Zap {
+                    from,
+                    to,
+                    width,
+                    glow,
+                    core,
+                } => {
+                    let steps = ((to - from).length() / 40.0).clamp(4.0, 12.0) as usize;
+                    let lines = zigzag(from, to, steps, 30.0, &mut seed);
+                    spawn_bolt_colored(
+                        &mut commands,
+                        &mut meshes,
+                        &mut materials,
+                        &lines,
+                        width,
+                        tune.bolt_time,
+                        glow,
+                        core,
+                    );
+                }
+                Piece::Pulse {
+                    image,
+                    at,
+                    size,
+                    seconds,
+                    grow,
+                    fade_in,
+                    wobble,
+                    color,
+                } => {
+                    commands.spawn((
+                        SpellRoot,
+                        PulseFx {
+                            timer: once(seconds),
+                            grow,
+                            fade_in,
+                            wobble,
+                            alpha: color.alpha(),
+                        },
+                        Sprite {
+                            image: assets.load(image),
+                            custom_size: Some(size),
+                            color: color.with_alpha(0.0),
+                            ..default()
+                        },
+                        Transform::from_xyz(at.x, at.y, Z_BOLT - 0.5),
+                    ));
                 }
                 Piece::Arcs { at, radius } => {
                     let lines: Vec<Vec<Vec2>> = (0..4)
@@ -1253,7 +1732,7 @@ pub fn animate_spells(
                 SpellRoot,
                 Bolt {
                     timer: once(tune.bolt_time * 0.7),
-                    glow: true,
+                    color: BOLT_GLOW,
                 },
                 Mesh2d(meshes.add(bolt_mesh(&[line], 9.0))),
                 MeshMaterial2d(materials.add(BOLT_GLOW)),
@@ -1278,7 +1757,7 @@ pub fn animate_spells(
                 tune.bolt_time,
             );
             // Свечение в месте удара и белый проблеск на весь экран.
-            commands.spawn(glow_sprite(&assets, to, 150.0, 0.3));
+            commands.spawn(glow_sprite(&assets, to, 150.0, 0.3, GLOW_BLUE));
             commands.spawn((
                 SpellRoot,
                 Spark {
@@ -1305,7 +1784,7 @@ pub fn animate_spells(
         } else {
             0.55
         };
-        let base = if bolt.glow { BOLT_GLOW } else { BOLT_CORE };
+        let base = bolt.color;
         if let Some(mut m) = materials.get_mut(&material.0) {
             m.color = base.with_alpha(base.alpha() * (1.0 - t) * flicker);
         }
@@ -1319,6 +1798,53 @@ pub fn animate_spells(
         transform.scale = Vec3::splat(1.0 + spark.grow * t);
         sprite.color = sprite.color.with_alpha(spark.alpha * (1.0 - t));
         if spark.timer.is_finished() {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+/// Летящие рисунки (ноты, пузыри, искры) и рисунки на месте (пузырь-щит, столб света, кольцо).
+pub fn animate_flyers(
+    mut commands: Commands,
+    time: Res<Time>,
+    screen: Res<BattleScreen>,
+    mut flyers: Query<(Entity, &mut Flyer, &mut Transform), Without<PulseFx>>,
+    mut pulses: Query<(Entity, &mut PulseFx, &mut Transform, &mut Sprite), Without<Flyer>>,
+) {
+    let dt = crate::fx::fx_delta(&time, &screen).as_secs_f32();
+    for (entity, mut fly, mut transform) in &mut flyers {
+        fly.age += dt;
+        let t = (fly.age / fly.flight.max(0.01)).min(1.0);
+        let path = fly.to - fly.from;
+        let across = path.perp().normalize_or(Vec2::Y);
+        // Дуга вверх и волна поперёк пути, к цели волна сходит на нет.
+        let at = fly.from + path * t
+            + Vec2::Y * fly.arc * 4.0 * t * (1.0 - t)
+            + across * fly.wave * (t * TAU * 1.5).sin() * (1.0 - t);
+        transform.translation.x = at.x;
+        transform.translation.y = at.y;
+        transform.rotation = Quat::from_rotation_z(fly.spin * TAU * t + (fly.age * 9.0).sin() * 0.15);
+        // Вылетает из точки, у цели чуть сжимается.
+        let pop = (t / 0.15).min(1.0);
+        transform.scale = Vec3::splat(0.3 + 0.7 * pop - 0.25 * (t - 0.8).max(0.0) / 0.2);
+        if t >= 1.0 {
+            commands.entity(entity).despawn();
+        }
+    }
+    for (entity, mut pulse, mut transform, mut sprite) in &mut pulses {
+        pulse.timer.tick(std::time::Duration::from_secs_f32(dt));
+        let t = pulse.timer.fraction();
+        let appear = if pulse.fade_in > 0.0 {
+            (t / pulse.fade_in).min(1.0)
+        } else {
+            1.0
+        };
+        let fade = ((1.0 - t) / 0.4).min(1.0);
+        let wob = (pulse.timer.elapsed_secs() * 8.0).sin() * pulse.wobble;
+        let k = (0.7 + 0.3 * appear) * (1.0 + pulse.grow * t);
+        transform.scale = Vec3::new(k * (1.0 + wob), k * (1.0 - wob), 1.0);
+        sprite.color = sprite.color.with_alpha(pulse.alpha * appear * fade);
+        if pulse.timer.is_finished() {
             commands.entity(entity).despawn();
         }
     }

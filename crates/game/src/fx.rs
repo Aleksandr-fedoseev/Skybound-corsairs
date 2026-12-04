@@ -320,7 +320,8 @@ pub fn spawn_effects(
                         seconds = seconds.max(own);
                     }
                 }
-                if shooter.is_none() && spell.is_some_and(|s| s.fx.is_some()) {
+                // Колдует с места (ноты Юны, медуза Ивы) — бега нет, клип идёт своё время.
+                if shooter.is_none() && spell.is_some_and(|s| s.fx.is_some() && !s.stay) {
                     let arrive = if big { 0.62 } else { MELEE_ARRIVE };
                     seconds = seconds.max(screen.windup(*unit, *kind) / arrive);
                 }
@@ -479,8 +480,10 @@ pub fn spawn_effects(
                     burst(&mut commands, &assets, "crit", center + Vec2::Y * height * 0.15, height * 1.0, tilt, false, 0.4, 0.4, 0.0);
                 }
                 let shot = source.and_then(|s| models.iter().find(|(m, _)| m.id == s)).map(|(m, _)| m.shot);
+                // Своё заклинание с места (ноты, медуза) — у него свой удар, сабельной дуги нет.
+                let own_cast = screen.spell.as_ref().is_some_and(|s| s.stay && s.fx.is_some());
                 match shot {
-                    Some(None) => {
+                    Some(None) if !own_cast => {
                         let angle = dir.y.atan2(dir.x) - 0.6 + tilt * 0.4;
                         burst(&mut commands, &assets, "slash", center, height * 1.05 * k, angle, dir.x < 0.0, 0.3, 0.2, 0.0);
                     }
