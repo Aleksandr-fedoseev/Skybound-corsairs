@@ -132,5 +132,23 @@
     "skill": "he stretches his open hand forward toward the right, crackling violet lightning streams into his palm from the right side of the picture and runs up his arm along the copper coils, he clenches his fist and absorbs it",
     "ult": "he raises the flail high, a bolt of lightning from above strikes the spiked ball, then he slams it down onto the floor and crackling chains of violet-blue lightning race forward along the floor out of the picture to the right",
     "victory": "he rests the flail on his shoulder and raises a fist, lightning sparks dancing over his knuckles, with a grim smile"
+  },
+  "lira": {
+    "bg": "green",
+    "who": "the lavender-haired navigator girl in a tricorn hat with a white feather, a navy coat and a long grey cape, holding a glowing brass astrolabe",
+    "idle": "her grey cape and long lavender braid sway in the wind, the white feather on her hat flutters, the brass rings of the astrolabe in her raised hand slowly turn and glow softly, she glances at it,",
+    "attack": "she raises the brass astrolabe and points it forward toward the right side of the picture, its rings spin fast and it fires a bright golden signal flare that streaks out of the picture to the right leaving a glowing trail",
+    "skill": "she spins the brass astrolabe above her palm, thick pale grey-violet mist pours out of it and rolls forward toward the right side of the picture in a wide billowing wave, her cape flutters",
+    "ult": "she lifts the astrolabe high, its golden rings spin wildly and a glowing golden compass rose appears in the air in front of her, a strong wind rushes forward from behind her toward the right, her cape and braid whip forward, then the compass rose fades",
+    "victory": "she tips her tricorn hat with one hand, holds the astrolabe to her chest and winks with a confident smile"
+  },
+  "tess": {
+    "bg": "green",
+    "who": "the short-haired anime girl with a white streak in her dark hair, a dark hooded short cape and leather straps, holding two curved daggers",
+    "idle": "she stands lightly on her toes in a relaxed ready stance, twirls one curved dagger in her fingers, the edge of her short cape and her hair sway, the coiled rope with a hook at her hip sways, she smirks,",
+    "attack": "she dashes forward toward the right side of the picture and slashes once with both curved daggers in a quick cross, leaving two thin silver-white arcs in the air, then springs back into her stance",
+    "skill": "she dissolves into a puff of dark purple smoke, reappears a step forward toward the right and stabs forward with both daggers in a single fast thrust, a burst of dark smoke and silver sparks, then steps back",
+    "ult": "she crouches and blurs into a flurry of five fast dark shadow copies of herself that slash forward toward the right side of the picture one after another leaving silver-white slash arcs, then she reappears in her starting pose",
+    "victory": "she spins both daggers in her fingers, sheathes them and crosses her arms with a sly smirk"
   }
 }
