@@ -266,40 +266,6 @@
     }
   },
   {
-    "id": "vik",
-    "name": "Вик",
-    "title": "Тихая отрава",
-    "role": "saboteur",
-    "class": "damage",
-    "element": "steel",
-    "base_stats": { "max_hp": 1000, "atk": 92, "def": 45, "spd": 112 },
-    "growth": { "max_hp": 52, "atk": 4, "def": 3, "spd": 0 },
-    "passive": { "name": "Токсины", "type": "venom", "per_stack": 0.1 },
-    "basic": {
-      "name": "Отравленный клинок",
-      "effects": [
-        { "target": "single_enemy", "type": "damage", "multiplier": 1.0 },
-        { "target": "single_enemy", "type": "status", "status": "poison", "turns": 3, "power": 0.45 }
-      ]
-    },
-    "skill": {
-      "name": "Разрыв брони",
-      "cooldown": 3,
-      "effects": [
-        { "target": "single_enemy", "type": "damage", "multiplier": 1.5 },
-        { "target": "single_enemy", "type": "status", "status": "sunder", "turns": 2, "power": 0.3 }
-      ]
-    },
-    "ultimate": {
-      "name": "Чума на борту",
-      "effects": [
-        { "target": "all_enemies", "type": "damage", "multiplier": 0.6 },
-        { "target": "all_enemies", "type": "status", "status": "poison", "turns": 3, "power": 0.35 },
-        { "target": "all_enemies", "type": "detonate", "multiplier": 1.0 }
-      ]
-    }
-  },
-  {
     "id": "yuna",
     "name": "Юна",
     "title": "Сердце абордажа",

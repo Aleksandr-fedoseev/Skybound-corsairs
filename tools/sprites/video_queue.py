@@ -19,9 +19,16 @@ ROOT = Path(__file__).resolve().parents[2]
 REVIEW = ROOT / "art/2d/video_review.json"
 WEBCTL = ROOT / "target/release/webctl"
 
-NEW = ["yuna", "iva", "vik", "zara", "taras", "tess", "lira"]
-# Сначала то, что видно весь бой (стойка, удар), потом умения, победа, попадание, смерть.
-QUEUE = [f"{u}:{c}" for c in ["idle", "attack", "skill", "ult", "victory", "hit", "death"] for u in NEW]
+# Старые герои, у которых часть клипов ещё позами (#решение пользователя 2026-12-06: сначала они).
+QUEUE = [
+    "lira:idle", "tess:idle", "drake:idle",
+    "lira:attack", "tess:attack",
+    "kaya:skill", "ren:skill", "lira:skill", "tess:skill",
+    "kaya:ult", "ren:ult", "mei:ult", "lira:ult", "tess:ult",
+    "kaya:victory", "ren:victory", "mei:victory", "sora:victory", "drake:victory", "lira:victory", "tess:victory",
+    "kaya:block", "sora:block", "drake:block", "lira:block", "tess:block",
+    "kaya:death", "ren:death", "mei:death", "sora:death", "borg:death", "drake:death", "lira:death", "tess:death",
+]
 
 
 def review():
@@ -77,7 +84,7 @@ def main():
             errors = 0
             acc += 1  # следующий ролик — с другого аккаунта, лимиты расходуются ровно
             time.sleep(30)
-        elif "ЛИМИТ" in out:
+        elif "ЛИМИТ" in out or "в меню нет" in out:
             log(f"ЛИМИТ u/{user}: {out[:90]}")
             tired.add(user)
             errors = 0

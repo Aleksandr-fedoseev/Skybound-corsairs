@@ -176,6 +176,9 @@ pub fn apply(app: &mut App, mut save: SaveData) {
     let data = ShipData::bundled();
     // Старые сохранения: Корпус — в купленные корабли.
     save.ship.migrate(&data);
+    if let Ok(game) = game_data::GameData::bundled() {
+        save.roster.forget_removed(&game);
+    }
     let away = now().saturating_sub(save.saved_at);
     let report = offline(&mut save, &data, &ConvoyData::bundled(), away);
     app.insert_resource(save.profile)

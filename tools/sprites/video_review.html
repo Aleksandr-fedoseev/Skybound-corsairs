@@ -44,12 +44,16 @@
   textarea { width: 100%; resize: vertical; min-height: 34px; background: #11141a; color: var(--text);
              border: 1px solid var(--line); border-radius: 5px; padding: 5px; font: 12px/1.3 system-ui, sans-serif; }
   .hidden { display: none !important; }
+  .game canvas { display: block; width: 100%; aspect-ratio: 9 / 16; background: #0e1014; }
+  .src { font-size: 12px; color: var(--dim); }
+  .src.pose { color: var(--redo); }
 </style>
 </head>
 <body>
 <header>
   <h1>Ролики бойцов</h1>
   <div class="tabs">
+    <button data-f="game">В игре</button>
     <button data-f="new" class="on">Ждут проверки <span class="count" id="c-new"></span></button>
     <button data-f="all">Все</button>
     <button data-f="ok">Принятые <span class="count" id="c-ok"></span></button>
@@ -59,8 +63,9 @@
   <pre id="log"></pre>
 </header>
 <main id="list"></main>
+<main id="game" class="hidden"></main>
 <script>
-const CLIP = { idle: 'Стойка', attack: 'Удар', skill: 'Умение', ult: 'Ульта', victory: 'Победа', hit: 'Попадание', death: 'Поражение' };
+const CLIP = { idle: 'Стойка', attack: 'Удар', skill: 'Умение', ult: 'Ульта', victory: 'Победа', block: 'Блок', hit: 'Попадание', death: 'Поражение' };
 const BADGE = { ok: 'принят', redo: 'переделать', new: 'новый', none: 'нет ролика' };
 let filter = 'new', last = '';
 
@@ -71,6 +76,10 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
 });
 
 function apply() {
+  const g = filter === 'game';
+  document.getElementById('game').classList.toggle('hidden', !g);
+  document.getElementById('list').classList.toggle('hidden', g);
+  if (g && !gameLoaded) loadGame();
   document.querySelectorAll('.card').forEach(c => c.classList.toggle('hidden', filter !== 'all' && c.dataset.s !== filter));
   document.querySelectorAll('.unit').forEach(u => u.classList.toggle('hidden', !u.querySelector('.card:not(.hidden)')));
 }
@@ -139,6 +148,58 @@ async function load() {
   counts();
   apply();
 }
+// Вкладка «В игре»: клипы из игровых листов, с теми же правилами показа, что в бою.
+let gameLoaded = false;
+const players = [];
+async function loadGame() {
+  gameLoaded = true;
+  const data = await (await fetch('/api/game')).json();
+  const box = document.getElementById('game');
+  box.innerHTML = '';
+  for (const u of data) {
+    const sec = document.createElement('section');
+    sec.className = 'unit';
+    sec.innerHTML = `<h2>${u.name}</h2><div class="row"></div>`;
+    for (const c of u.clips) {
+      const n = c.seq ? c.seq.length : c.frames;
+      const live = c.frames > 3;
+      const el = document.createElement('div');
+      el.className = 'card game';
+      el.innerHTML = `<canvas width="${u.frame[0]}" height="${Math.round(u.frame[0] * 16 / 9)}"></canvas>
+        <div class="meta"><div class="title"><b>${CLIP[c.clip] || c.clip}</b>
+        <span class="src ${live ? '' : 'pose'}">${live ? c.frames + ' кадров' : (c.frames === 1 ? 'одна поза' : c.frames + ' позы')}</span></div></div>`;
+      const img = new Image();
+      img.src = '/' + c.sheet;
+      players.push({ c, u, n, img, ctx: el.querySelector('canvas').getContext('2d') });
+      sec.querySelector('.row').append(el);
+    }
+    box.append(sec);
+  }
+}
+function tick(ms) {
+  const now = ms / 1000;
+  for (const p of players) {
+    const { c, u, n, img, ctx } = p;
+    if (!img.complete || !img.naturalWidth) continue;
+    let step;
+    if (c.fps) {
+      const k = Math.floor(now * c.fps);
+      step = c.pingpong && n > 1 ? (k % (2 * n - 2) < n ? k % (2 * n - 2) : 2 * n - 2 - k % (2 * n - 2)) : k % n;
+    } else {
+      // Действие идёт своё время, потом пауза — как между ходами в бою.
+      const dur = c.seconds || 1.2, t = now % (dur + 1.0);
+      step = Math.min(n - 1, Math.floor(t / dur * n));
+    }
+    const f = c.seq ? c.seq[step] : step;
+    const [fw, fh] = u.frame;
+    const col = f % c.columns, row = (c.row || 0) + Math.floor(f / c.columns);
+    const W = ctx.canvas.width, H = ctx.canvas.height, s = Math.min(W / fw, H / fh);
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(img, col * fw, row * fh, fw, fh, (W - fw * s) / 2, H - fh * s, fw * s, fh * s);
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
 load();
 setInterval(load, 20000);
 </script>

@@ -18,12 +18,13 @@ REVIEW = ART / "video_review.json"
 PROMPTS = ROOT / "tools/sprites/video_prompts.json"
 LOG = ROOT / "target/video_queue.log"
 PAGE = Path(__file__).with_name("video_review.html")
+ASSETS = ROOT / "crates/game/assets"
 NAMES = {"yuna": "Юна", "iva": "Ива", "vik": "Вик", "zara": "Зара", "taras": "Тарас", "tess": "Тэсс",
          "lira": "Лира", "kaya": "Кая", "borg": "Борг", "ren": "Рэн", "mei": "Мэй", "sora": "Сора",
          "drake": "Дрейк", "imperial_marine": "Морпех", "imperial_gunner": "Стрелок",
          "storm_ray": "Грозовой скат", "map_ship": "Корабль на карте"}
-ORDER = ["yuna", "iva", "vik", "zara", "taras", "tess", "lira"]
-CLIPS = ["idle", "attack", "skill", "ult", "victory", "hit", "death"]
+ORDER = ["lira", "tess", "drake", "kaya", "ren", "mei", "sora", "borg", "yuna", "iva", "vik", "zara", "taras"]
+CLIPS = ["idle", "attack", "skill", "ult", "victory", "block", "hit", "death"]
 
 
 def load_review():
@@ -31,6 +32,26 @@ def load_review():
         return json.loads(REVIEW.read_text())
     except (OSError, ValueError):
         return {}
+
+
+def game():
+    """Клипы героев как в игре: листы и правила показа из data/animated.json."""
+    anim = json.loads((ROOT / "data/animated.json").read_text())
+    heroes = [h["id"] for h in json.loads((ROOT / "data/heroes.json").read_text())]
+    heroes.sort(key=lambda u: ORDER.index(u) if u in ORDER else 99)
+    out = []
+    for u in heroes:
+        a = anim.get(u)
+        if not a:
+            continue
+        clips = []
+        for c in CLIPS:
+            m = a["clips"].get(c)
+            if m:
+                clips.append(dict(clip=c, sheet=m.get("sheet", a["sheet"]), columns=m.get("columns", a["columns"]), **{
+                    k: m[k] for k in ("row", "frames", "seq", "fps", "seconds", "pingpong") if k in m}))
+        out.append({"unit": u, "name": NAMES.get(u, u), "frame": a["frame"], "clips": clips})
+    return out
 
 
 def listing():
@@ -43,7 +64,7 @@ def listing():
         d = ART / u / "video"
         ref = d / "ref.png"
         clips = []
-        known = [c for c in CLIPS if c in prompts[u] or f"{c}_full" in prompts[u] or c in ("hit", "death")]
+        known = [c for c in CLIPS if c in prompts[u] or f"{c}_full" in prompts[u] or c == "death" or (c == "hit" and (d / "hit.mp4").exists())]
         for c in known:
             mp4 = d / f"{c}.mp4"
             r = rev.get(f"{u}:{c}", {})
@@ -83,6 +104,12 @@ class H(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/":
             return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+        if path == "/api/game":
+            return self.send(200, json.dumps(game(), ensure_ascii=False).encode(), "application/json")
+        if path.startswith("/units/"):
+            f = (ASSETS / path[1:]).resolve()
+            if (ASSETS / "units").resolve() in f.parents and f.is_file() and f.suffix == ".png":
+                return self.send(200, f.read_bytes(), "image/png")
         if path == "/api/list":
             return self.send(200, json.dumps(listing(), ensure_ascii=False).encode(), "application/json")
         if path.startswith("/art/"):

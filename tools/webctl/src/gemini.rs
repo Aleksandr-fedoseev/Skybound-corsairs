@@ -72,6 +72,11 @@ fn new_request(b: &mut Bidi, tool: &str, refs: &[PathBuf], text: &str, secs: u64
     };
     b.cmd("browsingContext.navigate", json!({"context": b.tab, "url": url, "wait": "complete"}))?;
     wait(b, "document.querySelector('.ql-editor')", 30)?;
+    // Всплывающие предложения (геолокация, «Animate your photos») перекрывают кнопки — отказываемся.
+    std::thread::sleep(Duration::from_millis(1500));
+    b.eval(
+        "[...document.querySelectorAll('button')].filter(e => e.offsetParent && ['Dismiss', 'Not now'].includes(e.innerText.trim())).forEach(e => e.click())",
+    )?;
 
     // Инструмент неактивен — значит, исчерпан лимит.
     open_tools(b)?;

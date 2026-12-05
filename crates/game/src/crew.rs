@@ -343,6 +343,12 @@ pub const SHAPES: [(usize, &str, &str); 3] = [
 ];
 
 impl Roster {
+    /// Забыть героев, которых больше нет в игре (Вик убран, решение #194): иначе бой с ними не соберётся.
+    pub fn forget_removed(&mut self, data: &game_data::GameData) {
+        self.heroes.retain(|id, _| data.hero(id).is_some());
+        self.team.retain(|id| data.hero(id).is_some());
+    }
+
     pub fn new(crew: &CrewData) -> Self {
         Self {
             heroes: crew
