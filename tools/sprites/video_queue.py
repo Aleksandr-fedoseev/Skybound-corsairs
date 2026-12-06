@@ -87,7 +87,7 @@ def main():
             errors = 0
             acc += 1  # следующий ролик — с другого аккаунта, лимиты расходуются ровно
             time.sleep(30)
-        elif "ЛИМИТ" in out or "в меню нет" in out:
+        elif "ЛИМИТ" in out or "в меню нет" in out or "Aspect ratio" in out:
             log(f"ЛИМИТ u/{user}: {out[:90]}")
             tired.add(user)
             errors = 0
