@@ -23,7 +23,7 @@
     },
     "ultimate": {
       "name": "Грозовой вальс",
-      "effects": [{ "target": "all_enemies", "type": "waltz", "multiplier": 1.1, "finale": 1.8 }]
+      "effects": [{ "target": "all_enemies", "type": "waltz", "multiplier": 1.3, "finale": 1.9 }]
     }
   },
   {
