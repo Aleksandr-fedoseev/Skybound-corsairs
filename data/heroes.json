@@ -22,9 +22,8 @@
       ]
     },
     "ultimate": {
-      "name": "Гроза над палубой",
-      "aim": "weakest",
-      "effects": [{ "target": "single_enemy", "type": "chain", "multiplier": 3.3 }]
+      "name": "Грозовой вальс",
+      "effects": [{ "target": "all_enemies", "type": "waltz", "multiplier": 1.1, "finale": 1.8 }]
     }
   },
   {

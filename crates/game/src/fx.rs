@@ -203,7 +203,7 @@ pub fn spawn_effects(
         models
             .iter()
             .find(|(m, _)| m.id == id)
-            .map(|(m, _)| (m.home, m.body_h))
+            .map(|(m, _)| (m.home + m.away, m.body_h))
     };
     // Надпись над головой: цифра урона, лечение или название умения.
     let float = |commands: &mut Commands,

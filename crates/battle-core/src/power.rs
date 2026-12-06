@@ -41,6 +41,7 @@ fn ability_worth(a: &Ability) -> f32 {
                 } => multiplier * (1.0 + burning) / 2.0 * area,
                 Effect::Chain { multiplier } => multiplier * 1.3,
                 Effect::Barrage { hits, multiplier } => multiplier * hits as f32,
+                Effect::Waltz { multiplier, finale } => multiplier * (AREA_TARGETS - 1.0 + finale),
                 Effect::Heal { percent }
                 | Effect::Mend { percent }
                 | Effect::Shield { percent } => percent * HEAL_WORTH * area,

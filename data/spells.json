@@ -13,7 +13,22 @@
     "sky_y": 700.0,
     "wall_height": 1.35,
     "wall_time": 1.6,
-    "wall_spin_hz": 1.2
+    "wall_spin_hz": 1.2,
+    "waltz_vanish": 0.3,
+    "waltz_appear": 0.13,
+    "waltz_stay": 0.11,
+    "waltz_back": 0.16,
+    "waltz_land": 0.35,
+    "waltz_reach": 0.42,
+    "waltz_ghost": 0.4,
+    "waltz_frames": [0.2, 0.8],
+    "fury_dash": 0.3,
+    "fury_linger": 0.4,
+    "fury_back": 0.3,
+    "fury_flip_hz": 9.0,
+    "fury_spin_hz": 3.5,
+    "fury_loop_hz": 2.5,
+    "fury_disk": 1.8
   },
   "units": {
     "lira": {
@@ -52,10 +67,13 @@
     "mei": {
       "basic": { "windup": 0.7, "release": 0.3, "hand": [0.4, 0.72] }
     },
+    "yarosh": {
+      "skill": { "fx": "blade_fury", "windup": 0.5, "hit_gap": 0.2 }
+    },
     "ren": {
       "basic": { "fx": "thrust", "windup": 0.22 },
       "skill": { "fx": "whirl_slash", "windup": 0.5, "hit_gap": 0.14 },
-      "ultimate": { "fx": "thunder_strike", "windup": 1.15 }
+      "ultimate": { "fx": "storm_waltz", "windup": 0.55, "hit_gap": 0.34 }
     }
   }
 }

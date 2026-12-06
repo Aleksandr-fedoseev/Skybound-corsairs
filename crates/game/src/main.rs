@@ -9,6 +9,7 @@ mod audio;
 mod battle_screen;
 mod battle_stats;
 mod battlefield;
+mod blade_fury;
 mod blockade;
 mod boss;
 mod cabin_screen;
@@ -50,6 +51,7 @@ mod supplies;
 mod tavern;
 mod tutorial;
 mod view;
+mod waltz;
 mod weekly;
 mod window_icon;
 
@@ -192,6 +194,8 @@ fn main() {
             ),
             (
                 battlefield::animate_models,
+                waltz::animate_waltz.after(battlefield::animate_models),
+                blade_fury::animate_fury.after(battlefield::animate_models),
                 scenery::animate_scenery,
                 scenery::spawn_birds,
                 softbody::animate_soft_bodies,
