@@ -16,6 +16,10 @@
     "wall_spin_hz": 1.2
   },
   "units": {
+    "lira": {
+      "basic": { "windup": 1.1, "release": 0.8, "hand": [0.3, 0.75], "stay": true },
+      "skill": { "windup": 1.0, "stay": true }
+    },
     "yuna": {
       "basic": { "fx": "chord", "windup": 0.85, "release": 0.42, "hand": [0.38, 0.55], "stay": true },
       "skill": { "fx": "shanty", "windup": 1.3, "release": 0.3, "hand": [0.3, 0.5], "stay": true },
@@ -42,6 +46,7 @@
       "ultimate": { "windup": 0.6, "stay": true }
     },
     "kaya": {
+      "skill": { "windup": 0.45, "release": 0.25, "hand": [0.4, 0.62], "stay": true },
       "basic": { "windup": 0.33, "release": 0.13, "hand": [0.36, 0.78] }
     },
     "mei": {
