@@ -3,8 +3,8 @@
 //! Порыв — серп ветра летит в одну цель. Вихрь — смерч идёт от бойца по вражеской линии и
 //! задевает цели по очереди (урон каждой — когда смерч до неё дошёл). Буря — над врагами
 //! сгущается туча, льёт дождь, в каждого бьёт молния. Клинки (Рэн): укол, круговой удар (кольцо
-//! взмаха крутится вокруг бойца и бежит с ним к цели, потом разрез по цели),
-//! гроза — молния с неба в поднятые сабли, рывок, молния и крест-разрез по цели. Юна: ноты аккорда
+//! взмаха крутится вокруг бойца и бежит с ним к цели, потом разрез по цели), грозовой вальс —
+//! молния в поднятые сабли, боец молнией перескакивает от врага к врагу и режет каждого. Юна: ноты аккорда
 //! волной во врага, шанти — ноты к союзникам, соло — огненное кольцо и пламя над отрядом. Ива:
 //! медуза бьёт фиолетовой молнией, пускает пузыри-щиты к союзникам, на ульте вспыхивает маяком —
 //! столбы света на отряд. Какое умение каким эффектом показано и его темп — в `data/spells.json`.
@@ -40,6 +40,8 @@ const GOLD: Color = Color::srgb(1.0, 0.86, 0.45);
 const JELLY_GLOW: Color = Color::srgba(0.72, 0.5, 1.0, 0.55);
 const JELLY_CORE: Color = Color::srgb(0.96, 0.9, 1.0);
 const JELLY: Color = Color::srgb(0.75, 0.65, 1.0);
+/// Сталь мельницы Яроша.
+const STEEL: Color = Color::srgb(0.85, 0.89, 0.95);
 /// Свет маяка Ивы.
 const BEACON: Color = Color::srgb(0.85, 0.95, 1.0);
 
@@ -51,7 +53,12 @@ pub enum SpellFx {
     Storm,
     Thrust,
     WhirlSlash,
-    ThunderStrike,
+    /// Рэн: грозовой вальс — исчезает, возникает у каждого врага к его удару, режет и
+    /// возвращается (сам боец — `waltz.rs`, молнии и разрезы — здесь).
+    StormWaltz,
+    /// Ярош: мельница — бросается в середину врагов и неистово крутится с мечом, режет каждого
+    /// по очереди и возвращается (сам боец, диск и пыль — `blade_fury.rs`, разрезы — здесь).
+    BladeFury,
     WindWall,
     /// Эфирный купол Дрейка: та же стена, другой рисунок.
     AetherWall,
@@ -115,6 +122,28 @@ pub struct Tuning {
     pub wall_height: f32,
     pub wall_time: f32,
     pub wall_spin_hz: f32,
+    /// Грозовой вальс: когда исчезает с места (с), за сколько до удара возникает у цели и
+    /// сколько стоит после, через сколько после последнего удара возникает дома и сколько
+    /// стоит в позе ульты; на каком расстоянии от цели (в её ростах); сколько тает послеобраз;
+    /// какой отрезок клипа удара играет у цели (доли).
+    pub waltz_vanish: f32,
+    pub waltz_appear: f32,
+    pub waltz_stay: f32,
+    pub waltz_back: f32,
+    pub waltz_land: f32,
+    pub waltz_reach: f32,
+    pub waltz_ghost: f32,
+    pub waltz_frames: [f32; 2],
+    /// Мельница: бросок к врагам (с), сколько крутится после последнего удара и возвращается
+    /// (с); сколько раз в секунду разворачивается, оборотов диска в секунду, проходов клипа
+    /// умения в секунду; размер диска в ростах бойца.
+    pub fury_dash: f32,
+    pub fury_linger: f32,
+    pub fury_back: f32,
+    pub fury_flip_hz: f32,
+    pub fury_spin_hz: f32,
+    pub fury_loop_hz: f32,
+    pub fury_disk: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -371,6 +400,35 @@ fn targets(queue: &std::collections::VecDeque<Event>, actor: UnitId) -> Vec<Unit
     out
 }
 
+/// Цели по порядку и время удара по каждой (с от начала умения): замах и паузы событий до него
+/// в очереди (между ударами бывают лечение и падения). Уклонился — тоже цель: удар был.
+fn hit_times(screen: &BattleScreen, actor: UnitId, windup: f32) -> Vec<(UnitId, f32)> {
+    let side = screen.battle.unit(actor).side;
+    let mut out: Vec<(UnitId, f32)> = Vec::new();
+    let mut at = windup;
+    for event in &screen.queue {
+        let target = match *event {
+            Event::Damage {
+                source: Some(source),
+                target,
+                ..
+            } if source == actor => Some(target),
+            Event::Dodged { unit } if screen.battle.unit(unit).side != side => Some(unit),
+            Event::AbilityUsed { .. } | Event::TurnStarted { .. } | Event::BattleEnded { .. } => {
+                break;
+            }
+            _ => None,
+        };
+        if let Some(t) = target
+            && !out.iter().any(|(u, _)| *u == t)
+        {
+            out.push((t, at));
+        }
+        at += screen.delay_after(event);
+    }
+    out
+}
+
 /// Кому досталось усиление умения: статусы сразу после него.
 fn buffed(queue: &std::collections::VecDeque<Event>) -> Vec<UnitId> {
     let mut out = Vec::new();
@@ -530,7 +588,7 @@ pub fn spawn_spells(
     mut commands: Commands,
     mut shown: MessageReader<Shown>,
     screen: Res<BattleScreen>,
-    models: Query<(&UnitModel, &Children)>,
+    models: Query<(Entity, &UnitModel, &Children)>,
     rigs: Query<(), With<Rig>>,
     assets: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -541,15 +599,16 @@ pub fn spawn_spells(
     let place = |id: UnitId| {
         models
             .iter()
-            .find(|(m, _)| m.id == id)
-            .map(|(m, _)| (m.home, m.height, m.facing))
+            .find(|(_, m, _)| m.id == id)
+            .map(|(_, m, _)| (m.home, m.height, m.facing))
     };
     let rig_of = |id: UnitId| {
         models
             .iter()
-            .find(|(m, _)| m.id == id)
-            .and_then(|(_, children)| children.iter().find(|c| rigs.contains(*c)))
+            .find(|(_, m, _)| m.id == id)
+            .and_then(|(_, _, children)| children.iter().find(|c| rigs.contains(*c)))
     };
+    let model_of = |id: UnitId| models.iter().find(|(_, m, _)| m.id == id).map(|(e, _, _)| e);
     for Shown { event, .. } in shown.read() {
         let Event::AbilityUsed { unit, kind, .. } = event else {
             continue;
@@ -907,94 +966,112 @@ pub fn spawn_spells(
                 }
                 commands.spawn(blades(steps, &time));
             }
-            SpellFx::ThunderStrike => {
-                // Молния с неба в поднятые сабли, пока боец заряжается; потом — в цель и крест.
-                let sabers = home + Vec2::new(0.0, height * 1.08);
-                let hit = first + Vec2::new(0.0, first_h * 0.5);
-                let w = first_h * 1.9;
-                let size = Vec2::new(w, w * 200.0 / 512.0);
-                let flip = facing < 0.0;
-                let cut = |angle: f32| Piece::Slash {
-                    at: hit,
-                    angle: angle * facing,
-                    size,
-                    thrust: false,
-                    flip,
+            SpellFx::BladeFury => {
+                // Бросок в середину врагов, вращение; удары по целям — к их событиям, с разрезом
+                // стали по каждой.
+                let strikes = hit_times(&screen, *unit, windup);
+                let Some(&(_, last_t)) = strikes.last() else {
+                    continue;
                 };
-                commands.spawn(blades(
-                    vec![
+                let spots: Vec<(Vec2, f32, f32)> = strikes
+                    .iter()
+                    .filter_map(|&(t, at_time)| place(t).map(|(at, h, _)| (at, h, at_time)))
+                    .collect();
+                let middle = spots.iter().map(|(at, _, _)| *at).sum::<Vec2>() / spots.len().max(1) as f32;
+                let mut steps = Vec::new();
+                for (i, &(at, h, at_time)) in spots.iter().enumerate() {
+                    let hit = at + Vec2::new(0.0, h * 0.5);
+                    let w = h * 1.5;
+                    let angle = if i % 2 == 0 { 0.35 } else { -0.35 };
+                    steps.extend([
                         (
-                            0.05,
-                            Piece::SkyBolt {
-                                to: sabers,
-                                width: 0.9,
-                            },
-                        ),
-                        (
-                            0.05,
-                            Piece::Glow {
-                                at: sabers,
-                                size: height * 0.9,
-                                color: GLOW_BLUE,
-                            },
-                        ),
-                        (
-                            0.05,
-                            Piece::Arcs {
-                                at: sabers,
-                                radius: height * 0.3,
-                            },
-                        ),
-                        (
-                            0.35,
-                            Piece::SkyBolt {
-                                to: sabers,
-                                width: 0.6,
-                            },
-                        ),
-                        (
-                            0.35,
-                            Piece::Arcs {
-                                at: sabers,
-                                radius: height * 0.25,
-                            },
-                        ),
-                        (
-                            windup - 0.12,
-                            Piece::SkyBolt {
-                                to: hit,
-                                width: 1.4,
-                            },
-                        ),
-                        (
-                            windup - 0.12,
-                            Piece::Glow {
+                            at_time - 0.04,
+                            Piece::Slash {
                                 at: hit,
-                                size: first_h * 1.2,
-                                color: GLOW_BLUE,
+                                angle: angle * facing,
+                                size: Vec2::new(w, w * 200.0 / 512.0),
+                                thrust: false,
+                                flip: i % 2 == 1,
                             },
                         ),
-                        (windup, cut(-0.75)),
-                        (windup, cut(0.75)),
-                        (
-                            windup,
-                            Piece::Glow {
-                                at: hit,
-                                size: first_h * 1.8,
-                                color: GLOW_BLUE,
-                            },
-                        ),
-                        (
-                            windup,
-                            Piece::Arcs {
-                                at: hit,
-                                radius: first_h * 0.6,
-                            },
-                        ),
-                        (windup, Piece::Flash),
-                    ],
-                    &time,
-                ));
+                        (at_time, Piece::Glow { at: hit, size: h * 0.9, color: STEEL }),
+                    ]);
+                }
+                commands.spawn(blades(steps, &time));
+                if let Some(model) = model_of(*unit) {
+                    commands.entity(model).insert(crate::blade_fury::Fury::new(
+                        middle - home,
+                        last_t,
+                        stature,
+                        tune,
+                    ));
+                }
+            }
+            SpellFx::StormWaltz => {
+                // Молния в поднятые сабли, вспышка — и боец исчезает; у каждой цели возникает к её
+                // удару (время — по событиям в очереди: между ударами бывают падения), режет; в
+                // конце — молнией домой.
+                let stops = hit_times(&screen, *unit, windup);
+                let Some(&(_, last_t)) = stops.last() else {
+                    continue;
+                };
+                let chest = |p: Vec2| p + Vec2::new(0.0, stature * 0.5);
+                let sabers = home + Vec2::new(0.0, stature * 1.05);
+                let mut steps = vec![
+                    (0.04, Piece::SkyBolt { to: sabers, width: 0.8 }),
+                    (0.04, Piece::Glow { at: sabers, size: stature * 0.8, color: GLOW_BLUE }),
+                    (tune.waltz_vanish, Piece::Glow { at: chest(home), size: stature * 1.2, color: GLOW_BLUE }),
+                    (tune.waltz_vanish, Piece::Arcs { at: chest(home), radius: stature * 0.4 }),
+                ];
+                let mut spots = Vec::new();
+                let mut from = chest(home);
+                for (i, &(target, at_time)) in stops.iter().enumerate() {
+                    let Some((at, h, _)) = place(target) else {
+                        continue;
+                    };
+                    // Встаёт перед целью со своей стороны.
+                    let spot = at - Vec2::new(facing * h * tune.waltz_reach, 0.0);
+                    let hit = at + Vec2::new(0.0, h * 0.5);
+                    let come = (at_time - tune.waltz_appear).max(tune.waltz_vanish);
+                    let w = h * 1.7;
+                    // Разрезы по очереди наискось вверх и вниз — клинки ходят «восьмёркой».
+                    let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+                    let cut = |angle: f32, k: f32| Piece::Slash {
+                        at: hit,
+                        angle: angle * facing,
+                        size: Vec2::new(w, w * 200.0 / 512.0) * k,
+                        thrust: false,
+                        flip: facing < 0.0,
+                    };
+                    steps.extend([
+                        (come, Piece::Zap { from, to: chest(spot), width: 0.6, glow: BOLT_GLOW, core: BOLT_CORE }),
+                        (come, Piece::Glow { at: chest(spot), size: stature * 0.8, color: GLOW_BLUE }),
+                        (at_time - 0.05, cut(0.6 * side, 1.0)),
+                        (at_time, Piece::Glow { at: hit, size: h * 1.3, color: GLOW_BLUE }),
+                        (at_time, Piece::Arcs { at: hit, radius: h * 0.45 }),
+                    ]);
+                    if at_time == last_t {
+                        // Последний — самый раненый: крест, молния с неба и вспышка.
+                        steps.extend([
+                            (at_time - 0.06, Piece::SkyBolt { to: hit, width: 1.2 }),
+                            (at_time, cut(-0.6 * side, 1.15)),
+                            (at_time, Piece::Glow { at: hit, size: h * 1.8, color: GLOW_BLUE }),
+                            (at_time, Piece::Flash),
+                        ]);
+                    }
+                    from = chest(spot);
+                    spots.push((spot - home, at_time));
+                }
+                let back = last_t + tune.waltz_stay + tune.waltz_back;
+                steps.extend([
+                    (back, Piece::Zap { from, to: chest(home), width: 0.6, glow: BOLT_GLOW, core: BOLT_CORE }),
+                    (back, Piece::Glow { at: chest(home), size: stature * 1.1, color: GLOW_BLUE }),
+                    (back, Piece::Arcs { at: chest(home), radius: stature * 0.35 }),
+                ]);
+                commands.spawn(blades(steps, &time));
+                if let Some(model) = model_of(*unit) {
+                    commands.entity(model).insert(crate::waltz::Waltz::new(spots, back, tune));
+                }
             }
         }
     }
@@ -1417,7 +1494,7 @@ pub fn animate_blades(
                             grow: 0.0,
                             alpha: 0.45,
                         },
-                        Sprite::from_color(Color::WHITE, Vec2::new(1400.0, 2400.0)),
+                        Sprite::from_color(Color::WHITE.with_alpha(0.45), Vec2::new(1400.0, 2400.0)),
                         Transform::from_xyz(0.0, 0.0, Z_CLOUD - 1.0),
                     ));
                     screen_fx.shake(0.3, 12.0);
@@ -1765,7 +1842,7 @@ pub fn animate_spells(
                     grow: 0.0,
                     alpha: 0.3,
                 },
-                Sprite::from_color(Color::WHITE, Vec2::new(1400.0, 2400.0)),
+                Sprite::from_color(Color::WHITE.with_alpha(0.3), Vec2::new(1400.0, 2400.0)),
                 Transform::from_xyz(0.0, 0.0, Z_CLOUD - 1.0),
             ));
         }

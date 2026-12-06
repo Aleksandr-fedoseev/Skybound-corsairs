@@ -7,7 +7,8 @@
 //! `ffmpeg -framerate 30 -i <папка>/%04d.png …`.
 //! `SKYBOUND_PLAY=mei:hit` — в бою раз в 2 с проигрывать клип у героя (hit, attack, skill, ult, shield, death — раз в 4 с, victory) — смотреть
 //! анимацию, не дожидаясь, пока по нему ударят. `SKYBOUND_PLAY=iva:cast` — настоящая ульта героя
-//! (энергия заполняется сама) с её эффектами.
+//! (энергия заполняется сама) с её эффектами, `yarosh:skillcast` — настоящее умение на каждом
+//! его ходу.
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -140,6 +141,8 @@ fn play_clip(
                 screen.battle.fill_energy(model.id);
                 screen.try_ultimate(model.id);
             }
+            // Умение всегда готово: автобой жмёт его на каждом ходу героя.
+            "skillcast" => screen.battle.ready_skill(model.id),
             "shield" => {
                 // Щит то есть, то сбит: смотреть цепи и серую полоску.
                 let shield = &mut screen.shown_shield[model.id.0];

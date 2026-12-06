@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::ai;
 use crate::rng::Rng;
 use crate::unit::{
-    Ability, Effect, Element, Passive, Reach, Side, Status, StatusKind, Target, Unit, UnitDef, UnitId,
+    Ability, Aim, Effect, Element, Passive, Reach, Side, Status, StatusKind, Target, Unit, UnitDef, UnitId,
 };
 use crate::{
     BROADSIDE_MAX, BROADSIDE_PER_ACTION, CHARGE_BREAK, CHARGE_STUN, CHARGE_TIME, CRIT_CHANCE,
@@ -291,6 +291,11 @@ impl Battle {
         if unit.def.ultimate.is_some() {
             unit.energy = ENERGY_MAX;
         }
+    }
+
+    /// Умение бойца готово сразу (проверка эффекта умения в бою).
+    pub fn ready_skill(&mut self, id: UnitId) {
+        self.units[id.0].skill_cooldown = 0;
     }
 
     /// Особое правило боя: залп корабля заряжен с первого хода.
@@ -1150,6 +1155,26 @@ impl Battle {
                     }
                     continue;
                 }
+                Effect::Waltz { multiplier, finale } => {
+                    // Самый раненый — на десерт: сначала все остальные по порядку.
+                    let last = ai::aim_target(self, actor, Aim::Weakest);
+                    for t in self.alive_ids(side.opposite()) {
+                        if Some(t) == last {
+                            continue;
+                        }
+                        if !self.units[actor.0].is_alive() {
+                            break;
+                        }
+                        self.attack(actor, t, multiplier, false, false, events);
+                    }
+                    if let Some(t) = last
+                        && self.units[t.0].is_alive()
+                        && self.units[actor.0].is_alive()
+                    {
+                        self.attack(actor, t, multiplier * finale, true, false, events);
+                    }
+                    continue;
+                }
                 Effect::Barrage { hits, multiplier } => {
                     for _ in 0..hits {
                         let foes = self.alive_ids(side.opposite());
@@ -1197,7 +1222,7 @@ impl Battle {
                         };
                         self.attack(actor, target, multiplier * k, single, false, events);
                     }
-                    Effect::Chain { .. } | Effect::Barrage { .. } => {}
+                    Effect::Chain { .. } | Effect::Barrage { .. } | Effect::Waltz { .. } => {}
                     Effect::Heal { percent } => self.heal(actor, target, percent, false, events),
                     Effect::Mend { percent } => self.heal(actor, target, percent, true, events),
                     Effect::Shield { percent } => {

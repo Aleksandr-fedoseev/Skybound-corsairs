@@ -247,6 +247,9 @@ pub enum Effect {
     Chain { multiplier: f32 },
     /// `hits` ударов по случайным врагам; по ослеплённым — всегда крит.
     Barrage { hits: u32, multiplier: f32 },
+    /// Вальс: удар по каждому живому врагу по очереди (`multiplier`), самый раненый — последним,
+    /// сильнее в `finale` раз. Каждый удар отдельный: пассивки на удар срабатывают на каждом.
+    Waltz { multiplier: f32, finale: f32 },
     /// Повесить статус на `turns` ходов цели. У горения `power` — доля атаки, у остальных — доля.
     Status {
         status: StatusKind,
@@ -290,6 +293,7 @@ impl Effect {
             | Effect::Blast { multiplier, .. }
             | Effect::Chain { multiplier }
             | Effect::Barrage { multiplier, .. }
+            | Effect::Waltz { multiplier, .. }
             | Effect::Detonate { multiplier }
             | Effect::Drain { multiplier, .. } => Some(multiplier),
             Effect::Status {
@@ -318,6 +322,7 @@ impl Effect {
                 | Effect::Blast { .. }
                 | Effect::Chain { .. }
                 | Effect::Barrage { .. }
+                | Effect::Waltz { .. }
                 | Effect::Detonate { .. }
                 | Effect::Drain { .. }
         )

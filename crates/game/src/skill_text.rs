@@ -227,6 +227,11 @@ fn effect_lines(ability: &Ability) -> Vec<String> {
                     foes(Target::SingleEnemy),
                     pct(multiplier)
                 ),
+                Effect::Waltz { multiplier, finale } => format!(
+                    "Проходит по всем врагам: каждому удар {}% атаки, последний — самому раненому, {}%",
+                    pct(multiplier),
+                    pct(multiplier * finale)
+                ),
                 Effect::Barrage { hits, multiplier } => format!(
                     "{hits} ударов по случайным врагам: по {}% атаки, по ослеплённым — всегда крит",
                     pct(multiplier)
