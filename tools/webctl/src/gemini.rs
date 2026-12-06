@@ -16,7 +16,11 @@ const PROMPTS: &str = "tools/sprites/video_prompts.json";
 
 pub fn video(b: &mut Bidi, unit: &str, clip: &str) -> Res<String> {
     let dir = Path::new("art/2d").join(unit).join("video");
-    let reference = dir.join("ref.png");
+    // Свой фон у клипа (`<клип>_bg`): яркие эффекты одного цвета с фоном при вырезке становятся дырами.
+    let reference = match clip_bg(unit, clip)? {
+        Some(bg) => dir.join(format!("ref_{bg}.png")),
+        None => dir.join("ref.png"),
+    };
     if !reference.exists() {
         return Err(format!("нет {}: python3 tools/sprites/video_ref.py {unit}", reference.display()));
     }
@@ -197,11 +201,23 @@ fn settle() {
     std::thread::sleep(Duration::from_millis(600));
 }
 
+fn prompts() -> Res<Value> {
+    let src = std::fs::read_to_string(PROMPTS).map_err(|e| format!("{PROMPTS}: {e}"))?;
+    serde_json::from_str(&src).map_err(|e| e.to_string())
+}
+
+/// Фон клипа, если он не общий для бойца.
+fn clip_bg(unit: &str, clip: &str) -> Res<Option<String>> {
+    Ok(prompts()?[unit][format!("{clip}_bg")].as_str().map(str::to_string))
+}
+
 /// Шаблон клипа + хвост, `{поле}` — из записи бойца.
 fn prompt(unit: &str, clip: &str) -> Res<String> {
-    let src = std::fs::read_to_string(PROMPTS).map_err(|e| format!("{PROMPTS}: {e}"))?;
-    let all: Value = serde_json::from_str(&src).map_err(|e| e.to_string())?;
-    let fields = all[unit].as_object().ok_or_else(|| format!("нет бойца {unit} в {PROMPTS}"))?;
+    let all = prompts()?;
+    let mut fields = all[unit].as_object().ok_or_else(|| format!("нет бойца {unit} в {PROMPTS}"))?.clone();
+    if let Some(bg) = clip_bg(unit, clip)? {
+        fields.insert("bg".into(), Value::String(bg));
+    }
     // Свой текст клипа (`<клип>_full`) и хвост (`tail`) — для существ, у которых нет ног и поз.
     let tpl = fields
         .get(&format!("{clip}_full"))

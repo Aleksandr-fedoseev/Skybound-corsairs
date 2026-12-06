@@ -60,7 +60,8 @@ def main():
             cfg[k] = getattr(a, k)
     target = "hit" if a.clip == "block" else a.clip
     folder = ROOT / "art/2d" / a.unit
-    bg = json.loads((ROOT / "tools/sprites/video_prompts.json").read_text())[a.unit].get("bg", "green")
+    fields = json.loads((ROOT / "tools/sprites/video_prompts.json").read_text())[a.unit]
+    bg = fields.get(f"{a.clip}_bg", fields.get("bg", "green"))
     out = folder / "frames" / target
     # Прежнюю позу video_frames сам сохраняет в <клип>_key и по ней подгоняет масштаб.
     cmd = [sys.executable, "tools/sprites/video_frames.py", str(folder / "video" / f"{a.clip}.mp4"), str(folder), target,

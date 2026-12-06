@@ -42,7 +42,8 @@ def review():
 
 def done(unit, clip):
     d = ROOT / "art/2d" / unit / "video"
-    mp4, ref = d / f"{clip}.mp4", d / "ref.png"
+    bg = json.loads((ROOT / "tools/sprites/video_prompts.json").read_text())[unit].get(f"{clip}_bg")
+    mp4, ref = d / f"{clip}.mp4", d / (f"ref_{bg}.png" if bg else "ref.png")
     if not mp4.exists() or mp4.stat().st_mtime <= ref.stat().st_mtime:
         return False
     r = review().get(f"{unit}:{clip}", {})

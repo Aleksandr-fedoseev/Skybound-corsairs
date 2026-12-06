@@ -140,7 +140,8 @@
     "skill": "she raises the brass astrolabe above her shoulder, its rings spin and glow, soft lavender-violet mist full of tiny twinkling silver stars pours out of it and flows forward to the right side of the picture in a wide graceful wave, her cape billows",
     "ult": "she lifts the brass astrolabe high above her head with both hands, its golden rings spin wildly and project a huge glowing star chart in the air in front of her: a golden compass rose with constellation lines and twinkling stars, a strong wind rushes forward to the right, her cape and braid whip forward, then the star chart fades into sparkles",
     "victory": "she tips her tricorn hat with one hand, holds the astrolabe to her chest and winks with a confident smile",
-    "block": "she sweeps her long grey cape across her body and turns her face away, the blow lands on the cape"
+    "block": "she sweeps her long grey cape across her body and turns her face away, the blow lands on the cape",
+    "ult_bg": "magenta"
   },
   "tess": {
     "bg": "green",
