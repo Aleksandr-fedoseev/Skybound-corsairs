@@ -69,6 +69,7 @@
       "basic": { "windup": 0.7, "release": 0.3, "hand": [0.4, 0.72] }
     },
     "yarosh": {
+      "basic": { "windup": 0.7 },
       "skill": { "fx": "blade_fury", "windup": 0.5, "hit_gap": 0.2 }
     },
     "tess": {
