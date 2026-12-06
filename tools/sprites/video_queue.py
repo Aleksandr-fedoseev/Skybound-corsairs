@@ -22,7 +22,7 @@ WEBCTL = ROOT / "target/release/webctl"
 # Старые герои, у которых часть клипов ещё позами (#решение пользователя 2026-12-06: сначала они).
 QUEUE = [
     "yarosh:idle", "yarosh:attack", "yarosh:skill", "yarosh:ult",
-    "ren:idle", "ren:attack", "ren:hit",
+    "ren:idle", "ren:attack", "ren:block",
     "lira:idle", "tess:idle", "drake:idle",
     "lira:attack", "tess:attack",
     "kaya:skill", "ren:skill", "lira:skill", "tess:skill",

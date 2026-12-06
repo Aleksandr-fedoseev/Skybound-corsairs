@@ -36,7 +36,8 @@
     "attack": "he dashes half a step toward the side of the picture he is facing and slashes with both sabers in a fast crossing X strike, the blades leave short white arcs, then he steps back",
     "skill": "he spins around three times on the spot in a fast powerful whirlwind, holding both sabers straight out horizontally at shoulder height like the blades of a fan, three bright white-blue rings of blade light circle around him with sparkles and a gust of wind, his long coat flares out, then he stops facing the same side as before",
     "ult": "he crouches low, crackling blue-white lightning runs along both sabers, he lunges forward toward the side of the picture he is facing in a blinding streak leaving two faint ghostly afterimages of himself behind, slashes both sabers in a big glowing X of blue-white light with electric sparks, then flicks the sabers and stands back in his starting pose",
-    "victory": "he sheathes one saber with a flourish and brushes his hair back with a calm smile"
+    "victory": "he sheathes one saber with a flourish and brushes his hair back with a calm smile",
+    "block": "he quickly crosses both sabers in an X in front of his chest, the blow lands on the crossed blades with a bright spark, he only slides back a tiny bit"
   },
   "mei": {
     "bg": "magenta",
