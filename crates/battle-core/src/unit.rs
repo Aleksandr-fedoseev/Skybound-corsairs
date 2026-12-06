@@ -247,6 +247,12 @@ pub enum Effect {
     Chain { multiplier: f32 },
     /// `hits` ударов по случайным врагам; по ослеплённым — всегда крит.
     Barrage { hits: u32, multiplier: f32 },
+    /// `waves` волн по всем живым врагам, каждая — `multiplier`; по горящим — ещё ×`burning`.
+    Volley {
+        waves: u32,
+        multiplier: f32,
+        burning: f32,
+    },
     /// Повесить статус на `turns` ходов цели. У горения `power` — доля атаки, у остальных — доля.
     Status {
         status: StatusKind,
@@ -290,6 +296,7 @@ impl Effect {
             | Effect::Blast { multiplier, .. }
             | Effect::Chain { multiplier }
             | Effect::Barrage { multiplier, .. }
+            | Effect::Volley { multiplier, .. }
             | Effect::Detonate { multiplier }
             | Effect::Drain { multiplier, .. } => Some(multiplier),
             Effect::Status {
@@ -318,6 +325,7 @@ impl Effect {
                 | Effect::Blast { .. }
                 | Effect::Chain { .. }
                 | Effect::Barrage { .. }
+                | Effect::Volley { .. }
                 | Effect::Detonate { .. }
                 | Effect::Drain { .. }
         )

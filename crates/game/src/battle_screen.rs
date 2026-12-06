@@ -379,7 +379,7 @@ impl BattleScreen {
         }
     }
 
-    fn delay_after(&self, event: &Event) -> f32 {
+    pub(crate) fn delay_after(&self, event: &Event) -> f32 {
         let look = &self.look;
         match event {
             Event::AbilityUsed { unit, kind, .. } => self.windup(*unit, *kind),

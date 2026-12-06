@@ -231,6 +231,21 @@ fn effect_lines(ability: &Ability) -> Vec<String> {
                     "{hits} ударов по случайным врагам: по {}% атаки, по ослеплённым — всегда крит",
                     pct(multiplier)
                 ),
+                Effect::Volley {
+                    waves,
+                    multiplier,
+                    burning,
+                } => format!(
+                    "Шквал пуль: {waves} {} по всем врагам, каждая — {}% атаки, по горящим — {}%",
+                    match (waves % 100, waves % 10) {
+                        (11..=14, _) => "волн",
+                        (_, 1) => "волна",
+                        (_, 2..=4) => "волны",
+                        _ => "волн",
+                    },
+                    pct(multiplier),
+                    pct(multiplier * burning)
+                ),
                 Effect::Status {
                     status,
                     turns,

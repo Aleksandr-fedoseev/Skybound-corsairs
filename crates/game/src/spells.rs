@@ -67,6 +67,10 @@ pub enum SpellFx {
     BubbleWard,
     /// Ива: медуза вспыхивает маяком, на отряд падают столбы света, павший встаёт.
     Beacon,
+    /// Кая: «Свинцовый ливень» — шквал трассеров волнами по вражеской палубе (lead_rain.rs).
+    LeadRain,
+    /// Тэсс: шаг в тень — исчезает в дыму, бьёт из-за спины цели, возвращается (shadow_step.rs).
+    ShadowStep,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -665,6 +669,10 @@ pub fn spawn_spells(
             | SpellFx::Solo
             | SpellFx::BubbleWard
             | SpellFx::Beacon => {}
+            // Ливень Каи запускает свой модуль lead_rain.rs.
+            SpellFx::LeadRain => {}
+            // Шаг в тень Тэсс — свой модуль shadow_step.rs.
+            SpellFx::ShadowStep => {}
             SpellFx::Chord => {
                 let hit = first + Vec2::new(0.0, first_h * 0.55);
                 commands.spawn(blades(chord(hand, hit, first_h, stature, release, windup, &mut seed), &time));
