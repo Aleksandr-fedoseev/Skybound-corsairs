@@ -250,6 +250,12 @@ pub enum Effect {
     /// Вальс: удар по каждому живому врагу по очереди (`multiplier`), самый раненый — последним,
     /// сильнее в `finale` раз. Каждый удар отдельный: пассивки на удар срабатывают на каждом.
     Waltz { multiplier: f32, finale: f32 },
+    /// `waves` волн по всем живым врагам, каждая — `multiplier`; по горящим — ещё ×`burning`.
+    Volley {
+        waves: u32,
+        multiplier: f32,
+        burning: f32,
+    },
     /// Повесить статус на `turns` ходов цели. У горения `power` — доля атаки, у остальных — доля.
     Status {
         status: StatusKind,
@@ -294,6 +300,7 @@ impl Effect {
             | Effect::Chain { multiplier }
             | Effect::Barrage { multiplier, .. }
             | Effect::Waltz { multiplier, .. }
+            | Effect::Volley { multiplier, .. }
             | Effect::Detonate { multiplier }
             | Effect::Drain { multiplier, .. } => Some(multiplier),
             Effect::Status {
@@ -323,6 +330,7 @@ impl Effect {
                 | Effect::Chain { .. }
                 | Effect::Barrage { .. }
                 | Effect::Waltz { .. }
+                | Effect::Volley { .. }
                 | Effect::Detonate { .. }
                 | Effect::Drain { .. }
         )

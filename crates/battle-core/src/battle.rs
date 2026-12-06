@@ -1071,6 +1071,34 @@ impl Battle {
         self.alive(side).map(|u| u.id).collect()
     }
 
+    /// Шквал волнами: каждая волна бьёт всех живых врагов по очереди, горящих — сильнее.
+    fn volley(
+        &mut self,
+        actor: UnitId,
+        waves: u32,
+        multiplier: f32,
+        burning: f32,
+        events: &mut Vec<Event>,
+    ) {
+        let foes_side = self.units[actor.0].side.opposite();
+        for _ in 0..waves {
+            for foe in self.alive_ids(foes_side) {
+                if !self.units[actor.0].is_alive() {
+                    return;
+                }
+                if !self.units[foe.0].is_alive() {
+                    continue;
+                }
+                let k = if self.units[foe.0].status(StatusKind::Burn).is_some() {
+                    burning
+                } else {
+                    1.0
+                };
+                self.attack(actor, foe, multiplier * k, false, false, events);
+            }
+        }
+    }
+
     /// Цель для эффектов «один враг» / «один союзник».
     fn resolve_single(&self, actor: UnitId, side: Side, chosen: Option<UnitId>) -> Option<UnitId> {
         // Провокация врага перебивает выбор игрока: удар по одному врагу идёт в провоцирующего.
@@ -1188,6 +1216,14 @@ impl Battle {
                     }
                     continue;
                 }
+                Effect::Volley {
+                    waves,
+                    multiplier,
+                    burning,
+                } => {
+                    self.volley(actor, waves, multiplier, burning, events);
+                    continue;
+                }
                 _ => {}
             }
             let targets: Vec<UnitId> = match te.target {
@@ -1222,7 +1258,10 @@ impl Battle {
                         };
                         self.attack(actor, target, multiplier * k, single, false, events);
                     }
-                    Effect::Chain { .. } | Effect::Barrage { .. } | Effect::Waltz { .. } => {}
+                    Effect::Chain { .. }
+                    | Effect::Barrage { .. }
+                    | Effect::Waltz { .. }
+                    | Effect::Volley { .. } => {}
                     Effect::Heal { percent } => self.heal(actor, target, percent, false, events),
                     Effect::Mend { percent } => self.heal(actor, target, percent, true, events),
                     Effect::Shield { percent } => {

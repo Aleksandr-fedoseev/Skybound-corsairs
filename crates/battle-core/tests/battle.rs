@@ -1089,3 +1089,58 @@ fn fury_grows_with_lost_health() {
     let (full, low) = (strike(1000), strike(250));
     assert!((low / full - 1.6).abs() < 0.02, "{full} → {low}");
 }
+
+#[test]
+fn volley_hits_every_foe_each_wave_and_burning_harder() {
+    let (mut burnt, mut plain) = (0u64, 0u64);
+    for seed in 0..200 {
+        let mut gunner = unit("gunner", Element::Powder, 1_000_000, 100, 1000);
+        gunner.basic = ability(
+            "Поджог",
+            vec![(
+                Target::SingleEnemy,
+                Effect::Status {
+                    status: StatusKind::Burn,
+                    turns: 3,
+                    power: 0.0,
+                },
+            )],
+        );
+        gunner.ultimate = Some(ability(
+            "Ливень",
+            vec![(
+                Target::AllEnemies,
+                Effect::Volley {
+                    waves: 4,
+                    multiplier: 0.25,
+                    burning: 2.0,
+                },
+            )],
+        ));
+        let foes = vec![sandbag(), sandbag(), sandbag()];
+        let mut b = Battle::new(vec![gunner], foes, SHIP, seed);
+        b.act(Action::basic(Some(UnitId(1)))).unwrap();
+        assert!(b.unit(UnitId(1)).status(StatusKind::Burn).is_some());
+        b.fill_energy(UnitId(0));
+        let events = b.use_ultimate(UnitId(0), None).unwrap();
+        let hits: Vec<(UnitId, u32)> = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Damage { target, amount, .. } => Some((*target, *amount)),
+                _ => None,
+            })
+            .collect();
+        // Волна за волной: каждая проходит по всем врагам по порядку.
+        let order: Vec<usize> = hits.iter().map(|(t, _)| t.0).collect();
+        assert_eq!(order, [1, 2, 3].repeat(4));
+        for (t, amount) in hits {
+            match t.0 {
+                1 => burnt += amount as u64,
+                2 => plain += amount as u64,
+                _ => {}
+            }
+        }
+    }
+    let ratio = burnt as f64 / plain as f64;
+    assert!((1.9..2.1).contains(&ratio), "по горящему ×{ratio}");
+}

@@ -79,8 +79,8 @@
       ]
     },
     "ultimate": {
-      "name": "Бортовой залп",
-      "effects": [{ "target": "all_enemies", "type": "blast", "multiplier": 1.3, "burning": 1.8 }]
+      "name": "Свинцовый ливень",
+      "effects": [{ "target": "all_enemies", "type": "volley", "waves": 5, "multiplier": 0.45, "burning": 1.5 }]
     }
   },
   {

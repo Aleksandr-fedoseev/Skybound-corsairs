@@ -29,6 +29,7 @@ mod gear;
 mod help;
 mod hire_reveal;
 mod ladder;
+mod lead_rain;
 mod map;
 mod map_sky;
 mod menu;
@@ -37,6 +38,7 @@ mod ruins;
 mod save;
 mod scenery;
 mod settings;
+mod shadow_step;
 mod ship;
 mod skill_text;
 mod softbody;
@@ -178,6 +180,8 @@ fn main() {
             battle_screen::play_events,
             fx::spawn_effects,
             spells::spawn_spells,
+            lead_rain::spawn_lead_rain,
+            shadow_step::spawn_shadow_step,
             (
                 view::refresh_status,
                 view::refresh_ult_buttons,
@@ -208,6 +212,8 @@ fn main() {
                 spells::animate_whirls,
                 spells::animate_wind_walls,
                 spells::animate_flyers,
+                lead_rain::animate_lead_rain,
+                shadow_step::animate_shadow_step.after(battlefield::animate_models),
                 fx::animate_band,
                 fx::animate_screen,
             ),
