@@ -787,6 +787,7 @@ pub(crate) fn role_label(role: Role) -> &'static str {
         Role::WindShaman => "Шаманка ветров",
         Role::Saboteur => "Саботажник",
         Role::Bard => "Бард",
+        Role::Berserker => "Берсерк",
     }
 }
 

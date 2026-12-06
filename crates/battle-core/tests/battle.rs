@@ -1061,3 +1061,31 @@ fn aether_ward_passive_blocks_ranged_while_shielded() {
     assert!(events.contains(&Event::Warded { unit: UnitId(0) }));
     assert_eq!(b.unit(UnitId(0)).shield, 100);
 }
+
+#[test]
+fn fury_grows_with_lost_health() {
+    // Формула: 1 + ярость × доля потерянного здоровья.
+    assert!((fury_bonus(0.8, 1.0) - 1.0).abs() < 1e-6);
+    assert!((fury_bonus(0.8, 0.5) - 1.4).abs() < 1e-6);
+    assert!((fury_bonus(0.8, 0.25) - 1.6).abs() < 1e-6);
+    // Удар в бою: тот же seed, у раненого на четверть здоровья — ×1.6.
+    let strike = |hp: u32| {
+        let berserker = with_passive(
+            unit("berserker", Element::Steel, 1000, 200, 1000),
+            Passive::Fury { rage: 0.8 },
+        );
+        let mut b = Battle::new(vec![berserker], vec![sandbag()], SHIP, 7);
+        b.set_damage_scale(1.0);
+        b.set_hp(UnitId(0), hp);
+        b.act(Action::basic(None))
+            .unwrap()
+            .iter()
+            .find_map(|e| match e {
+                Event::Damage { target: UnitId(1), amount, .. } => Some(*amount as f32),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let (full, low) = (strike(1000), strike(250));
+    assert!((low / full - 1.6).abs() < 0.02, "{full} → {low}");
+}

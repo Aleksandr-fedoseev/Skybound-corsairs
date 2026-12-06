@@ -59,6 +59,8 @@ pub enum Role {
     Saboteur,
     /// Бард: энергия ульт отряду.
     Bard,
+    /// Берсерк: урон по площади, сильнее раненым.
+    Berserker,
 }
 
 impl Role {
@@ -194,6 +196,8 @@ pub enum Passive {
     /// Дальние удары и заклинания по бойцу слабее на `cut`, а пока на нём щит — не проходят
     /// вовсе (решение #188).
     AetherWard { cut: f32 },
+    /// «Ярость»: урон больше на `rage` × доля потерянного здоровья (полздоровья — +`rage`/2).
+    Fury { rage: f32 },
 }
 
 impl Passive {
@@ -220,6 +224,7 @@ impl Passive {
             Passive::Breaker { bonus } => *bonus *= k,
             Passive::LastStand { guard, .. } => *guard = (*guard * k).min(0.6),
             Passive::AetherWard { cut } => *cut = (*cut * k).min(0.7),
+            Passive::Fury { rage } => *rage *= k,
         }
     }
 }

@@ -20,6 +20,12 @@ use crate::{
     WEDGE_ENERGY, WIND_BONUS, WIND_SHIFT_TURNS,
 };
 
+/// Множитель урона «Ярости»: 1 + `rage` × доля потерянного здоровья.
+/// Пример: `rage` 0.8, здоровья 25% — удар ×1.6.
+pub fn fury_bonus(rage: f32, hp_ratio: f32) -> f32 {
+    1.0 + rage * (1.0 - hp_ratio).clamp(0.0, 1.0)
+}
+
 /// Корабль игрока в бою. Сила залпа зависит от уровня пушечной палубы.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ship {
@@ -1370,6 +1376,10 @@ impl Battle {
             && t.hp_ratio() < below
         {
             k *= 1.0 + bonus;
+        }
+        // «Ярость»: чем меньше здоровья, тем сильнее удар.
+        if let Some(Passive::Fury { rage }) = a.passive() {
+            k *= fury_bonus(rage, a.hp_ratio());
         }
         if let Some(blind) = a.status(StatusKind::Blind) {
             k *= (1.0 - blind.power).max(0.0);

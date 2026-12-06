@@ -1280,7 +1280,7 @@
     "id": "6-2",
     "name": "Флот Вейла",
     "recommended_level": 51,
-    "goals": [{"goal": "win"}, {"goal": "hero", "id": "iva"}, {"goal": "turns", "n": 90}],
+    "goals": [{"goal": "win"}, {"goal": "hero", "id": "yarosh"}, {"goal": "turns", "n": 90}],
     "enemies": [
       {
         "enemy": "vale_marine",
@@ -1350,7 +1350,7 @@
     "name": "Трюм с ключом",
     "recommended_level": 54,
     "wind": "steel",
-    "goals": [{"goal": "win"}, {"goal": "element", "element": "mist", "n": 2}, {"goal": "no_losses"}],
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "steel", "n": 2}, {"goal": "no_losses"}],
     "enemies": [
       {
         "enemy": "war_automaton",
