@@ -1,5 +1,5 @@
 {
-  "_tail": "The camera is completely static: no zoom, no pan, no cut. Keep the flat solid {bg} background exactly unchanged, no shadows, no new objects, no blood, same painted anime art style and colors. The character stays in place, feet planted.",
+  "_tail": "The camera is completely static: no zoom, no pan, no cut. Keep the flat solid {bg} background exactly unchanged, no shadows, no new objects, no blood, same painted anime art style and colors. The character stays in place, feet planted. Keep the character design exactly as in the picture: the same hairstyle and hair length (do not add a ponytail or longer hair), the same clothes and weapons.",
   "_clips": {
     "idle": "Animate this exact character as a seamless idle loop for a 2D game sprite. {who} stands calmly in place in the same pose: breathes slowly, {idle} blinks once. The last frame returns to the first pose so the clip loops.",
     "attack": "Animate this exact character for a 2D game attack sprite. Starting from this pose, {attack}, then returns to the starting pose and stays still. The action happens in the first second.",
@@ -32,9 +32,9 @@
   "ren": {
     "bg": "green",
     "who": "the silver-haired swordsman",
-    "idle": "his long coat tails and his hair sway gently in a light breeze, the two lowered sabers catch a faint glint,",
+    "idle": "his long coat tails sway gently and his short silver hair stirs slightly in a light breeze, the two lowered sabers catch a faint glint,",
     "attack": "he dashes half a step toward the side of the picture he is facing and slashes with both sabers in a fast crossing X strike, the blades leave short white arcs, then he steps back",
-    "skill": "he spins around twice on the spot in a smooth graceful whirlwind with both sabers extended at his sides, two bright white-blue crescent rings of blade light circle around him with sparkles and a gust of wind, his long coat flares out, then he stops facing the same side as before",
+    "skill": "he spins around three times on the spot in a fast powerful whirlwind, holding both sabers straight out horizontally at shoulder height like the blades of a fan, three bright white-blue rings of blade light circle around him with sparkles and a gust of wind, his long coat flares out, then he stops facing the same side as before",
     "ult": "he crouches low, crackling blue-white lightning runs along both sabers, he lunges forward toward the side of the picture he is facing in a blinding streak leaving two faint ghostly afterimages of himself behind, slashes both sabers in a big glowing X of blue-white light with electric sparks, then flicks the sabers and stands back in his starting pose",
     "victory": "he sheathes one saber with a flourish and brushes his hair back with a calm smile"
   },
@@ -156,7 +156,7 @@
     "bg": "green",
     "who": "the broad-shouldered copper-haired berserker in a rust-red vest with a huge greatsword made from an airship propeller blade",
     "idle": "he stands with his feet wide apart, the colossal propeller-blade greatsword resting on his right shoulder, his broad chest rises and falls heavily, he rolls his left shoulder under the steel pauldron, the loose ends of his forearm bandages and the rust-red sash sway, he grins,",
-    "attack": "he swings the colossal propeller-blade greatsword off his shoulder with both hands and brings it down forward toward the right side of the picture in one heavy diagonal overhead chop, a wide steel-grey arc trails the blade and a spray of sparks bursts where it lands at the right, he stays planted in place, then heaves the blade back onto his shoulder",
+    "attack": "he swings the huge greatsword up from his shoulder high over his head with both hands in a big wind-up, holds it for an instant at the top, then brings the whole long blade crashing down forward toward the right side of the picture in a mighty two-handed overhead chop, the blade slams into the floor with a burst of sparks, splinters and dust, then he heaves the sword back onto his shoulder",
     "skill": "with a furious battle roar he grabs the greatsword with both hands, holds the huge blade straight out at chest height and spins aggressively and very fast on the spot again and again, at least six full turns, the whole long striped blade clearly visible as it sweeps around him in wide circles, a violent tornado of wind, dust, orange sparks and torn cloth whirls around him, his hair and sash whip in the wind, then he stops abruptly and slams the blade back onto his shoulder",
     "ult": "he roars, a fierce red-orange glow flares in his eyes and runs over his arms, he raises the colossal greatsword high above his head with both hands, leaps a little and smashes it down forward toward the right side of the picture, a huge glowing steel-and-red crescent shockwave tears forward along the floor and out of the picture to the right, debris and sparks fly up, then he straightens and lifts the blade back onto his shoulder",
     "victory": "he plants the huge greatsword point-down into the floor beside him, leans one arm on its brass hub and laughs loudly, thumping his chest with his fist",
