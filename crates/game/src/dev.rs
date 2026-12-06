@@ -97,6 +97,18 @@ fn play_clip(
     use crate::battlefield::Clip;
     // Настоящее умение: в свой ход герой сразу бьёт умением.
     if play.clip == "skillcast" {
+        // Умение всегда готово: если ход достался герою внутри автобоя (очередь не пустела),
+        // он тоже бьёт умением.
+        let own: Vec<_> = screen
+            .battle
+            .units()
+            .iter()
+            .filter(|u| u.def.id == play.hero)
+            .map(|u| u.id)
+            .collect();
+        for id in own {
+            screen.battle.ready_skill(id);
+        }
         if screen.queue.is_empty()
             && let Some(id) = screen.battle.current()
             && screen.battle.unit(id).def.id == play.hero

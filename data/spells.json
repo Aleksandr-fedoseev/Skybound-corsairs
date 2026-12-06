@@ -28,7 +28,20 @@
     "fury_flip_hz": 9.0,
     "fury_spin_hz": 3.5,
     "fury_loop_hz": 2.5,
-    "fury_disk": 1.8
+    "fury_disk": 2.0,
+    "fury_ignite": 0.3,
+    "fury_glow": 2.0,
+    "fury_eyes": [[0.393, 0.792], [0.443, 0.794]],
+    "fury_embers": 45.0,
+    "fury_loop": [0.0, 1.0],
+    "slam_dash": 0.22,
+    "slam_reach": 0.55,
+    "slam_lift": 0.4,
+    "slam_drop": 0.1,
+    "slam_hold": 0.4,
+    "slam_back": 0.3,
+    "slam_dust": 18,
+    "slam_shake": [0.4, 14.0]
   },
   "units": {
     "lira": {
@@ -70,7 +83,8 @@
     },
     "yarosh": {
       "basic": { "windup": 0.7 },
-      "skill": { "fx": "blade_fury", "windup": 0.5, "hit_gap": 0.2 }
+      "skill": { "fx": "sky_split", "windup": 0.8, "hit_gap": 0.06, "stay": true },
+      "ultimate": { "fx": "blade_fury", "windup": 0.85, "hit_gap": 0.11 }
     },
     "tess": {
       "skill": { "fx": "shadow_step", "windup": 0.6 }

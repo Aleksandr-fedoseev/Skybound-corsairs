@@ -347,6 +347,21 @@ fn effect_lines(ability: &Ability) -> Vec<String> {
                     pct(multiplier),
                     pct(share)
                 ),
+                Effect::Whirl {
+                    spins,
+                    multiplier,
+                    share,
+                } => format!(
+                    "{spins} {} по всем врагам: каждый — {}% атаки, {}% нанесённого лечит бьющего",
+                    match (spins % 100, spins % 10) {
+                        (11..=14, _) => "оборотов",
+                        (_, 1) => "оборот",
+                        (_, 2..=4) => "оборота",
+                        _ => "оборотов",
+                    },
+                    pct(multiplier),
+                    pct(share)
+                ),
                 Effect::Detonate { multiplier } => format!(
                     "Взрывает яд на {}: весь его оставшийся урон сразу, ×{}%",
                     match t {
