@@ -5,11 +5,11 @@
   "tracer_width": 0.22,
   "tracer_trail": 0.09,
   "tracer_fade": 0.12,
-  "second_pistol": [-0.06, -0.05],
+  "second_pistol": [-0.01, -0.11],
   "fan_alpha": 0.3,
   "fan_flash": 0.4,
   "shake_px": 5.0,
   "shake_time": 0.16,
-  "hold_after": 0.3,
-  "linger": 0.45
+  "linger": 0.45,
+  "fire_loop": [0.69, 1.0]
 }

@@ -61,7 +61,7 @@
       "ultimate": { "windup": 0.6, "stay": true }
     },
     "kaya": {
-      "ultimate": { "fx": "lead_rain", "windup": 0.5, "hit_gap": 0.07, "hand": [0.25, 0.77], "stay": true },
+      "ultimate": { "fx": "lead_rain", "windup": 0.74, "hit_gap": 0.06, "hand": [0.2, 0.67], "stay": true },
       "skill": { "windup": 0.45, "release": 0.25, "hand": [0.4, 0.62], "stay": true },
       "basic": { "windup": 0.33, "release": 0.13, "hand": [0.36, 0.78] }
     },

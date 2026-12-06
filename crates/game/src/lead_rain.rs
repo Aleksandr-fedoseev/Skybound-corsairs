@@ -7,7 +7,6 @@
 
 use std::f32::consts::{FRAC_PI_2, PI};
 use std::sync::LazyLock;
-use std::time::Duration;
 
 use battle_core::{Event, UnitId};
 use bevy::asset::RenderAssetUsages;
@@ -28,10 +27,6 @@ const GOLD: Color = Color::srgb(1.0, 0.88, 0.5);
 const BRASS: Color = Color::srgb(0.9, 0.7, 0.3);
 const WOOD: Color = Color::srgb(0.55, 0.38, 0.22);
 const SMOKE: Color = Color::srgba(0.85, 0.82, 0.78, 0.7);
-/// Поза держится, пока t клипа ульты не дальше этой доли (после приседа и рывка, без свечения).
-const POSE_HOLD: f32 = 0.68;
-/// Доля клипа «отдачи»: на каждую волну поза чуть дёргается.
-const POSE_KICK: f32 = 0.5;
 
 #[derive(Deserialize)]
 struct Tune {
@@ -52,8 +47,9 @@ struct Tune {
     /// Тряска на волну: пиксели и секунды.
     shake_px: f32,
     shake_time: f32,
-    /// Сколько поза и сектор держатся после последнего попадания (с).
-    hold_after: f32,
+    /// Кадры стрельбы в клипе ульты (с от начала клипа): пока летят пули, клип крутится между
+    /// ними, потом Кая опускает пистолеты. Сколько сектор держится после последнего попадания.
+    fire_loop: [f32; 2],
     linger: f32,
 }
 
@@ -70,7 +66,8 @@ pub struct LeadRain {
     actor: UnitId,
     /// Рост Каи (px): по нему размер трассеров.
     stature: f32,
-    hold_until: f32,
+    /// До каких пор клип ульты крутит кадры стрельбы (вылет последней пули).
+    fire_until: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -295,7 +292,7 @@ pub fn spawn_lead_rain(
                 steps,
                 actor: *unit,
                 stature: s,
-                hold_until: last + tune.hold_after,
+                fire_until: last - tune.flight + 0.05,
             },
         ));
         // Сектор от стволов на всю вражескую палубу с запасом.
@@ -392,7 +389,6 @@ pub fn animate_lead_rain(
         let age = rain.age;
         let due: Vec<Bit> = rain.steps.iter().filter(|(t, _)| *t <= age).map(|(_, b)| *b).collect();
         rain.steps.retain(|(t, _)| *t > age);
-        let mut kick = false;
         for bit in due {
             match bit {
                 Bit::Tracer { from, to, warm } => {
@@ -449,24 +445,19 @@ pub fn animate_lead_rain(
                 }
                 Bit::Wave => {
                     screen_fx.shake(tune.shake_time, tune.shake_px);
-                    kick = true;
                 }
             }
         }
-        // Поза с пистолетами держится до конца ливня; на волну — короткая отдача.
-        if age < rain.hold_until
+        // Пока летят пули, клип ульты крутит кадры стрельбы из двух пистолетов.
+        let [from, to] = tune.fire_loop;
+        if age < rain.fire_until
             && let Some((_, mut anim)) = anims.iter_mut().find(|(m, _)| m.id == rain.actor)
             && matches!(anim.clip, Clip::Attack { big: true, .. })
+            && anim.elapsed >= to
         {
-            let d = anim.timer.duration().as_secs_f32();
-            let t = anim.timer.fraction();
-            if kick && t >= POSE_KICK {
-                anim.timer.set_elapsed(Duration::from_secs_f32(d * POSE_KICK));
-            } else if t > POSE_HOLD {
-                anim.timer.set_elapsed(Duration::from_secs_f32(d * POSE_HOLD));
-            }
+            anim.elapsed -= to - from;
         }
-        if rain.steps.is_empty() && age >= rain.hold_until {
+        if rain.steps.is_empty() && age >= rain.fire_until {
             commands.entity(entity).despawn();
         }
     }
