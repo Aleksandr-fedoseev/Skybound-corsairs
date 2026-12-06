@@ -1099,6 +1099,43 @@ impl Battle {
         }
     }
 
+    /// Вихрь: обороты по всем живым врагам; после каждого — лечение долей нанесённого.
+    fn whirl(
+        &mut self,
+        actor: UnitId,
+        spins: u32,
+        multiplier: f32,
+        share: f32,
+        events: &mut Vec<Event>,
+    ) {
+        let foes_side = self.units[actor.0].side.opposite();
+        for _ in 0..spins {
+            let mut dealt = 0;
+            for foe in self.alive_ids(foes_side) {
+                if !self.units[actor.0].is_alive() {
+                    return;
+                }
+                if self.units[foe.0].is_alive() {
+                    dealt += self.attack(actor, foe, multiplier, false, false, events);
+                }
+            }
+            let unit = &mut self.units[actor.0];
+            if !unit.is_alive() {
+                return;
+            }
+            let amount =
+                ((dealt as f32 * share).round() as u32).min(unit.def.stats.max_hp - unit.hp);
+            if amount > 0 {
+                unit.hp += amount;
+                events.push(Event::Healed {
+                    source: actor,
+                    target: actor,
+                    amount,
+                });
+            }
+        }
+    }
+
     /// Цель для эффектов «один враг» / «один союзник».
     fn resolve_single(&self, actor: UnitId, side: Side, chosen: Option<UnitId>) -> Option<UnitId> {
         // Провокация врага перебивает выбор игрока: удар по одному врагу идёт в провоцирующего.
@@ -1224,6 +1261,14 @@ impl Battle {
                     self.volley(actor, waves, multiplier, burning, events);
                     continue;
                 }
+                Effect::Whirl {
+                    spins,
+                    multiplier,
+                    share,
+                } => {
+                    self.whirl(actor, spins, multiplier, share, events);
+                    continue;
+                }
                 _ => {}
             }
             let targets: Vec<UnitId> = match te.target {
@@ -1261,7 +1306,8 @@ impl Battle {
                     Effect::Chain { .. }
                     | Effect::Barrage { .. }
                     | Effect::Waltz { .. }
-                    | Effect::Volley { .. } => {}
+                    | Effect::Volley { .. }
+                    | Effect::Whirl { .. } => {}
                     Effect::Heal { percent } => self.heal(actor, target, percent, false, events),
                     Effect::Mend { percent } => self.heal(actor, target, percent, true, events),
                     Effect::Shield { percent } => {

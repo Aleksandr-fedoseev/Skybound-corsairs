@@ -40,8 +40,10 @@ const GOLD: Color = Color::srgb(1.0, 0.86, 0.45);
 const JELLY_GLOW: Color = Color::srgba(0.72, 0.5, 1.0, 0.55);
 const JELLY_CORE: Color = Color::srgb(0.96, 0.9, 1.0);
 const JELLY: Color = Color::srgb(0.75, 0.65, 1.0);
-/// Сталь мельницы Яроша.
+/// Сталь мельницы Яроша; огонь его ярости и пыль палубы под ударом.
 const STEEL: Color = Color::srgb(0.85, 0.89, 0.95);
+const RAGE: Color = Color::srgb(1.0, 0.55, 0.18);
+const DUST: Color = Color::srgba(0.86, 0.76, 0.6, 0.85);
 /// Свет маяка Ивы.
 const BEACON: Color = Color::srgb(0.85, 0.95, 1.0);
 
@@ -59,6 +61,9 @@ pub enum SpellFx {
     /// Ярош: мельница — бросается в середину врагов и неистово крутится с мечом, режет каждого
     /// по очереди и возвращается (сам боец, диск и пыль — `blade_fury.rs`, разрезы — здесь).
     BladeFury,
+    /// Ярош: «Раскол неба» — рывок к цели, меч над головой, удар плашмя в палубу: ударная волна,
+    /// пыль, трещины к задетым (боец — `blade_fury.rs`, разрез и трещины — здесь).
+    SkySplit,
     WindWall,
     /// Эфирный купол Дрейка: та же стена, другой рисунок.
     AetherWall,
@@ -148,6 +153,25 @@ pub struct Tuning {
     pub fury_spin_hz: f32,
     pub fury_loop_hz: f32,
     pub fury_disk: f32,
+    /// Ярость перед броском: глаза вспыхивают дома (с); ореол в ростах; где глаза в кадре
+    /// (доли ширины и высоты снизу); углей в секунду; отрезок клипа ульты, который крутится,
+    /// пока вертится мельница (доли; ролик со своим вращением — и `fury_flip_hz` 0).
+    pub fury_ignite: f32,
+    pub fury_glow: f32,
+    pub fury_eyes: [[f32; 2]; 2],
+    pub fury_embers: f32,
+    pub fury_loop: [f32; 2],
+    /// «Раскол неба» Яроша: рывок к цели (с) и где встаёт перед ней (в её ростах); на сколько
+    /// ростов взлетает с мечом над головой, падение до удара (с); сколько стоит после удара и
+    /// возвращается (с); клубов пыли в кольце; тряска (с, px).
+    pub slam_dash: f32,
+    pub slam_reach: f32,
+    pub slam_lift: f32,
+    pub slam_drop: f32,
+    pub slam_hold: f32,
+    pub slam_back: f32,
+    pub slam_dust: usize,
+    pub slam_shake: [f32; 2],
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -975,9 +999,9 @@ pub fn spawn_spells(
                 commands.spawn(blades(steps, &time));
             }
             SpellFx::BladeFury => {
-                // Бросок в середину врагов, вращение; удары по целям — к их событиям, с разрезом
-                // стали по каждой.
-                let strikes = hit_times(&screen, *unit, windup);
+                // Бросок в середину врагов, вращение на все обороты; каждое попадание (по всем
+                // врагам в каждом обороте) — к своему событию, с разрезом стали.
+                let strikes = crate::lead_rain::hit_times(&screen, *unit, windup);
                 let Some(&(_, last_t)) = strikes.last() else {
                     continue;
                 };
@@ -985,12 +1009,19 @@ pub fn spawn_spells(
                     .iter()
                     .filter_map(|&(t, at_time)| place(t).map(|(at, h, _)| (at, h, at_time)))
                     .collect();
-                let middle = spots.iter().map(|(at, _, _)| *at).sum::<Vec2>() / spots.len().max(1) as f32;
+                let mut foes: Vec<Vec2> = Vec::new();
+                for &(at, _, _) in &spots {
+                    if !foes.contains(&at) {
+                        foes.push(at);
+                    }
+                }
+                let middle = foes.iter().sum::<Vec2>() / foes.len().max(1) as f32;
                 let mut steps = Vec::new();
                 for (i, &(at, h, at_time)) in spots.iter().enumerate() {
                     let hit = at + Vec2::new(0.0, h * 0.5);
-                    let w = h * 1.5;
+                    let w = h * 1.6;
                     let angle = if i % 2 == 0 { 0.35 } else { -0.35 };
+                    let color = if i % 2 == 0 { STEEL } else { RAGE };
                     steps.extend([
                         (
                             at_time - 0.04,
@@ -1002,14 +1033,85 @@ pub fn spawn_spells(
                                 flip: i % 2 == 1,
                             },
                         ),
-                        (at_time, Piece::Glow { at: hit, size: h * 0.9, color: STEEL }),
+                        (at_time, Piece::Glow { at: hit, size: h * 0.9, color }),
                     ]);
                 }
                 commands.spawn(blades(steps, &time));
                 if let Some(model) = model_of(*unit) {
+                    // Чуть ближе к зрителю, чем середина строя: голова не под чужими полосками.
                     commands.entity(model).insert(crate::blade_fury::Fury::new(
-                        middle - home,
+                        middle - home - Vec2::Y * stature * 0.12,
                         last_t,
+                        stature,
+                        tune,
+                    ));
+                }
+            }
+            SpellFx::SkySplit => {
+                // Первое попадание — клинок по цели, остальные — ударная волна по всем. Боец
+                // встаёт перед целью; удар — плашмя в палубу у её ног: трещины бегут к задетым.
+                let strikes = crate::lead_rain::hit_times(&screen, *unit, windup);
+                let Some(&(target, blow)) = strikes.first() else {
+                    continue;
+                };
+                let Some((at, h, _)) = place(target) else {
+                    continue;
+                };
+                let spot = at - Vec2::new(facing * h * tune.slam_reach, 0.0);
+                let impact = at - Vec2::new(facing * h * 0.12, h * 0.04);
+                let rise = tune.slam_dash;
+                let sword = spot + Vec2::new(0.0, stature * (1.15 + tune.slam_lift));
+                let w = h * 2.1;
+                let mut steps = vec![
+                    // Меч над головой: блик набирает силу к удару.
+                    (rise, Piece::Glow { at: sword, size: stature * 0.4, color: Color::WHITE }),
+                    (blow - tune.slam_drop - 0.08, Piece::Glow { at: sword, size: stature * 0.7, color: RAGE }),
+                    // Клинок сверху вниз — разрез по цели.
+                    (
+                        blow - tune.slam_drop * 0.6,
+                        Piece::Slash {
+                            at: at + Vec2::new(0.0, h * 0.5),
+                            angle: -1.35 * facing,
+                            size: Vec2::new(w, w * 200.0 / 512.0),
+                            thrust: false,
+                            flip: facing < 0.0,
+                        },
+                    ),
+                    // Удар: вспышка, ударная волна и кольцо пыли по палубе.
+                    (blow, Piece::Glow { at: impact + Vec2::Y * h * 0.15, size: h * 2.4, color: RAGE }),
+                    (blow, Piece::Glow { at: impact + Vec2::Y * h * 0.1, size: h * 1.1, color: Color::WHITE }),
+                    (blow, pulse("fx/fire_ring.png", impact, Vec2::new(h * 0.7, h * 0.2), 0.45, 4.5, RAGE)),
+                    (blow, pulse("fx/fire_ring.png", impact, Vec2::new(h * 0.9, h * 0.26), 0.75, 3.2, DUST)),
+                ];
+                // Трещины-вспышки во все стороны по доскам.
+                for k in 0..6 {
+                    let a = k as f32 / 6.0 * TAU + next(&mut seed) * 0.6;
+                    let r = h * (0.8 + 0.6 * next(&mut seed));
+                    let to = impact + Vec2::new(a.cos() * r, a.sin() * r * 0.28);
+                    steps.push((blow, Piece::Zap { from: impact, to, width: 0.5, glow: RAGE.with_alpha(0.6), core: GOLD }));
+                }
+                // Волна доходит до каждого задетого к его удару: трещина к ногам и вспышка.
+                let mut bursts = Vec::new();
+                for &(t, at_time) in strikes.iter().skip(1) {
+                    let Some((foe, fh, _)) = place(t) else {
+                        continue;
+                    };
+                    if foe != at {
+                        steps.push((
+                            (at_time - 0.05).max(blow),
+                            Piece::Zap { from: impact, to: foe, width: 0.6, glow: RAGE.with_alpha(0.6), core: GOLD },
+                        ));
+                    }
+                    steps.push((at_time, Piece::Glow { at: foe + Vec2::Y * fh * 0.2, size: fh * 1.1, color: RAGE }));
+                    bursts.push((at_time, foe, fh));
+                }
+                commands.spawn(blades(steps, &time));
+                if let Some(model) = model_of(*unit) {
+                    commands.entity(model).insert(crate::blade_fury::Slam::new(
+                        spot - home,
+                        (impact, h),
+                        blow,
+                        bursts,
                         stature,
                         tune,
                     ));

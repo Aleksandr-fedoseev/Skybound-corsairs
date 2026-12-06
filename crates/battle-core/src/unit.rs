@@ -289,6 +289,13 @@ pub enum Effect {
     Strip,
     /// Удар, часть нанесённого урона (`share`) лечит бьющего.
     Drain { multiplier: f32, share: f32 },
+    /// Вихрь: `spins` оборотов, каждый бьёт всех живых врагов (`multiplier`); после оборота
+    /// бьющий лечится на `share` нанесённого за этот оборот.
+    Whirl {
+        spins: u32,
+        multiplier: f32,
+        share: f32,
+    },
 }
 
 impl Effect {
@@ -302,7 +309,8 @@ impl Effect {
             | Effect::Waltz { multiplier, .. }
             | Effect::Volley { multiplier, .. }
             | Effect::Detonate { multiplier }
-            | Effect::Drain { multiplier, .. } => Some(multiplier),
+            | Effect::Drain { multiplier, .. }
+            | Effect::Whirl { multiplier, .. } => Some(multiplier),
             Effect::Status {
                 status: StatusKind::Burn | StatusKind::Poison,
                 power,
@@ -333,6 +341,7 @@ impl Effect {
                 | Effect::Volley { .. }
                 | Effect::Detonate { .. }
                 | Effect::Drain { .. }
+                | Effect::Whirl { .. }
         )
     }
 }

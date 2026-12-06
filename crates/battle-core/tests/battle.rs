@@ -1144,3 +1144,54 @@ fn volley_hits_every_foe_each_wave_and_burning_harder() {
     let ratio = burnt as f64 / plain as f64;
     assert!((1.9..2.1).contains(&ratio), "по горящему ×{ratio}");
 }
+
+/// Вихрь (ульта Яроша): каждый оборот проходит по всем врагам, после оборота бьющий лечится
+/// долей нанесённого за этот оборот.
+#[test]
+fn whirl_hits_every_foe_each_spin_and_heals_share_per_spin() {
+    let mut berserk = unit("berserk", Element::Steel, 100_000, 100, 1000);
+    berserk.ultimate = Some(ability(
+        "Мельница",
+        vec![(
+            Target::AllEnemies,
+            Effect::Whirl {
+                spins: 4,
+                multiplier: 0.4,
+                share: 0.5,
+            },
+        )],
+    ));
+    let foes = vec![sandbag(), sandbag(), sandbag()];
+    let mut b = Battle::new(vec![berserk], foes, SHIP, 3);
+    b.set_hp(UnitId(0), 1000);
+    b.fill_energy(UnitId(0));
+    let events = b.use_ultimate(UnitId(0), None).unwrap();
+    let mut order = Vec::new();
+    let mut spin_dealt = 0u32;
+    let mut heals = Vec::new();
+    for e in &events {
+        match *e {
+            Event::Damage { target, amount, .. } => {
+                order.push(target.0);
+                spin_dealt += amount;
+            }
+            Event::Healed {
+                target: UnitId(0),
+                amount,
+                ..
+            } => {
+                heals.push((amount, spin_dealt));
+                spin_dealt = 0;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(order, [1, 2, 3].repeat(4));
+    assert_eq!(heals.len(), 4, "по лечению на оборот");
+    for (healed, dealt) in &heals {
+        assert!(*dealt > 0);
+        assert_eq!(*healed, (*dealt as f32 * 0.5).round() as u32);
+    }
+    let total: u32 = heals.iter().map(|h| h.0).sum();
+    assert_eq!(b.unit(UnitId(0)).hp, 1000 + total);
+}

@@ -126,7 +126,7 @@ fn next(seed: &mut u32) -> f32 {
 }
 
 /// Когда покажется каждое попадание бойца: те же паузы, что у очереди событий экрана.
-fn hit_times(screen: &BattleScreen, actor: UnitId, windup: f32) -> Vec<(UnitId, f32)> {
+pub(crate) fn hit_times(screen: &BattleScreen, actor: UnitId, windup: f32) -> Vec<(UnitId, f32)> {
     let mut t = windup;
     let mut out = Vec::new();
     for event in &screen.queue {
