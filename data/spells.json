@@ -75,7 +75,7 @@
       "skill": { "fx": "shadow_step", "windup": 0.6 }
     },
     "ren": {
-      "basic": { "fx": "thrust", "windup": 0.22 },
+      "basic": { "fx": "thrust", "windup": 0.38 },
       "skill": { "fx": "whirl_slash", "windup": 0.5, "hit_gap": 0.14 },
       "ultimate": { "fx": "storm_waltz", "windup": 0.55, "hit_gap": 0.34 }
     }
