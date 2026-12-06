@@ -35,6 +35,7 @@ PACK = {
     "taras": NEW_STYLE + ["--height", "1.8", "--frame-h", "440"],
     "tess": NEW_STYLE + ["--height", "1.5", "--frame-h", "490"],
     "lira": NEW_STYLE + ["--height", "1.55", "--frame-h", "490"],
+    "yarosh": NEW_STYLE + ["--height", "1.75", "--frame-h", "490"],
     "drake": ["--pages", "--center", "--cols", "8", "--height", "1.68", "--frame-h", "490"],
     "sora": ["--pages", "--cols", "8", "--height", "1.55", "--frame-h", "600"],
     "mei": ["--pages", "--cols", "8", "--height", "1.5", "--frame-h", "384"],
