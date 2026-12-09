@@ -30,6 +30,13 @@ QUEUE = [
     "kaya:victory", "ren:victory", "mei:victory", "sora:victory", "drake:victory", "lira:victory", "tess:victory",
     "kaya:block", "sora:block", "drake:block", "lira:block", "tess:block",
     "kaya:death", "ren:death", "mei:death", "sora:death", "borg:death", "drake:death", "lira:death", "tess:death",
+    # Затем новые герои: удары, умения, ульты, потом победы, блоки и поражения.
+    "iva:attack",
+    "yuna:skill", "iva:skill", "zara:attack", "taras:attack",
+    "yuna:ult", "iva:ult", "zara:skill", "taras:skill", "zara:ult", "taras:ult",
+    "yarosh:victory", "yuna:victory", "iva:victory", "zara:victory", "taras:victory",
+    "yarosh:block", "yuna:block", "iva:block", "zara:block", "taras:block",
+    "yarosh:death", "yuna:death", "iva:death", "zara:death", "taras:death",
 ]
 
 
