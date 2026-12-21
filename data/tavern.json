@@ -1,15 +1,78 @@
 {
-  "single_price": 150,
-  "ten_price": 1350,
-  "copy_chance": 0.15,
-  "new_hero_chance": 0.25,
-  "new_hero_pity": 40,
-  "exchange": { "journals": 1500, "silver": 3000, "per_day": 3 },
-  "loot": [
-    { "weight": 30, "journals": 150 },
-    { "weight": 25, "silver": 400 },
-    { "weight": 10, "charts": 1 },
-    { "weight": 10, "details": 30 },
-    { "weight": 10, "supplies": 20 }
+  "tiers": [
+    {
+      "id": "sailor",
+      "name": "Матросский",
+      "title": "Матросский призыв",
+      "subtitle": "Обычный призыв",
+      "art": "ui/tavern_card_sailor.jpg",
+      "emblem": "ui/emblem_sailor.png",
+      "currency": "silver",
+      "uses_letters": false,
+      "free_daily": true,
+      "single_price": 800,
+      "ten_price": 7200,
+      "copy_chance": 0.08,
+      "ten_guarantees_copy": false,
+      "new_hero_chance": 0.0,
+      "new_hero_pity": 0,
+      "loot": [
+        { "weight": 30, "journals": 80 },
+        { "weight": 25, "planks": 30 },
+        { "weight": 20, "details": 15 },
+        { "weight": 15, "supplies": 12 },
+        { "weight": 10, "charts": 1 }
+      ]
+    },
+    {
+      "id": "corsair",
+      "name": "Корсарский",
+      "title": "Корсарский призыв",
+      "subtitle": "Листы и дублоны",
+      "art": "ui/tavern_card_corsair.jpg",
+      "emblem": "ui/emblem_corsair.png",
+      "hero": "zara",
+      "currency": "doubloons",
+      "uses_letters": true,
+      "free_daily": false,
+      "single_price": 150,
+      "ten_price": 1350,
+      "copy_chance": 0.15,
+      "ten_guarantees_copy": true,
+      "new_hero_chance": 0.25,
+      "new_hero_pity": 40,
+      "loot": [
+        { "weight": 30, "journals": 150 },
+        { "weight": 25, "silver": 400 },
+        { "weight": 10, "charts": 1 },
+        { "weight": 10, "details": 30 },
+        { "weight": 10, "supplies": 20 }
+      ]
+    },
+    {
+      "id": "captain",
+      "name": "Капитанский",
+      "title": "Капитанский призыв",
+      "subtitle": "Высший шанс героев",
+      "art": "ui/tavern_card_captain.jpg",
+      "emblem": "ui/emblem_captain.png",
+      "hero": "ren",
+      "currency": "doubloons",
+      "uses_letters": false,
+      "free_daily": false,
+      "single_price": 300,
+      "ten_price": 2700,
+      "copy_chance": 0.40,
+      "ten_guarantees_copy": true,
+      "new_hero_chance": 0.30,
+      "new_hero_pity": 15,
+      "loot": [
+        { "weight": 30, "journals": 350 },
+        { "weight": 20, "charts": 2 },
+        { "weight": 20, "details": 60 },
+        { "weight": 15, "supplies": 40 },
+        { "weight": 15, "ether": 120 }
+      ]
+    }
   ]
 }

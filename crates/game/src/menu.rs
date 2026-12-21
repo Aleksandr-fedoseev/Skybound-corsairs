@@ -1476,7 +1476,7 @@ fn top_bar(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts,
     let mut top = crate::style::bar(root);
     top.entry::<Node>().and_modify(|mut node| {
         node.column_gap = px(5);
-        node.padding = UiRect::new(px(8), px(14), px(7), px(7));
+        node.padding = UiRect::new(px(8), px(10), px(7), px(7));
     });
     top.with_children(|bar| {
         let values: &[(Value, &str)] = if ship_mode {

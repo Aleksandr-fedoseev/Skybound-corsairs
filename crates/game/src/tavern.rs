@@ -1,9 +1,10 @@
-//! Таверна: найм героев за дублоны и бесплатный найм раз в день.
+//! Таверна: три уровня призыва героев сразу на одном экране — Матросский, Корсарский и Капитанский.
 //!
-//! Найм даёт копии героев команды (все поровну) — копии нужны для звёзд. Изредка копия — герой,
-//! которого ещё нет в команде (решение #157), с гарантом: не позже `new_hero_pity` наймов. Сюжетные
-//! герои по-прежнему приходят и за главы. Пока всё считается на клиенте; в релизе — сервер.
+//! У каждой карточки свой фон, эмблема, герой (на Корсарском и Капитанском), гарант и кнопки найма.
+//! Точные шансы и список неоткрытых героев открываются по кнопке «i» в углу карточки.
+//! Пока всё считается на клиенте; в релизе — сервер.
 
+use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use battle_core::Rng;
@@ -13,39 +14,60 @@ use serde::{Deserialize, Serialize};
 use crate::Screen;
 use crate::battle_screen::random_seed;
 use crate::crew::{CrewData, Roster};
-use crate::menu::{PARCHMENT, Profile, Toast, bottom_nav, pressable, spawn_toast, text};
+use crate::menu::{
+    BRASS, GOLD, MUTED, PARCHMENT, Profile, Toast, bottom_nav, pressable, spawn_toast, text,
+};
 use crate::ship::{Ship, ShipData};
 use crate::style::{self, Look, Skin};
 use crate::view::Fonts;
 
 const BRIGHT: Color = Color::srgb(1.0, 0.93, 0.78);
 const SECONDS_PER_DAY: u64 = 86_400;
+const DEFAULT_TIER: &str = "corsair";
 
-/// Настройки найма: `data/tavern.json`.
+/// Настройки Таверны: `data/tavern.json`.
 #[derive(Resource, Deserialize)]
 pub struct TavernData {
+    pub tiers: Vec<SummonTier>,
+}
+
+/// Один уровень призыва в Таверне.
+#[derive(Deserialize)]
+pub struct SummonTier {
+    pub id: String,
+    pub name: String,
+    pub title: String,
+    pub subtitle: String,
+    pub art: String,
+    pub emblem: String,
+    /// Идентификатор героя для витрины слева на карточке (`ui/full_<id>.png`), если есть.
+    #[serde(default)]
+    pub hero: Option<String>,
+    /// Основная валюта: `"silver"` или `"doubloons"`.
+    pub currency: String,
+    /// Принимает ли вербовочные листы вместо основной валюты.
+    #[serde(default)]
+    pub uses_letters: bool,
+    /// Доступен ли ежедневный бесплатный найм от отсека Таверны.
+    #[serde(default)]
+    pub free_daily: bool,
     pub single_price: u32,
     pub ten_price: u32,
-    /// Шанс, что из сундука выйдет копия героя; иначе — ресурсы из `loot`.
+    /// Шанс, что из призыва выйдет копия героя; иначе — ресурсы из `loot`.
     pub copy_chance: f32,
+    /// Гарантирует ли найм ×10 хотя бы одну копию героя.
+    #[serde(default)]
+    pub ten_guarantees_copy: bool,
     /// Доля копий, которые оказываются новым героем (пока есть кого найти).
+    #[serde(default)]
     pub new_hero_chance: f32,
-    /// Гарант: новый герой выпадает не позже этого найма подряд без нового.
+    /// Гарант: новый герой выпадает не позже этого найма подряд без нового (0 — без гаранта).
+    #[serde(default)]
     pub new_hero_pity: u32,
-    /// Обмен лишних журналов и серебра на вербовочный лист (решение #165).
-    pub exchange: Exchange,
     pub loot: Vec<Loot>,
 }
 
-/// Цена вербовочного листа в журналах и серебре и сколько обменов в день.
-#[derive(Deserialize, Clone, Copy)]
-pub struct Exchange {
-    pub journals: u32,
-    pub silver: u32,
-    pub per_day: u32,
-}
-
-/// Ресурсы из сундука и их вес среди остальных.
+/// Ресурсы из призыва и их вес среди остальных.
 #[derive(Deserialize)]
 pub struct Loot {
     pub weight: u32,
@@ -53,7 +75,29 @@ pub struct Loot {
     pub bundle: crate::events::Bundle,
 }
 
+/// Цена найма: вербовочные листы (если уровень их принимает и их хватает), иначе основная валюта.
+struct Price {
+    kind: &'static str,
+    n: u32,
+    affordable: bool,
+}
+
 impl TavernData {
+    pub fn bundled() -> Self {
+        serde_json::from_str(include_str!("../../../data/tavern.json"))
+            .expect("data/tavern.json корректен")
+    }
+
+    pub fn tier(&self, id: &str) -> &SummonTier {
+        self.tiers
+            .iter()
+            .find(|t| t.id == id)
+            .or_else(|| self.tiers.iter().find(|t| t.id == DEFAULT_TIER))
+            .unwrap_or(&self.tiers[0])
+    }
+}
+
+impl SummonTier {
     /// Ресурсы по броску `roll` в [0, 1).
     pub fn loot_at(&self, roll: f32) -> crate::events::Bundle {
         let total: u32 = self.loot.iter().map(|l| l.weight).sum();
@@ -66,45 +110,49 @@ impl TavernData {
         }
         self.loot.last().map(|l| l.bundle).unwrap_or_default()
     }
-}
 
-/// Цена найма: вербовочные листы (по листу на героя), пока их хватает, иначе дублоны.
-struct Price {
-    kind: &'static str,
-    n: u32,
-    affordable: bool,
-}
+    pub fn can_find_new_hero(&self) -> bool {
+        self.new_hero_pity > 0 || self.new_hero_chance > 0.0
+    }
 
-impl TavernData {
-    fn price(&self, hire: Hire, profile: &Profile) -> Price {
-        let (doubloons, letters) = match hire {
-            Hire::Ten => (self.ten_price, 10),
-            _ => (self.single_price, 1),
-        };
-        if profile.letters >= letters {
-            Price {
-                kind: "letters",
-                n: letters,
-                affordable: true,
-            }
-        } else {
-            Price {
-                kind: "doubloons",
-                n: doubloons,
-                affordable: profile.doubloons >= doubloons,
-            }
+    fn currency_kind(&self) -> &'static str {
+        match self.currency.as_str() {
+            "silver" => "silver",
+            _ => "doubloons",
         }
     }
 
-    /// Новый ли герой на этой карте: гарант дошёл (столько наймов без нового) или выпала копия и
-    /// бросок `roll` попал в долю новых.
-    fn new_hero_due(&self, since_new: u32, copy: bool, roll: f32) -> bool {
-        since_new + 1 >= self.new_hero_pity || (copy && roll < self.new_hero_chance)
+    fn price(&self, hire: Hire, profile: &Profile) -> Price {
+        let (amount, letters) = match hire {
+            Hire::Ten => (self.ten_price, 10),
+            _ => (self.single_price, 1),
+        };
+        if self.uses_letters && profile.letters >= letters {
+            return Price {
+                kind: "letters",
+                n: letters,
+                affordable: true,
+            };
+        }
+        let kind = self.currency_kind();
+        let have = match kind {
+            "silver" => profile.silver,
+            _ => profile.doubloons,
+        };
+        Price {
+            kind,
+            n: amount,
+            affordable: have >= amount,
+        }
     }
 
-    pub fn bundled() -> Self {
-        serde_json::from_str(include_str!("../../../data/tavern.json"))
-            .expect("data/tavern.json корректен")
+    /// Новый ли герой на этой карте: гарант дошёл или выпала копия и бросок попал в долю новых.
+    fn new_hero_due(&self, since_new: u32, copy: bool, roll: f32) -> bool {
+        if !self.can_find_new_hero() {
+            return false;
+        }
+        let pity_hit = self.new_hero_pity > 0 && since_new + 1 >= self.new_hero_pity;
+        pity_hit || (copy && roll < self.new_hero_chance)
     }
 }
 
@@ -115,19 +163,20 @@ pub fn pull(pick: f32, owned: &[String]) -> String {
     owned[index].clone()
 }
 
-/// Состояние Таверны между заходами (гарант и бесплатные наймы сохраняются в файл).
+/// Состояние Таверны между заходами (гаранты и бесплатные наймы сохраняются в файл).
 #[derive(Resource, Clone, Serialize, Deserialize)]
 pub struct TavernState {
     #[serde(skip, default = "fresh_rng")]
     rng: Rng,
     /// День (по UTC) и сколько бесплатных наймов в этот день уже взято.
+    #[serde(default)]
     free_used: (u64, u32),
-    /// Наймов подряд без нового героя — для гаранта.
+    /// Прежнее поле гаранта (для совместимости со старыми сохранениями → Корсарский уровень).
     #[serde(default)]
     pub since_new: u32,
-    /// День и сколько обменов на листы в этот день сделано.
+    /// Наймов подряд без нового героя по каждому уровню призыва.
     #[serde(default)]
-    exchanged: (u64, u32),
+    pub pity: HashMap<String, u32>,
 }
 
 fn fresh_rng() -> Rng {
@@ -140,7 +189,7 @@ impl Default for TavernState {
             rng: Rng::new(random_seed()),
             free_used: (0, 0),
             since_new: 0,
-            exchanged: (0, 0),
+            pity: HashMap::new(),
         }
     }
 }
@@ -171,6 +220,63 @@ impl TavernState {
         };
         self.free_used = (day, used + 1);
     }
+
+    fn since_new_for(&self, tier_id: &str) -> u32 {
+        if let Some(&n) = self.pity.get(tier_id) {
+            return n;
+        }
+        if tier_id == DEFAULT_TIER {
+            self.since_new
+        } else {
+            0
+        }
+    }
+
+    fn set_since_new(&mut self, tier_id: &str, value: u32) {
+        self.pity.insert(tier_id.to_string(), value);
+        if tier_id == DEFAULT_TIER {
+            self.since_new = value;
+        }
+    }
+}
+
+/// Палитра рамки, свечения и заголовка каждой карточки призыва.
+struct TierTheme {
+    border: Color,
+    glow: Color,
+    title: Color,
+    pill_bg: Color,
+    pill_border: Color,
+    btn_look: Look,
+}
+
+fn theme_of(tier: &SummonTier) -> TierTheme {
+    match tier.id.as_str() {
+        "sailor" => TierTheme {
+            border: Color::srgb(0.68, 0.50, 0.34),
+            glow: Color::srgba(0.10, 0.08, 0.06, 0.50),
+            title: Color::srgb(0.98, 0.94, 0.86),
+            pill_bg: Color::srgba(0.10, 0.14, 0.20, 0.78),
+            pill_border: Color::srgba(0.68, 0.54, 0.38, 0.65),
+            btn_look: Look::Dark,
+        },
+        "captain" => TierTheme {
+            border: Color::srgb(0.96, 0.82, 0.36),
+            glow: Color::srgba(0.42, 0.86, 1.0, 0.45),
+            title: Color::srgb(1.0, 0.94, 0.72),
+            pill_bg: Color::srgba(0.08, 0.16, 0.30, 0.82),
+            pill_border: Color::srgba(0.48, 0.88, 1.0, 0.72),
+            btn_look: Look::Go,
+        },
+        _ => TierTheme {
+            border: Color::srgb(0.86, 0.68, 0.30),
+            glow: Color::srgba(0.95, 0.72, 0.24, 0.30),
+            title: Color::srgb(1.0, 0.91, 0.64),
+            pill_bg: Color::srgba(0.08, 0.12, 0.22, 0.82),
+            pill_border: Color::srgba(0.86, 0.68, 0.30, 0.65),
+            btn_look: Look::Go,
+        },
+    }
 }
 
 #[derive(Resource, Default)]
@@ -179,11 +285,20 @@ struct TavernDirty(bool);
 #[derive(Component)]
 struct TavernRoot;
 
+#[derive(Component)]
+struct OddsOverlay;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Hire {
     Free,
     Single,
     Ten,
+}
+
+#[derive(Clone)]
+struct HireAction {
+    tier_id: String,
+    kind: Hire,
 }
 
 pub fn plugin(app: &mut App) {
@@ -249,6 +364,7 @@ fn build(
     free_per_day: u32,
     profile: &Profile,
 ) {
+    let free_left = state.free_left(free_per_day);
     commands
         .spawn((
             TavernRoot,
@@ -264,146 +380,705 @@ fn build(
                 root,
                 assets,
                 fonts,
-                &if profile.letters > 0 {
-                    vec![
-                        ("letters", profile.letters),
-                        ("doubloons", profile.doubloons),
-                        ("silver", profile.silver),
-                    ]
-                } else {
-                    vec![("doubloons", profile.doubloons), ("silver", profile.silver)]
-                },
+                &[
+                    ("letters", profile.letters),
+                    ("doubloons", profile.doubloons),
+                    ("silver", profile.silver),
+                ],
             );
-            style::title(root, fonts, "Таверна · найм героев", 56.0);
+            style::title(root, fonts, "Таверна", 56.0);
             crate::help::corner(root, fonts, "tavern", 60.0, 12.0);
-            chest_odds(root, assets, fonts, cfg, (fresh, state.since_new));
-            exchange_row(root, assets, fonts, cfg.exchange, state, profile);
-            hire_buttons(
-                root,
-                assets,
-                fonts,
-                cfg,
-                state.free_left(free_per_day),
-                profile,
-                640.0,
-            );
+
+            // Три горизонтальные карточки уровней призыва прямо на живом небе.
+            let tops = [116.0_f32, 366.0, 622.0];
+            let heights = [226.0_f32, 232.0, 234.0];
+            for (i, tier) in cfg.tiers.iter().enumerate() {
+                let top = tops.get(i).copied().unwrap_or(118.0 + i as f32 * 248.0);
+                let height = heights.get(i).copied().unwrap_or(230.0);
+                tier_card(
+                    root,
+                    assets,
+                    fonts,
+                    tier,
+                    fresh,
+                    state.since_new_for(&tier.id),
+                    free_left,
+                    profile,
+                    top,
+                    height,
+                );
+            }
+
             bottom_nav(root, assets, fonts, Screen::Tavern);
             spawn_toast(root, fonts);
         });
 }
 
-/// Что лежит в сундуке и с каким шансом.
-fn chest_odds(
+/// Горизонтальная карточка одного уровня призыва (вариант D).
+#[allow(clippy::too_many_arguments)]
+fn tier_card(
     root: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
-    cfg: &TavernData,
-    (fresh, since_new): (&[String], u32),
+    tier: &SummonTier,
+    fresh: &[String],
+    since_new: u32,
+    free_left: u32,
+    profile: &Profile,
+    top: f32,
+    height: f32,
 ) {
-    // Пока есть кого найти, часть копий — новые герои.
-    let new_share = if fresh.is_empty() {
-        0.0
-    } else {
-        cfg.new_hero_chance
-    };
-    let total: u32 = cfg.loot.iter().map(|l| l.weight).sum::<u32>().max(1);
-    let rest = 1.0 - cfg.copy_chance;
-    root.spawn((
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(116),
-            left: px(10),
-            right: px(10),
-            padding: UiRect::axes(px(16), px(10)),
+    let theme = theme_of(tier);
+    // Внешний контейнер без обрезки сверху, чтобы фигура героя слегка выступала над рамкой.
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        top: px(top),
+        left: px(12),
+        right: px(12),
+        height: px(height),
+        ..default()
+    })
+    .with_children(|card| {
+        // Рамка и фон карточки.
+        card.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(0),
+                left: px(0),
+                right: px(0),
+                bottom: px(0),
+                border: UiRect::all(px(3)),
+                border_radius: BorderRadius::all(px(16)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(Color::srgb(0.08, 0.11, 0.17)),
+            BorderColor::all(theme.border),
+            BoxShadow::new(theme.glow, px(0), px(5), px(1), px(12)),
+        ))
+        .with_children(|bg| {
+            bg.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(100),
+                    height: percent(100),
+                    ..default()
+                },
+                ImageNode::new(assets.load(&tier.art)),
+                Pickable::IGNORE,
+            ));
+            // Мягкое затемнение для читаемости заголовков и кнопок поверх фона.
+            bg.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(100),
+                    height: percent(100),
+                    border_radius: BorderRadius::all(px(13)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.04, 0.06, 0.11, 0.28)),
+                Pickable::IGNORE,
+            ));
+        });
+
+        // Герой слева (если задан): выглядывает чуть выше верхней рамки, аккуратно обрезан по нижней.
+        if let Some(hero_id) = &tier.hero {
+            let (pop_top, box_left, box_w, img_left, img_w, img_h) = match hero_id.as_str() {
+                "zara" => (-22.0, 2.0, 212.0, -4.0, 212.0, 414.0),
+                "ren" => (-18.0, 2.0, 212.0, -34.0, 280.0, 376.0),
+                _ => (-18.0, 2.0, 212.0, -10.0, 224.0, 390.0),
+            };
+            card.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(box_left),
+                    top: px(pop_top),
+                    bottom: px(3),
+                    width: px(box_w),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|clip| {
+                clip.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(img_left),
+                        top: px(0),
+                        width: px(img_w),
+                        height: px(img_h),
+                        ..default()
+                    },
+                    ImageNode::new(assets.load(format!("ui/full_{hero_id}.png"))),
+                    Pickable::IGNORE,
+                ));
+            });
+        }
+
+        // Содержимое карточки: матросская (эмблема слева, кнопки справа) или геройская (герой слева, всё справа).
+        if tier.hero.is_none() {
+            sailor_layout(card, assets, fonts, tier, &theme, free_left, profile);
+        } else {
+            hero_tier_layout(card, assets, fonts, tier, &theme, fresh, since_new, profile);
+        }
+
+        // Кнопка «i» в правом верхнем углу карточки — открывает шансы и пул новых героев.
+        info_button(card, fonts, &tier.id, theme.border);
+    });
+}
+
+/// Раскладка Матросской карточки: крупная эмблема и название слева, «Бесплатно» и ×1/×10 справа.
+#[allow(clippy::too_many_arguments)]
+fn sailor_layout(
+    card: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    tier: &SummonTier,
+    theme: &TierTheme,
+    free_left: u32,
+    profile: &Profile,
+) {
+    card.spawn(Node {
+        position_type: PositionType::Absolute,
+        top: px(0),
+        left: px(0),
+        right: px(0),
+        bottom: px(0),
+        padding: UiRect::new(px(16), px(14), px(14), px(14)),
+        column_gap: px(12),
+        align_items: AlignItems::Center,
+        ..default()
+    })
+    .with_children(|row| {
+        // Левая колонка: эмблема-компас, название и подзаголовок.
+        row.spawn(Node {
+            width: px(210),
+            flex_shrink: 0.0,
             flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            row_gap: px(5),
+            ..default()
+        })
+        .with_children(|left| {
+            left.spawn((
+                Node {
+                    width: px(78),
+                    height: px(78),
+                    ..default()
+                },
+                ImageNode::new(assets.load(&tier.emblem)),
+                Pickable::IGNORE,
+            ));
+            left.spawn(style::heading(
+                fonts,
+                tier.name.to_uppercase(),
+                22.0,
+                theme.title,
+            ));
+            left.spawn(text(fonts, tier.subtitle.clone(), false, 13.0, PARCHMENT));
+        });
+
+        // Правая колонка: бесплатный найм сверху + пара кнопок ×1 / ×10 за серебро снизу.
+        row.spawn(Node {
+            flex_grow: 1.0,
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::FlexEnd,
+            height: percent(100),
+            padding: UiRect::top(px(24)),
             row_gap: px(6),
             ..default()
-        },
-        Skin(Look::Tile),
-    ))
-    .with_children(|panel| {
-        panel.spawn(style::heading(fonts, "Что в сундуке", 19.0, BRIGHT));
-        let row = |panel: &mut ChildSpawnerCommands, path: String, label: String, chance: f32| {
-            panel
+        })
+        .with_children(|right| {
+            let free = free_left > 0;
+            let free_label = if free {
+                if free_left > 1 {
+                    format!("Бесплатно · {free_left}")
+                } else {
+                    "Бесплатно".to_string()
+                }
+            } else {
+                "Бесплатно — завтра".to_string()
+            };
+            right.spawn(Node::default()).with_children(|r| {
+                compact_hire_button(
+                    r,
+                    assets,
+                    fonts,
+                    HireAction {
+                        tier_id: tier.id.clone(),
+                        kind: Hire::Free,
+                    },
+                    &free_label,
+                    None,
+                    if free { Look::Go } else { Look::Off },
+                    46.0,
+                );
+            });
+            right
                 .spawn(Node {
-                    column_gap: px(10),
-                    align_items: AlignItems::Center,
+                    column_gap: px(8),
                     ..default()
                 })
                 .with_children(|r| {
-                    r.spawn((
-                        Node {
-                            width: px(30),
-                            height: px(30),
-                            flex_shrink: 0.0,
-                            ..default()
-                        },
-                        ImageNode::new(assets.load(path)),
-                    ));
-                    r.spawn((
-                        Node {
-                            flex_grow: 1.0,
-                            ..default()
-                        },
-                        style::heading(fonts, label, 17.0, PARCHMENT),
-                    ));
-                    r.spawn(style::heading(
-                        fonts,
-                        format!("{}%", (chance * 100.0).round()),
-                        17.0,
-                        BRIGHT,
-                    ));
-                });
-        };
-        if !fresh.is_empty() {
-            row(
-                panel,
-                "ui/goal_squad.png".into(),
-                "Новый герой".into(),
-                cfg.copy_chance * new_share,
-            );
-            // Кого можно найти — медальонами, и гарант: не позже стольких наймов.
-            panel
-                .spawn(Node {
-                    column_gap: px(4),
-                    align_items: AlignItems::Center,
-                    margin: UiRect::left(px(40)),
-                    ..default()
-                })
-                .with_children(|r| {
-                    for id in fresh {
-                        r.spawn(style::medallion(assets, id, 32.0, false));
+                    for (kind, label) in [(Hire::Single, "×1"), (Hire::Ten, "×10")] {
+                        compact_hire_button(
+                            r,
+                            assets,
+                            fonts,
+                            HireAction {
+                                tier_id: tier.id.clone(),
+                                kind,
+                            },
+                            label,
+                            Some(tier.price(kind, profile)),
+                            theme.btn_look,
+                            60.0,
+                        );
                     }
-                    r.spawn(Node {
-                        flex_grow: 1.0,
-                        ..default()
-                    });
-                    let left = cfg.new_hero_pity.saturating_sub(since_new);
-                    r.spawn(style::heading(
-                        fonts,
-                        format!("гарант: {left}"),
-                        15.0,
-                        BRIGHT,
-                    ));
                 });
-        }
-        row(
-            panel,
-            "ui/star.png".into(),
-            "Копия героя команды".into(),
-            cfg.copy_chance * (1.0 - new_share),
-        );
-        for l in &cfg.loot {
-            if let Some((kind, n)) = l.bundle.main() {
-                row(
-                    panel,
-                    format!("ui/icon_{kind}.png"),
-                    format!("{} {n}", resource_name(kind)),
-                    rest * l.weight as f32 / total as f32,
+        });
+    });
+}
+
+/// Раскладка Корсарской и Капитанской карточек: герой слева, эмблема + название + гарант + ×1/×10 справа.
+#[allow(clippy::too_many_arguments)]
+fn hero_tier_layout(
+    card: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    tier: &SummonTier,
+    theme: &TierTheme,
+    fresh: &[String],
+    since_new: u32,
+    profile: &Profile,
+) {
+    card.spawn(Node {
+        position_type: PositionType::Absolute,
+        top: px(0),
+        left: px(198),
+        right: px(0),
+        bottom: px(0),
+        padding: UiRect::new(px(6), px(14), px(16), px(14)),
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::SpaceBetween,
+        ..default()
+    })
+    .with_children(|col| {
+        // Верх: эмблема + название уровня (оставляем место справа под кнопку «i»).
+        col.spawn(Node {
+            column_gap: px(8),
+            align_items: AlignItems::Center,
+            padding: UiRect::right(px(34)),
+            ..default()
+        })
+        .with_children(|hdr| {
+            hdr.spawn((
+                Node {
+                    width: px(46),
+                    height: px(46),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                ImageNode::new(assets.load(&tier.emblem)),
+                Pickable::IGNORE,
+            ));
+            hdr.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: px(1),
+                ..default()
+            })
+            .with_children(|t| {
+                t.spawn(style::heading(
+                    fonts,
+                    tier.name.to_uppercase(),
+                    22.0,
+                    theme.title,
+                ));
+                let pct = (tier.copy_chance * 100.0).round() as u32;
+                t.spawn(text(
+                    fonts,
+                    format!("Шанс героя {pct}% · ×10 гарант"),
+                    false,
+                    12.0,
+                    PARCHMENT,
+                ));
+            });
+        });
+
+        // Середина: компактная тёмная плашка гаранта (как на референсе D).
+        col.spawn((
+            Node {
+                height: px(32),
+                padding: UiRect::horizontal(px(12)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(10)),
+                ..default()
+            },
+            BackgroundColor(theme.pill_bg),
+            BorderColor::all(theme.pill_border),
+        ))
+        .with_children(|pill| {
+            if !fresh.is_empty() && tier.new_hero_pity > 0 {
+                let left = tier.new_hero_pity.saturating_sub(since_new);
+                pill.spawn(style::heading(
+                    fonts,
+                    format!("До гаранта: {left}"),
+                    15.0,
+                    BRIGHT,
+                ));
+            } else {
+                pill.spawn(style::heading(
+                    fonts,
+                    "Все герои на борту · копии",
+                    14.0,
+                    BRIGHT,
+                ));
+            }
+        });
+
+        // Низ: кнопки ×1 и ×10.
+        col.spawn(Node {
+            column_gap: px(8),
+            ..default()
+        })
+        .with_children(|row| {
+            for (kind, label) in [(Hire::Single, "×1"), (Hire::Ten, "×10")] {
+                compact_hire_button(
+                    row,
+                    assets,
+                    fonts,
+                    HireAction {
+                        tier_id: tier.id.clone(),
+                        kind,
+                    },
+                    label,
+                    Some(tier.price(kind, profile)),
+                    theme.btn_look,
+                    62.0,
                 );
             }
+        });
+    });
+}
+
+/// Круглая кнопка «i» в правом верхнем углу карточки.
+fn info_button(card: &mut ChildSpawnerCommands, fonts: &Fonts, tier_id: &str, border: Color) {
+    let tier_id = tier_id.to_string();
+    let mut info = card.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(10),
+            right: px(10),
+            width: px(30),
+            height: px(30),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::MAX,
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.12, 0.09, 0.06, 0.88)),
+        BorderColor::all(border),
+    ));
+    info.with_child(style::heading(fonts, "i", 16.0, BRIGHT));
+    pressable(&mut info);
+    info.observe(
+        move |_: On<PointerClick>,
+              mut commands: Commands,
+              assets: Res<AssetServer>,
+              fonts: Res<Fonts>,
+              cfg: Res<TavernData>,
+              state: Res<TavernState>,
+              roster: Res<Roster>,
+              screen: Res<crate::battle_screen::BattleScreen>| {
+            let t = cfg.tier(&tier_id);
+            let fresh: Vec<String> = screen
+                .data
+                .heroes
+                .iter()
+                .filter(|h| !roster.owns(&h.id))
+                .map(|h| h.id.clone())
+                .collect();
+            open_odds(
+                &mut commands,
+                &assets,
+                &fonts,
+                t,
+                &fresh,
+                state.since_new_for(&t.id),
+            );
+        },
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compact_hire_button(
+    parent: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    action: HireAction,
+    title: &str,
+    price: Option<Price>,
+    look: Look,
+    height: f32,
+) {
+    let mut button = parent.spawn((
+        Node {
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            height: px(height),
+            padding: UiRect::bottom(px(5)),
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            row_gap: px(0),
+            ..default()
+        },
+        Skin(look),
+    ));
+    button.with_children(|b| {
+        b.spawn(style::heading(
+            fonts,
+            title,
+            if price.is_some() { 17.0 } else { 16.0 },
+            Color::WHITE,
+        ));
+        if let Some(price) = price {
+            style::costs(
+                b,
+                assets,
+                fonts,
+                &[(price.kind, price.n)],
+                12.0,
+                if price.affordable {
+                    BRIGHT
+                } else if look == Look::Go {
+                    Color::srgb(0.48, 0.06, 0.04)
+                } else {
+                    Color::srgb(1.0, 0.54, 0.48)
+                },
+            );
         }
     });
+    pressable(&mut button);
+    button.observe(move |_: On<PointerClick>, mut commands: Commands| {
+        commands.run_system_cached_with(hire_heroes, action.clone());
+    });
+}
+
+/// Всплывающее окно с точными шансами и пулом новых героев выбранного уровня (открывается по «i»).
+fn open_odds(
+    commands: &mut Commands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    tier: &SummonTier,
+    fresh: &[String],
+    since_new: u32,
+) {
+    let new_share = if fresh.is_empty() || !tier.can_find_new_hero() {
+        0.0
+    } else {
+        tier.new_hero_chance
+    };
+    let total: u32 = tier.loot.iter().map(|l| l.weight).sum::<u32>().max(1);
+    let rest = (1.0 - tier.copy_chance).max(0.0);
+
+    let mut overlay = commands.spawn((
+        OddsOverlay,
+        DespawnOnExit(Screen::Tavern),
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.58)),
+        GlobalZIndex(40),
+    ));
+    overlay.with_children(|o| {
+        o.spawn((
+            Node {
+                width: px(460),
+                padding: UiRect::new(px(20), px(20), px(16), px(16)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(8),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::all(px(16)),
+                ..default()
+            },
+            Skin(Look::Tile),
+            BoxShadow::new(
+                Color::srgba(0.0, 0.0, 0.0, 0.65),
+                px(0),
+                px(6),
+                px(0),
+                px(14),
+            ),
+            Pickable::IGNORE,
+        ))
+        .with_children(|panel| {
+            panel
+                .spawn(Node {
+                    justify_content: JustifyContent::Center,
+                    margin: UiRect::bottom(px(6)),
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn((
+                        Node {
+                            height: px(44),
+                            padding: UiRect::horizontal(px(24)),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        Skin(Look::Plank),
+                    ))
+                    .with_child(style::heading(
+                        fonts,
+                        format!("Шансы · {}", tier.name),
+                        20.0,
+                        BRIGHT,
+                    ));
+                });
+
+            let add_row = |panel: &mut ChildSpawnerCommands,
+                           path: String,
+                           label: String,
+                           chance: f32| {
+                panel
+                    .spawn(Node {
+                        column_gap: px(10),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|r| {
+                        r.spawn((
+                            Node {
+                                width: px(28),
+                                height: px(28),
+                                flex_shrink: 0.0,
+                                ..default()
+                            },
+                            ImageNode::new(assets.load(path)),
+                        ));
+                        r.spawn((
+                            Node {
+                                flex_grow: 1.0,
+                                ..default()
+                            },
+                            style::heading(fonts, label, 16.0, PARCHMENT),
+                        ));
+                        r.spawn(style::heading(
+                            fonts,
+                            format!("{}%", (chance * 100.0).round()),
+                            16.0,
+                            BRIGHT,
+                        ));
+                    });
+            };
+
+            if tier.can_find_new_hero() && !fresh.is_empty() {
+                add_row(
+                    panel,
+                    "ui/goal_squad.png".into(),
+                    "Новый герой".into(),
+                    tier.copy_chance * new_share,
+                );
+                // Показываем медальоны неоткрытых героев и остаток до гаранта.
+                panel
+                    .spawn(Node {
+                        margin: UiRect::left(px(38)),
+                        flex_wrap: FlexWrap::Wrap,
+                        column_gap: px(4),
+                        row_gap: px(4),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|r| {
+                        for id in fresh {
+                            r.spawn(style::medallion(assets, id, 32.0, false));
+                        }
+                    });
+                if tier.new_hero_pity > 0 {
+                    let left = tier.new_hero_pity.saturating_sub(since_new);
+                    panel.spawn((
+                        Node {
+                            margin: UiRect::left(px(38)),
+                            ..default()
+                        },
+                        text(
+                            fonts,
+                            format!(
+                                "Гарант: не позже {} наймов (осталось {left})",
+                                tier.new_hero_pity
+                            ),
+                            false,
+                            13.0,
+                            GOLD,
+                        ),
+                    ));
+                }
+            }
+            add_row(
+                panel,
+                "ui/star.png".into(),
+                "Копия героя команды".into(),
+                tier.copy_chance * (1.0 - new_share),
+            );
+            for l in &tier.loot {
+                if let Some((kind, n)) = l.bundle.main() {
+                    add_row(
+                        panel,
+                        format!("ui/icon_{kind}.png"),
+                        format!("{} {n}", resource_name(kind)),
+                        rest * l.weight as f32 / total as f32,
+                    );
+                }
+            }
+            if tier.ten_guarantees_copy {
+                panel.spawn((
+                    Node {
+                        margin: UiRect::top(px(4)),
+                        padding: UiRect::top(px(6)),
+                        border: UiRect::top(px(1)),
+                        ..default()
+                    },
+                    BorderColor::all(BRASS.with_alpha(0.45)),
+                    text(
+                        fonts,
+                        "При найме ×10 гарантирована минимум 1 копия героя.",
+                        false,
+                        13.0,
+                        BRIGHT,
+                    ),
+                ));
+            }
+            panel.spawn((
+                Node {
+                    align_self: AlignSelf::Center,
+                    margin: UiRect::top(px(6)),
+                    ..default()
+                },
+                text(fonts, "нажмите, чтобы закрыть", false, 12.0, MUTED),
+            ));
+        });
+    });
+    overlay.observe(
+        |_: On<PointerClick>,
+         mut commands: Commands,
+         overlays: Query<Entity, With<OddsOverlay>>| {
+            for o in &overlays {
+                commands.entity(o).despawn();
+            }
+        },
+    );
 }
 
 fn resource_name(kind: &str) -> &'static str {
@@ -420,230 +1095,10 @@ fn resource_name(kind: &str) -> &'static str {
     }
 }
 
-impl TavernState {
-    fn exchanges_left(&self, per_day: u32) -> u32 {
-        let (day, used) = self.exchanged;
-        if day == today() {
-            per_day.saturating_sub(used)
-        } else {
-            per_day
-        }
-    }
-}
-
-/// Обмен: журналы и серебро → вербовочный лист. Лишние после потолка уровня ресурсы идут в найм,
-/// а найм — в копии и звёзды. Цена горит красным, если не хватает; сколько обменов осталось сегодня.
-fn exchange_row(
-    root: &mut ChildSpawnerCommands,
-    assets: &AssetServer,
-    fonts: &Fonts,
-    ex: Exchange,
-    state: &TavernState,
-    profile: &Profile,
-) {
-    let left = state.exchanges_left(ex.per_day);
-    let can = left > 0 && profile.journals >= ex.journals && profile.silver >= ex.silver;
-    let lack = |have: u32, need: u32| {
-        if have >= need {
-            Color::WHITE
-        } else {
-            Color::srgb(1.0, 0.6, 0.5)
-        }
-    };
-    let mut b = root.spawn((
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(560),
-            left: px(10),
-            right: px(10),
-            height: px(58),
-            padding: UiRect::horizontal(px(16)),
-            column_gap: px(10),
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        Skin(if can { Look::Dark } else { Look::Off }),
-    ));
-    b.with_children(|row| {
-        for (kind, need, have) in [
-            ("journals", ex.journals, profile.journals),
-            ("silver", ex.silver, profile.silver),
-        ] {
-            row.spawn(style::icon(assets, kind, 28.0));
-            row.spawn(style::heading(
-                fonts,
-                style::compact(need),
-                18.0,
-                lack(have, need),
-            ));
-        }
-        row.spawn(style::heading(fonts, "›", 26.0, BRIGHT));
-        row.spawn(style::icon(assets, "letters", 34.0));
-        row.spawn(Node {
-            flex_grow: 1.0,
-            ..default()
-        });
-        row.spawn(style::heading(
-            fonts,
-            format!("{left}/{}", ex.per_day),
-            17.0,
-            BRIGHT,
-        ));
-    });
-    if can {
-        pressable(&mut b);
-        b.observe(
-            |_: On<PointerClick>,
-             cfg: Res<TavernData>,
-             mut state: ResMut<TavernState>,
-             mut profile: ResMut<Profile>,
-             mut dirty: ResMut<TavernDirty>,
-             mut sfx: MessageWriter<crate::audio::Sfx>| {
-                let ex = cfg.exchange;
-                if state.exchanges_left(ex.per_day) == 0
-                    || profile.journals < ex.journals
-                    || profile.silver < ex.silver
-                {
-                    return;
-                }
-                profile.journals -= ex.journals;
-                profile.silver -= ex.silver;
-                profile.letters += 1;
-                let day = today();
-                state.exchanged = if state.exchanged.0 == day {
-                    (day, state.exchanged.1 + 1)
-                } else {
-                    (day, 1)
-                };
-                sfx.write(crate::audio::Sfx("coin"));
-                dirty.0 = true;
-            },
-        );
-    }
-}
-
-fn hire_buttons(
-    root: &mut ChildSpawnerCommands,
-    assets: &AssetServer,
-    fonts: &Fonts,
-    cfg: &TavernData,
-    free_left: u32,
-    profile: &Profile,
-    top: f32,
-) {
-    root.spawn(Node {
-        position_type: PositionType::Absolute,
-        top: px(top),
-        left: px(10),
-        right: px(16),
-        flex_direction: FlexDirection::Column,
-        row_gap: px(8),
-        ..default()
-    })
-    .with_children(|col| {
-        let free = free_left > 0;
-        // В строке: у кнопки flex_basis 0 — по ширине, а в колонке он схлопнул бы её высоту.
-        col.spawn(Node::default()).with_children(|row| {
-            hire_button(
-                row,
-                assets,
-                fonts,
-                Hire::Free,
-                &if free {
-                    format!("Бесплатный найм · осталось {free_left}")
-                } else {
-                    "Бесплатный найм — завтра".to_string()
-                },
-                None,
-                String::new(),
-                if free { Look::Dark } else { Look::Off },
-                54.0,
-            );
-        });
-        col.spawn(Node {
-            column_gap: px(12),
-            ..default()
-        })
-        .with_children(|row| {
-            for (hire, title) in [(Hire::Single, "Нанять ×1"), (Hire::Ten, "Нанять ×10")]
-            {
-                hire_button(
-                    row,
-                    assets,
-                    fonts,
-                    hire,
-                    title,
-                    Some(cfg.price(hire, profile)),
-                    String::new(),
-                    // Кнопка найма всегда янтарная; не хватает дублонов — цена красная.
-                    Look::Go,
-                    74.0,
-                );
-            }
-        });
-    });
-}
-
-#[allow(clippy::too_many_arguments)]
-fn hire_button(
-    parent: &mut ChildSpawnerCommands,
-    assets: &AssetServer,
-    fonts: &Fonts,
-    hire: Hire,
-    title: &str,
-    price: Option<Price>,
-    sub: String,
-    look: Look,
-    height: f32,
-) {
-    let mut button = parent.spawn((
-        Node {
-            flex_grow: 1.0,
-            flex_basis: px(0),
-            height: px(height),
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        Skin(look),
-    ));
-    button.with_children(|b| {
-        b.spawn(style::heading(
-            fonts,
-            title,
-            if price.is_some() { 26.0 } else { 18.0 },
-            Color::WHITE,
-        ));
-        match price {
-            Some(price) => style::costs(
-                b,
-                assets,
-                fonts,
-                &[(price.kind, price.n)],
-                16.0,
-                if price.affordable {
-                    BRIGHT
-                } else {
-                    Color::srgb(0.50, 0.07, 0.04)
-                },
-            ),
-            None if !sub.is_empty() => {
-                b.spawn(text(fonts, sub, false, 11.0, PARCHMENT));
-            }
-            None => {}
-        }
-    });
-    pressable(&mut button);
-    button.observe(move |_: On<PointerClick>, mut commands: Commands| {
-        commands.run_system_cached_with(hire_heroes, hire);
-    });
-}
-
-/// Нанять: проверить цену, вытянуть героев, записать в команду, показать карточки.
+/// Нанять: проверить цену, вытянуть героев/добычу по выбранному уровню, показать карточки.
 #[allow(clippy::too_many_arguments)]
 fn hire_heroes(
-    In(hire): In<Hire>,
+    In(action): In<HireAction>,
     cfg: Res<TavernData>,
     crew: Res<CrewData>,
     mut state: ResMut<TavernState>,
@@ -657,8 +1112,13 @@ fn hire_heroes(
     screen: Res<crate::battle_screen::BattleScreen>,
     mut deeds: MessageWriter<crate::contracts::Deed>,
 ) {
-    let count = match hire {
+    let tier = cfg.tier(&action.tier_id);
+    let tier_id = tier.id.clone();
+    let count = match action.kind {
         Hire::Free => {
+            if !tier.free_daily {
+                return;
+            }
             if state.free_left(ship.free_hires(&ship_data)) == 0 {
                 toast.show("Бесплатные наймы на сегодня кончились — заходите завтра");
                 return;
@@ -667,25 +1127,30 @@ fn hire_heroes(
             1
         }
         Hire::Single | Hire::Ten => {
-            let price = cfg.price(hire, &profile);
+            let price = tier.price(action.kind, &profile);
             if !price.affordable {
-                toast.show(&format!(
-                    "Не хватает дублонов: нужно {}. Дублоны дают первые прохождения этапов",
-                    price.n
-                ));
+                match price.kind {
+                    "silver" => toast.show(&format!(
+                        "Не хватает серебра: нужно {}. Серебро дают бои и конвои",
+                        price.n
+                    )),
+                    _ => toast.show(&format!(
+                        "Не хватает дублонов: нужно {}. Дублоны дают первые прохождения этапов",
+                        price.n
+                    )),
+                }
                 return;
             }
-            if price.kind == "letters" {
-                profile.letters -= price.n;
-            } else {
-                profile.doubloons -= price.n;
+            match price.kind {
+                "letters" => profile.letters -= price.n,
+                "silver" => profile.silver -= price.n,
+                _ => profile.doubloons -= price.n,
             }
-            if hire == Hire::Ten { 10 } else { 1 }
+            if action.kind == Hire::Ten { 10 } else { 1 }
         }
     };
     deeds.write(crate::contracts::Deed("hire"));
     let mut owned = roster.owned();
-    // Кого ещё нет в команде — их может принести найм.
     let mut fresh: Vec<String> = screen
         .data
         .heroes
@@ -694,24 +1159,24 @@ fn hire_heroes(
         .map(|h| h.id.clone())
         .collect();
     let state = &mut *state;
-    // Сундук: копия героя с шансом `copy_chance`, иначе ресурсы; в найме ×10 копия хотя бы одна.
     let mut copies = (0..count)
-        .map(|_| state.rng.next_f32() < cfg.copy_chance)
+        .map(|_| state.rng.next_f32() < tier.copy_chance)
         .collect::<Vec<_>>();
-    if count == 10 && !copies.contains(&true) {
+    if count == 10 && tier.ten_guarantees_copy && !copies.contains(&true) {
         copies[9] = true;
     }
+    let mut since_new = state.since_new_for(&tier_id);
     let list = copies
         .into_iter()
         .map(|copy| {
             let roll = state.rng.next_f32();
-            let new = !fresh.is_empty() && cfg.new_hero_due(state.since_new, copy, roll);
+            let new = !fresh.is_empty() && tier.new_hero_due(since_new, copy, roll);
             if new {
                 let id = pull(state.rng.next_f32(), &fresh);
                 fresh.retain(|f| *f != id);
                 owned.push(id.clone());
                 roster.recruit(&id);
-                state.since_new = 0;
+                since_new = 0;
                 return crate::hire_reveal::Pulled {
                     id,
                     star: true,
@@ -719,12 +1184,11 @@ fn hire_heroes(
                     loot: None,
                 };
             }
-            if !fresh.is_empty() {
-                state.since_new += 1;
+            if tier.can_find_new_hero() && !fresh.is_empty() {
+                since_new += 1;
             }
             if copy {
                 let id = pull(state.rng.next_f32(), &owned);
-                // Порог звезды пересекла именно эта копия — подсветить её в показе.
                 let before = roster.star_copies_ready(&id, &crew);
                 roster.recruit(&id);
                 let star = !before && roster.star_copies_ready(&id, &crew);
@@ -735,7 +1199,7 @@ fn hire_heroes(
                     loot: None,
                 }
             } else {
-                let loot = cfg.loot_at(state.rng.next_f32());
+                let loot = tier.loot_at(state.rng.next_f32());
                 loot.put(&mut profile);
                 crate::hire_reveal::Pulled {
                     id: String::new(),
@@ -746,7 +1210,10 @@ fn hire_heroes(
             }
         })
         .collect();
-    reveal.start(list);
+    if tier.can_find_new_hero() {
+        state.set_since_new(&tier_id, since_new);
+    }
+    reveal.start(tier.title.clone(), list);
     dirty.0 = true;
 }
 
@@ -768,38 +1235,52 @@ mod tests {
     }
 
     #[test]
-    fn new_hero_has_a_pity() {
+    fn new_hero_has_a_pity_on_corsair_and_captain_not_sailor() {
         let cfg = TavernData::bundled();
-        // Не копия и бросок мимо — нового нет, пока гарант не дошёл.
-        assert!(!cfg.new_hero_due(0, false, 0.0));
-        assert!(!cfg.new_hero_due(cfg.new_hero_pity - 2, true, 0.99));
-        assert!(cfg.new_hero_due(cfg.new_hero_pity - 1, false, 0.99));
-        // Копия с удачным броском — новый сразу.
-        assert!(cfg.new_hero_due(0, true, cfg.new_hero_chance / 2.0));
+        let sailor = cfg.tier("sailor");
+        assert!(!sailor.new_hero_due(100, true, 0.0));
+
+        for id in ["corsair", "captain"] {
+            let tier = cfg.tier(id);
+            assert!(!tier.new_hero_due(0, false, 0.0));
+            assert!(!tier.new_hero_due(tier.new_hero_pity - 2, true, 0.99));
+            assert!(tier.new_hero_due(tier.new_hero_pity - 1, false, 0.99));
+            assert!(tier.new_hero_due(0, true, tier.new_hero_chance / 2.0));
+        }
     }
 
     #[test]
-    fn chest_loot_follows_weights() {
+    fn chest_loot_follows_weights_across_all_tiers() {
         let cfg = TavernData::bundled();
-        let total: u32 = cfg.loot.iter().map(|l| l.weight).sum();
-        // Бросок в начале и в конце диапазона — первая и последняя добыча.
-        assert_eq!(
-            cfg.loot_at(0.0).main(),
-            cfg.loot.first().and_then(|l| l.bundle.main())
-        );
-        assert_eq!(
-            cfg.loot_at(0.9999).main(),
-            cfg.loot.last().and_then(|l| l.bundle.main())
-        );
-        // Ровная сетка бросков даёт доли по весам.
-        let first = cfg.loot[0].bundle.main();
-        let hits = (0..1000)
-            .filter(|i| cfg.loot_at(*i as f32 / 1000.0).main() == first)
-            .count();
-        let want = 1000 * cfg.loot[0].weight / total;
-        assert!(
-            (hits as i64 - want as i64).abs() <= 2,
-            "{hits} против {want}"
-        );
+        assert_eq!(cfg.tiers.len(), 3);
+        for tier in &cfg.tiers {
+            let total: u32 = tier.loot.iter().map(|l| l.weight).sum();
+            assert_eq!(
+                tier.loot_at(0.0).main(),
+                tier.loot.first().and_then(|l| l.bundle.main())
+            );
+            assert_eq!(
+                tier.loot_at(0.9999).main(),
+                tier.loot.last().and_then(|l| l.bundle.main())
+            );
+            let first = tier.loot[0].bundle.main();
+            let hits = (0..1000)
+                .filter(|i| tier.loot_at(*i as f32 / 1000.0).main() == first)
+                .count();
+            let want = 1000 * tier.loot[0].weight / total;
+            assert!(
+                hits.abs_diff(want as usize) <= 2,
+                "tier {} hits {hits} != {want}",
+                tier.id
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_save_deserializes_and_preserves_corsair_pity() {
+        let json = r#"{"free_used":[10,1],"since_new":17,"exchanged":[10,2]}"#;
+        let state: TavernState = serde_json::from_str(json).expect("legacy save loads");
+        assert_eq!(state.since_new_for("corsair"), 17);
+        assert_eq!(state.since_new_for("captain"), 0);
     }
 }

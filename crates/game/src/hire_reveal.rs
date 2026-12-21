@@ -65,6 +65,7 @@ enum Phase {
 
 #[derive(Resource)]
 pub struct HireReveal {
+    title: String,
     list: Vec<Pulled>,
     phase: Phase,
     t: f32,
@@ -80,6 +81,7 @@ pub struct HireReveal {
 impl Default for HireReveal {
     fn default() -> Self {
         Self {
+            title: String::new(),
             list: Vec::new(),
             phase: Phase::Cards,
             t: 0.0,
@@ -92,7 +94,7 @@ impl Default for HireReveal {
 }
 
 impl HireReveal {
-    pub fn start(&mut self, list: Vec<Pulled>) {
+    pub fn start(&mut self, title: impl Into<String>, list: Vec<Pulled>) {
         let mut flips = Vec::with_capacity(list.len());
         let mut t = FIRST_FLIP;
         for p in &list {
@@ -110,6 +112,7 @@ impl HireReveal {
             .map(|(i, _)| i)
             .collect();
         *self = Self {
+            title: title.into(),
             opened: vec![false; list.len()],
             list,
             flips,
@@ -270,7 +273,7 @@ fn build(
         });
     }
     root.with_children(|root| match phase {
-        Phase::Cards => cards(root, &fonts, &reveal.list),
+        Phase::Cards => cards(root, &fonts, &reveal.title, &reveal.list),
         Phase::Show(n) => {
             let pulled = &reveal.list[reveal.shows[n]];
             showcase(
@@ -326,24 +329,25 @@ fn skip_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
 }
 
 /// Рубашки: одна большая карта или две строки по пять.
-fn cards(root: &mut ChildSpawnerCommands, fonts: &Fonts, list: &[Pulled]) {
+fn cards(root: &mut ChildSpawnerCommands, fonts: &Fonts, title: &str, list: &[Pulled]) {
     let single = list.len() == 1;
     let (w, h) = if single {
         (200.0, 300.0)
     } else {
         (92.0, 138.0)
     };
-    root.spawn(text(
-        fonts,
+    let heading = if title.is_empty() {
         if single {
-            "Сундук вольного бойца…"
+            "Сундук вольного бойца…".to_string()
         } else {
-            "Десять сундуков у стойки…"
-        },
-        true,
-        20.0,
-        PARCHMENT,
-    ));
+            "Десять сундуков у стойки…".to_string()
+        }
+    } else if single {
+        format!("{title}…")
+    } else {
+        format!("{title} ×10…")
+    };
+    root.spawn(text(fonts, heading, true, 20.0, PARCHMENT));
     root.spawn(Node {
         width: px(520),
         flex_wrap: FlexWrap::Wrap,
