@@ -106,6 +106,7 @@ fn main() {
         Ok("battle") => Screen::Battle,
         Ok("crew") => Screen::Crew,
         Ok("tavern") => Screen::Tavern,
+        Ok("activities") => Screen::Activities,
         Ok("map") => Screen::Map,
         _ => Screen::Menu,
     })

@@ -11,11 +11,11 @@ use serde::{Deserialize, Serialize};
 use crate::Screen;
 use crate::battle_screen::{BattleScreen, CustomFight, FightKind};
 use crate::expeditions::{ExpeditionData, Expeditions};
-use crate::menu::{GOLD, PARCHMENT, Voyage, bottom_nav, pressable, spawn_toast, text};
+use crate::menu::{BRASS, GOLD, PARCHMENT, Voyage, bottom_nav, pressable, spawn_toast, text};
 use crate::save::now;
 use crate::ship::{Ship, ShipData};
 use crate::story::VoyageRequest;
-use crate::style::{self, INK, INK_SOFT, Look, Skin};
+use crate::style::{self, Look, Skin};
 use crate::view::Fonts;
 use crate::weekly::Mode;
 
@@ -132,6 +132,13 @@ struct ActivitiesRoot;
 #[derive(Component)]
 struct ActivitiesScroll;
 
+/// Парящий остров архипелага: плавно покачивается в небе.
+#[derive(Component)]
+struct FloatingIsland {
+    base_top: f32,
+    phase: f32,
+}
+
 /// Где прокручен список — чтобы пересборка экрана раз в секунду не сбрасывала его.
 #[derive(Resource, Default)]
 struct ScrollY(f32);
@@ -149,6 +156,7 @@ pub fn plugin(app: &mut App) {
                 wheel_scroll,
                 remember_scroll,
                 tick_timers,
+                animate_islands,
                 rebuild_activities,
             )
                 .chain()
@@ -220,15 +228,25 @@ fn remember_scroll(lists: Query<&ScrollPosition, With<ActivitiesScroll>>, mut y:
 fn tick_timers(
     time: Res<Time>,
     exps: Res<Expeditions>,
+    page: Res<ActivitiesPage>,
     mut acc: Local<f32>,
     mut dirty: ResMut<ActivitiesDirty>,
 ) {
     *acc += time.delta_secs();
     if *acc >= 1.0 {
         *acc = 0.0;
-        if !exps.running.is_empty() {
+        if !exps.running.is_empty() && page.0 == Some(Page::Expeditions) {
             dirty.0 = true;
         }
+    }
+}
+
+/// Плавное парение островов архипелага в небе.
+fn animate_islands(time: Res<Time>, mut islands: Query<(&FloatingIsland, &mut Node)>) {
+    let t = time.elapsed_secs();
+    for (island, mut node) in &mut islands {
+        let dy = (t * 1.35 + island.phase).sin() * 3.5;
+        node.top = px(island.base_top + dy);
     }
 }
 
@@ -313,7 +331,7 @@ fn build(commands: &mut Commands, view: &View) {
     let _ = (data, screen);
 }
 
-/// Карточки-сводки: картинка, название, состояние и «В путь».
+/// Небесный архипелаг (вариант B): 6 парящих островов-ориентиров прямо на живом небе.
 fn hub(root: &mut ChildSpawnerCommands, view: &View, floor: u32, boats: u32) {
     let (assets, fonts) = (&*view.assets, &*view.fonts);
     let now = now();
@@ -323,222 +341,319 @@ fn hub(root: &mut ChildSpawnerCommands, view: &View, floor: u32, boats: u32) {
         .iter()
         .filter(|r| now >= r.ends_at)
         .count();
-    let cards = [
-        (
-            "event",
-            format!("Ивент недели: {}", view.event_data.current_name()),
-            Sub::Line("Особые правила и награды — раз в неделю".into()),
-            format!(
-                "осталось {}",
-                crate::events::days_left(crate::events::week_left())
-            ),
-            Page::Event,
-        ),
-        (
-            "boss",
-            view.boss.0.name.clone(),
-            Sub::Chips(vec![boss_chip(view)]),
-            crate::boss::status(&view.boss.0, &view.boss.1),
-            Page::Boss,
-        ),
-        (
-            "abyss",
-            "Бездна облаков".to_string(),
-            Sub::Chips(vec![view.weekly.chip(Mode::Abyss)]),
-            format!("этаж {floor}"),
-            Page::Abyss,
-        ),
-        (
-            "ruins",
-            view.ruins.0.name.clone(),
-            Sub::Chips(ruins_chips(view)),
-            ruins_status(view),
-            Page::Ruins,
-        ),
-        (
-            "arena",
-            view.arena.0.name.clone(),
-            Sub::Line("Отряды других капитанов, лига недели".into()),
-            arena_status(view),
-            Page::Arena,
-        ),
-        (
-            "expeditions",
-            "Экспедиции".to_string(),
-            Sub::Line("Свободные герои уходят на шлюпках за добычей".into()),
-            if back > 0 {
-                format!("вернулись: {back} — забрать добычу!")
-            } else {
-                let free = boats.saturating_sub(view.exps.running.len() as u32);
-                format!("шлюпки: свободно {free} из {boats}")
-            },
-            Page::Expeditions,
-        ),
+
+    // Пунктирные воздушные маршруты между островами архипелага.
+    let routes = [
+        ([248.0_f32, 238.0], [310.0, 232.0], [340.0, 272.0], 8usize),
+        ([320.0, 344.0], [260.0, 368.0], [216.0, 412.0], 9),
+        ([214.0, 470.0], [274.0, 492.0], [320.0, 512.0], 9),
+        ([316.0, 578.0], [258.0, 610.0], [220.0, 648.0], 9),
+        ([222.0, 706.0], [274.0, 724.0], [308.0, 746.0], 8),
     ];
-    root.spawn(Node {
-        position_type: PositionType::Absolute,
-        top: px(110),
-        left: px(14),
-        right: px(14),
-        flex_direction: FlexDirection::Column,
-        row_gap: px(10),
-        ..default()
-    })
-    .with_children(|col| {
-        for (art, title, sub, status, go) in cards {
-            col.spawn((
-                Node {
-                    height: px(108),
-                    padding: UiRect::axes(px(10), px(6)),
-                    column_gap: px(12),
-                    align_items: AlignItems::Center,
-                    border_radius: BorderRadius::all(px(12)),
-                    ..default()
-                },
-                Skin(Look::Parchment),
-                Outline::new(px(2), px(0), Color::srgb(0.72, 0.55, 0.26)),
-            ))
-            .with_children(|card| {
-                card.spawn((
-                    Node {
-                        width: px(100),
-                        height: px(95),
-                        flex_shrink: 0.0,
-                        border_radius: BorderRadius::all(px(8)),
-                        ..default()
-                    },
-                    ImageNode::new(assets.load(format!("ui/act_{art}.png"))),
-                ));
-                card.spawn(Node {
-                    flex_grow: 1.0,
-                    flex_shrink: 1.0,
-                    height: percent(100),
-                    flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::SpaceBetween,
-                    ..default()
-                })
-                .with_children(|c| {
-                    c.spawn(style::ink(fonts, title, 18.0, INK));
-                    match sub {
-                        Sub::Line(line) => {
-                            c.spawn(text(fonts, line, false, 12.0, INK_SOFT));
-                        }
-                        Sub::Chips(chips) => {
-                            c.spawn(Node {
-                                column_gap: px(6),
-                                ..default()
-                            })
-                            .with_children(|row| {
-                                for (label, color) in chips {
-                                    style::pill(row, fonts, label, color);
-                                }
-                            });
-                        }
-                    }
-                    c.spawn(Node {
-                        justify_content: JustifyContent::SpaceBetween,
-                        align_items: AlignItems::Center,
-                        column_gap: px(6),
-                        ..default()
-                    })
-                    .with_children(|row| {
-                        row.spawn((
-                            Node {
-                                flex_shrink: 1.0,
-                                padding: UiRect::axes(px(10), px(3)),
-                                border_radius: BorderRadius::all(px(10)),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgb(0.24, 0.15, 0.09)),
-                        ))
-                        .with_child(style::heading(fonts, status, 12.0, BRIGHT));
-                        go_button(row, fonts, go);
-                    });
-                });
-            });
+    for (p0, ctrl, p1, steps) in routes {
+        flight_route(root, p0, ctrl, p1, steps);
+    }
+
+    let (boss_left, boss_total) = crate::boss::attempts(&view.boss.0, &view.boss.1);
+    let ruins_badge = ruins_badge(view);
+    let arena_badge = arena_badge(view);
+    let exp_badge = if back > 0 {
+        Badge {
+            text: format!("! Забрать · {back}"),
+            bg: Color::srgb(0.84, 0.56, 0.12),
+            fg: Color::srgb(0.14, 0.08, 0.03),
+            locked: false,
+            highlight: true,
         }
-    });
-}
+    } else {
+        let free = boats.saturating_sub(view.exps.running.len() as u32);
+        Badge {
+            text: format!("{free}/{boats}"),
+            bg: Color::srgb(0.56, 0.36, 0.14),
+            fg: BRIGHT,
+            locked: false,
+            highlight: false,
+        }
+    };
 
-/// Вторая строка карточки: о режиме словами или плашками — что в нём на этой неделе.
-enum Sub {
-    Line(String),
-    Chips(Vec<(String, Color)>),
-}
+    let islands = [
+        IslandCard {
+            art: "ui/island_event.png",
+            title: "ИВЕНТ НЕДЕЛИ",
+            subtitle: Some(view.event_data.current_name().to_string()),
+            badge: Badge {
+                text: short_days_left(crate::events::week_left()),
+                bg: Color::srgb(0.76, 0.49, 0.12),
+                fg: Color::WHITE,
+                locked: false,
+                highlight: true,
+            },
+            page: Page::Event,
+            center_x: 166.0,
+            top: 112.0,
+            img_w: 190.0,
+            img_h: 192.0,
+            phase: 0.0,
+        },
+        IslandCard {
+            art: "ui/island_boss.png",
+            title: "БОСС НЕДЕЛИ",
+            subtitle: None,
+            badge: Badge {
+                text: format!("{boss_left}/{boss_total}"),
+                bg: if boss_left > 0 {
+                    Color::srgb(0.74, 0.18, 0.18)
+                } else {
+                    Color::srgb(0.28, 0.24, 0.22)
+                },
+                fg: Color::WHITE,
+                locked: false,
+                highlight: boss_left > 0,
+            },
+            page: Page::Boss,
+            center_x: 392.0,
+            top: 188.0,
+            img_w: 180.0,
+            img_h: 202.0,
+            phase: 1.1,
+        },
+        IslandCard {
+            art: "ui/island_abyss.png",
+            title: "БЕЗДНА",
+            subtitle: None,
+            badge: Badge {
+                text: format!("Эт. {floor}"),
+                bg: Color::srgb(0.12, 0.52, 0.62),
+                fg: Color::WHITE,
+                locked: false,
+                highlight: false,
+            },
+            page: Page::Abyss,
+            center_x: 140.0,
+            top: 342.0,
+            img_w: 178.0,
+            img_h: 200.0,
+            phase: 2.2,
+        },
+        IslandCard {
+            art: "ui/island_ruins.png",
+            title: "РУИНЫ",
+            subtitle: None,
+            badge: ruins_badge,
+            page: Page::Ruins,
+            center_x: 388.0,
+            top: 426.0,
+            img_w: 186.0,
+            img_h: 192.0,
+            phase: 3.3,
+        },
+        IslandCard {
+            art: "ui/island_arena.png",
+            title: "АРЕНА",
+            subtitle: None,
+            badge: arena_badge,
+            page: Page::Arena,
+            center_x: 146.0,
+            top: 580.0,
+            img_w: 196.0,
+            img_h: 178.0,
+            phase: 4.4,
+        },
+        IslandCard {
+            art: "ui/island_expeditions.png",
+            title: "ЭКСПЕДИЦИИ",
+            subtitle: None,
+            badge: exp_badge,
+            page: Page::Expeditions,
+            center_x: 378.0,
+            top: 668.0,
+            img_w: 202.0,
+            img_h: 178.0,
+            phase: 5.5,
+        },
+    ];
 
-/// Босс недели: имя на цвете его ветра.
-fn boss_chip(view: &View) -> (String, Color) {
-    let (data, boss) = (&*view.boss.0, &*view.boss.1);
-    let w = data.get(crate::boss::current(data, boss, &view.progress));
-    let name = view
-        .screen
-        .data
-        .enemy(&w.boss)
-        .map_or(String::new(), |e| e.name.clone());
-    let color = w
-        .wind
-        .map_or(Color::srgb(0.45, 0.18, 0.14), crate::weekly::wind_color);
-    (name, color)
-}
-
-/// Руины: правило недели и кто в них поселился.
-fn ruins_chips(view: &View) -> Vec<(String, Color)> {
-    let mut chips = vec![view.weekly.chip(Mode::Ruins)];
-    let theme = crate::weekly::themes().ruins(crate::events::week(), view.progress.cleared);
-    if let Some(theme) = theme {
-        chips.push((theme.name.clone(), Color::srgb(0.45, 0.18, 0.14)));
+    for card in islands {
+        spawn_island(root, assets, fonts, card);
     }
-    chips
 }
 
-fn ruins_status(view: &View) -> String {
-    let (data, ruins) = (&*view.ruins.0, &*view.ruins.1);
-    if view.progress.cleared < data.unlock_cleared {
-        return "откроются после главы 1".to_string();
-    }
-    let this_week = ruins.week == crate::events::week();
-    match ruins.run.as_ref().filter(|_| this_week) {
-        Some(r) => format!("спуск идёт: этаж {}", r.floor),
-        None => format!(
-            "глубина недели: {} из {}",
-            if this_week { ruins.best } else { 0 },
-            data.depth()
-        ),
+struct Badge {
+    text: String,
+    bg: Color,
+    fg: Color,
+    locked: bool,
+    highlight: bool,
+}
+
+struct IslandCard {
+    art: &'static str,
+    title: &'static str,
+    subtitle: Option<String>,
+    badge: Badge,
+    page: Page,
+    center_x: f32,
+    top: f32,
+    img_w: f32,
+    img_h: f32,
+    phase: f32,
+}
+
+/// Пунктирная дуга воздушного маршрута между двумя островами.
+fn flight_route(
+    root: &mut ChildSpawnerCommands,
+    p0: [f32; 2],
+    ctrl: [f32; 2],
+    p1: [f32; 2],
+    steps: usize,
+) {
+    for i in 1..steps {
+        let t = i as f32 / steps as f32;
+        let u = 1.0 - t;
+        let x = u * u * p0[0] + 2.0 * u * t * ctrl[0] + t * t * p1[0];
+        let y = u * u * p0[1] + 2.0 * u * t * ctrl[1] + t * t * p1[1];
+        root.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(x - 2.5),
+                top: px(y - 2.5),
+                width: px(5.0),
+                height: px(5.0),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(1.0, 0.94, 0.78, 0.72)),
+            BoxShadow::new(
+                Color::srgba(0.18, 0.12, 0.06, 0.45),
+                px(0),
+                px(1),
+                px(0),
+                px(2),
+            ),
+            Pickable::IGNORE,
+        ));
     }
 }
 
-fn arena_status(view: &View) -> String {
-    let (data, arena) = (&*view.arena.0, &*view.arena.1);
-    if view.progress.cleared < data.unlock_cleared {
-        return "откроется после главы 1".to_string();
-    }
-    let mut a = arena.clone();
-    a.roll(data, crate::save::today());
-    if a.pending > 0 {
-        return format!("награда лиги: {} дублонов!", a.pending);
-    }
-    format!(
-        "лига {} · {} очков",
-        data.leagues[data.league(a.rating)].name,
-        a.rating
-    )
-}
+/// Один кликабельный парящий остров с табличкой названия и цветным значком состояния.
+fn spawn_island(
+    root: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    card: IslandCard,
+) {
+    let box_w = card.img_w.max(230.0);
+    let left = (card.center_x - box_w * 0.5).clamp(4.0, 536.0 - box_w);
+    let locked = card.badge.locked;
+    let highlight = card.badge.highlight;
+    let go = card.page;
 
-fn go_button(row: &mut ChildSpawnerCommands, fonts: &Fonts, go: Page) {
-    let mut button = row.spawn((
+    let mut island = root.spawn((
+        FloatingIsland {
+            base_top: card.top,
+            phase: card.phase,
+        },
         Node {
-            width: px(96),
-            height: px(40),
-            flex_shrink: 0.0,
-            justify_content: JustifyContent::Center,
+            position_type: PositionType::Absolute,
+            left: px(left),
+            top: px(card.top),
+            width: px(box_w),
+            flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             ..default()
         },
-        Skin(Look::Go),
     ));
-    button.with_child(style::heading(fonts, "В путь »", 16.0, Color::WHITE));
-    pressable(&mut button);
-    button.observe(
+    island.with_children(|col| {
+        let mut sprite = ImageNode::new(assets.load(card.art));
+        if locked {
+            sprite.color = Color::srgba(0.68, 0.72, 0.80, 0.88);
+        }
+        col.spawn((
+            Node {
+                width: px(card.img_w),
+                height: px(card.img_h),
+                ..default()
+            },
+            sprite,
+            Pickable::IGNORE,
+        ));
+        // Табличка названия и состояния под основанием острова.
+        col.spawn((
+            Node {
+                margin: UiRect::top(px(-14)),
+                padding: UiRect::new(px(10), px(5), px(4), px(4)),
+                column_gap: px(7),
+                align_items: AlignItems::Center,
+                border: UiRect::all(px(2.0)),
+                border_radius: BorderRadius::all(px(12)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.16, 0.11, 0.07, 0.94)),
+            BorderColor::all(if highlight { GOLD } else { BRASS }),
+            BoxShadow::new(
+                if highlight {
+                    Color::srgba(1.0, 0.76, 0.22, 0.40)
+                } else {
+                    Color::srgba(0.0, 0.0, 0.0, 0.55)
+                },
+                px(0),
+                px(3),
+                px(0),
+                px(8),
+            ),
+            Pickable::IGNORE,
+        ))
+        .with_children(|plate| {
+            plate.spawn(style::heading(
+                fonts,
+                card.title,
+                13.5,
+                if locked { PARCHMENT } else { BRIGHT },
+            ));
+            plate
+                .spawn((
+                    Node {
+                        padding: UiRect::axes(px(7), px(2)),
+                        column_gap: px(4),
+                        align_items: AlignItems::Center,
+                        border_radius: BorderRadius::all(px(8)),
+                        ..default()
+                    },
+                    BackgroundColor(card.badge.bg),
+                    Pickable::IGNORE,
+                ))
+                .with_children(|b| {
+                    if locked {
+                        b.spawn((
+                            Node {
+                                width: px(12),
+                                height: px(12),
+                                ..default()
+                            },
+                            ImageNode::new(assets.load("ui/icon_lock.png")),
+                            Pickable::IGNORE,
+                        ));
+                    }
+                    b.spawn(style::heading(fonts, card.badge.text, 12.5, card.badge.fg));
+                });
+        });
+
+        if let Some(sub) = card.subtitle {
+            col.spawn((
+                Node {
+                    margin: UiRect::top(px(3)),
+                    padding: UiRect::axes(px(8), px(1)),
+                    border_radius: BorderRadius::all(px(8)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.10, 0.08, 0.06, 0.72)),
+                Pickable::IGNORE,
+            ))
+            .with_child(text(fonts, sub, false, 11.0, PARCHMENT));
+        }
+    });
+    pressable(&mut island);
+    island.observe(
         move |_: On<PointerClick>,
               mut page: ResMut<ActivitiesPage>,
               mut dirty: ResMut<ActivitiesDirty>| {
@@ -546,6 +661,71 @@ fn go_button(row: &mut ChildSpawnerCommands, fonts: &Fonts, go: Page) {
             dirty.0 = true;
         },
     );
+}
+
+fn short_days_left(secs: u64) -> String {
+    let days = secs / 86_400;
+    if days > 0 {
+        format!("{days} д.")
+    } else {
+        format!("{} ч.", (secs / 3600).max(1))
+    }
+}
+
+fn ruins_badge(view: &View) -> Badge {
+    let (data, ruins) = (&*view.ruins.0, &*view.ruins.1);
+    if view.progress.cleared < data.unlock_cleared {
+        return Badge {
+            text: "Гл. 2".into(),
+            bg: Color::srgb(0.24, 0.22, 0.22),
+            fg: PARCHMENT,
+            locked: true,
+            highlight: false,
+        };
+    }
+    let this_week = ruins.week == crate::events::week();
+    let text = match ruins.run.as_ref().filter(|_| this_week) {
+        Some(r) => format!("Эт. {}", r.floor),
+        None => format!("{}/{}", if this_week { ruins.best } else { 0 }, data.depth()),
+    };
+    Badge {
+        text,
+        bg: Color::srgb(0.18, 0.56, 0.28),
+        fg: Color::WHITE,
+        locked: false,
+        highlight: false,
+    }
+}
+
+fn arena_badge(view: &View) -> Badge {
+    let (data, arena) = (&*view.arena.0, &*view.arena.1);
+    if view.progress.cleared < data.unlock_cleared {
+        return Badge {
+            text: "Гл. 2".into(),
+            bg: Color::srgb(0.24, 0.22, 0.22),
+            fg: PARCHMENT,
+            locked: true,
+            highlight: false,
+        };
+    }
+    let mut a = arena.clone();
+    a.roll(data, crate::save::today());
+    if a.pending > 0 {
+        return Badge {
+            text: format!("! {}", a.pending),
+            bg: Color::srgb(0.84, 0.56, 0.12),
+            fg: Color::srgb(0.14, 0.08, 0.03),
+            locked: false,
+            highlight: true,
+        };
+    }
+    Badge {
+        text: format!("{}", a.rating),
+        bg: Color::srgb(0.46, 0.24, 0.68),
+        fg: Color::WHITE,
+        locked: false,
+        highlight: false,
+    }
 }
 
 fn back_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
