@@ -143,7 +143,6 @@ struct Chances<'w> {
     progress: Res<'w, crate::menu::Progress>,
     gear: Res<'w, crate::gear::Gear>,
     gear_data: Res<'w, crate::gear::GearData>,
-    cabins: Res<'w, crate::cabins::Cabins>,
     arena: Res<'w, crate::arena::ArenaData>,
     ruins: Res<'w, crate::ruins::RuinsData>,
 }
@@ -180,7 +179,6 @@ impl Chances<'_> {
                 .items
                 .iter()
                 .any(|i| i.level + 2 <= self.gear_data.enhance.max),
-            "talk" => !self.cabins.pairs.is_empty(),
             _ if deed.starts_with(ELEMENT_WIN) => {
                 let n = owned
                     .iter()

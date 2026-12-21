@@ -24,8 +24,6 @@
       "reward": { "details": 30 } },
     { "id": "enhance2", "icon": "ui/icon_gear_weapon.png", "text": "Усильте снаряжение 2 раза", "deed": "enhance", "need": 2,
       "reward": { "details": 20, "silver": 100 } },
-    { "id": "talk1", "icon": "ui/icon_talk.png", "text": "Поговорите с товарищами в Каютах", "deed": "talk", "need": 1,
-      "reward": { "journals": 150 } },
     { "id": "wind3", "icon": "ui/element_wind.png", "text": "3 победы с двумя героями ветра", "deed": "win_wind", "need": 3,
       "reward": { "charts": 1, "silver": 100 } },
     { "id": "powder3", "icon": "ui/element_powder.png", "text": "3 победы с двумя героями пороха", "deed": "win_powder", "need": 3,

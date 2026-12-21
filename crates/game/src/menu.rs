@@ -595,7 +595,7 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 let rows = match tab {
                     crate::ladder::Tab::Arena => {
                         let mut a = (**arena).clone();
-                        a.roll(arena_data, crate::cabins::today());
+                        a.roll(arena_data, crate::save::today());
                         let week = 7.0 * 86_400.0;
                         let progress = 1.0 - crate::events::week_left() as f32 / week;
                         data.arena(a.week, progress, a.rating)
@@ -609,12 +609,7 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 let workshop = (id == "workshop")
                     .then(|| ship.workshop_rarity(ship_data))
                     .flatten();
-                let cabins = id == "cabins" && ship.level("cabins") > 0;
                 crate::ship::panel(root, assets, fonts, ship_data, ship, profile, id, |p| {
-                    // Каюты построены — кнопка к ним: кто с кем живёт и насколько близки.
-                    if cabins {
-                        crate::cabin_screen::open_button(p, assets, fonts);
-                    }
                     if let Some(max) = workshop {
                         crate::gear::workshop_section(
                             p,
@@ -2500,7 +2495,7 @@ pub(crate) fn stage_win(
     supply: &crate::supplies::SupplyData,
 ) -> StageWin {
     // Повторные победы за день приносят меньше (supplies.rs); первая — всегда целиком.
-    let today = crate::cabins::today();
+    let today = crate::save::today();
     let wins = progress.wins_today(stage, today);
     let percent = supply.percent(wins).unwrap_or(0);
     let cost = supply.cost_for(first);
@@ -2620,7 +2615,7 @@ fn count_victory(
                 win,
                 tier,
                 &arena_data,
-                crate::cabins::today(),
+                crate::save::today(),
                 &mut spoils.profile,
             )
         }

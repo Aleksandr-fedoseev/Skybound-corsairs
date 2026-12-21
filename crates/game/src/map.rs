@@ -1206,7 +1206,7 @@ fn refresh_card(
     } else if let Some(stage) = selected.0 {
         CardKey::Stage {
             stage,
-            wins: progress.wins_today(stage, crate::cabins::today()),
+            wins: progress.wins_today(stage, crate::save::today()),
             supplies: profile.supplies,
             team: team_level,
         }
@@ -1667,7 +1667,7 @@ fn raids_left(
     supplies: u32,
     supply: &crate::supplies::SupplyData,
 ) -> u32 {
-    let today = crate::cabins::today();
+    let today = crate::save::today();
     let wins = progress.wins_today(stage, today);
     let by_limit = supply.daily_limit().saturating_sub(wins);
     let by_supplies = supplies / supply.cost.max(1);
@@ -1693,7 +1693,7 @@ fn raid_stage(
     }
     let n = raids_left(stage, &progress, spoils.profile.supplies, &supply);
     if n == 0 {
-        let wins = progress.wins_today(stage, crate::cabins::today());
+        let wins = progress.wins_today(stage, crate::save::today());
         if let Err(why) = supply.check(&spoils.profile, wins, false) {
             toast.show(&why);
         }

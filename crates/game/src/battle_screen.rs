@@ -178,8 +178,6 @@ pub struct BattleScreen {
     pub custom: Option<CustomFight>,
     /// Отряд: герои, уровни и звёзды (собирается на экране «Экипаж»).
     pub team: Vec<crate::crew::Member>,
-    /// Боевые товарищи отряда (соседи по каюте): ульта одного зовёт другого.
-    pub bonds: Vec<battle_core::Bond>,
     /// Правила звёзд — чтобы собрать бойцов с бонусами звёзд.
     pub crew: crate::crew::CrewData,
     /// Построение отряда: сколько первых мест — фронт.
@@ -240,7 +238,7 @@ impl BattleScreen {
             &crew,
             0,
             None,
-            (&team, front, &[]),
+            (&team, front),
             0,
             BASE_BROADSIDE,
             seed,
@@ -253,7 +251,6 @@ impl BattleScreen {
             stage: 0,
             custom: None,
             team,
-            bonds: Vec::new(),
             crew,
             front,
             gym_bonus: 0,
@@ -282,11 +279,6 @@ impl BattleScreen {
         };
         screen.reset_view();
         screen
-    }
-
-    /// У бойца есть боевой товарищ в этом бою.
-    pub fn battle_bonded(&self, id: UnitId) -> bool {
-        self.bonds.iter().any(|b| b.a == id || b.b == id)
     }
 
     pub fn stage_id(&self) -> &str {
@@ -320,7 +312,7 @@ impl BattleScreen {
             &self.crew,
             self.stage,
             self.custom.as_ref(),
-            (&self.team, self.front, &self.bonds),
+            (&self.team, self.front),
             self.gym_bonus,
             self.broadside_power,
             self.seed,
@@ -403,7 +395,6 @@ impl BattleScreen {
             | Event::Burned { .. }
             | Event::Poisoned { .. }
             | Event::Dodged { .. }
-            | Event::Assist { .. }
             | Event::StatusApplied { .. }
             | Event::Advanced { .. }
             | Event::Delayed { .. }
@@ -495,7 +486,7 @@ pub fn random_seed() -> u64 {
         .unwrap_or(0)
 }
 
-/// Герой отряда таким, каким он выходит в бой: уровень, звёзды, умения, снаряжение, Каюты, корабль.
+/// Герой отряда таким, каким он выходит в бой: уровень, звёзды, умения, снаряжение, корабль.
 pub fn member_unit(
     data: &GameData,
     crew: &crate::crew::CrewData,
@@ -518,7 +509,7 @@ fn new_battle(
     crew: &crate::crew::CrewData,
     stage: usize,
     custom: Option<&CustomFight>,
-    (team, front, bonds): (&[crate::crew::Member], usize, &[battle_core::Bond]),
+    (team, front): (&[crate::crew::Member], usize),
     bonus: u32,
     broadside_power: u32,
     seed: u64,
@@ -556,7 +547,6 @@ fn new_battle(
     let mut battle = Battle::new(team, enemies, Ship { broadside_power }, seed);
     battle.set_front(front);
     battle.set_turn_limit(custom.and_then(|f| f.turn_limit));
-    battle.set_bonds(bonds.to_vec());
     match custom {
         None => battle.set_wind(data.stages[stage].wind),
         Some(fight) => battle.set_wind(fight.wind),
@@ -585,7 +575,6 @@ pub fn enter(
     roster: Res<crate::crew::Roster>,
     ship: Res<crate::ship::Ship>,
     ship_data: Res<crate::ship::ShipData>,
-    cabins: (Res<crate::cabins::Cabins>, Res<crate::cabins::CabinData>),
     gear: (Res<crate::gear::Gear>, Res<crate::gear::GearData>),
 ) {
     screen.custom = voyage.custom.clone();
@@ -611,7 +600,6 @@ pub fn enter(
             m.ship_boost = bonus.boost_for(hero.element);
         }
     }
-    screen.bonds = cabins.0.bonds(&ids, &cabins.1);
     screen.broadside_power = (ship.broadside(&ship_data) as f32 * bonus.broadside).round() as u32;
     let next = progress.next_stage(screen.data.stages.len());
     screen.stage = voyage.stage.unwrap_or(next);

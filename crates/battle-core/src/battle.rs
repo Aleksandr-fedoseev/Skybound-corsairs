@@ -165,11 +165,6 @@ pub enum Event {
     Dodged {
         unit: UnitId,
     },
-    /// Боевой товарищ откликнулся на ульту `by`: получил энергию и сейчас ударит вместе.
-    Assist {
-        unit: UnitId,
-        by: UnitId,
-    },
     /// Боец `by` схватил бойца `unit`: тот пропускает ходы, пока его не отпустят.
     Grabbed {
         unit: UnitId,
@@ -244,20 +239,8 @@ pub struct Battle {
     front_weight: Option<f32>,
     /// Бросок врага этого хода для удара «по построению» (0..1).
     aim_roll: f32,
-    /// Боевые товарищи (соседи по каюте): ульта одного зовёт другого.
-    bonds: Vec<Bond>,
     /// Предел ходов: после него бой кончается (босс недели).
     turn_limit: Option<u32>,
-}
-
-/// Пара боевых товарищей: когда один жмёт ульту, другой получает `energy` энергии ульты и
-/// сразу бьёт ближайшего врага на `power` атаки.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Bond {
-    pub a: UnitId,
-    pub b: UnitId,
-    pub energy: u32,
-    pub power: f32,
 }
 
 impl Battle {
@@ -345,7 +328,6 @@ impl Battle {
             front: FRONT_SLOTS,
             front_weight: Some(FRONT_WEIGHT),
             aim_roll: 0.0,
-            bonds: Vec::new(),
             turn_limit: None,
         };
         let mut events = Vec::new();
@@ -396,11 +378,6 @@ impl Battle {
     /// Бой длится не дольше `limit` ходов (число в кристалле).
     pub fn set_turn_limit(&mut self, limit: Option<u32>) {
         self.turn_limit = limit;
-    }
-
-    /// Боевые товарищи отряда (из кают).
-    pub fn set_bonds(&mut self, bonds: Vec<Bond>) {
-        self.bonds = bonds;
     }
 
     pub fn set_front_weight(&mut self, weight: Option<f32>) {
@@ -615,26 +592,6 @@ impl Battle {
                 if id != unit {
                     self.gain_energy(id, rhythm);
                 }
-            }
-        }
-        // Боевой товарищ откликается: энергия ульты и удар вместе, пока есть по кому бить.
-        if let Some(bond) = self
-            .bonds
-            .iter()
-            .find(|b| b.a == unit || b.b == unit)
-            .copied()
-        {
-            let partner = if bond.a == unit { bond.b } else { bond.a };
-            if self.units[partner.0].is_alive()
-                && self.units[partner.0].held_by().is_none()
-                && let Some(target) = crate::ai::aim_target(self, partner, crate::unit::Aim::Line)
-            {
-                self.gain_energy(partner, bond.energy);
-                events.push(Event::Assist {
-                    unit: partner,
-                    by: unit,
-                });
-                self.attack(partner, target, bond.power, true, false, &mut events);
             }
         }
         self.check_outcome(&mut events);

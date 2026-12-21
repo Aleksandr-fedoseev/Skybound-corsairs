@@ -469,10 +469,6 @@ pub enum Effect {
     Boats {
         values: Vec<u32>,
     },
-    /// Сколько кают для «Соседей по каюте».
-    Cabins {
-        values: Vec<u32>,
-    },
     /// Высшая редкость, которую создаёт Мастерская (1 — обычная).
     Workshop {
         values: Vec<u32>,
@@ -715,31 +711,6 @@ impl Ship {
         (v > 0).then(|| v as usize - 1)
     }
 
-    pub fn cabins(&self, data: &ShipData) -> u32 {
-        self.value(data, |e| match e {
-            Effect::Cabins { values } => Some(values),
-            _ => None,
-        })
-    }
-
-    /// На каком уровне отсека «Каюты» открывается каюта с номером `index` (с нуля).
-    pub fn cabin_opens_at(data: &ShipData, index: u32) -> Option<u32> {
-        let Some(Effect::Cabins { values }) =
-            data.compartment("cabins").and_then(|c| c.effect.as_ref())
-        else {
-            return None;
-        };
-        (1..=values.len() as u32).find(|&l| at(values, l) > index)
-    }
-
-    /// Сколько кают может дать отсек на самом высоком уровне.
-    pub fn cabins_max(data: &ShipData) -> u32 {
-        match data.compartment("cabins").and_then(|c| c.effect.as_ref()) {
-            Some(Effect::Cabins { values }) => values.iter().copied().max().unwrap_or(0),
-            _ => 0,
-        }
-    }
-
     pub fn free_hires(&self, data: &ShipData) -> u32 {
         self.value(data, |e| match e {
             Effect::FreeHires { values } => Some(values),
@@ -918,7 +889,6 @@ fn effect_line(effect: &Effect, level: u32) -> String {
         Effect::Boats { values } => {
             format!("Шлюпок для экспедиций: +{}", at(values, level))
         }
-        Effect::Cabins { values } => format!("Кают для боевых товарищей: {}", at(values, level)),
         Effect::Workshop { values } => {
             let name = ["обычное", "редкое", "эпическое"]
                 .get(at(values, level).saturating_sub(1) as usize)
@@ -1676,11 +1646,11 @@ mod tests {
         let data = ShipData::bundled();
         let mut ship = Ship::new(&data);
         ship.buy("petrel");
-        ship.levels.insert("cabins".into(), 2);
-        assert!(ship.cabins(&data) > 0);
-        // Пересели на «Ласточку» — Каюты (ранг 2) не помещаются и не действуют.
+        ship.levels.insert("boats".into(), 2);
+        assert!(ship.extra_boats(&data) > 0);
+        // Пересели на «Ласточку» — Шлюпки (ранг 2) не помещаются и не действуют.
         ship.board("lastochka");
-        assert_eq!(ship.cabins(&data), 0);
+        assert_eq!(ship.extra_boats(&data), 0);
     }
 
     #[test]
@@ -1700,10 +1670,10 @@ mod tests {
     fn cramped_compartment_needs_bigger_ship() {
         let data = ShipData::bundled();
         let mut ship = Ship::new(&data);
-        // Каюты — второго ранга: на «Ласточке» их нет.
-        assert!(ship.next_step(&data, "cabins").is_err());
+        // Шлюпки — второго ранга: на «Ласточке» их нет.
+        assert!(ship.next_step(&data, "boats").is_err());
         ship.buy("petrel");
-        assert!(ship.next_step(&data, "cabins").is_ok());
+        assert!(ship.next_step(&data, "boats").is_ok());
     }
 
     #[test]

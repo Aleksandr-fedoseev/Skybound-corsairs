@@ -91,14 +91,6 @@
       "effect": { "kind": "workshop", "values": [1, 1, 2, 2, 3, 3, 3] },
       "rank": 1
     },
-    {
-      "id": "cabins",
-      "name": "Каюты",
-      "icon": "menu/module_cabins.png",
-      "start_level": 0,
-      "effect": { "kind": "cabins", "values": [1, 2, 3, 4, 5, 5, 5] },
-      "rank": 2
-    },
     { "id": "infirmary", "name": "Лазарет", "icon": "menu/module_infirmary.png", "start_level": 0, "rank": 3 },
     { "id": "lookout", "name": "Подзорная башня", "icon": "menu/module_lookout.png", "start_level": 0, "rank": 3 }
   ],
@@ -170,7 +162,7 @@
     {
       "id": "petrel",
       "name": "Буревестник",
-      "about": "Быстрый клипер с крыльями-парусами: шлюпки и каюты для экипажа.",
+      "about": "Быстрый клипер с крыльями-парусами: шлюпки для экспедиций экипажа.",
       "rank": 2,
       "max_level": 5,
       "after_chapter": 1,

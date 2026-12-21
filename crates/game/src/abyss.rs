@@ -513,7 +513,7 @@ fn arena_status(view: &View) -> String {
         return "откроется после главы 1".to_string();
     }
     let mut a = arena.clone();
-    a.roll(data, crate::cabins::today());
+    a.roll(data, crate::save::today());
     if a.pending > 0 {
         return format!("награда лиги: {} дублонов!", a.pending);
     }

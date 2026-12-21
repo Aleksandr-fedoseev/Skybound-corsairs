@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 use crate::Screen;
 use crate::audio::Sfx;
 use crate::battle_screen::BattleScreen;
-use crate::cabins::{CabinData, Cabins};
 use crate::contracts::Deed;
 use crate::gear::{Gear, GearData};
 use crate::menu::{
@@ -430,7 +429,7 @@ impl Roster {
         self.members(&self.team)
     }
 
-    /// Герои по списку — как они выйдут в бой (без бонусов Кают и снаряжения).
+    /// Герои по списку — как они выйдут в бой (без бонусов снаряжения).
     pub fn members(&self, ids: &[String]) -> Vec<Member> {
         ids.iter()
             .map(|id| Member {
@@ -770,7 +769,7 @@ fn spawn_crew(
     profile: Res<Profile>,
     screen: Res<BattleScreen>,
     mut selected: ResMut<Selected>,
-    cabin: CabinView,
+    extras: CrewExtras,
     power: crate::power::Power,
 ) {
     // Экипаж открывается сеткой героев; страница героя — по тапу.
@@ -784,9 +783,9 @@ fn spawn_crew(
         &profile,
         &screen.data,
         selected.0.as_deref(),
-        &cabin,
-        &cabin.formation,
-        &|id: &str| cabin.exps.is_away(id),
+        &extras,
+        &extras.formation,
+        &|id: &str| extras.exps.is_away(id),
         &PowerInfo::new(&power, &roster, profile.figureheads),
     );
 }
@@ -820,13 +819,9 @@ impl PowerInfo {
     }
 }
 
-/// Всё про каюты для карточки героя.
+/// Дополнительные ресурсы для экрана Экипажа и карточки героя.
 #[derive(bevy::ecs::system::SystemParam)]
-struct CabinView<'w> {
-    cabins: Res<'w, Cabins>,
-    data: Res<'w, CabinData>,
-    ship: Res<'w, crate::ship::Ship>,
-    ship_data: Res<'w, crate::ship::ShipData>,
+struct CrewExtras<'w> {
     gear: Res<'w, Gear>,
     gear_data: Res<'w, GearData>,
     tab: Res<'w, CrewTab>,
@@ -857,7 +852,7 @@ struct GearInfo {
     stock: usize,
 }
 
-fn gear_info(view: &CabinView, profile: &Profile, hero: &str) -> GearInfo {
+fn gear_info(view: &CrewExtras, profile: &Profile, hero: &str) -> GearInfo {
     let worn = view.gear.worn_by(hero);
     let data = &view.gear_data;
     GearInfo {
@@ -884,31 +879,6 @@ fn gear_info(view: &CabinView, profile: &Profile, hero: &str) -> GearInfo {
     }
 }
 
-/// Что показать в разделе «Каюта» у героя.
-enum CabinInfo {
-    Locked,
-    Paired {
-        partner: String,
-        level: u32,
-        max: u32,
-    },
-    Free,
-}
-
-fn cabin_info(view: &CabinView, hero: &str) -> CabinInfo {
-    if view.ship.cabins(&view.ship_data) == 0 {
-        return CabinInfo::Locked;
-    }
-    match view.cabins.pair_of(hero) {
-        Some(p) => CabinInfo::Paired {
-            partner: p.partner(hero).to_string(),
-            level: view.data.level(p.points),
-            max: view.data.max_level,
-        },
-        None => CabinInfo::Free,
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn rebuild_crew(
     mut commands: Commands,
@@ -921,7 +891,7 @@ fn rebuild_crew(
     profile: Res<Profile>,
     screen: Res<BattleScreen>,
     selected: Res<Selected>,
-    cabin: CabinView,
+    extras: CrewExtras,
     power: crate::power::Power,
 ) {
     if !dirty.0 {
@@ -940,9 +910,9 @@ fn rebuild_crew(
         &profile,
         &screen.data,
         selected.0.as_deref(),
-        &cabin,
-        &cabin.formation,
-        &|id: &str| cabin.exps.is_away(id),
+        &extras,
+        &extras.formation,
+        &|id: &str| extras.exps.is_away(id),
         &PowerInfo::new(&power, &roster, profile.figureheads),
     );
 }
@@ -957,7 +927,7 @@ fn build(
     profile: &Profile,
     data: &GameData,
     selected: Option<&str>,
-    cabin: &CabinView,
+    extras: &CrewExtras,
     formation: &Formation,
     away: &dyn Fn(&str) -> bool,
     power: &PowerInfo,
@@ -998,7 +968,7 @@ fn build(
                 return;
             }
             let hero = selected.and_then(|id| data.hero(id));
-            if hero.is_none() && cabin.archive.open {
+            if hero.is_none() && extras.archive.open {
                 archive_view(
                     root,
                     assets,
@@ -1007,7 +977,7 @@ fn build(
                     roster,
                     crew,
                     power,
-                    (cabin.filter.0, cabin.archive.scroll),
+                    (extras.filter.0, extras.archive.scroll),
                 );
                 bottom_nav(root, assets, fonts, Screen::Crew);
                 spawn_toast(root, fonts);
@@ -1029,13 +999,7 @@ fn build(
                     roster,
                     crew,
                     power,
-                    cabin.filter.0,
-                    &roster
-                        .team
-                        .iter()
-                        .filter(|id| cabin.cabins.bonded(id, &roster.team))
-                        .cloned()
-                        .collect::<Vec<_>>(),
+                    extras.filter.0,
                 );
                 crate::help::corner(root, fonts, "crew", 60.0, 12.0);
                 bottom_nav(root, assets, fonts, Screen::Crew);
@@ -1047,7 +1011,7 @@ fn build(
             back_button(
                 root,
                 fonts,
-                if cabin.archive.open {
+                if extras.archive.open {
                     "« Архив"
                 } else {
                     "« Экипаж"
@@ -1055,9 +1019,8 @@ fn build(
             );
             {
                 let merge = roster.merge_view(data, crew, &hero.id, profile.figureheads);
-                let gear = gear_info(cabin, profile, &hero.id);
-                let skill_open = cabin.skill_open.0;
-                let cabin = cabin_info(cabin, &hero.id);
+                let gear = gear_info(extras, profile, &hero.id);
+                let skill_open = extras.skill_open.0;
                 details(
                     root,
                     assets,
@@ -1067,7 +1030,6 @@ fn build(
                     profile,
                     hero,
                     merge,
-                    cabin,
                     gear,
                     power.hero(&hero.id),
                     skill_open,
@@ -1115,7 +1077,6 @@ fn hero_grid(
     crew: &CrewData,
     power: &PowerInfo,
     filter: Option<HeroClass>,
-    paired: &[String],
 ) {
     class_filter_row(root, assets, fonts, filter, 210.0);
     root.spawn(Node {
@@ -1230,20 +1191,8 @@ fn hero_grid(
                 );
             });
         });
-        // Боевые товарищи, оба в отряде, — со звеньями: на ульту одного второй бьёт вместе.
         for id in &roster.team {
-            row.spawn(Node::default()).with_children(|m| {
-                m.spawn(style::medallion(assets, id, 58.0, false));
-                if paired.contains(id) {
-                    m.spawn(Node {
-                        position_type: PositionType::Absolute,
-                        right: px(-4),
-                        bottom: px(-2),
-                        ..default()
-                    })
-                    .with_child(bond_icon(assets, true, 22.0));
-                }
-            });
+            row.spawn(style::medallion(assets, id, 58.0, false));
         }
     });
 }
@@ -2127,7 +2076,6 @@ fn details(
     profile: &Profile,
     hero: &HeroDef,
     merge: Option<MergeView>,
-    cabin: CabinInfo,
     gear: GearInfo,
     hero_power: u32,
     skill_open: Option<usize>,
@@ -2171,7 +2119,6 @@ fn details(
                 });
             tabs_row(panel, fonts, gear.tab);
             gear_tab(panel, assets, fonts, gear);
-            cabin_row(panel, assets, fonts, cabin);
         });
         return;
     }
@@ -2613,74 +2560,6 @@ fn hero_gear_act(
         }
     }
     dirty.0 = true;
-}
-
-/// Раздел «Каюта»: сосед, близость и бонус, или кого поселить рядом.
-/// Каюта героя во вкладке снаряжения: товарищ медальоном и звенья сработанности или кнопка «Каюты»;
-/// тап — экран кают (решение #152).
-fn cabin_row(
-    panel: &mut ChildSpawnerCommands,
-    assets: &AssetServer,
-    fonts: &Fonts,
-    info: CabinInfo,
-) {
-    panel
-        .spawn(Node {
-            margin: UiRect::top(px(6)),
-            column_gap: px(8),
-            align_items: AlignItems::Center,
-            ..default()
-        })
-        .with_children(|row| match info {
-            CabinInfo::Locked => {}
-            CabinInfo::Free => crate::cabin_screen::open_button(row, assets, fonts),
-            CabinInfo::Paired {
-                partner,
-                level,
-                max,
-            } => {
-                let mut b = row.spawn((
-                    Node {
-                        padding: UiRect::axes(px(12), px(6)),
-                        column_gap: px(6),
-                        align_items: AlignItems::Center,
-                        ..default()
-                    },
-                    Skin(Look::Dark),
-                ));
-                b.with_children(|c| {
-                    c.spawn(bond_icon(assets, true, 24.0));
-                    c.spawn(style::medallion(assets, &partner, 44.0, false));
-                    for k in 0..max {
-                        c.spawn(bond_icon(assets, k < level, 16.0));
-                    }
-                });
-                pressable(&mut b);
-                b.observe(
-                    |_: On<PointerClick>, mut view: ResMut<crate::cabin_screen::CabinScreen>| {
-                        view.show()
-                    },
-                );
-            }
-        });
-}
-
-/// Звено сработанности боевых товарищей: полное или пустое.
-fn bond_icon(assets: &AssetServer, full: bool, size: f32) -> impl Bundle {
-    (
-        Node {
-            width: px(size),
-            height: px(size),
-            flex_shrink: 0.0,
-            ..default()
-        },
-        ImageNode::new(assets.load(if full {
-            "ui/bond.png"
-        } else {
-            "ui/bond_empty.png"
-        })),
-        Pickable::IGNORE,
-    )
 }
 
 #[allow(clippy::too_many_arguments)]

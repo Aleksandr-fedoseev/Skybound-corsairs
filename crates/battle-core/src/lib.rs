@@ -17,7 +17,7 @@ mod stats;
 mod unit;
 
 pub use battle::{
-    AbilityKind, Action, ActionKind, Battle, BattleError, Bond, Event, Outcome, Ship,
+    AbilityKind, Action, ActionKind, Battle, BattleError, Event, Outcome, Ship,
 };
 pub use power::{ship_power, team_power, unit_power};
 pub use rng::Rng;

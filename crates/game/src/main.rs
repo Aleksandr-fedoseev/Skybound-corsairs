@@ -11,8 +11,6 @@ mod battle_stats;
 mod battlefield;
 mod blockade;
 mod boss;
-mod cabin_screen;
-mod cabins;
 mod calendar;
 mod chest_reveal;
 mod chests;
@@ -125,7 +123,6 @@ fn main() {
         contracts::plugin,
         abyss::plugin,
         expeditions::plugin,
-        cabins::plugin,
         gear::plugin,
         events::plugin,
     ))
@@ -141,7 +138,6 @@ fn main() {
         help::plugin,
     ))
     .add_plugins(hire_reveal::plugin)
-    .add_plugins(cabin_screen::plugin)
     .add_plugins(stars::plugin)
     .add_plugins(boss::plugin)
     .add_plugins(tutorial::plugin)

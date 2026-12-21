@@ -68,7 +68,7 @@ pub struct WeeklyBoss {
 }
 
 fn today() -> u64 {
-    crate::cabins::today()
+    crate::save::today()
 }
 
 impl BossData {

@@ -432,7 +432,7 @@ SHEETS = {
     "passives_1": (3, 3, [f"passive_{h}" for h in ("drake", "iva", "vik", "yuna", "zara", "taras")], (160, 160)),
     "passives_2": (3, 3, [f"passive_{h}" for h in ("ren", "kaya", "mei", "borg", "sora", "lira", "tess")] + [None] * 2, (160, 160)),
     # Отсеки корабля — в той же изометрии, что menu/module_* (assets/ship_modules.jpg).
-    "modules_2": (3, 1, ["../menu/module_galley", "../menu/module_workshop", "../menu/module_cabins"], (256, 256)),
+    "modules_2": (3, 1, ["../menu/module_galley", "../menu/module_workshop", None], (256, 256)),
     "badges": (3, 3, [
         "element_wind", "element_lightning", "element_powder", "element_steel", "element_mist",
         None, None, None, None,
@@ -448,13 +448,13 @@ SHEETS = {
     ], (64, 64)),
     "ui": (3, 3, [
         None, "icon_letters", None, "icon_hold", "icon_settings",
-        "icon_ladder", "icon_energy", "icon_stats", "bond",
+        "icon_ladder", "icon_energy", "icon_stats", None,
     ], (96, 96)),
     # Девять вариантов припасов; в игре — окорок: в верхней панели читается лучше всех.
     "supplies": (3, 3, [None, "icon_supplies"] + [None] * 7, (96, 96)),
     "gear": (3, 3, [
         "icon_gear_weapon", "icon_gear_coat", "icon_gear_boots", "icon_gear_charm",
-        "class_tank", "class_damage", "class_support", "icon_lock", "icon_talk",
+        "class_tank", "class_damage", "class_support", "icon_lock", None,
     ], (96, 96)),
     "chests_1": (2, 2, [f"icon_chest_{k}{o}" for k in ("voyage", "arena") for o in ("", "_open")], (160, 160)),
     "chests_2": (2, 2, [f"icon_chest_{k}{o}" for k in ("event", "contracts") for o in ("", "_open")], (160, 160)),
@@ -468,7 +468,7 @@ INSET = {"gear": 34}
 # Предметы с замкнутыми просветами (дужка, звенья, гарда, спицы): фон вырезается и внутри, ниже
 # этой доли ячейки. У сабель — только у гарды: клинок того же серого цвета.
 HOLES = {
-    "icon_lock": 0, "bond": 0, "icon_gear_boots": 0, "icon_gear_charm": 0, "icon_settings": 0,
+    "icon_lock": 0, "icon_gear_boots": 0, "icon_gear_charm": 0, "icon_settings": 0,
     "icon_ladder": 0, "goal_no": 0, "icon_gear_weapon": .7, "class_damage": .7,
 }
 
@@ -611,11 +611,6 @@ def cut_sheets(names=()):
             goal_elements(icons["goal_formation"])
         if "stat_atk" in icons:
             damage_badge().save(OUT / "stats_damage.png")
-        if "bond" in icons:
-            # Пустое звено — то же самое, потемневшее.
-            a = np.asarray(fit(icons["bond"], size)).astype(float)
-            a[:, :, :3] = a[:, :, :3].mean(axis=2, keepdims=True) * np.array([.5, .46, .42])
-            Image.fromarray(a.astype(np.uint8)).save(OUT / "bond_empty.png")
 
 
 def ink_icon(kind, size=48):
@@ -1171,21 +1166,6 @@ def stats_icon(size=96):
     return im.resize((size, size), Image.LANCZOS)
 
 
-def bond_icon(full, size=64):
-    """Сработанность боевых товарищей: два сцепленных звена; пустое — тёмные звенья."""
-    s = size * 4
-    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    w = s // 9
-    col, rim = ((240, 190, 80), (120, 82, 28)) if full else ((90, 76, 64), (200, 180, 150))
-    for box in ((s * .06, s * .26, s * .62, s * .74), (s * .38, s * .26, s * .94, s * .74)):
-        d.rounded_rectangle(box, s // 4, outline=rim, width=w + s // 30)
-        d.rounded_rectangle(box, s // 4, outline=col, width=w)
-    # Правое звено поверх левого сверху — сцепка.
-    d.arc((s * .06, s * .26, s * .62, s * .74), 300, 360, fill=col, width=w)
-    return im.resize((size, size), Image.LANCZOS)
-
-
 def energy_icon(size=96):
     """Энергия ульты: молния на голубом круге (как полоса энергии в бою)."""
     s = size * 4
@@ -1197,22 +1177,8 @@ def energy_icon(size=96):
     return im.resize((size, size), Image.LANCZOS)
 
 
-def talk_icon(size=96):
-    """Разговор товарищей: облачко речи с тремя точками."""
-    s = size * 4
-    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle((s * .08, s * .14, s * .92, s * .7), s // 8, fill=PARCHMENT, outline=INK, width=s // 30)
-    d.polygon([(s * .26, s * .66), (s * .44, s * .66), (s * .22, s * .9)], fill=PARCHMENT)
-    d.line((s * .26, s * .7, s * .22, s * .9), fill=INK, width=s // 30)
-    d.line((s * .44, s * .7, s * .22, s * .9), fill=INK, width=s // 30)
-    for x in (.32, .5, .68):
-        d.ellipse((s * (x - .06), s * .36, s * (x + .06), s * .48), fill=INK)
-    return im.resize((size, size), Image.LANCZOS)
-
-
 def lock_icon(size=96):
-    """Замок закрытой каюты."""
+    """Замок закрытой ячейки."""
     s = size * 4
     im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -1290,14 +1256,11 @@ def tinted_enemies():
 
 
 def symbol_icons():
-    """Значки стихий, итогов боя и кают: `python3 tools/make_ui.py symbols`."""
+    """Значки стихий и итогов боя: `python3 tools/make_ui.py symbols`."""
     for element in ELEMENT:
         save(f"element_{element}.png", element_icon(element))
     save("icon_stats.png", stats_icon())
-    save("bond.png", bond_icon(True))
-    save("bond_empty.png", bond_icon(False))
     save("icon_energy.png", energy_icon())
-    save("icon_talk.png", talk_icon())
     save("icon_lock.png", lock_icon())
     for kind in ("win", "alive", "turns", "squad"):
         save(f"goal_{kind}.png", goal_icon(kind))
