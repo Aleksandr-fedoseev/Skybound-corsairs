@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::menu::{MenuRebuild, PARCHMENT, pressable};
+use crate::menu::{BRASS, MenuRebuild, PARCHMENT, pressable};
 use crate::style::{self, Look, Skin};
 use crate::view::Fonts;
 
@@ -38,20 +38,25 @@ pub fn plugin(app: &mut App) {
         .init_resource::<SettingsOpen>();
 }
 
-/// Кнопка-шестерёнка для полосы ресурсов.
+/// Кнопка-штурвал настроек для полосы ресурсов: круглый медальон в тон остальным кнопкам.
 pub fn button(bar: &mut ChildSpawnerCommands, assets: &AssetServer) {
     let mut b = bar.spawn((
         Node {
-            width: px(40),
-            height: px(40),
+            width: px(38),
+            height: px(38),
+            margin: UiRect::left(px(8)),
             flex_shrink: 0.0,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
+            border: UiRect::all(px(2.5)),
+            border_radius: BorderRadius::MAX,
             ..default()
         },
-        Skin(Look::Dark),
+        BackgroundColor(Color::srgb(0.18, 0.12, 0.07)),
+        BorderColor::all(BRASS),
+        BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.45), px(0), px(2), px(0), px(4)),
     ));
-    b.with_child(style::icon(assets, "settings", 30.0));
+    b.with_child(style::icon(assets, "settings", 26.0));
     pressable(&mut b);
     b.observe(
         |_: On<PointerClick>, mut open: ResMut<SettingsOpen>, mut rebuild: ResMut<MenuRebuild>| {

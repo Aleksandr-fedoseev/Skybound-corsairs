@@ -4,15 +4,15 @@
     "name": "Имперский морпех",
     "element": "steel",
     "base_stats": {
-      "max_hp": 480,
-      "atk": 85,
+      "max_hp": 456,
+      "atk": 89,
       "def": 50,
       "spd": 95
     },
     "growth": {
-      "max_hp": 45,
+      "max_hp": 43,
       "atk": 9,
-      "def": 3,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -40,7 +40,7 @@
         {
           "target": "myself",
           "type": "shield",
-          "percent": 0.1
+          "percent": 0.06
         }
       ]
     }
@@ -50,15 +50,15 @@
     "name": "Имперский стрелок",
     "element": "powder",
     "base_stats": {
-      "max_hp": 380,
-      "atk": 105,
+      "max_hp": 323,
+      "atk": 120,
       "def": 35,
       "spd": 100
     },
     "growth": {
-      "max_hp": 35,
-      "atk": 10,
-      "def": 2,
+      "max_hp": 30,
+      "atk": 11,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -98,15 +98,15 @@
     "name": "Грозовой скат",
     "element": "lightning",
     "base_stats": {
-      "max_hp": 400,
-      "atk": 100,
+      "max_hp": 500,
+      "atk": 84,
       "def": 40,
       "spd": 120
     },
     "growth": {
-      "max_hp": 40,
-      "atk": 9,
-      "def": 2,
+      "max_hp": 50,
+      "atk": 8,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -132,15 +132,15 @@
     "name": "Грозовой левиафан",
     "element": "lightning",
     "base_stats": {
-      "max_hp": 2600,
-      "atk": 210,
+      "max_hp": 3250,
+      "atk": 176,
       "def": 70,
       "spd": 160
     },
     "growth": {
-      "max_hp": 200,
-      "atk": 16,
-      "def": 4,
+      "max_hp": 250,
+      "atk": 13,
+      "def": 2,
       "spd": 0
     },
     "basic": {
@@ -177,15 +177,15 @@
     "name": "Имперский аэромант",
     "element": "wind",
     "base_stats": {
-      "max_hp": 420,
-      "atk": 95,
+      "max_hp": 525,
+      "atk": 79,
       "def": 40,
       "spd": 110
     },
     "growth": {
-      "max_hp": 40,
-      "atk": 9,
-      "def": 2,
+      "max_hp": 50,
+      "atk": 8,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -228,15 +228,15 @@
     "name": "Туманная ищейка",
     "element": "mist",
     "base_stats": {
-      "max_hp": 360,
-      "atk": 110,
+      "max_hp": 450,
+      "atk": 92,
       "def": 30,
       "spd": 135
     },
     "growth": {
-      "max_hp": 34,
-      "atk": 10,
-      "def": 2,
+      "max_hp": 43,
+      "atk": 8,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -275,15 +275,15 @@
     "name": "Страж архива",
     "element": "steel",
     "base_stats": {
-      "max_hp": 3000,
-      "atk": 190,
+      "max_hp": 3750,
+      "atk": 159,
       "def": 70,
       "spd": 95
     },
     "growth": {
-      "max_hp": 180,
-      "atk": 14,
-      "def": 4,
+      "max_hp": 225,
+      "atk": 12,
+      "def": 2,
       "spd": 0
     },
     "basic": {
@@ -332,15 +332,15 @@
     "name": "Облачная медуза",
     "element": "mist",
     "base_stats": {
-      "max_hp": 440,
-      "atk": 80,
+      "max_hp": 474,
+      "atk": 75,
       "def": 35,
       "spd": 100
     },
     "growth": {
-      "max_hp": 42,
+      "max_hp": 45,
       "atk": 8,
-      "def": 2,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -379,7 +379,7 @@
         {
           "target": "all_allies",
           "type": "heal",
-          "percent": 0.06
+          "percent": 0.04
         }
       ]
     },
@@ -390,15 +390,15 @@
     "name": "Мусорщик-подоблачник",
     "element": "powder",
     "base_stats": {
-      "max_hp": 400,
-      "atk": 100,
+      "max_hp": 500,
+      "atk": 84,
       "def": 35,
       "spd": 105
     },
     "growth": {
-      "max_hp": 38,
-      "atk": 10,
-      "def": 2,
+      "max_hp": 48,
+      "atk": 8,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -443,15 +443,15 @@
     "name": "Глубинный угорь",
     "element": "lightning",
     "base_stats": {
-      "max_hp": 380,
-      "atk": 110,
+      "max_hp": 475,
+      "atk": 92,
       "def": 30,
       "spd": 130
     },
     "growth": {
-      "max_hp": 36,
-      "atk": 10,
-      "def": 2,
+      "max_hp": 45,
+      "atk": 8,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -491,15 +491,15 @@
     "name": "Ржавый автоматон",
     "element": "steel",
     "base_stats": {
-      "max_hp": 650,
-      "atk": 120,
+      "max_hp": 612,
+      "atk": 126,
       "def": 70,
       "spd": 80
     },
     "growth": {
-      "max_hp": 60,
-      "atk": 11,
-      "def": 4,
+      "max_hp": 56,
+      "atk": 12,
+      "def": 2,
       "spd": 0
     },
     "basic": {
@@ -540,15 +540,15 @@
     "name": "Морпех-водолаз",
     "element": "steel",
     "base_stats": {
-      "max_hp": 560,
-      "atk": 90,
+      "max_hp": 280,
+      "atk": 157,
       "def": 60,
       "spd": 90
     },
     "growth": {
-      "max_hp": 52,
-      "atk": 9,
-      "def": 3,
+      "max_hp": 26,
+      "atk": 16,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -590,15 +590,15 @@
     "name": "Щупальце",
     "element": "mist",
     "base_stats": {
-      "max_hp": 900,
-      "atk": 120,
+      "max_hp": 627,
+      "atk": 160,
       "def": 50,
       "spd": 120
     },
     "growth": {
-      "max_hp": 70,
-      "atk": 10,
-      "def": 3,
+      "max_hp": 49,
+      "atk": 13,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -613,7 +613,7 @@
     },
     "skill": {
       "name": "Хватка",
-      "cooldown": 2,
+      "cooldown": 4,
       "effects": [
         {
           "target": "single_enemy",
@@ -622,8 +622,9 @@
         },
         {
           "target": "single_enemy",
-          "type": "delay",
-          "fraction": 0.35
+          "type": "grab",
+          "turns": 2,
+          "break_at": 0.08
         }
       ],
       "aim": "support"
@@ -639,15 +640,15 @@
     "name": "Мать глубин",
     "element": "mist",
     "base_stats": {
-      "max_hp": 3400,
-      "atk": 200,
+      "max_hp": 2367,
+      "atk": 267,
       "def": 60,
       "spd": 110
     },
     "growth": {
-      "max_hp": 200,
-      "atk": 15,
-      "def": 4,
+      "max_hp": 139,
+      "atk": 20,
+      "def": 2,
       "spd": 0
     },
     "basic": {
@@ -693,15 +694,15 @@
     "name": "Налётчик клана",
     "element": "powder",
     "base_stats": {
-      "max_hp": 420,
-      "atk": 105,
+      "max_hp": 525,
+      "atk": 88,
       "def": 35,
       "spd": 112
     },
     "growth": {
-      "max_hp": 38,
-      "atk": 10,
-      "def": 2,
+      "max_hp": 48,
+      "atk": 8,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -744,15 +745,15 @@
     "name": "Пушкарь Морриган",
     "element": "powder",
     "base_stats": {
-      "max_hp": 380,
-      "atk": 105,
+      "max_hp": 475,
+      "atk": 88,
       "def": 35,
       "spd": 100
     },
     "growth": {
-      "max_hp": 35,
-      "atk": 10,
-      "def": 2,
+      "max_hp": 44,
+      "atk": 8,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -792,15 +793,15 @@
     "name": "Гвардеец Северина",
     "element": "steel",
     "base_stats": {
-      "max_hp": 480,
-      "atk": 88,
+      "max_hp": 285,
+      "atk": 134,
       "def": 60,
       "spd": 95
     },
     "growth": {
-      "max_hp": 35,
-      "atk": 11,
-      "def": 4,
+      "max_hp": 21,
+      "atk": 17,
+      "def": 2,
       "spd": 0
     },
     "role": "boarder",
@@ -845,15 +846,15 @@
     "name": "Имперский дуэлянт",
     "element": "steel",
     "base_stats": {
-      "max_hp": 500,
-      "atk": 115,
+      "max_hp": 577,
+      "atk": 103,
       "def": 45,
       "spd": 125
     },
     "growth": {
-      "max_hp": 46,
-      "atk": 11,
-      "def": 3,
+      "max_hp": 53,
+      "atk": 10,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -898,15 +899,15 @@
     "name": "Абордажный автоматон",
     "element": "steel",
     "base_stats": {
-      "max_hp": 650,
-      "atk": 120,
+      "max_hp": 393,
+      "atk": 179,
       "def": 70,
       "spd": 80
     },
     "growth": {
-      "max_hp": 60,
-      "atk": 11,
-      "def": 4,
+      "max_hp": 36,
+      "atk": 16,
+      "def": 2,
       "spd": 0
     },
     "role": "boarder",
@@ -943,15 +944,15 @@
     "name": "Северин",
     "element": "steel",
     "base_stats": {
-      "max_hp": 2600,
-      "atk": 215,
+      "max_hp": 2808,
+      "atk": 202,
       "def": 70,
       "spd": 130
     },
     "growth": {
-      "max_hp": 150,
-      "atk": 20,
-      "def": 4,
+      "max_hp": 162,
+      "atk": 19,
+      "def": 2,
       "spd": 0
     },
     "basic": {
@@ -996,15 +997,15 @@
     "name": "Буревой огонёк",
     "element": "lightning",
     "base_stats": {
-      "max_hp": 420,
-      "atk": 130,
+      "max_hp": 402,
+      "atk": 135,
       "def": 35,
       "spd": 145
     },
     "growth": {
-      "max_hp": 32,
+      "max_hp": 31,
       "atk": 10,
-      "def": 2,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -1024,15 +1025,15 @@
     "name": "Громовой угорь",
     "element": "lightning",
     "base_stats": {
-      "max_hp": 420,
-      "atk": 112,
+      "max_hp": 478,
+      "atk": 101,
       "def": 32,
       "spd": 128
     },
     "growth": {
-      "max_hp": 36,
-      "atk": 10,
-      "def": 2,
+      "max_hp": 41,
+      "atk": 9,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -1070,15 +1071,15 @@
     "name": "Грозовая гончая",
     "element": "lightning",
     "base_stats": {
-      "max_hp": 360,
-      "atk": 110,
+      "max_hp": 441,
+      "atk": 94,
       "def": 30,
       "spd": 135
     },
     "growth": {
-      "max_hp": 34,
-      "atk": 10,
-      "def": 2,
+      "max_hp": 42,
+      "atk": 9,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -1118,15 +1119,15 @@
     "name": "Облачный призрак",
     "element": "mist",
     "base_stats": {
-      "max_hp": 440,
-      "atk": 80,
+      "max_hp": 290,
+      "atk": 112,
       "def": 35,
       "spd": 100
     },
     "growth": {
-      "max_hp": 42,
-      "atk": 8,
-      "def": 2,
+      "max_hp": 28,
+      "atk": 11,
+      "def": 1,
       "spd": 0
     },
     "role": "medic",
@@ -1155,7 +1156,7 @@
         {
           "target": "all_allies",
           "type": "heal",
-          "percent": 0.08
+          "percent": 0.05
         },
         {
           "target": "all_allies",
@@ -1177,15 +1178,15 @@
     "name": "Голова гидры",
     "element": "lightning",
     "base_stats": {
-      "max_hp": 900,
-      "atk": 140,
+      "max_hp": 623,
+      "atk": 188,
       "def": 50,
       "spd": 120
     },
     "growth": {
-      "max_hp": 70,
-      "atk": 10,
-      "def": 3,
+      "max_hp": 48,
+      "atk": 13,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -1228,15 +1229,15 @@
     "name": "Штормовая гидра",
     "element": "lightning",
     "base_stats": {
-      "max_hp": 3600,
-      "atk": 215,
+      "max_hp": 3034,
+      "atk": 247,
       "def": 70,
       "spd": 150
     },
     "growth": {
-      "max_hp": 210,
-      "atk": 17,
-      "def": 4,
+      "max_hp": 177,
+      "atk": 19,
+      "def": 2,
       "spd": 0
     },
     "basic": {
@@ -1279,15 +1280,15 @@
     "name": "Морпех флагмана",
     "element": "steel",
     "base_stats": {
-      "max_hp": 500,
-      "atk": 95,
+      "max_hp": 250,
+      "atk": 165,
       "def": 55,
       "spd": 98
     },
     "growth": {
-      "max_hp": 40,
-      "atk": 10,
-      "def": 3,
+      "max_hp": 20,
+      "atk": 17,
+      "def": 1,
       "spd": 0
     },
     "role": "boarder",
@@ -1315,7 +1316,7 @@
         {
           "target": "all_allies",
           "type": "shield",
-          "percent": 0.08
+          "percent": 0.05
         }
       ]
     },
@@ -1330,15 +1331,15 @@
     "name": "Канонир флагмана",
     "element": "powder",
     "base_stats": {
-      "max_hp": 390,
-      "atk": 112,
+      "max_hp": 330,
+      "atk": 128,
       "def": 35,
       "spd": 102
     },
     "growth": {
-      "max_hp": 34,
-      "atk": 11,
-      "def": 2,
+      "max_hp": 29,
+      "atk": 13,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -1378,15 +1379,15 @@
     "name": "Имперский алхимик",
     "element": "mist",
     "base_stats": {
-      "max_hp": 420,
-      "atk": 90,
+      "max_hp": 210,
+      "atk": 157,
       "def": 38,
       "spd": 108
     },
     "growth": {
-      "max_hp": 40,
-      "atk": 9,
-      "def": 2,
+      "max_hp": 20,
+      "atk": 16,
+      "def": 1,
       "spd": 0
     },
     "role": "medic",
@@ -1415,7 +1416,7 @@
         {
           "target": "all_allies",
           "type": "heal",
-          "percent": 0.07
+          "percent": 0.04
         },
         {
           "target": "all_allies",
@@ -1429,15 +1430,15 @@
     "name": "Искра Сердца",
     "element": "wind",
     "base_stats": {
-      "max_hp": 400,
-      "atk": 118,
+      "max_hp": 340,
+      "atk": 134,
       "def": 35,
       "spd": 140
     },
     "growth": {
-      "max_hp": 38,
-      "atk": 11,
-      "def": 2,
+      "max_hp": 32,
+      "atk": 13,
+      "def": 1,
       "spd": 0
     },
     "basic": {
@@ -1468,15 +1469,15 @@
     "name": "Адмирал Вейл",
     "element": "powder",
     "base_stats": {
-      "max_hp": 2600,
-      "atk": 205,
+      "max_hp": 2628,
+      "atk": 203,
       "def": 65,
       "spd": 135
     },
     "growth": {
-      "max_hp": 150,
+      "max_hp": 152,
       "atk": 19,
-      "def": 4,
+      "def": 2,
       "spd": 0
     },
     "basic": {
@@ -1524,15 +1525,15 @@
     "name": "Страж Сердца",
     "element": "steel",
     "base_stats": {
-      "max_hp": 3400,
-      "atk": 185,
+      "max_hp": 3436,
+      "atk": 183,
       "def": 75,
       "spd": 90
     },
     "growth": {
-      "max_hp": 170,
+      "max_hp": 172,
       "atk": 15,
-      "def": 4,
+      "def": 2,
       "spd": 0
     },
     "basic": {
@@ -1552,7 +1553,7 @@
         {
           "target": "all_allies",
           "type": "shield",
-          "percent": 0.12
+          "percent": 0.07
         },
         {
           "target": "myself",

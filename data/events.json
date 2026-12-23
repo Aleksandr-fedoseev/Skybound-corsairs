@@ -91,15 +91,15 @@
         "enemies": [
           [
             "storm_ray",
-            2.0
+            2.22
           ],
           [
             "storm_ray",
-            2.0
+            2.22
           ],
           [
             "storm_ray",
-            2.0
+            2.22
           ]
         ],
         "reward": {
@@ -111,15 +111,15 @@
         "enemies": [
           [
             "imperial_marine",
-            2.2
+            2.8
           ],
           [
             "imperial_gunner",
-            2.2
+            2.8
           ],
           [
             "imperial_marine",
-            2.2
+            2.8
           ]
         ],
         "reward": {
@@ -131,19 +131,19 @@
         "enemies": [
           [
             "mist_hound",
-            1.4
+            1.52
           ],
           [
             "storm_ray",
-            1.4
+            1.52
           ],
           [
             "storm_ray",
-            1.4
+            1.52
           ],
           [
             "mist_hound",
-            1.4
+            1.52
           ]
         ],
         "reward": {
@@ -155,19 +155,19 @@
         "enemies": [
           [
             "imperial_marine",
-            2.1
+            2.58
           ],
           [
             "imperial_gunner",
-            2.1
+            2.58
           ],
           [
             "aeromancer",
-            2.1
+            2.58
           ],
           [
             "imperial_marine",
-            2.1
+            2.58
           ]
         ],
         "reward": {
@@ -179,15 +179,15 @@
         "enemies": [
           [
             "storm_ray",
-            1.5
+            1.67
           ],
           [
             "archive_guardian",
-            1.5
+            1.67
           ],
           [
             "storm_ray",
-            1.5
+            1.67
           ]
         ],
         "reward": {
@@ -203,7 +203,7 @@
   "blockade": {
     "name": "Имперская блокада",
     "level_base": 2,
-    "level_per_stage": 0.65,
+    "level_per_stage": 0.73,
     "boon_every": 2,
     "choices": 3,
     "waves": [

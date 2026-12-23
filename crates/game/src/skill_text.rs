@@ -320,6 +320,7 @@ fn effect_lines(ability: &Ability) -> Vec<String> {
                         StatusKind::Ward => format!(
                             "Эфирный барьер на {whom} на {turns}: дальние удары и заклинания не проходят, пока не сбит щит"
                         ),
+                        StatusKind::Grabbed => format!("Держит {whom} {turns}"),
                     }
                 }
                 Effect::Cleanse => format!("Снимает с {} горение, ослепление и метки", ally_gen(t)),
@@ -329,6 +330,11 @@ fn effect_lines(ability: &Ability) -> Vec<String> {
                     hp_pct(percent)
                 ),
                 Effect::Energy { amount } => format!("+{amount} энергии ульты {}", ally_gen(t)),
+                Effect::Grab { turns, break_at } => format!(
+                    "Хватает цель: она пропускает {}. Отпустит, если нанести ему урон в {}% здоровья или нажать ульту схваченного",
+                    moves(turns),
+                    hp_pct(break_at)
+                ),
                 Effect::BreakCharge => "Срывает замах врагов — их удар не состоится".into(),
                 Effect::Revive { percent } => format!(
                     "Поднимает павшего союзника с {}% здоровья",

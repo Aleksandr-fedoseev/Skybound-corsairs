@@ -234,7 +234,7 @@ pub fn section(
     let (game, mine) = power;
     // Показываем так, будто неделя и день уже перевёрнуты: сохраняемое меняют только кнопки.
     let mut view = arena.clone();
-    view.roll(data, crate::cabins::today());
+    view.roll(data, crate::save::today());
     let league = data.league(view.rating);
     tile(col).with_children(|card| {
         // Лига и шкала до следующей (какие лиги бывают — в справке «?»).
@@ -492,7 +492,7 @@ fn fight_button(row: &mut ChildSpawnerCommands, fonts: &Fonts, tier: usize) {
               screen: Res<crate::battle_screen::BattleScreen>,
               mut voyage: ResMut<Voyage>,
               mut requests: MessageWriter<VoyageRequest>| {
-            arena.roll(&data, crate::cabins::today());
+            arena.roll(&data, crate::save::today());
             let heroes: Vec<String> = screen.data.heroes.iter().map(|h| h.id.clone()).collect();
             let rivals = data.rivals(arena.week, arena.refresh, &heroes, team_level(&roster));
             *voyage = Voyage {
@@ -524,7 +524,7 @@ fn refresh_button(col: &mut ChildSpawnerCommands, fonts: &Fonts, price: u32) {
                 return;
             }
             profile.silver -= price;
-            arena.roll(&data, crate::cabins::today());
+            arena.roll(&data, crate::save::today());
             arena.refresh += 1;
             dirty.0 = true;
         },
@@ -538,7 +538,7 @@ fn claim_button(card: &mut ChildSpawnerCommands, fonts: &Fonts, label: &str) {
          mut arena: ResMut<Arena>,
          mut profile: ResMut<Profile>,
          mut dirty: ResMut<crate::abyss::ActivitiesDirty>| {
-            arena.roll(&data, crate::cabins::today());
+            arena.roll(&data, crate::save::today());
             profile.doubloons += arena.pending;
             let chests = arena.pending_chests;
             crate::chests::ChestDrop::put(

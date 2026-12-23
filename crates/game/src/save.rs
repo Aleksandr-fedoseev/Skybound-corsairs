@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 use crate::abyss::Abyss;
 use crate::arena::Arena;
 use crate::boss::WeeklyBoss;
-use crate::cabins::Cabins;
 use crate::contracts::Contracts;
 use crate::convoys::{ConvoyData, Convoys};
 use crate::crew::Roster;
@@ -48,8 +47,6 @@ pub struct SaveData {
     #[serde(default)]
     pub expeditions: Expeditions,
     #[serde(default)]
-    pub cabins: Cabins,
-    #[serde(default)]
     pub gear: Gear,
     #[serde(default)]
     pub boss: WeeklyBoss,
@@ -69,6 +66,11 @@ pub fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
+}
+
+/// Номер сегодняшнего дня по UTC (для дневных сбросов).
+pub fn today() -> u64 {
+    now() / 86_400
 }
 
 fn path() -> Option<PathBuf> {
@@ -190,7 +192,6 @@ pub fn apply(app: &mut App, mut save: SaveData) {
         .insert_resource(save.contracts)
         .insert_resource(save.abyss)
         .insert_resource(save.expeditions)
-        .insert_resource(save.cabins)
         .insert_resource(save.gear)
         .insert_resource(save.boss)
         .insert_resource(save.week_events)
@@ -219,7 +220,6 @@ struct State<'w> {
     contracts: Res<'w, Contracts>,
     abyss: Res<'w, Abyss>,
     expeditions: Res<'w, Expeditions>,
-    cabins: Res<'w, Cabins>,
     gear: Res<'w, Gear>,
     boss: Res<'w, WeeklyBoss>,
     week_events: Res<'w, WeekEvents>,
@@ -243,7 +243,6 @@ impl State<'_> {
             contracts: self.contracts.clone(),
             abyss: self.abyss.clone(),
             expeditions: self.expeditions.clone(),
-            cabins: self.cabins.clone(),
             gear: self.gear.clone(),
             boss: self.boss.clone(),
             week_events: self.week_events.clone(),
@@ -294,7 +293,6 @@ mod tests {
             contracts: Contracts::default(),
             abyss: Abyss::default(),
             expeditions: Expeditions::default(),
-            cabins: Cabins::default(),
             gear: Gear::default(),
             boss: WeeklyBoss::default(),
             week_events: WeekEvents::default(),

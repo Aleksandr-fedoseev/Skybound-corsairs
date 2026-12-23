@@ -457,7 +457,7 @@ fn spawn_hud(
                                         // Этап главы: повтор — за припасы и в пределах дневного лимита.
                                         if screen.custom.is_none() {
                                             let (supply, profile, progress) = gate;
-                                            let today = crate::cabins::today();
+                                            let today = crate::save::today();
                                             let wins = progress.wins_today(screen.stage, today);
                                             if let Err(why) = supply.check(&profile, wins, screen.stage == progress.cleared) {
                                                 for mut text in &mut notes {
@@ -862,21 +862,6 @@ fn spawn_ult_button(
                 Pickable::IGNORE,
             ))
             .with_child((Text::new(""), fonts.display(16.0), TextColor(Color::WHITE)));
-            // Боевой товарищ тоже в отряде — знак сцепки: на ульту он ударит вместе (решение #154).
-            if screen.battle_bonded(id) {
-                f.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        top: px(frame_h * 0.2),
-                        left: px(CARD_W * 0.13),
-                        width: px(SKILL_BADGE),
-                        height: px(SKILL_BADGE),
-                        ..default()
-                    },
-                    ImageNode::new(assets.load("ui/bond.png")),
-                    Pickable::IGNORE,
-                ));
-            }
         });
         let bar_w = CARD_W * 0.78;
         framed_bar(

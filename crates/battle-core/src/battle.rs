@@ -175,8 +175,17 @@ pub enum Event {
     Warded {
         unit: UnitId,
     },
-    /// Боевой товарищ откликнулся на ульту `by`: получил энергию и сейчас ударит вместе.
-    Assist {
+    /// Боец `by` схватил бойца `unit`: тот пропускает ходы, пока его не отпустят.
+    Grabbed {
+        unit: UnitId,
+        by: UnitId,
+    },
+    /// Схваченный пропустил ход.
+    Struggled {
+        unit: UnitId,
+    },
+    /// Бойца больше не держат: держащего сбили, он погиб, хватку сняли или срок вышел.
+    Freed {
         unit: UnitId,
         by: UnitId,
     },
@@ -240,22 +249,10 @@ pub struct Battle {
     front_weight: Option<f32>,
     /// Бросок врага этого хода для удара «по построению» (0..1).
     aim_roll: f32,
-    /// Боевые товарищи (соседи по каюте): ульта одного зовёт другого.
-    bonds: Vec<Bond>,
     /// Предел ходов: после него бой кончается (босс недели).
     turn_limit: Option<u32>,
     /// Чем бьёт умение, которое сейчас действует (ответные удары и залп — вблизи).
     reach: Reach,
-}
-
-/// Пара боевых товарищей: когда один жмёт ульту, другой получает `energy` энергии ульты и
-/// сразу бьёт ближайшего врага на `power` атаки.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Bond {
-    pub a: UnitId,
-    pub b: UnitId,
-    pub energy: u32,
-    pub power: f32,
 }
 
 impl Battle {
@@ -348,7 +345,6 @@ impl Battle {
             front: FRONT_SLOTS,
             front_weight: Some(FRONT_WEIGHT),
             aim_roll: 0.0,
-            bonds: Vec::new(),
             turn_limit: None,
             reach: Reach::Melee,
         };
@@ -400,11 +396,6 @@ impl Battle {
     /// Бой длится не дольше `limit` ходов (число в кристалле).
     pub fn set_turn_limit(&mut self, limit: Option<u32>) {
         self.turn_limit = limit;
-    }
-
-    /// Боевые товарищи отряда (из кают).
-    pub fn set_bonds(&mut self, bonds: Vec<Bond>) {
-        self.bonds = bonds;
     }
 
     pub fn set_front_weight(&mut self, weight: Option<f32>) {
@@ -602,6 +593,8 @@ impl Battle {
             kind: AbilityKind::Ultimate,
             name: ultimate.name.clone(),
         }];
+        // Ульта вырывает схваченного из хватки.
+        self.remove_status(unit, StatusKind::Grabbed, &mut events);
         self.apply_ability(unit, &ultimate, target, &mut events);
         // «Ритм»: ульта союзника даёт остальным своим энергию.
         let side = self.units[unit.0].side;
@@ -617,25 +610,6 @@ impl Battle {
                 if id != unit {
                     self.gain_energy(id, rhythm);
                 }
-            }
-        }
-        // Боевой товарищ откликается: энергия ульты и удар вместе, пока есть по кому бить.
-        if let Some(bond) = self
-            .bonds
-            .iter()
-            .find(|b| b.a == unit || b.b == unit)
-            .copied()
-        {
-            let partner = if bond.a == unit { bond.b } else { bond.a };
-            if self.units[partner.0].is_alive()
-                && let Some(target) = crate::ai::aim_target(self, partner, crate::unit::Aim::Line)
-            {
-                self.gain_energy(partner, bond.energy);
-                events.push(Event::Assist {
-                    unit: partner,
-                    by: unit,
-                });
-                self.attack(partner, target, bond.power, true, false, &mut events);
             }
         }
         self.check_outcome(&mut events);
@@ -769,7 +743,11 @@ impl Battle {
             events.push(Event::TurnStarted { unit: next });
             self.start_turn(next, events);
             if self.units[next.0].is_alive() {
-                return;
+                if self.units[next.0].held_by().is_none() {
+                    return;
+                }
+                self.struggle(next, events);
+                continue;
             }
             self.check_outcome(events);
             if self.outcome.is_some() {
@@ -811,6 +789,48 @@ impl Battle {
         }
     }
 
+    /// Схваченный пропускает ход, но копит энергию: ульта вырвет его из хватки.
+    fn struggle(&mut self, id: UnitId, events: &mut Vec<Event>) {
+        self.gain_energy(id, ENERGY_BASIC);
+        let unit = &mut self.units[id.0];
+        unit.action_value = unit.base_action_value();
+        unit.turns_taken += 1;
+        events.push(Event::Struggled { unit: id });
+        self.end_turn(id, events);
+    }
+
+    /// Кого держит боец.
+    pub fn holds(&self, holder: UnitId) -> Option<UnitId> {
+        self.units
+            .iter()
+            .find(|u| u.is_alive() && u.held_by() == Some(holder))
+            .map(|u| u.id)
+    }
+
+    /// Схватить можно, если цель свободна и у её стороны останется кому ходить.
+    fn can_grab(&self, holder: UnitId, target: UnitId) -> bool {
+        let side = self.units[target.0].side;
+        self.units[target.0].held_by().is_none()
+            && self.holds(holder).is_none()
+            && self.alive(side).filter(|u| u.held_by().is_none()).count() > 1
+    }
+
+    /// Держащий получил урон: набралось достаточно — отпускает.
+    fn loosen(&mut self, holder: UnitId, amount: u32, events: &mut Vec<Event>) {
+        let Some(victim) = self.holds(holder) else {
+            return;
+        };
+        let grip = self.units[victim.0]
+            .statuses
+            .iter_mut()
+            .find(|s| s.kind == StatusKind::Grabbed)
+            .expect("схваченный найден по статусу");
+        grip.power -= amount as f32;
+        if grip.power <= 0.0 {
+            self.remove_status(victim, StatusKind::Grabbed, events);
+        }
+    }
+
     /// Урон горения и яда по защите цели (сила — урон до защиты).
     fn dot_amount(&self, id: UnitId, power: f32) -> u32 {
         (power * self.damage_scale * 100.0 / (100.0 + self.defense(id)))
@@ -827,6 +847,7 @@ impl Battle {
 
     /// Конец своего хода: статусы стали на ход короче, кончившиеся снимаются.
     fn end_turn(&mut self, id: UnitId, events: &mut Vec<Event>) {
+        let holder = self.units[id.0].held_by();
         let unit = &mut self.units[id.0];
         let mut ended = Vec::new();
         unit.statuses.retain_mut(|s| {
@@ -842,6 +863,11 @@ impl Battle {
         });
         for status in ended {
             events.push(Event::StatusEnded { unit: id, status });
+            if status == StatusKind::Grabbed
+                && let Some(by) = holder
+            {
+                events.push(Event::Freed { unit: id, by });
+            }
         }
     }
 
@@ -873,6 +899,7 @@ impl Battle {
     }
 
     fn remove_status(&mut self, id: UnitId, kind: StatusKind, events: &mut Vec<Event>) {
+        let holder = self.units[id.0].held_by();
         let unit = &mut self.units[id.0];
         let before = unit.statuses.len();
         unit.statuses.retain(|s| s.kind != kind);
@@ -881,6 +908,11 @@ impl Battle {
                 unit: id,
                 status: kind,
             });
+            if kind == StatusKind::Grabbed
+                && let Some(by) = holder
+            {
+                events.push(Event::Freed { unit: id, by });
+            }
         }
     }
 
@@ -934,6 +966,10 @@ impl Battle {
             self.heal(by, id, heal, false, events);
         } else if !self.units[id.0].is_alive() {
             events.push(Event::Defeated { unit: id });
+            // Погиб державший — схваченный свободен.
+            if let Some(victim) = self.holds(id) {
+                self.remove_status(victim, StatusKind::Grabbed, events);
+            }
         }
     }
 
@@ -1174,6 +1210,14 @@ impl Battle {
         } else {
             ai::aim_target(self, actor, aim)
         };
+        // Держащий бьёт того, кого держит; хватает — только свободного.
+        let single_enemy = if let Some(victim) = self.holds(actor) {
+            Some(victim)
+        } else if ability.grabs() {
+            ai::aim_free(self, actor, aim).or(single_enemy)
+        } else {
+            single_enemy
+        };
         let single_ally = self.resolve_single(actor, side, chosen);
         self.reach = ability.reach;
         self.apply_effects(actor, ability, single_enemy, single_ally, events);
@@ -1392,6 +1436,26 @@ impl Battle {
                         }
                     }
                     Effect::Revive { .. } => {}
+                    Effect::Grab { turns, break_at } => {
+                        if turns > 0 && self.can_grab(actor, target) {
+                            let hp = self.units[actor.0].def.stats.max_hp as f32;
+                            let grip = Status {
+                                kind: StatusKind::Grabbed,
+                                turns,
+                                power: hp * break_at * self.damage_scale,
+                                source: actor,
+                                stacks: 1,
+                                fresh: false,
+                            };
+                            self.add_status(target, grip, events);
+                            // Замах схваченного сбит: до удара он не дойдёт.
+                            self.break_charge(target, events);
+                            events.push(Event::Grabbed {
+                                unit: target,
+                                by: actor,
+                            });
+                        }
+                    }
                     Effect::Strip => {
                         let unit = &mut self.units[target.0];
                         if unit.shield > 0 {
@@ -1639,6 +1703,9 @@ impl Battle {
         }
         if broken {
             self.break_charge(target, events);
+        }
+        if alive {
+            self.loosen(target, amount, events);
         }
         self.after_loss(target, saved, events);
         if alive && side == Side::Ally {

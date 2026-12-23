@@ -44,7 +44,7 @@
     {
       "id": "galley",
       "name": "Камбуз",
-      "icon": "menu/module_hold.png",
+      "icon": "menu/module_galley.png",
       "start_level": 1,
       "effect": { "kind": "supplies_per_hour", "values": [6, 8, 10, 13, 16, 20, 24] },
       "rank": 1
@@ -86,18 +86,10 @@
     {
       "id": "workshop",
       "name": "Мастерская",
-      "icon": "menu/module_navigation.png",
+      "icon": "menu/module_workshop.png",
       "start_level": 0,
       "effect": { "kind": "workshop", "values": [1, 1, 2, 2, 3, 3, 3] },
       "rank": 1
-    },
-    {
-      "id": "cabins",
-      "name": "Каюты",
-      "icon": "menu/module_infirmary.png",
-      "start_level": 0,
-      "effect": { "kind": "cabins", "values": [1, 2, 3, 4, 5, 5, 5] },
-      "rank": 2
     },
     { "id": "infirmary", "name": "Лазарет", "icon": "menu/module_infirmary.png", "start_level": 0, "rank": 3 },
     { "id": "lookout", "name": "Подзорная башня", "icon": "menu/module_lookout.png", "start_level": 0, "rank": 3 }
@@ -155,7 +147,8 @@
       "bonus": { "title": "Универсал", "boost": { "hp": 0.05, "atk": 0.05, "def": 0.05, "spd": 0.05 } },
       "rooms": [
         { "id": "navigation", "rect": [734, 462, 130, 116] },
-        { "id": "lookout", "rect": [564, 462, 165, 116] },
+        { "id": "galley", "rect": [564, 462, 165, 116] },
+        { "id": "lookout", "rect": [745, 310, 142, 102] },
         { "id": "tavern", "rect": [392, 462, 167, 116] },
         { "id": "cannon_deck", "rect": [224, 500, 160, 78] },
         { "id": "infirmary", "rect": [596, 590, 200, 115] },
@@ -169,7 +162,7 @@
     {
       "id": "petrel",
       "name": "Буревестник",
-      "about": "Быстрый клипер с крыльями-парусами: шлюпки и каюты для экипажа.",
+      "about": "Быстрый клипер с крыльями-парусами: шлюпки для экспедиций экипажа.",
       "rank": 2,
       "max_level": 5,
       "after_chapter": 1,

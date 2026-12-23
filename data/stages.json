@@ -51,19 +51,19 @@
     "enemies": [
       {
         "enemy": "imperial_marine",
-        "level": 18
+        "level": 21
       },
       {
         "enemy": "imperial_gunner",
-        "level": 18
+        "level": 21
       },
       {
         "enemy": "imperial_gunner",
-        "level": 18
+        "level": 21
       },
       {
         "enemy": "imperial_marine",
-        "level": 18
+        "level": 21
       }
     ]
   },
@@ -71,23 +71,23 @@
     "id": "1-4",
     "name": "Сторожевой бриг",
     "recommended_level": 3,
-    "goals": [{"goal": "win"}, {"goal": "without", "class": "tank"}, {"goal": "turns", "n": 40}],
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "tank"}, {"goal": "turns", "n": 45}],
     "enemies": [
       {
         "enemy": "imperial_marine",
-        "level": 21
+        "level": 24
       },
       {
         "enemy": "imperial_gunner",
-        "level": 21
+        "level": 24
       },
       {
         "enemy": "imperial_marine",
-        "level": 21
+        "level": 24
       },
       {
         "enemy": "imperial_marine",
-        "level": 21
+        "level": 24
       }
     ]
   },
@@ -95,27 +95,27 @@
     "id": "1-5",
     "name": "Грозовой фронт",
     "recommended_level": 4,
-    "goals": [{"goal": "win"}, {"goal": "without", "class": "support"}, {"goal": "turns", "n": 35}],
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "support"}, {"goal": "turns", "n": 40}],
     "enemies": [
       {
         "enemy": "storm_ray",
-        "level": 14
+        "level": 15
       },
       {
         "enemy": "storm_ray",
-        "level": 14
+        "level": 15
       },
       {
         "enemy": "storm_ray",
-        "level": 14
+        "level": 15
       },
       {
         "enemy": "storm_ray",
-        "level": 14
+        "level": 15
       },
       {
         "enemy": "storm_ray",
-        "level": 14
+        "level": 15
       }
     ]
   },
@@ -155,19 +155,19 @@
     "enemies": [
       {
         "enemy": "storm_ray",
-        "level": 22
+        "level": 24
       },
       {
         "enemy": "storm_ray",
-        "level": 22
+        "level": 24
       },
       {
         "enemy": "imperial_marine",
-        "level": 22
+        "level": 24
       },
       {
         "enemy": "storm_ray",
-        "level": 22
+        "level": 24
       }
     ]
   },
@@ -175,27 +175,27 @@
     "id": "1-8",
     "name": "Имперский заслон",
     "recommended_level": 7,
-    "goals": [{"goal": "win"}, {"goal": "without", "class": "support"}, {"goal": "turns", "n": 65}],
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "support"}, {"goal": "turns", "n": 50}],
     "enemies": [
       {
         "enemy": "imperial_marine",
-        "level": 22
+        "level": 25
       },
       {
         "enemy": "imperial_gunner",
-        "level": 22
+        "level": 25
       },
       {
         "enemy": "imperial_marine",
-        "level": 22
+        "level": 25
       },
       {
         "enemy": "imperial_gunner",
-        "level": 22
+        "level": 25
       },
       {
         "enemy": "imperial_marine",
-        "level": 22
+        "level": 25
       }
     ]
   },
@@ -207,23 +207,23 @@
     "enemies": [
       {
         "enemy": "storm_ray",
-        "level": 21
+        "level": 22
       },
       {
         "enemy": "imperial_gunner",
-        "level": 21
+        "level": 22
       },
       {
         "enemy": "imperial_marine",
-        "level": 21
+        "level": 22
       },
       {
         "enemy": "imperial_gunner",
-        "level": 21
+        "level": 22
       },
       {
         "enemy": "storm_ray",
-        "level": 21
+        "level": 22
       }
     ]
   },
@@ -231,19 +231,19 @@
     "id": "1-boss",
     "name": "Грозовой левиафан",
     "recommended_level": 10,
-    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 40}],
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 45}],
     "enemies": [
       {
         "enemy": "storm_ray",
-        "level": 8
-      },
-      {
-        "enemy": "storm_leviathan",
         "level": 9
       },
       {
+        "enemy": "storm_leviathan",
+        "level": 10
+      },
+      {
         "enemy": "storm_ray",
-        "level": 8
+        "level": 9
       }
     ]
   },
@@ -255,19 +255,19 @@
     "enemies": [
       {
         "enemy": "imperial_marine",
-        "level": 33
+        "level": 36
       },
       {
         "enemy": "imperial_gunner",
-        "level": 33
+        "level": 36
       },
       {
         "enemy": "imperial_marine",
-        "level": 33
+        "level": 36
       },
       {
         "enemy": "imperial_gunner",
-        "level": 33
+        "level": 36
       }
     ]
   },
@@ -275,7 +275,7 @@
     "id": "2-2",
     "name": "Таможенные доки",
     "recommended_level": 12,
-    "goals": [{"goal": "win"}, {"goal": "element", "element": "mist", "n": 1}, {"goal": "turns", "n": 95}],
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "mist", "n": 1}, {"goal": "turns", "n": 65}],
     "wind": "powder",
     "enemies": [
       {
@@ -304,24 +304,24 @@
     "id": "2-3",
     "name": "Ветряные башни",
     "recommended_level": 13,
-    "goals": [{"goal": "win"}, {"goal": "formation", "front": 1}, {"goal": "turns", "n": 40}],
+    "goals": [{"goal": "win"}, {"goal": "formation", "front": 1}, {"goal": "turns", "n": 35}],
     "wind": "wind",
     "enemies": [
       {
         "enemy": "aeromancer",
-        "level": 30
+        "level": 31
       },
       {
         "enemy": "imperial_gunner",
-        "level": 30
+        "level": 31
       },
       {
         "enemy": "aeromancer",
-        "level": 30
+        "level": 31
       },
       {
         "enemy": "imperial_gunner",
-        "level": 30
+        "level": 31
       }
     ]
   },
@@ -334,19 +334,19 @@
     "enemies": [
       {
         "enemy": "mist_hound",
-        "level": 24
+        "level": 26
       },
       {
         "enemy": "imperial_marine",
-        "level": 24
+        "level": 26
       },
       {
         "enemy": "mist_hound",
-        "level": 24
+        "level": 26
       },
       {
         "enemy": "imperial_marine",
-        "level": 24
+        "level": 26
       }
     ]
   },
@@ -359,23 +359,23 @@
     "enemies": [
       {
         "enemy": "aeromancer",
-        "level": 19
+        "level": 23
       },
       {
         "enemy": "mist_hound",
-        "level": 19
+        "level": 23
       },
       {
         "enemy": "imperial_marine",
-        "level": 19
+        "level": 23
       },
       {
         "enemy": "mist_hound",
-        "level": 19
+        "level": 23
       },
       {
         "enemy": "aeromancer",
-        "level": 19
+        "level": 23
       }
     ]
   },
@@ -383,28 +383,28 @@
     "id": "2-6",
     "name": "Сточные каналы",
     "recommended_level": 15,
-    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "turns", "n": 30}],
+    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "turns", "n": 40}],
     "wind": "mist",
     "enemies": [
       {
         "enemy": "mist_hound",
-        "level": 17
+        "level": 22
       },
       {
         "enemy": "storm_ray",
-        "level": 17
+        "level": 22
       },
       {
         "enemy": "mist_hound",
-        "level": 17
+        "level": 22
       },
       {
         "enemy": "storm_ray",
-        "level": 17
+        "level": 22
       },
       {
         "enemy": "mist_hound",
-        "level": 17
+        "level": 22
       }
     ]
   },
@@ -417,19 +417,19 @@
     "enemies": [
       {
         "enemy": "storm_ray",
-        "level": 32
+        "level": 37
       },
       {
         "enemy": "aeromancer",
-        "level": 32
+        "level": 37
       },
       {
         "enemy": "storm_ray",
-        "level": 32
+        "level": 37
       },
       {
         "enemy": "storm_ray",
-        "level": 32
+        "level": 37
       }
     ]
   },
@@ -437,7 +437,7 @@
     "id": "2-8",
     "name": "Ворота архива",
     "recommended_level": 17,
-    "goals": [{"goal": "win"}, {"goal": "formation", "front": 1}, {"goal": "turns", "n": 130}],
+    "goals": [{"goal": "win"}, {"goal": "formation", "front": 1}, {"goal": "turns", "n": 55}],
     "wind": "steel",
     "enemies": [
       {
@@ -466,28 +466,28 @@
     "id": "2-9",
     "name": "Зал карт",
     "recommended_level": 18,
-    "goals": [{"goal": "win"}, {"goal": "without", "class": "support"}, {"goal": "turns", "n": 30}],
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "support"}, {"goal": "turns", "n": 40}],
     "wind": "mist",
     "enemies": [
       {
         "enemy": "mist_hound",
-        "level": 20
+        "level": 22
       },
       {
         "enemy": "aeromancer",
-        "level": 20
+        "level": 22
       },
       {
         "enemy": "mist_hound",
-        "level": 20
+        "level": 22
       },
       {
         "enemy": "aeromancer",
-        "level": 20
+        "level": 22
       },
       {
         "enemy": "mist_hound",
-        "level": 20
+        "level": 22
       }
     ]
   },
@@ -500,15 +500,15 @@
     "enemies": [
       {
         "enemy": "mist_hound",
-        "level": 22
+        "level": 24
       },
       {
         "enemy": "archive_guardian",
-        "level": 22
+        "level": 24
       },
       {
         "enemy": "mist_hound",
-        "level": 22
+        "level": 24
       }
     ]
   },
@@ -521,19 +521,19 @@
     "enemies": [
       {
         "enemy": "cloud_jelly",
-        "level": 45
+        "level": 48
       },
       {
         "enemy": "cloud_jelly",
-        "level": 45
+        "level": 48
       },
       {
         "enemy": "cloud_jelly",
-        "level": 45
+        "level": 48
       },
       {
         "enemy": "cloud_jelly",
-        "level": 45
+        "level": 48
       }
     ]
   },
@@ -541,24 +541,24 @@
     "id": "3-2",
     "name": "Кладбище кораблей",
     "recommended_level": 21,
-    "goals": [{"goal": "win"}, {"goal": "element", "element": "mist", "n": 2}, {"goal": "turns", "n": 40}],
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "mist", "n": 2}, {"goal": "turns", "n": 50}],
     "wind": "powder",
     "enemies": [
       {
         "enemy": "scavenger",
-        "level": 37
+        "level": 46
       },
       {
         "enemy": "cloud_jelly",
-        "level": 37
+        "level": 46
       },
       {
         "enemy": "scavenger",
-        "level": 37
+        "level": 46
       },
       {
         "enemy": "scavenger",
-        "level": 37
+        "level": 46
       }
     ]
   },
@@ -571,19 +571,19 @@
     "enemies": [
       {
         "enemy": "cloud_jelly",
-        "level": 36
+        "level": 42
       },
       {
         "enemy": "deep_eel",
-        "level": 36
+        "level": 42
       },
       {
         "enemy": "cloud_jelly",
-        "level": 36
+        "level": 42
       },
       {
         "enemy": "deep_eel",
-        "level": 36
+        "level": 42
       }
     ]
   },
@@ -596,19 +596,19 @@
     "enemies": [
       {
         "enemy": "rust_automaton",
-        "level": 40
+        "level": 46
       },
       {
         "enemy": "scavenger",
-        "level": 40
+        "level": 46
       },
       {
         "enemy": "rust_automaton",
-        "level": 40
+        "level": 46
       },
       {
         "enemy": "scavenger",
-        "level": 40
+        "level": 46
       }
     ]
   },
@@ -621,23 +621,23 @@
     "enemies": [
       {
         "enemy": "scavenger",
-        "level": 30
+        "level": 38
       },
       {
         "enemy": "rust_automaton",
-        "level": 30
+        "level": 38
       },
       {
         "enemy": "scavenger",
-        "level": 30
+        "level": 38
       },
       {
         "enemy": "rust_automaton",
-        "level": 30
+        "level": 38
       },
       {
         "enemy": "scavenger",
-        "level": 30
+        "level": 38
       }
     ]
   },
@@ -650,23 +650,23 @@
     "enemies": [
       {
         "enemy": "cloud_jelly",
-        "level": 35
+        "level": 40
       },
       {
         "enemy": "deep_eel",
-        "level": 35
+        "level": 40
       },
       {
         "enemy": "cloud_jelly",
-        "level": 35
+        "level": 40
       },
       {
         "enemy": "deep_eel",
-        "level": 35
+        "level": 40
       },
       {
         "enemy": "cloud_jelly",
-        "level": 35
+        "level": 40
       }
     ]
   },
@@ -679,19 +679,19 @@
     "enemies": [
       {
         "enemy": "rust_automaton",
-        "level": 51
+        "level": 55
       },
       {
         "enemy": "deep_eel",
-        "level": 51
+        "level": 55
       },
       {
         "enemy": "rust_automaton",
-        "level": 51
+        "level": 55
       },
       {
         "enemy": "rust_automaton",
-        "level": 51
+        "level": 55
       }
     ]
   },
@@ -728,28 +728,28 @@
     "id": "3-9",
     "name": "Подножие маяка",
     "recommended_level": 28,
-    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "turns", "n": 40}],
+    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "turns", "n": 50}],
     "wind": "lightning",
     "enemies": [
       {
         "enemy": "deep_eel",
-        "level": 34
+        "level": 42
       },
       {
         "enemy": "scavenger",
-        "level": 34
+        "level": 42
       },
       {
         "enemy": "cloud_jelly",
-        "level": 34
+        "level": 42
       },
       {
         "enemy": "scavenger",
-        "level": 34
+        "level": 42
       },
       {
         "enemy": "deep_eel",
-        "level": 34
+        "level": 42
       }
     ]
   },
@@ -757,20 +757,20 @@
     "id": "3-boss",
     "name": "Мать глубин",
     "recommended_level": 29,
-    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 75}],
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 60}],
     "wind": "mist",
     "enemies": [
       {
         "enemy": "kraken_tentacle",
-        "level": 29
+        "level": 36
       },
       {
         "enemy": "mother_of_depths",
-        "level": 29
+        "level": 36
       },
       {
         "enemy": "kraken_tentacle",
-        "level": 29
+        "level": 36
       }
     ]
   },
@@ -778,19 +778,19 @@
     "id": "4-1",
     "name": "Гавань кланов",
     "recommended_level": 30,
-    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 40}],
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 55}],
     "enemies": [
       {
         "enemy": "clan_raider",
-        "level": 58
+        "level": 69
       },
       {
         "enemy": "clan_gunner",
-        "level": 58
+        "level": 69
       },
       {
         "enemy": "clan_raider",
-        "level": 58
+        "level": 69
       }
     ]
   },
@@ -799,23 +799,23 @@
     "name": "Совет кланов",
     "recommended_level": 31,
     "wind": "powder",
-    "goals": [{"goal": "win"}, {"goal": "element", "element": "lightning", "n": 2}, {"goal": "turns", "n": 40}],
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "lightning", "n": 2}, {"goal": "turns", "n": 50}],
     "enemies": [
       {
         "enemy": "clan_gunner",
-        "level": 47
+        "level": 56
       },
       {
         "enemy": "clan_raider",
-        "level": 47
+        "level": 56
       },
       {
         "enemy": "clan_gunner",
-        "level": 47
+        "level": 56
       },
       {
         "enemy": "clan_raider",
-        "level": 47
+        "level": 56
       }
     ]
   },
@@ -827,15 +827,15 @@
     "enemies": [
       {
         "enemy": "silver_guard",
-        "level": 61
+        "level": 72
       },
       {
         "enemy": "imperial_duelist",
-        "level": 61
+        "level": 72
       },
       {
         "enemy": "silver_guard",
-        "level": 61
+        "level": 72
       }
     ]
   },
@@ -848,19 +848,19 @@
     "enemies": [
       {
         "enemy": "clan_gunner",
-        "level": 53
+        "level": 64
       },
       {
         "enemy": "clan_gunner",
-        "level": 53
+        "level": 64
       },
       {
         "enemy": "war_automaton",
-        "level": 53
+        "level": 64
       },
       {
         "enemy": "clan_raider",
-        "level": 53
+        "level": 64
       }
     ]
   },
@@ -869,19 +869,19 @@
     "name": "Дуэль на мачте",
     "recommended_level": 34,
     "wind": "steel",
-    "goals": [{"goal": "win"}, {"goal": "formation", "front": 1}, {"goal": "turns", "n": 80}],
+    "goals": [{"goal": "win"}, {"goal": "formation", "front": 1}, {"goal": "turns", "n": 45}],
     "enemies": [
       {
         "enemy": "imperial_duelist",
-        "level": 51
+        "level": 56
       },
       {
         "enemy": "imperial_duelist",
-        "level": 51
+        "level": 56
       },
       {
         "enemy": "silver_guard",
-        "level": 51
+        "level": 56
       }
     ]
   },
@@ -893,19 +893,19 @@
     "enemies": [
       {
         "enemy": "war_automaton",
-        "level": 58
+        "level": 65
       },
       {
         "enemy": "clan_raider",
-        "level": 58
+        "level": 65
       },
       {
         "enemy": "war_automaton",
-        "level": 58
+        "level": 65
       },
       {
         "enemy": "clan_gunner",
-        "level": 58
+        "level": 65
       }
     ]
   },
@@ -914,27 +914,27 @@
     "name": "Абордаж «Неумолимого»",
     "recommended_level": 36,
     "wind": "lightning",
-    "goals": [{"goal": "win"}, {"goal": "element", "element": "lightning", "n": 2}, {"goal": "turns", "n": 75}],
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "lightning", "n": 2}, {"goal": "turns", "n": 45}],
     "enemies": [
       {
         "enemy": "silver_guard",
-        "level": 47
+        "level": 53
       },
       {
         "enemy": "imperial_gunner",
-        "level": 47
+        "level": 53
       },
       {
         "enemy": "imperial_duelist",
-        "level": 47
+        "level": 53
       },
       {
         "enemy": "silver_guard",
-        "level": 47
+        "level": 53
       },
       {
         "enemy": "clan_raider",
-        "level": 47
+        "level": 53
       }
     ]
   },
@@ -947,19 +947,19 @@
     "enemies": [
       {
         "enemy": "silver_guard",
-        "level": 56
+        "level": 63
       },
       {
         "enemy": "war_automaton",
-        "level": 56
+        "level": 63
       },
       {
         "enemy": "imperial_duelist",
-        "level": 56
+        "level": 63
       },
       {
         "enemy": "silver_guard",
-        "level": 56
+        "level": 63
       }
     ]
   },
@@ -967,27 +967,27 @@
     "id": "4-9",
     "name": "Перед дуэлью",
     "recommended_level": 38,
-    "goals": [{"goal": "win"}, {"goal": "formation", "front": 3}, {"goal": "turns", "n": 75}],
+    "goals": [{"goal": "win"}, {"goal": "formation", "front": 3}, {"goal": "turns", "n": 55}],
     "enemies": [
       {
         "enemy": "imperial_duelist",
-        "level": 42
+        "level": 47
       },
       {
         "enemy": "clan_gunner",
-        "level": 42
+        "level": 47
       },
       {
         "enemy": "war_automaton",
-        "level": 42
+        "level": 47
       },
       {
         "enemy": "imperial_duelist",
-        "level": 42
+        "level": 47
       },
       {
         "enemy": "clan_raider",
-        "level": 42
+        "level": 47
       }
     ]
   },
@@ -1000,15 +1000,15 @@
     "enemies": [
       {
         "enemy": "silver_guard",
-        "level": 35
+        "level": 39
       },
       {
         "enemy": "severin",
-        "level": 35
+        "level": 39
       },
       {
         "enemy": "imperial_duelist",
-        "level": 35
+        "level": 39
       }
     ]
   },
@@ -1021,19 +1021,19 @@
     "enemies": [
       {
         "enemy": "storm_wisp",
-        "level": 76
+        "level": 85
       },
       {
         "enemy": "storm_wisp",
-        "level": 76
+        "level": 85
       },
       {
         "enemy": "storm_wisp",
-        "level": 76
+        "level": 85
       },
       {
         "enemy": "storm_wisp",
-        "level": 76
+        "level": 85
       }
     ]
   },
@@ -1046,19 +1046,19 @@
     "enemies": [
       {
         "enemy": "thunder_eel",
-        "level": 70
+        "level": 78
       },
       {
         "enemy": "storm_wisp",
-        "level": 70
+        "level": 78
       },
       {
         "enemy": "thunder_eel",
-        "level": 70
+        "level": 78
       },
       {
         "enemy": "storm_wisp",
-        "level": 70
+        "level": 78
       }
     ]
   },
@@ -1070,19 +1070,19 @@
     "enemies": [
       {
         "enemy": "storm_hound",
-        "level": 49
+        "level": 55
       },
       {
         "enemy": "storm_hound",
-        "level": 49
+        "level": 55
       },
       {
         "enemy": "storm_hound",
-        "level": 49
+        "level": 55
       },
       {
         "enemy": "storm_wisp",
-        "level": 49
+        "level": 55
       }
     ]
   },
@@ -1091,23 +1091,23 @@
     "name": "Облачные призраки",
     "recommended_level": 43,
     "wind": "mist",
-    "goals": [{"goal": "win"}, {"goal": "element", "element": "wind", "n": 2}, {"goal": "turns", "n": 70}],
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "wind", "n": 2}, {"goal": "turns", "n": 50}],
     "enemies": [
       {
         "enemy": "cloud_wraith",
-        "level": 65
+        "level": 73
       },
       {
         "enemy": "storm_hound",
-        "level": 65
+        "level": 73
       },
       {
         "enemy": "cloud_wraith",
-        "level": 65
+        "level": 73
       },
       {
         "enemy": "thunder_eel",
-        "level": 65
+        "level": 73
       }
     ]
   },
@@ -1115,27 +1115,27 @@
     "id": "5-5",
     "name": "Шторм в парусах",
     "recommended_level": 44,
-    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "turns", "n": 65}],
+    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "turns", "n": 55}],
     "enemies": [
       {
         "enemy": "storm_wisp",
-        "level": 57
+        "level": 66
       },
       {
         "enemy": "thunder_eel",
-        "level": 57
+        "level": 66
       },
       {
         "enemy": "storm_hound",
-        "level": 57
+        "level": 66
       },
       {
         "enemy": "storm_wisp",
-        "level": 57
+        "level": 66
       },
       {
         "enemy": "cloud_wraith",
-        "level": 57
+        "level": 66
       }
     ]
   },
@@ -1148,15 +1148,15 @@
     "enemies": [
       {
         "enemy": "hydra_head",
-        "level": 84
+        "level": 92
       },
       {
         "enemy": "storm_wisp",
-        "level": 84
+        "level": 92
       },
       {
         "enemy": "storm_wisp",
-        "level": 84
+        "level": 92
       }
     ]
   },
@@ -1168,19 +1168,19 @@
     "enemies": [
       {
         "enemy": "storm_hound",
-        "level": 62
+        "level": 70
       },
       {
         "enemy": "cloud_wraith",
-        "level": 62
+        "level": 70
       },
       {
         "enemy": "thunder_eel",
-        "level": 62
+        "level": 70
       },
       {
         "enemy": "storm_hound",
-        "level": 62
+        "level": 70
       }
     ]
   },
@@ -1189,23 +1189,23 @@
     "name": "Сомнения Северина",
     "recommended_level": 47,
     "wind": "steel",
-    "goals": [{"goal": "win"}, {"goal": "without", "class": "tank"}, {"goal": "turns", "n": 65}],
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "tank"}, {"goal": "turns", "n": 45}],
     "enemies": [
       {
         "enemy": "silver_guard",
-        "level": 61
+        "level": 67
       },
       {
         "enemy": "imperial_duelist",
-        "level": 61
+        "level": 67
       },
       {
         "enemy": "thunder_eel",
-        "level": 61
+        "level": 67
       },
       {
         "enemy": "storm_hound",
-        "level": 61
+        "level": 67
       }
     ]
   },
@@ -1218,15 +1218,15 @@
     "enemies": [
       {
         "enemy": "hydra_head",
-        "level": 70
+        "level": 80
       },
       {
         "enemy": "cloud_wraith",
-        "level": 70
+        "level": 80
       },
       {
         "enemy": "hydra_head",
-        "level": 70
+        "level": 80
       }
     ]
   },
@@ -1235,19 +1235,19 @@
     "name": "Штормовая гидра",
     "recommended_level": 49,
     "wind": "lightning",
-    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 90}],
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 60}],
     "enemies": [
       {
         "enemy": "hydra_head",
-        "level": 35
+        "level": 39
       },
       {
         "enemy": "storm_hydra",
-        "level": 35
+        "level": 39
       },
       {
         "enemy": "hydra_head",
-        "level": 35
+        "level": 39
       }
     ]
   },
@@ -1260,19 +1260,19 @@
     "enemies": [
       {
         "enemy": "storm_hound",
-        "level": 62
+        "level": 70
       },
       {
         "enemy": "thunder_eel",
-        "level": 62
+        "level": 70
       },
       {
         "enemy": "storm_hound",
-        "level": 62
+        "level": 70
       },
       {
         "enemy": "storm_wisp",
-        "level": 62
+        "level": 70
       }
     ]
   },
@@ -1280,19 +1280,19 @@
     "id": "6-2",
     "name": "Флот Вейла",
     "recommended_level": 51,
-    "goals": [{"goal": "win"}, {"goal": "hero", "id": "yarosh"}, {"goal": "turns", "n": 90}],
+    "goals": [{"goal": "win"}, {"goal": "hero", "id": "yarosh"}, {"goal": "turns", "n": 40}],
     "enemies": [
       {
         "enemy": "vale_marine",
-        "level": 101
+        "level": 119
       },
       {
         "enemy": "flagship_gunner",
-        "level": 101
+        "level": 119
       },
       {
         "enemy": "vale_marine",
-        "level": 101
+        "level": 119
       }
     ]
   },
@@ -1305,19 +1305,19 @@
     "enemies": [
       {
         "enemy": "flagship_gunner",
-        "level": 70
+        "level": 91
       },
       {
         "enemy": "flagship_gunner",
-        "level": 70
+        "level": 91
       },
       {
         "enemy": "vale_marine",
-        "level": 70
+        "level": 91
       },
       {
         "enemy": "imperial_alchemist",
-        "level": 70
+        "level": 91
       }
     ]
   },
@@ -1325,23 +1325,23 @@
     "id": "6-4",
     "name": "Вам нужен вор",
     "recommended_level": 53,
-    "goals": [{"goal": "win"}, {"goal": "without", "class": "support"}, {"goal": "turns", "n": 100}],
+    "goals": [{"goal": "win"}, {"goal": "without", "class": "support"}, {"goal": "turns", "n": 65}],
     "enemies": [
       {
         "enemy": "imperial_duelist",
-        "level": 62
+        "level": 83
       },
       {
         "enemy": "vale_marine",
-        "level": 62
+        "level": 83
       },
       {
         "enemy": "imperial_duelist",
-        "level": 62
+        "level": 83
       },
       {
         "enemy": "imperial_alchemist",
-        "level": 62
+        "level": 83
       }
     ]
   },
@@ -1354,15 +1354,15 @@
     "enemies": [
       {
         "enemy": "war_automaton",
-        "level": 97
+        "level": 129
       },
       {
         "enemy": "war_automaton",
-        "level": 97
+        "level": 129
       },
       {
         "enemy": "imperial_alchemist",
-        "level": 97
+        "level": 129
       }
     ]
   },
@@ -1371,23 +1371,23 @@
     "name": "Голоса Сердца",
     "recommended_level": 55,
     "wind": "wind",
-    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "turns", "n": 65}],
+    "goals": [{"goal": "win"}, {"goal": "max_heroes", "n": 3}, {"goal": "turns", "n": 50}],
     "enemies": [
       {
         "enemy": "heart_spark",
-        "level": 84
+        "level": 85
       },
       {
         "enemy": "heart_spark",
-        "level": 84
+        "level": 85
       },
       {
         "enemy": "heart_spark",
-        "level": 84
+        "level": 85
       },
       {
         "enemy": "heart_spark",
-        "level": 84
+        "level": 85
       }
     ]
   },
@@ -1399,19 +1399,19 @@
     "enemies": [
       {
         "enemy": "silver_guard",
-        "level": 89
+        "level": 111
       },
       {
         "enemy": "vale_marine",
-        "level": 89
+        "level": 111
       },
       {
         "enemy": "flagship_gunner",
-        "level": 89
+        "level": 111
       },
       {
         "enemy": "silver_guard",
-        "level": 89
+        "level": 111
       }
     ]
   },
@@ -1419,27 +1419,27 @@
     "id": "6-8",
     "name": "Последний заслон",
     "recommended_level": 57,
-    "goals": [{"goal": "win"}, {"goal": "hero", "id": "sora"}, {"goal": "turns", "n": 130}],
+    "goals": [{"goal": "win"}, {"goal": "hero", "id": "sora"}, {"goal": "turns", "n": 55}],
     "enemies": [
       {
         "enemy": "vale_marine",
-        "level": 76
+        "level": 91
       },
       {
         "enemy": "imperial_alchemist",
-        "level": 76
+        "level": 91
       },
       {
         "enemy": "flagship_gunner",
-        "level": 76
+        "level": 91
       },
       {
         "enemy": "war_automaton",
-        "level": 76
+        "level": 91
       },
       {
         "enemy": "vale_marine",
-        "level": 76
+        "level": 91
       }
     ]
   },
@@ -1452,19 +1452,19 @@
     "enemies": [
       {
         "enemy": "heart_spark",
-        "level": 81
+        "level": 83
       },
       {
         "enemy": "storm_hound",
-        "level": 81
+        "level": 83
       },
       {
         "enemy": "heart_spark",
-        "level": 81
+        "level": 83
       },
       {
         "enemy": "thunder_eel",
-        "level": 81
+        "level": 83
       }
     ]
   },
@@ -1473,15 +1473,15 @@
     "name": "Вейл и Страж Сердца",
     "recommended_level": 59,
     "wind": "steel",
-    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 90}],
+    "goals": [{"goal": "win"}, {"goal": "no_losses"}, {"goal": "turns", "n": 65}],
     "enemies": [
       {
         "enemy": "vale",
-        "level": 31
+        "level": 36
       },
       {
         "enemy": "heart_guardian",
-        "level": 31
+        "level": 36
       }
     ]
   }

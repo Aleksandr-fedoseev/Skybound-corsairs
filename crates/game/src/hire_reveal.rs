@@ -65,6 +65,7 @@ enum Phase {
 
 #[derive(Resource)]
 pub struct HireReveal {
+    title: String,
     list: Vec<Pulled>,
     phase: Phase,
     t: f32,
@@ -80,6 +81,7 @@ pub struct HireReveal {
 impl Default for HireReveal {
     fn default() -> Self {
         Self {
+            title: String::new(),
             list: Vec::new(),
             phase: Phase::Cards,
             t: 0.0,
@@ -92,7 +94,7 @@ impl Default for HireReveal {
 }
 
 impl HireReveal {
-    pub fn start(&mut self, list: Vec<Pulled>) {
+    pub fn start(&mut self, title: impl Into<String>, list: Vec<Pulled>) {
         let mut flips = Vec::with_capacity(list.len());
         let mut t = FIRST_FLIP;
         for p in &list {
@@ -110,6 +112,7 @@ impl HireReveal {
             .map(|(i, _)| i)
             .collect();
         *self = Self {
+            title: title.into(),
             opened: vec![false; list.len()],
             list,
             flips,
@@ -124,6 +127,11 @@ impl HireReveal {
 
     fn cards_done_at(&self) -> f32 {
         self.flips.last().copied().unwrap_or(0.0) + FLIP_TIME + CARDS_TAIL
+    }
+
+    /// Один сундук с ресурсами: витрины и итога нет, открытая карта ждёт тапа, иначе добычу не разглядеть.
+    fn waits_for_tap(&self) -> bool {
+        self.list.len() == 1 && self.shows.is_empty()
     }
 
     /// Следующий шаг: карты → витрины → итог (у одиночного найма итога нет — закрыть).
@@ -166,6 +174,10 @@ struct CardBack;
 #[derive(Component)]
 struct CardFront;
 
+/// Подсказка под картами.
+#[derive(Component)]
+struct Hint;
+
 #[derive(Component)]
 struct Flash;
 
@@ -189,7 +201,10 @@ fn drive(time: Res<Time>, mut reveal: ResMut<HireReveal>) {
         return;
     }
     reveal.t += time.delta_secs();
-    if reveal.phase == Phase::Cards && reveal.t >= reveal.cards_done_at() {
+    if reveal.phase == Phase::Cards
+        && reveal.t >= reveal.cards_done_at()
+        && !reveal.waits_for_tap()
+    {
         reveal.advance();
     }
 }
@@ -258,7 +273,7 @@ fn build(
         });
     }
     root.with_children(|root| match phase {
-        Phase::Cards => cards(root, &fonts, &reveal.list),
+        Phase::Cards => cards(root, &fonts, &reveal.title, &reveal.list),
         Phase::Show(n) => {
             let pulled = &reveal.list[reveal.shows[n]];
             showcase(
@@ -314,24 +329,25 @@ fn skip_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
 }
 
 /// Рубашки: одна большая карта или две строки по пять.
-fn cards(root: &mut ChildSpawnerCommands, fonts: &Fonts, list: &[Pulled]) {
+fn cards(root: &mut ChildSpawnerCommands, fonts: &Fonts, title: &str, list: &[Pulled]) {
     let single = list.len() == 1;
     let (w, h) = if single {
         (200.0, 300.0)
     } else {
         (92.0, 138.0)
     };
-    root.spawn(text(
-        fonts,
+    let heading = if title.is_empty() {
         if single {
-            "Сундук вольного бойца…"
+            "Сундук вольного бойца…".to_string()
         } else {
-            "Десять сундуков у стойки…"
-        },
-        true,
-        20.0,
-        PARCHMENT,
-    ));
+            "Десять сундуков у стойки…".to_string()
+        }
+    } else if single {
+        format!("{title}…")
+    } else {
+        format!("{title} ×10…")
+    };
+    root.spawn(text(fonts, heading, true, 20.0, PARCHMENT));
     root.spawn(Node {
         width: px(520),
         flex_wrap: FlexWrap::Wrap,
@@ -428,16 +444,19 @@ fn cards(root: &mut ChildSpawnerCommands, fonts: &Fonts, list: &[Pulled]) {
             });
         }
     });
-    root.spawn(text(
-        fonts,
-        if single {
-            "нажмите, чтобы открыть"
-        } else {
-            "нажмите, чтобы открыть все"
-        },
-        false,
-        13.0,
-        MUTED,
+    root.spawn((
+        Hint,
+        text(
+            fonts,
+            if single {
+                "нажмите, чтобы открыть"
+            } else {
+                "нажмите, чтобы открыть все"
+            },
+            false,
+            13.0,
+            MUTED,
+        ),
     ));
 }
 
@@ -686,12 +705,18 @@ fn animate_cards(
     mut backs: Query<&mut Visibility, (With<CardBack>, Without<CardFront>)>,
     mut fronts: Query<&mut Visibility, (With<CardFront>, Without<CardBack>)>,
     mut flash: Query<&mut BackgroundColor, With<Flash>>,
+    mut hint: Query<&mut Text, With<Hint>>,
     mut sfx: MessageWriter<Sfx>,
 ) {
     if reveal.phase != Phase::Cards || !reveal.active() {
         return;
     }
     let t = reveal.t;
+    if t >= reveal.cards_done_at() - CARDS_TAIL {
+        for mut text in &mut hint {
+            text.set_if_neq(Text::new("нажмите, чтобы продолжить"));
+        }
+    }
     let single = reveal.list.len() == 1;
     let mut ssr_opened = false;
     for (HireCard(i), mut transform, mut shadow, children) in &mut cards {

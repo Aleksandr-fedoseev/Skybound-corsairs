@@ -68,7 +68,7 @@ pub struct WeeklyBoss {
 }
 
 fn today() -> u64 {
-    crate::cabins::today()
+    crate::save::today()
 }
 
 impl BossData {
@@ -331,14 +331,14 @@ pub fn current(data: &BossData, boss: &WeeklyBoss, progress: &Progress) -> usize
     }
 }
 
-/// Строка состояния для сводки Активностей.
-pub fn status(data: &BossData, boss: &WeeklyBoss) -> String {
+/// Попыток на сегодня: `(осталось, всего)`.
+pub fn attempts(data: &BossData, boss: &WeeklyBoss) -> (u32, u32) {
     let left = if boss.week == week() {
         boss.attempts_left(data)
     } else {
         data.attempts_per_day
     };
-    format!("попыток сегодня: {left}/{}", data.attempts_per_day)
+    (left, data.attempts_per_day)
 }
 
 #[cfg(test)]

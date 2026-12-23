@@ -66,6 +66,8 @@ fn ability_worth(a: &Ability) -> f32 {
                         StatusKind::Sunder => power * turns * 0.6,
                         StatusKind::Taunt => turns * 0.3,
                         StatusKind::Ward => turns * 0.5,
+                        // Вешается только хваткой (`Effect::Grab`).
+                        StatusKind::Grabbed => 0.0,
                     }
                 }
                 Effect::Energy { amount } => amount as f32 / 40.0 * area,
@@ -78,6 +80,7 @@ fn ability_worth(a: &Ability) -> f32 {
                     share,
                 } => multiplier * spins as f32 * (1.0 + share) * area,
                 Effect::Strip => 0.4 * area,
+                Effect::Grab { turns, .. } => turns as f32 * 0.5,
                 _ => 0.0,
             }
         })

@@ -1,7 +1,7 @@
 //! Переподбор уровней врагов под новый темп боя (`battle_core::DAMAGE_SCALE`).
 //!
 //! Запуск: `cargo run -p game-data --example retune --release -- <старый темп> [число боёв]`
-//! Для каждого боя (этапы, конвои; Блокада, Руины и Регата — формулой, по `curve`) сначала ищем уровень
+//! Для каждого боя (этапы, конвои; Бездна — `--example abyss`, Блокада, Руины и Регата — формулой, по `curve`) сначала ищем уровень
 //! стартового отряда, с которого он берёт бой в 80% автобоёв при старом темпе, затем сдвигаем
 //! уровни всех врагов боя так, чтобы при новом темпе порог остался тем же. Последней строкой
 //! печатает `RESULT {json}` — новые уровни по боям; `tools/apply_retune.py` вписывает их в `data/`,
@@ -79,41 +79,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         targets,
     };
 
-    // `-- <старый темп> <боёв> abyss` — только Бездна: порог по этажам при старом темпе и сдвиг
-    // уровня врагов при новом (параметры формулы в data/abyss.json подбираются по этой таблице).
-    if std::env::args().nth(3).as_deref() == Some("abyss") {
-        let abyss = read(&dir, "abyss.json")?;
-        let n = |k: &str| abyss[k].as_f64().unwrap_or(0.0);
-        let pool: Vec<String> = abyss["enemy_pool"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|v| v.as_str().map(String::from))
-            .collect();
-        for floor in [1u32, 5, 10, 15, 20, 30, 40, 50, 60] {
-            let count = (n("base_count") as u32 + (floor - 1) / n("more_every") as u32)
-                .min(n("max_count") as u32);
-            let extra = count - n("base_count") as u32;
-            let level = (n("base_level") as u32
-                + ((floor - 1) as f64 * n("level_per_floor")) as u32)
-                .saturating_sub(extra * n("level_drop_per_extra") as u32)
-                .max(1);
-            let mut foes: Vec<(String, u32)> = (0..count)
-                .map(|i| (pool[((floor + i) as usize) % pool.len()].clone(), level))
-                .collect();
-            if floor.is_multiple_of(n("boss_every") as u32) {
-                foes.truncate(2);
-                let boss = abyss["boss"].as_str().unwrap_or("").to_string();
-                foes.insert(1, (boss, level.saturating_sub(3).max(1)));
-            }
-            tuner.retune(
-                &format!("Бездна, этаж {floor} (ур. {level})"),
-                &mut foes,
-                None,
-            );
-        }
-        return Ok(());
-    }
     let mut result = serde_json::Map::new();
     // Этапы глав: враги — {"enemy", "level"}.
     let mut stages: Value = read(&dir, "stages.json")?;

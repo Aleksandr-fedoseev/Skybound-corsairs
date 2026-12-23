@@ -543,17 +543,33 @@ fn build(commands: &mut Commands, view: &MenuView) {
                     crate::style::heading(fonts, name, size, Color::WHITE),
                     TextLayout::no_wrap(),
                 ));
-                title.spawn(text(
-                    fonts,
-                    if open_ship {
-                        "Тап по отсеку — улучшить"
-                    } else {
-                        "Нажмите на корабль — осмотреть"
-                    },
-                    false,
-                    13.0,
-                    PARCHMENT,
-                ));
+                // На осмотре под надписью светлый баллон — подложка, иначе её не прочесть.
+                title
+                    .spawn((
+                        Node {
+                            padding: UiRect::axes(px(10), px(1)),
+                            border_radius: BorderRadius::all(px(9)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(
+                            0.05,
+                            0.07,
+                            0.14,
+                            if open_ship { 0.6 } else { 0.0 },
+                        )),
+                        Pickable::IGNORE,
+                    ))
+                    .with_child(text(
+                        fonts,
+                        if open_ship {
+                            "Тап по отсеку — улучшить"
+                        } else {
+                            "Нажмите на корабль — осмотреть"
+                        },
+                        false,
+                        13.0,
+                        PARCHMENT,
+                    ));
             });
             bottom_nav(root, assets, fonts, Screen::Menu);
             if view.settings.1.0 {
@@ -582,7 +598,7 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 let rows = match tab {
                     crate::ladder::Tab::Arena => {
                         let mut a = (**arena).clone();
-                        a.roll(arena_data, crate::cabins::today());
+                        a.roll(arena_data, crate::save::today());
                         let week = 7.0 * 86_400.0;
                         let progress = 1.0 - crate::events::week_left() as f32 / week;
                         data.arena(a.week, progress, a.rating)
@@ -596,12 +612,7 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 let workshop = (id == "workshop")
                     .then(|| ship.workshop_rarity(ship_data))
                     .flatten();
-                let cabins = id == "cabins" && ship.level("cabins") > 0;
                 crate::ship::panel(root, assets, fonts, ship_data, ship, profile, id, |p| {
-                    // Каюты построены — кнопка к ним: кто с кем живёт и насколько близки.
-                    if cabins {
-                        crate::cabin_screen::open_button(p, assets, fonts);
-                    }
                     if let Some(max) = workshop {
                         crate::gear::workshop_section(
                             p,
@@ -697,9 +708,9 @@ fn ship_view(
         propellers(deck, assets, view);
         // Ветроловы накопили эфир — пузырь над кораблём, тап собирает.
         let [x, y] = view.bubble;
-        ether_bubble(deck, fonts, pct(x), pct(y));
+        ether_bubble(deck, assets, fonts, pct(x), pct(y));
         // Камбуз наварил припасов — пузырь рядом с эфиром.
-        crate::supplies::galley_bubble(deck, fonts, pct(x), pct(y + 9.0));
+        crate::supplies::galley_bubble(deck, assets, fonts, pct(x), pct(y));
     });
 }
 
@@ -1022,8 +1033,27 @@ fn ship_rooms(
     });
 }
 
+/// Значок ресурса в пузыре у корабля.
+pub(crate) fn bubble_icon(assets: &AssetServer, icon: &'static str) -> impl Bundle {
+    (
+        Node {
+            width: px(22),
+            height: px(22),
+            ..default()
+        },
+        ImageNode::new(assets.load(icon)),
+        Pickable::IGNORE,
+    )
+}
+
 /// Пузырь накопленного эфира: тап собирает в запас (с потолком Трюма).
-fn ether_bubble(parent: &mut ChildSpawnerCommands, fonts: &Fonts, left: Val, top: Val) {
+fn ether_bubble(
+    parent: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    left: Val,
+    top: Val,
+) {
     let mut bubble = parent.spawn((
         EtherBubble,
         Node {
@@ -1033,6 +1063,7 @@ fn ether_bubble(parent: &mut ChildSpawnerCommands, fonts: &Fonts, left: Val, top
             height: px(34),
             padding: UiRect::horizontal(px(14)),
             align_items: AlignItems::Center,
+            column_gap: px(5),
             border: UiRect::all(px(2)),
             border_radius: BorderRadius::all(px(17)),
             ..default()
@@ -1041,6 +1072,7 @@ fn ether_bubble(parent: &mut ChildSpawnerCommands, fonts: &Fonts, left: Val, top
         BorderColor::all(Color::WHITE),
         Visibility::Hidden,
     ));
+    bubble.with_child(bubble_icon(assets, "ui/icon_ether.png"));
     bubble.with_child(text(fonts, "", true, 14.0, Color::WHITE));
     pressable(&mut bubble);
     bubble.observe(
@@ -1442,7 +1474,7 @@ fn top_bar(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts,
     let mut top = crate::style::bar(root);
     top.entry::<Node>().and_modify(|mut node| {
         node.column_gap = px(5);
-        node.padding = UiRect::new(px(8), px(14), px(7), px(7));
+        node.padding = UiRect::new(px(8), px(10), px(7), px(7));
     });
     top.with_children(|bar| {
         let values: &[(Value, &str)] = if ship_mode {
@@ -1882,18 +1914,23 @@ fn voyage(
                     };
                     crate::style::pill(row, fonts, stage, Color::srgb(0.24, 0.2, 0.3));
                 });
+                // Длинное название — мельче, чтобы не теснить кнопку.
+                let size = if next.name.chars().count() > 16 { 15.0 } else { 18.0 };
                 info.spawn((
                     crate::style::heading(
                         fonts,
                         next.name.clone(),
-                        18.0,
+                        size,
                         Color::srgb(1.0, 0.93, 0.78),
                     ),
                     TextLayout::no_wrap(),
                 ));
             });
         // Цели звёзд — видно ещё до боя, как на карточке этапа.
-        let mut goals = panel.spawn(Node::default());
+        let mut goals = panel.spawn(Node {
+            flex_shrink: 0.0,
+            ..default()
+        });
         goals.with_children(|g| {
             crate::stars::goal_row(g, assets, fonts, &next.goals, (have, 0), Some(squad), 42.0);
         });
@@ -1926,6 +1963,7 @@ fn voyage(
             Node {
                 width: px(120),
                 height: px(56),
+                flex_shrink: 0.0,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..default()
@@ -2082,7 +2120,7 @@ fn refresh_ether_bubble(
         });
         for child in children {
             if let Ok(mut text) = texts.get_mut(*child) {
-                text.0 = format!("+{ready} эфира");
+                text.0 = format!("+{ready}");
             }
         }
     }
@@ -2460,7 +2498,7 @@ pub(crate) fn stage_win(
     supply: &crate::supplies::SupplyData,
 ) -> StageWin {
     // Повторные победы за день приносят меньше (supplies.rs); первая — всегда целиком.
-    let today = crate::cabins::today();
+    let today = crate::save::today();
     let wins = progress.wins_today(stage, today);
     let percent = supply.percent(wins).unwrap_or(0);
     let cost = supply.cost_for(first);
@@ -2580,7 +2618,7 @@ fn count_victory(
                 win,
                 tier,
                 &arena_data,
-                crate::cabins::today(),
+                crate::save::today(),
                 &mut spoils.profile,
             )
         }

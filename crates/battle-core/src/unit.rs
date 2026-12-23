@@ -120,8 +120,11 @@ pub enum StatusKind {
     /// Провокация: удары врагов «по построению» идут в этого бойца (решение #142).
     Taunt,
     /// Эфирный барьер: дальние удары и заклинания по бойцу не проходят; сбили щит — барьер
-    /// гаснет (решение #188).
+    /// гаснет (решение #202).
     Ward,
+    /// Схвачен: пропускает свои ходы, держит `source`. Сила — сколько урона ещё надо нанести
+    /// держащему, чтобы он отпустил.
+    Grabbed,
 }
 
 impl StatusKind {
@@ -194,7 +197,7 @@ pub enum Passive {
     /// Здоровья меньше доли `below` — урон по бойцу меньше на `guard`.
     LastStand { below: f32, guard: f32 },
     /// Дальние удары и заклинания по бойцу слабее на `cut`, а пока на нём щит — не проходят
-    /// вовсе (решение #188).
+    /// вовсе (решение #202).
     AetherWard { cut: f32 },
     /// «Ярость»: урон больше на `rage` × доля потерянного здоровья (полздоровья — +`rage`/2).
     Fury { rage: f32 },
@@ -296,6 +299,10 @@ pub enum Effect {
         multiplier: f32,
         share: f32,
     },
+    /// Схватить цель: она пропускает `turns` своих ходов, а бьющий до тех пор бьёт только её.
+    /// Отпускает, получив урон в долю `break_at` своего здоровья, погибнув или когда схваченный
+    /// жмёт ульту. Последнего свободного бойца не схватить.
+    Grab { turns: u32, break_at: f32 },
 }
 
 impl Effect {
@@ -346,7 +353,7 @@ impl Effect {
     }
 }
 
-/// Чем бьёт умение: вблизи, издалека или магией (решение #188). Дальнее и магию гасит
+/// Чем бьёт умение: вблизи, издалека или магией (решение #202). Дальнее и магию гасит
 /// эфирный барьер.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -419,6 +426,12 @@ pub struct Ability {
 }
 
 impl Ability {
+    pub fn grabs(&self) -> bool {
+        self.effects
+            .iter()
+            .any(|e| matches!(e.effect, Effect::Grab { .. }))
+    }
+
     pub fn heals(&self) -> bool {
         self.effects
             .iter()
@@ -517,6 +530,11 @@ impl Unit {
 
     pub fn status(&self, kind: StatusKind) -> Option<&Status> {
         self.statuses.iter().find(|s| s.kind == kind)
+    }
+
+    /// Кто держит бойца, если он схвачен.
+    pub fn held_by(&self) -> Option<UnitId> {
+        self.status(StatusKind::Grabbed).map(|s| s.source)
     }
 
     pub fn passive(&self) -> Option<Passive> {
