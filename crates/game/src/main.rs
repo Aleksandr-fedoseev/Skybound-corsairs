@@ -97,7 +97,21 @@ fn main() {
     };
     let data = GameData::bundled().expect("данные из data/ корректны");
     let crew = crew::CrewData::bundled();
-    let roster = crew::Roster::new(&crew);
+    let mut roster = crew::Roster::new(&crew);
+    if std::env::var_os("SKYBOUND_SCREENSHOT").is_some() {
+        if let Some(front) = std::env::var("SKYBOUND_FRONT")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|f| (1..=3).contains(f))
+        {
+            roster.front = front;
+        }
+        if let Ok(extra) = std::env::var("SKYBOUND_RESERVE") {
+            for id in extra.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                roster.recruit(id);
+            }
+        }
+    }
     let team = roster.team_members();
     let rules = crew.clone();
     let mut app = App::new();
@@ -108,7 +122,7 @@ fn main() {
     .add_plugins((dev::plugin, window_icon::plugin))
     .insert_state(match std::env::var(SCREEN_VAR).as_deref() {
         Ok("battle") => Screen::Battle,
-        Ok("crew") => Screen::Crew,
+        Ok("crew") | Ok("formation") => Screen::Crew,
         Ok("tavern") => Screen::Tavern,
         Ok("activities") => Screen::Activities,
         Ok("map") => Screen::Map,

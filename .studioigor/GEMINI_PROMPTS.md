@@ -159,7 +159,7 @@ and airships, no text.*
 
 ### Ива (`iva`)
 
-> Образ — `art/2d/concepts/redesign/iva_anime_2.png` (решение #207). Character design: Iva, a lamplighter and storm medic from a drowned city beneath the clouds, a pretty young anime woman, long silver-white side braid with a glowing blue hair clip, violet eyes, tiny glowing blue freckles, fitted dark-teal hooded coat with violet lining over a white blouse, short violet-teal pleated skirt, belt with glowing blue vials, thigh-high dark stockings, teal brass-buckled boots. Familiar: a small cute round glowing violet-blue cloud jellyfish with a kawaii face floating by her shoulder. Style as Mei.
+> Образ — `art/2d/concepts/redesign/iva_anime_2.png` (решение #208). Character design: Iva, a lamplighter and storm medic from a drowned city beneath the clouds, a pretty young anime woman, long silver-white side braid with a glowing blue hair clip, violet eyes, tiny glowing blue freckles, fitted dark-teal hooded coat with violet lining over a white blouse, short violet-teal pleated skirt, belt with glowing blue vials, thigh-high dark stockings, teal brass-buckled boots. Familiar: a small cute round glowing violet-blue cloud jellyfish with a kawaii face floating by her shoulder. Style as Mei.
 
 ### Вик (`vik`)
 
@@ -167,7 +167,7 @@ and airships, no text.*
 
 ### Юна (`yuna`)
 
-> Образ — `art/2d/concepts/redesign/yuna_anime_1.png` (решение #207). Character design: Yuna, the cheerful bard of the boarding crew, a pretty curvy young anime woman, wavy orange-red hair with a red bandana bow, amber eyes, freckles, cheeky wink, cropped red coat with gold epaulettes, black corset over a white off-shoulder blouse, orange sash, short dark shorts, thigh-high black boots; a small honey-wood shanty guitar with a red ribbon. Style as Mei.
+> Образ — `art/2d/concepts/redesign/yuna_anime_1.png` (решение #208). Character design: Yuna, the cheerful bard of the boarding crew, a pretty curvy young anime woman, wavy orange-red hair with a red bandana bow, amber eyes, freckles, cheeky wink, cropped red coat with gold epaulettes, black corset over a white off-shoulder blouse, orange sash, short dark shorts, thigh-high black boots; a small honey-wood shanty guitar with a red ribbon. Style as Mei.
 
 ### Зара (`zara`)
 

@@ -316,22 +316,13 @@ fn default_front() -> usize {
 }
 
 /// Построения отряда: фронт, название, подпись.
-/// Бонус построения — строкой под переключателем (решение #141).
+/// Краткий бонус построения — в тонкой плашке над палубой (решение #141, макет A1).
 fn shape_bonus(front: usize) -> String {
     let pct = |x: f32| (x * 100.0).round() as u32;
     match front {
-        3 => format!(
-            "Стена: фронт получает на {}% меньше урона от ударов",
-            pct(battle_core::WALL_GUARD)
-        ),
-        1 => format!(
-            "Остриё: тыл бьёт на {}% сильнее",
-            pct(battle_core::SPEAR_POWER)
-        ),
-        _ => format!(
-            "Клин: ульты отряда копятся на {}% быстрее",
-            pct(battle_core::WEDGE_ENERGY)
-        ),
+        3 => format!("Стена: фронт −{}% урона", pct(battle_core::WALL_GUARD)),
+        1 => format!("Остриё: тыл +{}% урона", pct(battle_core::SPEAR_POWER)),
+        _ => format!("Клин: ульты отряда +{}%", pct(battle_core::WEDGE_ENERGY)),
     }
 }
 
@@ -342,7 +333,7 @@ pub const SHAPES: [(usize, &str, &str); 3] = [
 ];
 
 impl Roster {
-    /// Забыть героев, которых больше нет в игре (Вик убран, решение #208): иначе бой с ними не соберётся.
+    /// Забыть героев, которых больше нет в игре (Вик убран, решение #209): иначе бой с ними не соберётся.
     pub fn forget_removed(&mut self, data: &game_data::GameData) {
         self.heroes.retain(|id, _| data.hero(id).is_some());
         self.team.retain(|id| data.hero(id).is_some());
@@ -645,20 +636,24 @@ struct TileDrag(f32);
 /// Дальше этого (px) — прокрутка, а не нажатие на героя.
 const TAP_SLOP: f32 = 12.0;
 
-/// Что крутит колесо мыши: расстановка, архив или резерв экипажа.
-type Scrolled = Or<(With<FormationScroll>, With<ArchiveScroll>, With<ReserveScroll>)>;
+/// Вертикальная прокрутка списков (архив, резерв).
+type VerticalScrolled = Or<(With<ArchiveScroll>, With<ReserveScroll>)>;
 
 fn formation_wheel(
     mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
-    mut lists: Query<&mut ScrollPosition, Scrolled>,
+    mut v_lists: Query<&mut ScrollPosition, (VerticalScrolled, Without<FormationScroll>)>,
+    mut h_lists: Query<&mut ScrollPosition, With<FormationScroll>>,
 ) {
     for ev in wheel.read() {
         let step = match ev.unit {
             bevy::input::mouse::MouseScrollUnit::Line => ev.y * 40.0,
             bevy::input::mouse::MouseScrollUnit::Pixel => ev.y,
         };
-        for mut pos in &mut lists {
+        for mut pos in &mut v_lists {
             pos.0.y = (pos.0.y - step).max(0.0);
+        }
+        for mut pos in &mut h_lists {
+            pos.0.x = (pos.0.x - step).max(0.0);
         }
     }
 }
@@ -679,8 +674,8 @@ fn remember_formation_scroll(
     mut formation: ResMut<Formation>,
 ) {
     for pos in &lists {
-        if formation.scroll != pos.0.y {
-            formation.scroll = pos.0.y;
+        if formation.scroll != pos.0.x {
+            formation.scroll = pos.0.x;
         }
     }
 }
@@ -737,9 +732,13 @@ fn breathe(time: Res<Time>, mut heroes: Query<(&Alive, &mut UiTransform)>) {
 }
 
 pub fn plugin(app: &mut App) {
+    let mut initial_formation = Formation::default();
+    if std::env::var("SKYBOUND_SCREEN").as_deref() == Ok("formation") {
+        initial_formation.open = true;
+    }
     app.init_resource::<Selected>()
         .init_resource::<CrewDirty>()
-        .init_resource::<Formation>()
+        .insert_resource(initial_formation)
         .init_resource::<Archive>()
         .init_resource::<ReserveScrollY>()
         .init_resource::<TileDrag>()
@@ -981,6 +980,21 @@ fn build(
             },
         ))
         .with_children(|root| {
+            if formation.open {
+                // Полноэкранный фон палубы корабля под верхней и нижней панелями (макет A1).
+                root.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: px(0),
+                        left: px(0),
+                        width: percent(100),
+                        height: percent(100),
+                        ..default()
+                    },
+                    ImageNode::new(assets.load("battle/deck.jpg")),
+                    Pickable::IGNORE,
+                ));
+            }
             style::top_bar(
                 root,
                 assets,
@@ -998,6 +1012,7 @@ fn build(
                     fonts,
                     data,
                     roster,
+                    power,
                     (formation.slot, formation.scroll),
                     away,
                 );
@@ -1422,37 +1437,340 @@ fn archive_view(
     });
 }
 
-/// Расстановка: четыре места отряда в ряд (порядок — где герой стоит на палубе), ниже — скамейка.
+/// Цвет фронта на палубе расстановки — тёплое золото.
+const FRONT_RIM: Color = Color::srgb(0.96, 0.78, 0.30);
+/// Цвет тыла на палубе расстановки — небесно-голубой.
+const BACK_RIM: Color = Color::srgb(0.42, 0.80, 0.98);
+
+/// Позиция одного места на палубе (макет A1 — шахматный строй).
+#[derive(Clone, Copy)]
+struct DeckSpot {
+    slot: usize,
+    x: f32,
+    pad_y: f32,
+    pad_w: f32,
+    pad_h: f32,
+    hero_h: f32,
+    front: bool,
+}
+
+/// Координаты четырёх мест на палубе 540×960 для каждого построения (шахматный строй без
+/// перекрытия героев и табличек).
+fn deck_spots(front: usize) -> [DeckSpot; 4] {
+    match front {
+        // Стена (3–1): тройка фронта на носовой части палубы, тыл по центру ближе к зрителю.
+        3 => [
+            DeckSpot {
+                slot: 0,
+                x: 92.0,
+                pad_y: 500.0,
+                pad_w: 128.0,
+                pad_h: 40.0,
+                hero_h: 174.0,
+                front: true,
+            },
+            DeckSpot {
+                slot: 1,
+                x: 270.0,
+                pad_y: 438.0,
+                pad_w: 128.0,
+                pad_h: 40.0,
+                hero_h: 168.0,
+                front: true,
+            },
+            DeckSpot {
+                slot: 2,
+                x: 448.0,
+                pad_y: 500.0,
+                pad_w: 128.0,
+                pad_h: 40.0,
+                hero_h: 174.0,
+                front: true,
+            },
+            DeckSpot {
+                slot: 3,
+                x: 270.0,
+                pad_y: 650.0,
+                pad_w: 146.0,
+                pad_h: 44.0,
+                hero_h: 168.0,
+                front: false,
+            },
+        ],
+        // Остриё (1–3): один боец во фронте на носу, тройка тыла веером по палубе.
+        1 => [
+            DeckSpot {
+                slot: 0,
+                x: 270.0,
+                pad_y: 448.0,
+                pad_w: 144.0,
+                pad_h: 44.0,
+                hero_h: 172.0,
+                front: true,
+            },
+            DeckSpot {
+                slot: 1,
+                x: 92.0,
+                pad_y: 632.0,
+                pad_w: 132.0,
+                pad_h: 42.0,
+                hero_h: 180.0,
+                front: false,
+            },
+            DeckSpot {
+                slot: 2,
+                x: 270.0,
+                pad_y: 652.0,
+                pad_w: 132.0,
+                pad_h: 42.0,
+                hero_h: 166.0,
+                front: false,
+            },
+            DeckSpot {
+                slot: 3,
+                x: 448.0,
+                pad_y: 632.0,
+                pad_w: 132.0,
+                pad_h: 42.0,
+                hero_h: 180.0,
+                front: false,
+            },
+        ],
+        // Клин (2–2): двое фронта на палубе ближе к центру, двое тыла шире по краям ниже.
+        _ => [
+            DeckSpot {
+                slot: 0,
+                x: 186.0,
+                pad_y: 506.0,
+                pad_w: 142.0,
+                pad_h: 44.0,
+                hero_h: 184.0,
+                front: true,
+            },
+            DeckSpot {
+                slot: 1,
+                x: 354.0,
+                pad_y: 506.0,
+                pad_w: 142.0,
+                pad_h: 44.0,
+                hero_h: 184.0,
+                front: true,
+            },
+            DeckSpot {
+                slot: 2,
+                x: 92.0,
+                pad_y: 646.0,
+                pad_w: 148.0,
+                pad_h: 46.0,
+                hero_h: 192.0,
+                front: false,
+            },
+            DeckSpot {
+                slot: 3,
+                x: 448.0,
+                pad_y: 646.0,
+                pad_w: 148.0,
+                pad_h: 46.0,
+                hero_h: 192.0,
+                front: false,
+            },
+        ],
+    }
+}
+
+/// Расстановка (макет A1 — «Шахматный строй + витраж»): живая палуба во весь экран,
+/// герои в полный рост на овальных подставках фронта/тыла и лента витражных карточек резерва.
+#[allow(clippy::too_many_arguments)]
 fn formation_view(
     root: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
     data: &GameData,
     roster: &Roster,
+    power: &PowerInfo,
     (picked, scroll): (Option<usize>, f32),
     away: &dyn Fn(&str) -> bool,
 ) {
-    style::title(root, fonts, "Расстановка отряда", 56.0);
+    style::title(root, fonts, "Расстановка", 56.0);
     crate::help::corner(root, fonts, "formation", 60.0, 12.0);
-    // Прокрутка колесом и пальцем: со скамейкой и кнопкой экран выше телефона. Пока тащат
-    // героя, палец двигает героя, а не экран.
-    let mut list = root.spawn((
+
+    // Кнопка «« Экипаж» слева от заголовка.
+    let mut back = root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(58),
+            left: px(10),
+            height: px(42),
+            padding: UiRect::horizontal(px(14)),
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        Skin(Look::Dark),
+    ));
+    back.with_child(style::heading(fonts, "« Экипаж", 15.5, BRIGHT));
+    pressable(&mut back);
+    back.observe(
+        |_: On<PointerClick>, mut formation: ResMut<Formation>, mut dirty: ResMut<CrewDirty>| {
+            *formation = Formation::default();
+            dirty.0 = true;
+        },
+    );
+
+    // Переключатель построений: Стена (3–1), Клин (2–2), Остриё (1–3).
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        top: px(108),
+        left: px(10),
+        right: px(10),
+        column_gap: px(8),
+        ..default()
+    })
+    .with_children(|row| {
+        for (front, name, _) in SHAPES {
+            let on = roster.front == front;
+            let mut b = row.spawn((
+                Node {
+                    height: px(42),
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    padding: UiRect::horizontal(px(12)),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(2)),
+                    border_radius: BorderRadius::all(px(10)),
+                    ..default()
+                },
+                BackgroundColor(if on {
+                    Color::srgb(0.85, 0.48, 0.14)
+                } else {
+                    Color::srgba(0.07, 0.10, 0.17, 0.90)
+                }),
+                BorderColor::all(if on {
+                    Color::srgb(0.98, 0.82, 0.42)
+                } else {
+                    Color::srgb(0.86, 0.68, 0.30)
+                }),
+                BoxShadow::new(
+                    Color::srgba(0.0, 0.0, 0.0, if on { 0.38 } else { 0.28 }),
+                    px(0),
+                    px(2),
+                    px(0),
+                    px(6),
+                ),
+            ));
+            b.with_children(|c| {
+                c.spawn(style::heading(
+                    fonts,
+                    name,
+                    15.5,
+                    if on { Color::WHITE } else { BRIGHT },
+                ));
+                shape_dots_styled(c, front, on);
+            });
+            pressable(&mut b);
+            b.observe(
+                move |_: On<PointerClick>,
+                      mut roster: ResMut<Roster>,
+                      mut formation: ResMut<Formation>,
+                      mut dirty: ResMut<CrewDirty>| {
+                    roster.front = front;
+                    formation.slot = None;
+                    dirty.0 = true;
+                },
+            );
+        }
+    });
+
+    // Тонкая плашка бонуса построения и общей силы отряда.
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(156),
+            left: px(10),
+            right: px(10),
+            height: px(30),
+            padding: UiRect::horizontal(px(12)),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px(9)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.07, 0.10, 0.17, 0.90)),
+        BorderColor::all(Color::srgb(0.86, 0.68, 0.30)),
+        BoxShadow::new(
+            Color::srgba(0.0, 0.0, 0.0, 0.35),
+            px(0),
+            px(2),
+            px(0),
+            px(6),
+        ),
+    ))
+    .with_children(|bar| {
+        bar.spawn(text(fonts, shape_bonus(roster.front), true, 12.5, BRIGHT));
+        crate::power::badge(bar, assets, fonts, power.team, 15.5, GOLD);
+    });
+
+    // Сцена палубы: 4 места в шахматном строе, отсортированы по глубине (верхние рисуются раньше).
+    let mut spots = deck_spots(roster.front);
+    spots.sort_by(|a, b| a.pad_y.total_cmp(&b.pad_y));
+    for spot in spots {
+        formation_slot(
+            root,
+            assets,
+            fonts,
+            data,
+            roster,
+            spot,
+            picked == Some(spot.slot),
+        );
+    }
+
+    // Мягкое затемнение у нижнего края палубы, чтобы витражные карточки резерва чётко читались.
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(686),
+            left: px(0),
+            right: px(0),
+            bottom: px(86),
+            ..default()
+        },
+        BackgroundGradient(vec![
+            LinearGradient::to_bottom(vec![
+                ColorStop::new(Color::srgba(0.04, 0.05, 0.09, 0.0), percent(0)),
+                ColorStop::new(Color::srgba(0.04, 0.05, 0.09, 0.68), percent(35)),
+                ColorStop::new(Color::srgba(0.04, 0.05, 0.09, 0.88), percent(100)),
+            ])
+            .into(),
+        ]),
+        Pickable::IGNORE,
+    ));
+
+    // Нижняя лента резерва (витражные карточки). Героя с палубы можно бросить сюда — уйдёт в резерв.
+    let reserve: Vec<&HeroDef> = data
+        .heroes
+        .iter()
+        .filter(|h| roster.owns(&h.id) && !roster.team.contains(&h.id))
+        .collect();
+
+    let mut bench_strip = root.spawn((
         FormationScroll,
         Node {
             position_type: PositionType::Absolute,
-            top: px(124),
+            top: px(704),
             left: px(10),
             right: px(10),
-            bottom: px(90),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(10),
-            padding: UiRect::bottom(px(8)),
-            overflow: Overflow::scroll_y(),
+            height: px(160),
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: px(8),
+            overflow: Overflow::scroll_x(),
             ..default()
         },
-        ScrollPosition(Vec2::new(0.0, scroll)),
+        ScrollPosition(Vec2::new(scroll, 0.0)),
     ));
-    list.observe(
+    bench_strip.observe(
         |ev: On<PointerDrag>,
          dragging: Res<Dragging>,
          mut lists: Query<&mut ScrollPosition, With<FormationScroll>>| {
@@ -1460,290 +1778,359 @@ fn formation_view(
                 return;
             }
             for mut pos in &mut lists {
-                pos.0.y = (pos.0.y - ev.delta.y).max(0.0);
+                pos.0.x = (pos.0.x - ev.delta.x).max(0.0);
             }
         },
     );
-    list.with_children(|col| {
-        col.spawn((
-            Node {
-                flex_shrink: 0.0,
-                padding: UiRect::axes(px(8), px(12)),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(8),
-                ..default()
-            },
-            Skin(Look::Tile),
-        ))
-        .with_children(|panel| {
-            panel.spawn(style::heading(fonts, "Отряд в бой", 22.0, BRIGHT));
-            // Построение: кнопки со схемой рядов (сверху фронт, снизу тыл).
-            panel
-                .spawn(Node {
-                    column_gap: px(6),
-                    ..default()
-                })
-                .with_children(|row| {
-                    for (front, name, _) in SHAPES {
-                        let on = roster.front == front;
-                        let mut b = row.spawn((
-                            Node {
-                                height: px(52),
-                                flex_grow: 1.0,
-                                flex_basis: px(0),
-                                justify_content: JustifyContent::Center,
-                                align_items: AlignItems::Center,
-                                column_gap: px(8),
-                                ..default()
-                            },
-                            Skin(if on { Look::TabOn } else { Look::TabOff }),
-                        ));
-                        b.with_children(|c| {
-                            c.spawn(style::heading(fonts, name, 15.0, PARCHMENT));
-                            shape_dots(c, front);
-                        });
-                        pressable(&mut b);
-                        b.observe(
-                            move |_: On<PointerClick>,
-                                  mut roster: ResMut<Roster>,
-                                  mut dirty: ResMut<CrewDirty>| {
-                                roster.front = front;
-                                dirty.0 = true;
-                            },
-                        );
-                    }
-                });
-            panel
-                .spawn(Node {
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                })
-                .with_child(text(fonts, shape_bonus(roster.front), false, 13.0, GOLD));
-            // Палуба: нос корабля и враги — сверху, фронт ближе к носу, тыл — к нам.
-            // Удары врагов «по построению» чаще идут во фронт (`FRONT_WEIGHT`).
-            panel
+    bench_strip.observe(
+        |_: On<PointerDragDrop>,
+         mut dragging: ResMut<Dragging>,
+         mut roster: ResMut<Roster>,
+         mut toast: ResMut<Toast>,
+         mut dirty: ResMut<CrewDirty>| {
+            let Some((id, Some(_))) = dragging.0.take() else {
+                return;
+            };
+            if roster.team.len() <= 1 {
+                toast.show("В отряде нужен хотя бы один герой");
+                return;
+            }
+            roster.team.retain(|h| *h != id);
+            dirty.0 = true;
+        },
+    );
+    bench_strip.with_children(|bench| {
+        if reserve.is_empty() {
+            bench
                 .spawn((
                     Node {
-                        height: px(DECK_H),
-                        flex_direction: FlexDirection::Column,
-                        justify_content: JustifyContent::SpaceBetween,
+                        width: percent(100),
+                        height: px(152),
+                        justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
-                        padding: UiRect {
-                            top: px(10),
-                            bottom: px(6),
-                            ..UiRect::horizontal(px(6))
-                        },
+                        border: UiRect::all(px(1.5)),
+                        border_radius: BorderRadius::all(px(14)),
                         ..default()
                     },
-                    ImageNode {
-                        image: assets.load("battle/deck.jpg"),
-                        rect: Some(Rect::new(0.0, 1250.0, 1080.0, 1920.0)),
-                        ..default()
-                    },
+                    BackgroundColor(Color::srgba(0.06, 0.08, 0.13, 0.56)),
+                    BorderColor::all(Color::srgba(0.86, 0.68, 0.30, 0.40)),
+                    Pickable::IGNORE,
                 ))
-                .with_children(|deck| {
-                    deck_tag(deck, fonts, "Враги — впереди, по курсу", ENEMY_TAG);
-                    let front = roster.front;
-                    let lines = [
-                        ("Фронт · бьют чаще", 0..front, 74.0),
-                        ("Тыл · бьют реже", front..4, 84.0),
-                    ];
-                    for (label, slots, size) in lines {
-                        deck.spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            align_items: AlignItems::Center,
-                            row_gap: px(2),
-                            ..default()
-                        })
-                        .with_children(|line| {
-                            deck_tag(line, fonts, label, GOLD);
-                            line.spawn(Node {
-                                column_gap: px(4),
-                                ..default()
-                            })
-                            .with_children(|row| {
-                                for slot in slots {
-                                    formation_slot(
-                                        row,
-                                        assets,
-                                        fonts,
-                                        data,
-                                        roster,
-                                        (slot, size),
-                                        picked == Some(slot),
-                                    );
-                                }
-                            });
-                        });
-                    }
-                });
-        });
-        // Скамейка: все герои команды. Героя из отряда можно бросить сюда — он уйдёт из отряда.
-        let mut bench_panel = col.spawn((
+                .with_child(text(
+                    fonts,
+                    "Все герои в отряде · перетащите героя сюда, чтобы снять",
+                    false,
+                    12.5,
+                    MUTED,
+                ));
+            return;
+        }
+        for hero in reserve {
+            formation_bench_card(bench, assets, fonts, hero, away(&hero.id));
+        }
+    });
+}
+
+/// Витражная карточка героя в ленте резерва расстановки (макет A1).
+fn formation_bench_card(
+    bench: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    hero: &HeroDef,
+    busy: bool,
+) {
+    let id = hero.id.clone();
+    let glow = crate::view::element_color(hero.element);
+    let glass = element_glass(hero.element);
+    let rim = if busy {
+        Color::srgba(0.62, 0.54, 0.38, 0.65)
+    } else {
+        Color::srgb(0.88, 0.70, 0.32)
+    };
+    let border_w = 2.0;
+
+    let mut card = bench.spawn((
+        Node {
+            width: px(124),
+            height: px(156),
+            flex_shrink: 0.0,
+            border_radius: BorderRadius::all(px(12)),
+            ..default()
+        },
+        BoxShadow::new(
+            Color::srgba(0.0, 0.0, 0.0, 0.42),
+            px(0),
+            px(3),
+            px(0),
+            px(8),
+        ),
+    ));
+    card.with_children(|t| {
+        // Тёмно-витражная подложка с мягким сиянием стихии.
+        t.spawn((
             Node {
-                flex_shrink: 0.0,
-                padding: UiRect::axes(px(12), px(10)),
-                flex_wrap: FlexWrap::Wrap,
-                justify_content: JustifyContent::SpaceEvenly,
-                row_gap: px(8),
+                position_type: PositionType::Absolute,
+                top: px(border_w),
+                left: px(border_w),
+                right: px(border_w),
+                bottom: px(border_w),
+                border_radius: BorderRadius::all(px(10)),
                 ..default()
             },
-            Skin(Look::Tile),
+            BackgroundColor(Color::srgba(0.06, 0.08, 0.13, 0.82)),
+            Pickable::IGNORE,
         ));
-        bench_panel.observe(
-            |_: On<PointerDragDrop>,
-             mut dragging: ResMut<Dragging>,
-             mut roster: ResMut<Roster>,
-             mut toast: ResMut<Toast>,
-             mut dirty: ResMut<CrewDirty>| {
-                let Some((id, Some(_))) = dragging.0.take() else {
-                    return;
-                };
-                if roster.team.len() <= 1 {
-                    toast.show("В отряде нужен хотя бы один герой");
-                    return;
-                }
-                roster.team.retain(|h| *h != id);
-                dirty.0 = true;
+        t.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(border_w),
+                left: px(border_w),
+                right: px(border_w),
+                bottom: px(border_w),
+                border_radius: BorderRadius::all(px(10)),
+                ..default()
             },
-        );
-        bench_panel.with_children(|bench| {
-            for hero in data.heroes.iter().filter(|h| roster.owns(&h.id)) {
-                let id = hero.id.clone();
-                let busy = away(&id);
-                let in_team = roster.team.contains(&id);
-                let mut cell = bench.spawn(Node {
-                    width: px(96),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: px(2),
-                    ..default()
-                });
-                cell.with_children(|c| {
-                    c.spawn(style::medallion(assets, &id, 66.0, busy || in_team));
-                    c.spawn(style::heading(fonts, hero.name.clone(), 15.0, BRIGHT));
-                    c.spawn(text(
-                        fonts,
-                        if busy {
-                            "в экспедиции"
-                        } else if in_team {
-                            "в отряде"
-                        } else {
-                            "свободен"
-                        },
-                        false,
-                        11.0,
-                        MUTED,
-                    ));
-                });
-                pressable(&mut cell);
-                if !busy {
-                    draggable(&mut cell, assets, &id, None);
-                }
-                cell.observe(
-                    move |_: On<PointerClick>,
-                          exps: Res<crate::expeditions::Expeditions>,
-                          crew: Res<CrewData>,
-                          mut roster: ResMut<Roster>,
-                          mut formation: ResMut<Formation>,
-                          mut toast: ResMut<Toast>,
-                          mut dirty: ResMut<CrewDirty>| {
-                        if exps.is_away(&id) {
-                            toast.show("Герой в экспедиции — вернётся, тогда поставим");
-                            return;
-                        }
-                        let team = &mut roster.team;
-                        let at = team.iter().position(|h| *h == id);
-                        match (formation.slot, at) {
-                            // Выбрано место: герой встаёт туда (из отряда — меняются местами).
-                            (Some(slot), Some(j)) if slot < team.len() => team.swap(slot, j),
-                            (Some(slot), None) if slot < team.len() => team[slot] = id.clone(),
-                            (Some(_), Some(_)) => {}
-                            (_, None) if team.len() < crew.team_size => team.push(id.clone()),
-                            (None, Some(j)) => {
-                                formation.slot = Some(j);
-                                dirty.0 = true;
-                                return;
-                            }
-                            _ => {
-                                toast.show("Отряд полон — выберите место, куда поставить героя");
-                                return;
-                            }
-                        }
-                        formation.slot = None;
-                        dirty.0 = true;
-                    },
-                );
+            BackgroundGradient(vec![
+                LinearGradient::to_bottom(vec![
+                    ColorStop::new(glass.with_alpha(if busy { 0.18 } else { 0.42 }), percent(0)),
+                    ColorStop::new(glass.with_alpha(if busy { 0.06 } else { 0.16 }), percent(55)),
+                    ColorStop::new(Color::srgba(0.04, 0.05, 0.09, 0.0), percent(100)),
+                ])
+                .into(),
+            ]),
+            Pickable::IGNORE,
+        ));
+
+        // Фигура героя строго внутри рамки карточки.
+        t.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(border_w),
+                left: px(border_w),
+                right: px(border_w),
+                bottom: px(border_w),
+                justify_content: JustifyContent::Center,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Node {
+                height: px(208),
+                margin: UiRect::top(px(4)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Alive::new(&hero.id, 208.0, !busy),
+            ImageNode {
+                image: assets.load(format!("ui/full_{}.png", hero.id)),
+                color: if busy {
+                    Color::srgba(0.42, 0.44, 0.50, 0.85)
+                } else {
+                    Color::WHITE
+                },
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
+
+        // Нижняя градиентная подложка под имя.
+        t.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(border_w),
+                right: px(border_w),
+                bottom: px(border_w),
+                padding: UiRect::new(px(4), px(4), px(16), px(5)),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(1),
+                border_radius: BorderRadius::bottom(px(10)),
+                ..default()
+            },
+            BackgroundGradient(vec![
+                LinearGradient::to_bottom(vec![
+                    ColorStop::new(Color::srgba(0.05, 0.05, 0.08, 0.0), percent(0)),
+                    ColorStop::new(Color::srgba(0.05, 0.05, 0.08, 0.78), percent(48)),
+                    ColorStop::new(Color::srgba(0.05, 0.05, 0.08, 0.94), percent(100)),
+                ])
+                .into(),
+            ]),
+            Pickable::IGNORE,
+        ))
+        .with_children(|info| {
+            info.spawn(style::heading(
+                fonts,
+                hero.name.clone(),
+                14.5,
+                if busy { MUTED } else { BRIGHT },
+            ));
+            if busy {
+                info.spawn(text(fonts, "в экспедиции", false, 10.5, MUTED));
             }
         });
-        let mut done = col.spawn((
+
+        // Скруглённая золотая рамка поверх обрезанного контента.
+        t.spawn((
             Node {
-                flex_shrink: 0.0,
-                height: px(58),
+                position_type: PositionType::Absolute,
+                top: px(0),
+                left: px(0),
+                right: px(0),
+                bottom: px(0),
+                border: UiRect::all(px(border_w)),
+                border_radius: BorderRadius::all(px(12)),
+                ..default()
+            },
+            BorderColor::all(rim),
+            Pickable::IGNORE,
+        ));
+
+        // Значок стихии в левом верхнем углу.
+        t.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(5),
+                left: px(5),
+                width: px(22),
+                height: px(22),
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::MAX,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..default()
             },
-            Skin(Look::Go),
-        ));
-        done.with_child(style::heading(fonts, "Готово", 22.0, Color::WHITE));
-        pressable(&mut done);
-        done.observe(
-            |_: On<PointerClick>,
-             mut formation: ResMut<Formation>,
-             mut dirty: ResMut<CrewDirty>| {
-                *formation = Formation::default();
-                dirty.0 = true;
-            },
-        );
-    });
-}
-
-/// Подпись «враги» на палубе — красноватая.
-const ENEMY_TAG: Color = Color::srgb(1.0, 0.6, 0.5);
-
-/// Высота палубы на экране расстановки.
-const DECK_H: f32 = 318.0;
-
-/// Подпись на палубе: тёмная плашка, чтобы текст читался поверх досок.
-fn deck_tag(parent: &mut ChildSpawnerCommands, fonts: &Fonts, label: &str, color: Color) {
-    parent
-        .spawn((
+            BackgroundColor(Color::srgba(0.06, 0.08, 0.13, 0.88)),
+            BorderColor::all(glow.with_alpha(if busy { 0.45 } else { 0.85 })),
+            Pickable::IGNORE,
+        ))
+        .with_child((
             Node {
-                padding: UiRect::axes(px(8), px(2)),
-                border_radius: BorderRadius::all(px(8)),
+                width: px(14),
+                height: px(14),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.1, 0.06, 0.03, 0.78)),
+            ImageNode::new(assets.load(format!("ui/element_{}.png", element_id(hero.element)))),
+            Pickable::IGNORE,
+        ));
+
+        // Значок класса в правом верхнем углу.
+        t.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(5),
+                right: px(5),
+                width: px(24),
+                height: px(24),
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::MAX,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.06, 0.08, 0.13, 0.88)),
+            BorderColor::all(rim),
+            Pickable::IGNORE,
         ))
-        .with_child(style::heading(fonts, label.to_string(), 13.0, color));
+        .with_child(class_icon(assets, hero.class, 16.0));
+    });
+    pressable(&mut card);
+    if !busy {
+        draggable(&mut card, assets, &id, None);
+    }
+    card.observe(
+        move |_: On<PointerClick>,
+              exps: Res<crate::expeditions::Expeditions>,
+              crew: Res<CrewData>,
+              mut roster: ResMut<Roster>,
+              mut formation: ResMut<Formation>,
+              mut toast: ResMut<Toast>,
+              mut dirty: ResMut<CrewDirty>| {
+            if exps.is_away(&id) {
+                toast.show("Герой в экспедиции — вернётся, тогда поставим");
+                return;
+            }
+            let team = &mut roster.team;
+            let at = team.iter().position(|h| *h == id);
+            match (formation.slot, at) {
+                (Some(slot), Some(j)) if slot < team.len() => team.swap(slot, j),
+                (Some(slot), None) if slot < team.len() => team[slot] = id.clone(),
+                (Some(_), Some(_)) => {}
+                (_, None) if team.len() < crew.team_size => team.push(id.clone()),
+                (None, Some(j)) => {
+                    formation.slot = Some(j);
+                    dirty.0 = true;
+                    return;
+                }
+                _ => {
+                    toast.show("Отряд полон — выберите место на палубе или перетащите героя");
+                    return;
+                }
+            }
+            formation.slot = None;
+            dirty.0 = true;
+        },
+    );
+}
+
+/// Светлая палитра «витражного стекла» по стихии (единая для Экипажа и резерва Расстановки).
+fn element_glass(element: Element) -> Color {
+    match element {
+        Element::Wind => Color::srgb(0.46, 0.88, 0.66),
+        Element::Lightning => Color::srgb(0.56, 0.68, 0.98),
+        Element::Powder => Color::srgb(0.98, 0.62, 0.34),
+        Element::Steel => Color::srgb(0.88, 0.72, 0.44),
+        Element::Mist => Color::srgb(0.76, 0.88, 1.0),
+    }
 }
 
 /// Схема построения на кнопке: ряд фронта сверху (золотом), ряд тыла снизу.
 pub(crate) fn shape_dots(parent: &mut ChildSpawnerCommands, front: usize) {
+    shape_dots_styled(parent, front, false);
+}
+
+fn shape_dots_styled(parent: &mut ChildSpawnerCommands, front: usize, active: bool) {
+    let front_color = if active {
+        Color::srgb(1.0, 0.93, 0.58)
+    } else {
+        GOLD
+    };
+    let back_color = if active {
+        Color::srgba(0.95, 0.92, 0.85, 0.72)
+    } else {
+        Color::srgba(0.78, 0.76, 0.72, 0.78)
+    };
     parent
-        .spawn(Node {
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: px(3),
-            ..default()
-        })
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(3),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
         .with_children(|rows| {
-            for (count, color) in [(front, GOLD), (4 - front, PARCHMENT)] {
-                rows.spawn(Node {
-                    column_gap: px(4),
-                    ..default()
-                })
+            for (count, color) in [(front, front_color), (4 - front, back_color)] {
+                rows.spawn((
+                    Node {
+                        column_gap: px(4),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
                 .with_children(|row| {
                     for _ in 0..count {
                         row.spawn((
                             Node {
-                                width: px(8),
-                                height: px(8),
+                                width: px(7),
+                                height: px(7),
                                 border_radius: BorderRadius::MAX,
                                 ..default()
                             },
                             BackgroundColor(color),
+                            Pickable::IGNORE,
                         ));
                     }
                 });
@@ -1751,57 +2138,179 @@ pub(crate) fn shape_dots(parent: &mut ChildSpawnerCommands, front: usize) {
         });
 }
 
-/// Место в расстановке: медальон и имя героя или пустой круг.
+/// Место на палубе в расстановке: светящийся овал (золото — фронт, голубой — тыл),
+/// герой в полный рост и табличка с классом, именем и меткой «Ф»/«Т».
 #[allow(clippy::too_many_arguments)]
 fn formation_slot(
-    row: &mut ChildSpawnerCommands,
+    root: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
     data: &GameData,
     roster: &Roster,
-    (slot, size): (usize, f32),
+    spot: DeckSpot,
     picked: bool,
 ) {
+    let slot = spot.slot;
     let hero = roster.team.get(slot).and_then(|id| data.hero(id));
-    let mut cell = row.spawn((
-        Node {
-            width: px(size + 34.0),
-            padding: UiRect::all(px(3)),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: px(4),
-            border_radius: BorderRadius::all(px(14)),
-            ..default()
-        },
-        Outline::new(px(if picked { 3.0 } else { 0.0 }), px(2), GOLD),
-        BackgroundColor(if picked {
-            Color::srgba(1.0, 0.85, 0.4, 0.15)
-        } else {
-            Color::NONE
-        }),
-    ));
-    cell.with_children(|c| match hero {
-        Some(h) => {
-            c.spawn(style::medallion(assets, &h.id, size, false));
-            deck_tag(c, fonts, &h.name, BRIGHT);
-        }
-        None => {
-            c.spawn((
+    let rim = if spot.front { FRONT_RIM } else { BACK_RIM };
+    let pad_fill = if picked {
+        rim.with_alpha(0.32)
+    } else if spot.front {
+        Color::srgba(0.16, 0.12, 0.06, 0.46)
+    } else {
+        Color::srgba(0.06, 0.14, 0.22, 0.48)
+    };
+    // Ноги героя стоят чуть ниже центра овала — естественная перспектива на палубе.
+    let feet_offset = 4.0;
+    let hero_top = spot.pad_y + feet_offset - spot.hero_h;
+    let pad_local_top = spot.hero_h - feet_offset - spot.pad_h * 0.5;
+    let tag_local_top = pad_local_top + spot.pad_h + 4.0;
+    let total_h = tag_local_top + 26.0;
+
+    let mut cell = root.spawn(Node {
+        position_type: PositionType::Absolute,
+        left: px(spot.x - spot.pad_w * 0.5),
+        top: px(hero_top),
+        width: px(spot.pad_w),
+        height: px(total_h),
+        ..default()
+    });
+    cell.with_children(|c| {
+        // 1. Светящаяся овальная подставка на досках палубы.
+        c.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(pad_local_top),
+                left: px(0),
+                width: px(spot.pad_w),
+                height: px(spot.pad_h),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border: UiRect::all(px(if picked { 3.0 } else { 2.0 })),
+                border_radius: BorderRadius::MAX_ELLIPTICAL,
+                ..default()
+            },
+            BackgroundColor(pad_fill),
+            BorderColor::all(if picked { Color::WHITE } else { rim }),
+            BoxShadow::new(
+                rim.with_alpha(if picked { 0.72 } else { 0.42 }),
+                px(0),
+                px(0),
+                px(if picked { 4 } else { 1 }),
+                px(if picked { 16 } else { 10 }),
+            ),
+            Pickable::IGNORE,
+        ))
+        .with_children(|pad| {
+            // Тонкое внутреннее кольцо для объёма.
+            pad.spawn((
                 Node {
-                    width: px(size),
-                    height: px(size),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    border: UiRect::all(px(3)),
-                    border_radius: BorderRadius::MAX,
+                    position_type: PositionType::Absolute,
+                    top: px(4),
+                    left: px(6),
+                    right: px(6),
+                    bottom: px(4),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::MAX_ELLIPTICAL,
                     ..default()
                 },
-                BorderColor::all(Color::srgba(1.0, 0.9, 0.7, 0.6)),
-                BackgroundColor(Color::srgba(0.08, 0.05, 0.03, 0.55)),
+                BorderColor::all(rim.with_alpha(if picked { 0.65 } else { 0.35 })),
+                Pickable::IGNORE,
+            ));
+            if hero.is_none() {
+                pad.spawn(style::heading(fonts, "+", 28.0, rim));
+            }
+        });
+
+        // 2. Герой в полный рост поверх овала (широкое оружие не обрезается по краям).
+        if let Some(h) = hero {
+            c.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(0),
+                    left: px(-48),
+                    right: px(-48),
+                    height: px(spot.hero_h),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::FlexEnd,
+                    ..default()
+                },
+                Pickable::IGNORE,
             ))
-            .with_child(style::heading(fonts, "+", 40.0, PARCHMENT));
-            deck_tag(c, fonts, "пусто", MUTED);
+            .with_child((
+                Node {
+                    height: px(spot.hero_h),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Alive::new(&h.id, spot.hero_h, true),
+                ImageNode::new(assets.load(format!("ui/full_{}.png", h.id))),
+                Pickable::IGNORE,
+            ));
         }
+
+        // 3. Табличка под овалом: класс + имя + круглый значок «Ф» / «Т».
+        c.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(tag_local_top),
+                left: px(-26),
+                right: px(-26),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|row| {
+            row.spawn((
+                Node {
+                    height: px(24),
+                    padding: UiRect::new(px(7), px(4), px(0), px(0)),
+                    column_gap: px(5),
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::all(px(12)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.06, 0.09, 0.15, 0.92)),
+                BorderColor::all(if picked { Color::WHITE } else { rim }),
+                BoxShadow::new(
+                    Color::srgba(0.0, 0.0, 0.0, 0.45),
+                    px(0),
+                    px(2),
+                    px(0),
+                    px(5),
+                ),
+                Pickable::IGNORE,
+            ))
+            .with_children(|pill| {
+                if let Some(h) = hero {
+                    pill.spawn(class_icon(assets, h.class, 15.0));
+                    pill.spawn(style::heading(fonts, h.name.clone(), 13.0, BRIGHT));
+                } else {
+                    pill.spawn(text(fonts, "Пусто", true, 12.0, MUTED));
+                }
+                // Значок ряда: золотой «Ф» или голубой «Т».
+                pill.spawn((
+                    Node {
+                        width: px(17),
+                        height: px(17),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    },
+                    BackgroundColor(rim),
+                    Pickable::IGNORE,
+                ))
+                .with_child((
+                    Text::new(if spot.front { "Ф" } else { "Т" }),
+                    fonts.serif(10.5),
+                    TextColor(Color::srgb(0.07, 0.06, 0.05)),
+                    Pickable::IGNORE,
+                ));
+            });
+        });
     });
     pressable(&mut cell);
     if let Some(h) = hero {
@@ -1967,13 +2476,7 @@ fn hero_tile(
 
     let border_w = if gold_rim { 2.5 } else { 2.0 };
     // Светлая палитра «витражного стекла» по стихии — сквозь карточку мягко просвечивает небо.
-    let glass = match hero.element {
-        Element::Wind => Color::srgb(0.46, 0.88, 0.66),
-        Element::Lightning => Color::srgb(0.56, 0.68, 0.98),
-        Element::Powder => Color::srgb(0.98, 0.62, 0.34),
-        Element::Steel => Color::srgb(0.88, 0.72, 0.44),
-        Element::Mist => Color::srgb(0.76, 0.88, 1.0),
-    };
+    let glass = element_glass(hero.element);
 
     // Модель героя всегда строго внутри рамки карточки (`Overflow::clip()`).
     // Рамку рисуем верхним слоем, чтобы скруглённые углы не перекрывались прямоугольным клипом потомков.
