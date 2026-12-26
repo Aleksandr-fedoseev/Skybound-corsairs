@@ -1,0 +1,62 @@
+{
+  "forge_cores": 3,
+  "forge_shards": 120,
+  "relics": [
+    {
+      "id": "wind_compass",
+      "name": "Компас Ветров",
+      "desc": "Ульта меняет ветер на стихию носителя; +15 энергии в начале боя",
+      "pct": { "spd": 0.05 },
+      "mods": { "ult_seize_wind": true, "start_energy": 15 }
+    },
+    {
+      "id": "black_mark",
+      "name": "Чёрная метка",
+      "desc": "Добивание врага даёт +40 энергии; +10% к шансу крита",
+      "pct": { "atk": 0.06 },
+      "mods": { "kill_energy": 40, "crit_bonus": 0.10 }
+    },
+    {
+      "id": "depth_lantern",
+      "name": "Фонарь Глубин",
+      "desc": "Раз за бой спасает от гибели с 1 HP и щитом 35% макс. HP",
+      "pct": { "hp": 0.08 },
+      "mods": { "cheat_death_shield": 0.35 }
+    },
+    {
+      "id": "aether_aegis",
+      "name": "Эфирная эгида",
+      "desc": "Стартовый щит 22% макс. HP и отражение 12% входящего урона",
+      "pct": { "def": 0.10 },
+      "mods": { "start_shield": 0.22, "reflect_bonus": 0.12 }
+    },
+    {
+      "id": "storm_chronometer",
+      "name": "Штормовой хронометр",
+      "desc": "+30 энергии в начале боя и +10% скорости",
+      "pct": { "spd": 0.10 },
+      "mods": { "start_energy": 30 }
+    },
+    {
+      "id": "crimson_fang",
+      "name": "Багровый клык",
+      "desc": "Вампиризм 15% и пробивание 18% брони цели",
+      "pct": { "atk": 0.08 },
+      "mods": { "lifesteal": 0.15, "armor_pen": 0.18 }
+    },
+    {
+      "id": "healer_bell",
+      "name": "Колокол штиля",
+      "desc": "+25% силы щитов и лечения; −10% входящего урона",
+      "pct": { "hp": 0.08 },
+      "mods": { "heal_shield_bonus": 0.25, "dmg_cut": 0.10 }
+    },
+    {
+      "id": "gunpowder_heart",
+      "name": "Пороховое сердце",
+      "desc": "+15% шанса крита и +35% к критическому урону",
+      "pct": { "atk": 0.06 },
+      "mods": { "crit_bonus": 0.15, "crit_dmg_bonus": 0.35 }
+    }
+  ]
+}

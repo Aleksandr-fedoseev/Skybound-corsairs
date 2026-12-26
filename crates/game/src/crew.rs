@@ -879,6 +879,8 @@ struct CrewExtras<'w> {
     archive: Res<'w, Archive>,
     reserve_scroll: Res<'w, ReserveScrollY>,
     exps: Res<'w, crate::expeditions::Expeditions>,
+    relics: (Res<'w, crate::relics::Relics>, Res<'w, crate::relics::RelicData>),
+    captain: (Res<'w, crate::captain::Captain>, Res<'w, crate::captain::CaptainData>),
 }
 
 /// Вкладка карточки героя.
@@ -899,14 +901,36 @@ struct GearInfo {
     slots: Vec<(String, Option<WornItem>)>,
     /// Активные и частичные бонусы сетов снаряжения.
     sets: Vec<crate::gear::ActiveSetBonus>,
+    /// Реликвия (5-й слот): (имя, описание), если надета; и сколько всего реликвий открыто.
+    relic: Option<(String, String)>,
+    relics_owned: usize,
+    /// Строка пробуждения на звёздах 3★/5★/6★.
+    awakening: String,
     details: u32,
     stock: usize,
 }
 
-fn gear_info(view: &CrewExtras, profile: &Profile, hero: &str) -> GearInfo {
+fn gear_info(
+    view: &CrewExtras,
+    profile: &Profile,
+    roster: &Roster,
+    game: &GameData,
+    hero: &str,
+) -> GearInfo {
     let worn = view.gear.worn_by(hero);
     let data = &view.gear_data;
     let summary = view.gear.set_summary(hero, data);
+    let discount = view.captain.0.perks(&view.captain.1).enhance_discount;
+    let relic = view
+        .relics
+        .0
+        .worn_by(hero)
+        .and_then(|rid| view.relics.1.get(rid))
+        .map(|r| (r.name.clone(), r.desc.clone()));
+    let awakening = game
+        .hero(hero)
+        .map(|h| crate::relics::awakening_summary(h.role, roster.stars(hero)))
+        .unwrap_or_default();
     GearInfo {
         tab: *view.tab,
         slots: data
@@ -918,7 +942,7 @@ fn gear_info(view: &CrewExtras, profile: &Profile, hero: &str) -> GearInfo {
                     (
                         item.id,
                         data.describe(item),
-                        data.enhance_cost(item),
+                        data.enhance_cost_discounted(item, discount),
                         item.level >= data.enhance.max,
                         item.rarity,
                     )
@@ -927,6 +951,9 @@ fn gear_info(view: &CrewExtras, profile: &Profile, hero: &str) -> GearInfo {
             })
             .collect(),
         sets: summary.active,
+        relic,
+        relics_owned: view.relics.0.owned.len(),
+        awakening,
         details: profile.details,
         stock: view.gear.items.len(),
     }
@@ -1083,7 +1110,7 @@ fn build(
             );
             {
                 let merge = roster.merge_view(data, crew, &hero.id, profile.figureheads);
-                let gear = gear_info(extras, profile, &hero.id);
+                let gear = gear_info(extras, profile, roster, data, &hero.id);
                 let skill_open = extras.skill_open.0;
                 details(
                     root,
@@ -3301,6 +3328,67 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                 }
             });
     }
+    // 5-й слот: Реликвия Старого мира + Пробуждение на звёздах.
+    panel
+        .spawn((
+            Node {
+                padding: UiRect::axes(px(10), px(7)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(4),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(10)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.16, 0.10, 0.24, 0.80)),
+            BorderColor::all(Color::srgba(0.76, 0.46, 0.94, 0.65)),
+        ))
+        .with_children(|rbox| {
+            rbox.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(1),
+                    flex_shrink: 1.0,
+                    ..default()
+                })
+                .with_children(|c| {
+                    let title = match &info.relic {
+                        Some((name, _)) => format!("Реликвия: {name}"),
+                        None => "Реликвия (5-й слот): пусто".to_string(),
+                    };
+                    c.spawn(style::heading(fonts, title, 12.5, GOLD));
+                    let sub = match &info.relic {
+                        Some((_, desc)) => desc.clone(),
+                        None if info.relics_owned > 0 => {
+                            format!("Открыто реликвий: {} — нажмите, чтобы надеть", info.relics_owned)
+                        }
+                        None => "Откройте в Кодексе, Пропуске или Стихийных башнях".to_string(),
+                    };
+                    c.spawn(text(fonts, sub, false, 11.0, style::TEXT_DIM));
+                });
+                gear_hero_button(
+                    row,
+                    fonts,
+                    if info.relic.is_some() { "Сменить" } else { "Надеть" },
+                    info.relics_owned > 0,
+                    HeroGear::CycleRelic,
+                );
+            });
+            if !info.awakening.is_empty() {
+                rbox.spawn(text(
+                    fonts,
+                    info.awakening,
+                    false,
+                    11.0,
+                    Color::srgb(0.62, 0.92, 0.98),
+                ));
+            }
+        });
     panel
         .spawn(Node {
             margin: UiRect::top(px(4)),
@@ -3318,6 +3406,7 @@ enum HeroGear {
     Best,
     Clear,
     Enhance(u32),
+    CycleRelic,
 }
 
 fn gear_hero_button(
@@ -3351,6 +3440,9 @@ fn hero_gear_act(
     selected: Res<Selected>,
     data: Res<GearData>,
     mut gear: ResMut<Gear>,
+    mut relics: ResMut<crate::relics::Relics>,
+    relic_data: Res<crate::relics::RelicData>,
+    captain: (Res<crate::captain::Captain>, Res<crate::captain::CaptainData>),
     mut profile: ResMut<Profile>,
     mut toast: ResMut<Toast>,
     mut dirty: ResMut<CrewDirty>,
@@ -3374,7 +3466,8 @@ fn hero_gear_act(
             let Some(item) = gear.item(id) else {
                 return;
             };
-            let (silver, details) = data.enhance_cost(item);
+            let discount = captain.0.perks(&captain.1).enhance_discount;
+            let (silver, details) = data.enhance_cost_discounted(item, discount);
             if profile.silver < silver || profile.details < details {
                 toast.show(&format!("Нужно {silver} серебра и {details} деталей"));
                 return;
@@ -3384,6 +3477,19 @@ fn hero_gear_act(
                 profile.details -= details;
                 sfx.write(Sfx("hammer"));
                 deeds.write(Deed("enhance"));
+            }
+        }
+        HeroGear::CycleRelic => {
+            match relics.cycle_for(&hero) {
+                Some(rid) => {
+                    let name = relic_data.get(&rid).map_or(rid.as_str(), |r| r.name.as_str());
+                    toast.show(&format!("Надета реликвия «{name}»"));
+                    sfx.write(Sfx("done"));
+                }
+                None => {
+                    toast.show("Реликвия снята");
+                    sfx.write(Sfx("click"));
+                }
             }
         }
     }

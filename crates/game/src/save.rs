@@ -64,6 +64,14 @@ pub struct SaveData {
     pub shop: crate::shop::ShopState,
     #[serde(default)]
     pub captain: crate::captain::Captain,
+    #[serde(default)]
+    pub relics: crate::relics::Relics,
+    #[serde(default)]
+    pub pass: crate::pass::CorsairPass,
+    #[serde(default)]
+    pub trials: crate::trials::Trials,
+    #[serde(default)]
+    pub codex: crate::codex::Codex,
 }
 
 pub fn now() -> u64 {
@@ -204,7 +212,11 @@ pub fn apply(app: &mut App, mut save: SaveData) {
         .insert_resource(save.calendar)
         .insert_resource(save.settings)
         .insert_resource(save.shop)
-        .insert_resource(save.captain);
+        .insert_resource(save.captain)
+        .insert_resource(save.relics)
+        .insert_resource(save.pass)
+        .insert_resource(save.trials)
+        .insert_resource(save.codex);
     if !report.is_empty() {
         app.world_mut().resource_mut::<Toast>().show_long(&report);
     }
@@ -235,6 +247,10 @@ struct State<'w> {
     settings: Res<'w, crate::settings::Settings>,
     shop: Res<'w, crate::shop::ShopState>,
     captain: Res<'w, crate::captain::Captain>,
+    relics: Res<'w, crate::relics::Relics>,
+    pass: Res<'w, crate::pass::CorsairPass>,
+    trials: Res<'w, crate::trials::Trials>,
+    codex: Res<'w, crate::codex::Codex>,
 }
 
 impl State<'_> {
@@ -260,6 +276,10 @@ impl State<'_> {
             settings: self.settings.clone(),
             shop: self.shop.clone(),
             captain: self.captain.clone(),
+            relics: self.relics.clone(),
+            pass: self.pass.clone(),
+            trials: self.trials.clone(),
+            codex: self.codex.clone(),
         }
     }
 }
@@ -312,6 +332,10 @@ mod tests {
             settings: Default::default(),
             shop: Default::default(),
             captain: Default::default(),
+            relics: Default::default(),
+            pass: Default::default(),
+            trials: Default::default(),
+            codex: Default::default(),
         }
     }
 

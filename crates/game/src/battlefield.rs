@@ -549,7 +549,7 @@ fn stage_background(screen: &BattleScreen) -> Option<&StageBackground> {
         let bg = all.get(id)?;
         bg.same_as.as_ref().map_or(Some(bg), |other| all.get(other))
     };
-    let kind = match screen.custom.as_ref().map(|f| f.kind) {
+    let kind = match screen.custom.as_ref().map(|f| &f.kind) {
         None => return resolve(screen.stage_id()),
         Some(FightKind::Convoy) => "convoy",
         Some(FightKind::Abyss(_)) => "abyss",
@@ -558,6 +558,8 @@ fn stage_background(screen: &BattleScreen) -> Option<&StageBackground> {
         Some(FightKind::Blockade(_)) => "blockade",
         Some(FightKind::Ruins(..)) => "ruins",
         Some(FightKind::Arena(_)) => "arena",
+        Some(FightKind::Trial(..)) => "abyss",
+        Some(FightKind::HeroTrial(_)) => "arena",
     };
     resolve(screen.field.fight_backgrounds.get(kind)?)
 }

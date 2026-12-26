@@ -33,6 +33,7 @@ pub enum Page {
     Ruins,
     Arena,
     Expeditions,
+    Trials,
 }
 
 #[derive(Resource, Deserialize)]
@@ -206,6 +207,10 @@ struct View<'w> {
     ),
     progress: Res<'w, crate::menu::Progress>,
     power: crate::power::Power<'w>,
+    trials: (
+        Res<'w, crate::trials::TrialsData>,
+        Res<'w, crate::trials::Trials>,
+    ),
 }
 
 fn spawn_activities(mut commands: Commands, view: View) {
@@ -314,6 +319,7 @@ fn build(commands: &mut Commands, view: &View) {
                 Some(Page::Ruins) => view.ruins.0.name.clone(),
                 Some(Page::Arena) => view.arena.0.name.clone(),
                 Some(Page::Expeditions) => "Экспедиции".to_string(),
+                Some(Page::Trials) => "Стихийные башни".to_string(),
             };
             style::title(root, fonts, &title, 56.0);
             if let Some(page) = view.page.0 {
@@ -324,6 +330,7 @@ fn build(commands: &mut Commands, view: &View) {
                     Page::Ruins => "ruins",
                     Page::Arena => "arena",
                     Page::Expeditions => "expeditions",
+                    Page::Trials => "abyss",
                 };
                 crate::help::corner(root, fonts, id, 60.0, 12.0);
             }
@@ -485,6 +492,30 @@ fn hub(root: &mut ChildSpawnerCommands, view: &View, floor: u32, boats: u32) {
     for card in islands {
         spawn_island(root, assets, fonts, card);
     }
+
+    // Нижняя полоса дополнительных режимов архипелага (Стихийные башни и др.).
+    root.spawn(Node {
+        position_type: PositionType::Absolute,
+        bottom: px(84),
+        left: px(10),
+        right: px(10),
+        column_gap: px(6),
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        ..default()
+    })
+    .with_children(|strip| {
+        let mut btn = style::action_button(strip, fonts, "Башни стихий", Look::Dark, 36.0, 13.0);
+        pressable(&mut btn);
+        btn.observe(
+            |_: On<PointerClick>,
+             mut page: ResMut<ActivitiesPage>,
+             mut dirty: ResMut<ActivitiesDirty>| {
+                page.0 = Some(Page::Trials);
+                dirty.0 = true;
+            },
+        );
+    });
 }
 
 struct Badge {
@@ -864,6 +895,16 @@ fn section_page(root: &mut ChildSpawnerCommands, view: &View, page: Page, floor:
             &view.roster,
             screen,
             now(),
+        ),
+        Page::Trials => crate::trials::section(
+            col,
+            &view.assets,
+            fonts,
+            &view.trials.0,
+            &view.trials.1,
+            &view.roster,
+            &screen.data,
+            view.progress.cleared,
         ),
     });
 }

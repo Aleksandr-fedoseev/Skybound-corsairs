@@ -81,7 +81,7 @@ impl Boost {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FightKind {
     Convoy,
     /// Этаж Бездны облаков.
@@ -96,6 +96,10 @@ pub enum FightKind {
     Ruins(u32, usize),
     /// Арена: ступень силы соперника.
     Arena(usize),
+    /// Стихийная башня: стихия и этаж.
+    Trial(battle_core::Element, u32),
+    /// Личное испытание героя из Кодекса.
+    HeroTrial(String),
 }
 
 /// Залп до первых данных о корабле (Пушечная палуба ур. 1).
@@ -587,6 +591,7 @@ pub fn enter(
     ship_data: Res<crate::ship::ShipData>,
     gear: (Res<crate::gear::Gear>, Res<crate::gear::GearData>),
     captain: (Res<crate::captain::Captain>, Res<crate::captain::CaptainData>),
+    relics: (Res<crate::relics::Relics>, Res<crate::relics::RelicData>),
 ) {
     screen.custom = voyage.custom.clone();
     // Блокада и Руины: идёт тот отряд, с которым начали, — только выжившие, даже если в Экипаже
@@ -611,15 +616,19 @@ pub fn enter(
     for m in team.iter_mut() {
         m.gear = gear.0.bonus(&m.id, &gear.1);
         let sets = gear.0.set_summary(&m.id, &gear.1);
+        let (relic_pct, relic_mods) = relics.0.bonus(&m.id, &relics.1);
         m.set_pct = sets.pct;
         m.set_pct.add(&sail_pct);
+        m.set_pct.add(&relic_pct);
         m.set_pct.hp += cap_perks.team_stat_pct;
         m.set_pct.atk += cap_perks.team_stat_pct;
         m.set_pct.def += cap_perks.team_stat_pct;
         m.set_pct.spd += cap_perks.team_stat_pct;
         m.mods = sets.mods;
         m.mods.add(&fig_mods);
+        m.mods.add(&relic_mods);
         if let Some(hero) = data.hero(&m.id) {
+            m.mods.add(&crate::relics::awakening_mods(hero.role, m.stars));
             m.ship_boost = bonus.boost_for(hero.element);
         }
     }

@@ -16,6 +16,7 @@ mod calendar;
 mod captain;
 mod chest_reveal;
 mod chests;
+mod codex;
 mod contracts;
 mod convoys;
 mod crew;
@@ -32,7 +33,9 @@ mod lead_rain;
 mod map;
 mod map_sky;
 mod menu;
+mod pass;
 mod power;
+mod relics;
 mod ruins;
 mod save;
 mod scenery;
@@ -51,6 +54,7 @@ mod style;
 mod summary;
 mod supplies;
 mod tavern;
+mod trials;
 mod tutorial;
 mod view;
 mod waltz;
@@ -166,6 +170,7 @@ fn main() {
     .add_plugins(calendar::plugin)
     .add_plugins(shop::plugin)
     .add_plugins(captain::plugin)
+    .add_plugins((relics::plugin, pass::plugin, trials::plugin, codex::plugin))
     .add_plugins(style::plugin)
     .add_message::<Shown>()
     .init_resource::<summary::ResultSummary>()

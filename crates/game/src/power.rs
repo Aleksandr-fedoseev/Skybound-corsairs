@@ -43,13 +43,21 @@ pub struct Power<'w> {
     gear: (Res<'w, Gear>, Res<'w, GearData>),
     ship: (Res<'w, Ship>, Res<'w, ShipData>),
     captain: (Res<'w, crate::captain::Captain>, Res<'w, crate::captain::CaptainData>),
+    relics: (Res<'w, crate::relics::Relics>, Res<'w, crate::relics::RelicData>),
 }
 
 impl Power<'_> {
     fn member(&self, id: &str) -> Member {
+        let stars = self.roster.stars(id);
         let mut sets = self.gear.0.set_summary(id, &self.gear.1);
+        let (relic_pct, relic_mods) = self.relics.0.bonus(id, &self.relics.1);
         sets.pct.add(&self.ship.0.tuning.sail_pct());
+        sets.pct.add(&relic_pct);
         sets.mods.add(&self.ship.0.tuning.figurehead_mods());
+        sets.mods.add(&relic_mods);
+        if let Some(hero) = self.screen.data.hero(id) {
+            sets.mods.add(&crate::relics::awakening_mods(hero.role, stars));
+        }
         let cap = self.captain.0.perks(&self.captain.1).team_stat_pct;
         sets.pct.hp += cap;
         sets.pct.atk += cap;
@@ -58,7 +66,7 @@ impl Power<'_> {
         Member {
             id: id.to_string(),
             level: self.roster.level(id),
-            stars: self.roster.stars(id),
+            stars,
             skills: self.roster.skills(id),
             gear: self.gear.0.bonus(id, &self.gear.1),
             set_pct: sets.pct,

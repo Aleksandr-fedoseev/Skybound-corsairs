@@ -300,6 +300,7 @@ impl GearData {
         out
     }
 
+    #[allow(dead_code)]
     pub fn enhance_cost(&self, item: &Item) -> (u32, u32) {
         self.enhance_cost_discounted(item, 0.0)
     }

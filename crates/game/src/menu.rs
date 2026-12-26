@@ -391,6 +391,16 @@ struct MenuView<'w> {
         Res<'w, Abyss>,
         Res<'w, crate::crew::CrewData>,
     ),
+    wave2: (
+        Res<'w, crate::pass::PassData>,
+        Res<'w, crate::pass::CorsairPass>,
+        Res<'w, crate::pass::PassOpen>,
+        Res<'w, crate::codex::CodexData>,
+        Res<'w, crate::codex::Codex>,
+        Res<'w, crate::codex::CodexOpen>,
+        Res<'w, crate::relics::RelicData>,
+        Res<'w, crate::relics::Relics>,
+    ),
 }
 
 fn spawn_menu(mut commands: Commands, view: MenuView) {
@@ -543,6 +553,18 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 let cap_rank = view.captain.1.rank(&view.captain.0);
                 let cap_ready = view.captain.1.claimable_total(&view.captain.0, &metrics);
                 crate::captain::button(r, assets, fonts, cap_rank, cap_ready);
+                let mut pass_view = view.wave2.1.clone();
+                pass_view.roll(&view.wave2.0, crate::save::today());
+                crate::pass::button(
+                    r,
+                    assets,
+                    fonts,
+                    pass_view.level(&view.wave2.0),
+                    pass_view.claimable(&view.wave2.0).len(),
+                );
+                let codex_ready =
+                    view.wave2.4.claimable_count(&view.roster, &screen.data, progress.cleared);
+                crate::codex::button(r, assets, fonts, codex_ready);
             });
             slide(root, Vec2::new(0.0, 200.0), false, |r| {
                 let squad =
@@ -645,6 +667,29 @@ fn build(commands: &mut Commands, view: &MenuView) {
                     &view.captain.0,
                     &view.captain.1,
                     &metrics,
+                );
+            } else if view.wave2.2.0 {
+                crate::pass::panel(
+                    root,
+                    fonts,
+                    &view.wave2.0,
+                    &view.wave2.1,
+                    &view.wave2.6,
+                );
+            } else if let Some(tab) = view.wave2.5.0 {
+                crate::codex::panel(
+                    root,
+                    assets,
+                    fonts,
+                    tab,
+                    &view.wave2.3,
+                    &view.wave2.4,
+                    &view.roster,
+                    &screen.data,
+                    progress,
+                    &view.wave2.6,
+                    &view.wave2.7,
+                    profile,
                 );
             } else if let Some(tab) = view.storage.0.0 {
                 crate::storage::panel(
@@ -2621,11 +2666,19 @@ fn count_victory(
     ruins: (Res<crate::ruins::RuinsData>, ResMut<crate::ruins::Ruins>),
     arena: (Res<crate::arena::ArenaData>, ResMut<crate::arena::Arena>),
     chest_data: Res<crate::chests::ChestData>,
+    wave2: (
+        ResMut<crate::trials::Trials>,
+        ResMut<crate::relics::Relics>,
+        Res<crate::codex::CodexData>,
+        ResMut<crate::codex::Codex>,
+        ResMut<crate::crew::Roster>,
+    ),
 ) {
     let (abyss_data, mut abyss) = abyss;
     let (ruins_data, mut ruins) = ruins;
     let (arena_data, mut arena) = arena;
     let (event_data, mut week_events, boss_data, mut boss) = events;
+    let (mut trials, mut relics, codex_data, mut codex, mut roster) = wave2;
     let Some(outcome) = screen.shown_outcome else {
         return;
     };
@@ -2701,6 +2754,20 @@ fn count_victory(
             )
         }
         (Outcome::Defeat, _) => Summary::new("Усильте отряд или смените тактику"),
+        (Outcome::Victory, Some(fight)) if matches!(fight.kind, FightKind::Trial(..)) => {
+            let FightKind::Trial(elem, floor) = fight.kind else {
+                unreachable!()
+            };
+            deeds.write(Deed("win"));
+            trials.complete(elem, floor, &mut spoils.profile, &mut relics)
+        }
+        (Outcome::Victory, Some(fight)) if matches!(fight.kind, FightKind::HeroTrial(_)) => {
+            let FightKind::HeroTrial(hero_id) = &fight.kind else {
+                unreachable!()
+            };
+            deeds.write(Deed("win"));
+            codex.finish_hero_trial(hero_id, &codex_data, &mut roster, &mut spoils.profile)
+        }
         (Outcome::Victory, Some(fight)) if matches!(fight.kind, FightKind::Regatta(_)) => {
             let FightKind::Regatta(leg) = fight.kind else {
                 unreachable!()
@@ -2848,7 +2915,7 @@ fn count_victory(
             .collect();
         deeds.write_batch(crate::contracts::squad_deeds(&elements));
     }
-    match screen.custom.as_ref().map(|f| f.kind) {
+    match screen.custom.as_ref().map(|f| &f.kind) {
         Some(FightKind::Boss) => {
             deeds.write(Deed("boss"));
         }

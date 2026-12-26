@@ -1,0 +1,13 @@
+{
+  "unlock_cleared": 10,
+  "max_floor": 20,
+  "base_level": 4,
+  "level_step": 3,
+  "towers": [
+    { "element": "wind", "name": "Шпиль Ветров", "enemies": ["storm_ray", "cloud_jelly", "aeromancer", "cloud_wraith"] },
+    { "element": "mist", "name": "Башня Тумана", "enemies": ["mist_hound", "cloud_jelly", "deep_eel", "archive_guardian"] },
+    { "element": "lightning", "name": "Грозовой Маяк", "enemies": ["storm_ray", "thunder_eel", "storm_wisp", "storm_hound"] },
+    { "element": "steel", "name": "Железный Бастион", "enemies": ["imperial_marine", "rust_automaton", "silver_guard", "war_automaton"] },
+    { "element": "powder", "name": "Пороховой Форт", "enemies": ["imperial_gunner", "clan_gunner", "flagship_gunner", "imperial_alchemist"] }
+  ]
+}

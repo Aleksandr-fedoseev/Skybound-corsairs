@@ -1,0 +1,21 @@
+{
+  "hero_unlock_doubloons": 30,
+  "enemy_unlock_doubloons": 15,
+  "trial_reward_doubloons": 60,
+  "trial_reward_charts": 2,
+  "bios": {
+    "ren": { "bio": "Молодой капитан-дуэлянт, сбежавший из имперской академии ради свободного неба.", "trial_title": "Дуэль клинков", "enemies": [["imperial_duelist", 12], ["imperial_marine", 10], ["imperial_gunner", 10]] },
+    "sora": { "bio": "Шаманка ветров из архипелага облачных мельниц, слышащая шторм за день до бури.", "trial_title": "Голос бури", "enemies": [["storm_ray", 12], ["aeromancer", 12], ["storm_wisp", 11]] },
+    "kaya": { "bio": "Канонирка-подрывник: её пистолеты стреляют алхимическим порохом собственной смеси.", "trial_title": "Пороховой экзамен", "enemies": [["clan_gunner", 12], ["clan_raider", 11], ["imperial_alchemist", 12]] },
+    "lira": { "bio": "Звёздный навигатор, чья астролябия прокладывает путь сквозь самый густой туман.", "trial_title": "Звёздный пролив", "enemies": [["mist_hound", 14], ["cloud_wraith", 14], ["cloud_jelly", 13]] },
+    "mei": { "bio": "Корабельный лекарь с мягким нравом и стальными нервами в гуще абордажа.", "trial_title": "Клятва лекаря", "enemies": [["imperial_marine", 12], ["scavenger", 12], ["deep_eel", 12]] },
+    "borg": { "bio": "Добряк-великан с абордажным крюком, способный в одиночку удержать трап галеона.", "trial_title": "Стена на палубе", "enemies": [["rust_automaton", 14], ["imperial_marine", 14], ["imperial_gunner", 14]] },
+    "tess": { "bio": "Тень облачных крыш, бывший агент имперской разведки, выбравшая сторону корсаров.", "trial_title": "Удар из тумана", "enemies": [["silver_guard", 18], ["imperial_duelist", 18], ["imperial_alchemist", 17]] },
+    "drake": { "bio": "Эфирный рыцарь «Золотого сокола», чей щит гасит и картечь, и заклинания.", "trial_title": "Испытание эгиды", "enemies": [["flagship_gunner", 16], ["aeromancer", 16], ["imperial_gunner", 15]] },
+    "iva": { "bio": "Фонарщица с верной медузой-фамильяром, зажигающая маяк там, где гаснет надежда.", "trial_title": "Свет под облаками", "enemies": [["deep_eel", 18], ["cloud_jelly", 18], ["diver_marine", 18]] },
+    "yarosh": { "bio": "Берсерк с двуручным клинком из лопасти винта: чем он раненее, тем страшнее удар.", "trial_title": "Вихрь ярости", "enemies": [["clan_raider", 20], ["war_automaton", 20], ["clan_gunner", 19]] },
+    "yuna": { "bio": "Бард небесных шанти: её гитара зажигает сердца и заряжает ульты всей палубы.", "trial_title": "Концерт на грозе", "enemies": [["storm_hound", 18], ["thunder_eel", 18], ["storm_ray", 18]] },
+    "zara": { "bio": "Охотница за щитами с гарпунной пушкой, срывающая самую крепкую эфирную броню.", "trial_title": "Пробитие эгиды", "enemies": [["archive_guardian", 18], ["silver_guard", 17], ["imperial_marine", 16]] },
+    "taras": { "bio": "Абордажник с грозовым кистенём, вырывающий жизненные силы у врагов в ближнем бою.", "trial_title": "Цепь молний", "enemies": [["vale_marine", 20], ["thunder_eel", 20], ["storm_wisp", 20]] }
+  }
+}
