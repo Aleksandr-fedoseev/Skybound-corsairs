@@ -175,19 +175,19 @@ pub fn awakening_mods(role: Role, stars: u32) -> UnitMods {
 pub fn awakening_summary(role: Role, stars: u32) -> String {
     let tiers: [(&str, u32); 3] = match role {
         Role::Boarder => [
-            ("3★ щит +10%", 3),
-            ("5★ броня −8% ур.", 5),
-            ("6★ отражение 10%", 6),
+            ("3 зв. щит +10%", 3),
+            ("5 зв. броня −8% ур.", 5),
+            ("6 зв. отражение 10%", 6),
         ],
         Role::Duelist | Role::Gunner | Role::Berserker | Role::Saboteur => [
-            ("3★ крит +8%", 3),
-            ("5★ пробитие 15%", 5),
-            ("6★ +20 эн. за убийство", 6),
+            ("3 зв. крит +8%", 3),
+            ("5 зв. пробитие 15%", 5),
+            ("6 зв. +20 эн. за убийство", 6),
         ],
         Role::Medic | Role::Navigator | Role::WindShaman | Role::Bard => [
-            ("3★ +15 старт. эн.", 3),
-            ("5★ щиты/хил +15%", 5),
-            ("6★ щит +10%, −6% ур.", 6),
+            ("3 зв. +15 старт. эн.", 3),
+            ("5 зв. щиты/хил +15%", 5),
+            ("6 зв. щит +10%, −6% ур.", 6),
         ],
     };
     let active: Vec<&str> = tiers
@@ -196,7 +196,7 @@ pub fn awakening_summary(role: Role, stars: u32) -> String {
         .map(|(t, _)| *t)
         .collect();
     if active.is_empty() {
-        format!("Пробуждение с 3★: {}", tiers[0].0)
+        format!("Пробуждение с 3 зв.: {}", tiers[0].0)
     } else {
         format!("Пробуждение: {}", active.join(" · "))
     }

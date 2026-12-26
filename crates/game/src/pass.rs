@@ -1,17 +1,17 @@
-//! «Журнал корсара» — Сезонный пропуск на 30 уровней (Волна 2).
+//! «Журнал корсара» — Сезонный пропуск на 30 уровней (вкладка внутри Журнала капитана).
 //!
-//! Сезон длится 28 дней (циклически по UTC). Очки опыта капают за любые дела (`Deed`),
-//! уровни выдают ресурсы, вербовочные листы и готовые Реликвии Старого мира (ур. 10, 20, 30).
+//! Все 30 уровней отображаются в прокручиваемой ленте с иконками наград (`style::cost_capsule`)
+//! и выделенными реликвийными вехами (ур. 10, 20, 30).
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::audio::Sfx;
 use crate::contracts::Deed;
-use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, RED_DOT, Toast, pressable, text};
+use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, Toast, pressable, text};
 use crate::relics::{RelicData, Relics};
 use crate::save::today;
-use crate::style::{self, Look, Skin};
+use crate::style::{self, Look};
 use crate::view::Fonts;
 
 #[derive(Resource, Deserialize)]
@@ -21,9 +21,8 @@ pub struct PassData {
     pub levels: Vec<PassLevel>,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(default)]
-#[derive(Default)]
 pub struct PassLevel {
     pub level: u32,
     pub silver: u32,
@@ -42,31 +41,24 @@ pub struct PassLevel {
 }
 
 impl PassLevel {
-    pub fn describe(&self, relics: &RelicData) -> String {
-        let mut parts = Vec::new();
-        if let Some(id) = &self.relic {
-            let name = relics.get(id).map_or(id.as_str(), |r| r.name.as_str());
-            parts.push(format!("Реликвия «{name}»"));
-        }
-        for (n, label) in [
-            (self.doubloons, "дубл."),
-            (self.letters, "лист."),
-            (self.figureheads, "фиг."),
-            (self.storm_cores, "ядр."),
-            (self.charts, "лоц."),
-            (self.arena_medals, "мед."),
-            (self.abyss_shards, "оск."),
-            (self.supplies, "прип."),
-            (self.details, "дет."),
-            (self.journals, "журн."),
-            (self.silver, "сер."),
-            (self.planks, "дос."),
-        ] {
-            if n > 0 {
-                parts.push(format!("+{n} {label}"));
-            }
-        }
-        parts.join(" · ")
+    pub fn reward_icons(&self) -> Vec<(&'static str, u32)> {
+        [
+            ("doubloons", self.doubloons),
+            ("letters", self.letters),
+            ("figureheads", self.figureheads),
+            ("storm_cores", self.storm_cores),
+            ("charts", self.charts),
+            ("arena_medals", self.arena_medals),
+            ("abyss_shards", self.abyss_shards),
+            ("supplies", self.supplies),
+            ("details", self.details),
+            ("journals", self.journals),
+            ("silver", self.silver),
+            ("planks", self.planks),
+        ]
+        .into_iter()
+        .filter(|(_, n)| *n > 0)
+        .collect()
     }
 }
 
@@ -86,7 +78,6 @@ impl PassData {
     }
 }
 
-/// Прогресс сезонного пропуска (сохраняется).
 #[derive(Resource, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CorsairPass {
@@ -140,11 +131,10 @@ impl CorsairPass {
         profile.storm_cores += row.storm_cores;
         profile.arena_medals += row.arena_medals;
         profile.abyss_shards += row.abyss_shards;
-        if let Some(id) = &row.relic {
-            if !relics.unlock(id) {
-                // Если реликвия уже открыта в прошлом сезоне — компенсация дублонами.
-                profile.doubloons += 150;
-            }
+        if let Some(id) = &row.relic
+            && !relics.unlock(id)
+        {
+            profile.doubloons += 150;
         }
         self.claimed.push(level);
         true
@@ -163,13 +153,9 @@ impl CorsairPass {
     }
 }
 
-#[derive(Resource, Default)]
-pub struct PassOpen(pub bool);
-
 pub fn plugin(app: &mut App) {
     app.insert_resource(PassData::bundled())
         .init_resource::<CorsairPass>()
-        .init_resource::<PassOpen>()
         .add_systems(Update, track_pass_deeds);
 }
 
@@ -184,68 +170,10 @@ fn track_pass_deeds(
     }
 }
 
-/// Кнопка «Пропуск» справа на главной (под «Ранг»).
-pub fn button(
-    root: &mut ChildSpawnerCommands,
+/// Содержимое вкладки «Сезон» внутри Журнала капитана (все 30 уровней с прокруткой и иконками).
+pub fn tab_content(
+    p: &mut ChildSpawnerCommands,
     assets: &AssetServer,
-    fonts: &Fonts,
-    level: u32,
-    claimable: usize,
-) {
-    let mut b = root.spawn((
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(292),
-            right: px(10),
-            width: px(84),
-            height: px(62),
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        Skin(Look::TabOff),
-    ));
-    b.with_children(|c| {
-        c.spawn(style::icon(assets, "pass", 30.0));
-        c.spawn(style::heading(fonts, format!("Сезон {level}"), 12.0, PARCHMENT));
-        if claimable > 0 {
-            c.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: px(-6),
-                    right: px(-6),
-                    min_width: px(20),
-                    height: px(20),
-                    padding: UiRect::horizontal(px(4)),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    border_radius: BorderRadius::MAX,
-                    ..default()
-                },
-                BackgroundColor(RED_DOT),
-                Pickable::IGNORE,
-            ))
-            .with_child(style::heading(
-                fonts,
-                claimable.to_string(),
-                12.0,
-                Color::WHITE,
-            ));
-        }
-    });
-    pressable(&mut b);
-    b.observe(
-        |_: On<PointerClick>, mut open: ResMut<PassOpen>, mut rebuild: ResMut<MenuRebuild>| {
-            open.0 = true;
-            rebuild.0 = true;
-        },
-    );
-}
-
-/// Панель «Журнала корсара» поверх главного меню.
-pub fn panel(
-    root: &mut ChildSpawnerCommands,
     fonts: &Fonts,
     data: &PassData,
     pass: &CorsairPass,
@@ -259,172 +187,201 @@ pub fn panel(
     let in_level = view.xp % data.xp_per_level.max(1);
     let days_left = data.days_left(day);
 
-    root.spawn((
-        Node {
-            position_type: PositionType::Absolute,
-            width: percent(100),
-            height: percent(100),
-            padding: UiRect::new(px(12), px(12), px(66), px(88)),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Stretch,
+    style::glass_card(p).with_children(|card| {
+        card.spawn(Node {
+            column_gap: px(10),
+            align_items: AlignItems::Center,
             ..default()
-        },
-        BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.58)),
-        GlobalZIndex(12),
-    ))
-    .with_children(|shade| {
-        shade
-            .spawn((
-                Node {
-                    padding: UiRect::axes(px(14), px(14)),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(10),
-                    ..default()
-                },
-                Skin(Look::Tile),
-            ))
-            .with_children(|p| {
-                p.spawn(Node {
+        })
+        .with_children(|r| {
+            r.spawn(style::icon(assets, "pass", 44.0));
+            r.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: px(4),
+                flex_grow: 1.0,
+                ..default()
+            })
+            .with_children(|col| {
+                col.spawn(Node {
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
                     ..default()
                 })
-                .with_children(|hdr| {
-                    hdr.spawn(style::heading(
+                .with_children(|h| {
+                    h.spawn(style::heading(
                         fonts,
-                        format!("Журнал корсара · Ур. {level}/{}", data.levels.len()),
-                        17.0,
-                        style::GLASS_GOLD,
+                        format!("Уровень {level} / {}", data.levels.len()),
+                        15.0,
+                        GOLD,
                     ));
-                    let mut close = style::action_button(hdr, fonts, "×", Look::Dark, 34.0, 18.0);
-                    pressable(&mut close);
-                    close.observe(
-                        |_: On<PointerClick>,
-                         mut open: ResMut<PassOpen>,
-                         mut rebuild: ResMut<MenuRebuild>| {
-                            open.0 = false;
-                            rebuild.0 = true;
-                        },
+                    style::tag(
+                        h,
+                        fonts,
+                        format!("{days_left} дн."),
+                        Color::srgba(0.36, 0.16, 0.14, 0.80),
+                        Color::srgba(0.84, 0.36, 0.32, 0.65),
+                        PARCHMENT,
                     );
                 });
-
-                p.spawn(text(
-                    fonts,
-                    format!("До конца сезона: {days_left} дн. · очки начисляются за все бои и дела"),
-                    false,
-                    12.0,
-                    style::TEXT_DIM,
-                ));
-
                 let frac = if level as usize >= data.levels.len() {
                     1.0
                 } else {
                     in_level as f32 / data.xp_per_level.max(1) as f32
                 };
                 style::glass_meter(
-                    p,
+                    col,
                     fonts,
                     frac,
-                    format!("Прогресс: {in_level} / {}", data.xp_per_level),
+                    format!("Опыт сезона: {in_level} / {}", data.xp_per_level),
                     GOLD,
-                    22.0,
+                    20.0,
                 );
+            });
+        });
 
-                if !ready.is_empty() {
-                    let mut btn = style::action_button(
-                        p,
-                        fonts,
-                        format!("Забрать все награды ({})", ready.len()),
-                        Look::Go,
-                        38.0,
-                        14.0,
-                    );
-                    pressable(&mut btn);
-                    btn.observe(|_: On<PointerClick>, mut commands: Commands| {
-                        commands.run_system_cached(claim_all_pass);
-                    });
-                }
+        if !ready.is_empty() {
+            let mut btn = style::action_button(
+                card,
+                fonts,
+                format!("Забрать все награды ({})", ready.len()),
+                Look::Go,
+                38.0,
+                13.5,
+            );
+            pressable(&mut btn);
+            btn.observe(|_: On<PointerClick>, mut commands: Commands| {
+                commands.run_system_cached(claim_all_pass);
+            });
+        }
+    });
 
-                // Показываем окно из 8 ближайших уровней (от первого незабранного).
-                let start_idx = data
-                    .levels
-                    .iter()
-                    .position(|r| !view.claimed.contains(&r.level))
-                    .unwrap_or(data.levels.len().saturating_sub(8));
-                let slice = &data.levels[start_idx..(start_idx + 8).min(data.levels.len())];
+    // Все 30 уровней в прокручиваемой ленте
+    style::scroll_area(p, 7.0).with_children(|list| {
+        for row in &data.levels {
+            let claimed = view.claimed.contains(&row.level);
+            let can = !claimed && row.level <= level;
+            let is_relic = row.relic.is_some();
+            let icons = row.reward_icons();
 
-                p.spawn(Node {
+            list.spawn((
+                Node {
+                    padding: UiRect::axes(px(10), px(8)),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    column_gap: px(8),
+                    border: UiRect::all(px(if is_relic || can { 1.5 } else { 1.0 })),
+                    border_radius: BorderRadius::all(px(10)),
+                    ..default()
+                },
+                BackgroundColor(if is_relic {
+                    Color::srgba(0.20, 0.12, 0.30, 0.88)
+                } else {
+                    style::GLASS_SUB
+                }),
+                BorderColor::all(if can {
+                    GOLD
+                } else if is_relic {
+                    Color::srgb(0.76, 0.46, 0.94)
+                } else {
+                    style::GLASS_BORDER_SOFT
+                }),
+            ))
+            .with_children(|r| {
+                // Круглый медальон уровня
+                r.spawn((
+                    Node {
+                        width: px(36),
+                        height: px(36),
+                        flex_shrink: 0.0,
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(1.5)),
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    },
+                    BackgroundColor(if row.level <= level {
+                        Color::srgba(0.32, 0.24, 0.08, 0.92)
+                    } else {
+                        Color::srgba(0.06, 0.09, 0.15, 0.90)
+                    }),
+                    BorderColor::all(if is_relic {
+                        Color::srgb(0.84, 0.56, 1.0)
+                    } else if row.level <= level {
+                        GOLD
+                    } else {
+                        style::GLASS_BORDER_SOFT
+                    }),
+                ))
+                .with_child(style::heading(
+                    fonts,
+                    row.level.to_string(),
+                    14.0,
+                    if row.level <= level { GOLD } else { style::TEXT_DIM },
+                ));
+
+                // Иконки наград (+ реликвия, если есть)
+                r.spawn(Node {
+                    flex_grow: 1.0,
+                    flex_shrink: 1.0,
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(6),
+                    row_gap: px(3),
                     ..default()
                 })
-                .with_children(|list| {
-                    for row in slice {
-                        let claimed = view.claimed.contains(&row.level);
-                        let can = !claimed && row.level <= level;
-                        let is_relic = row.relic.is_some();
-                        list.spawn((
-                            Node {
-                                padding: UiRect::axes(px(10), px(7)),
-                                justify_content: JustifyContent::SpaceBetween,
-                                align_items: AlignItems::Center,
-                                column_gap: px(8),
-                                border: UiRect::all(px(1)),
-                                border_radius: BorderRadius::all(px(9)),
-                                ..default()
-                            },
-                            BackgroundColor(if is_relic {
-                                Color::srgba(0.22, 0.14, 0.30, 0.85)
-                            } else {
-                                style::GLASS_SUB
-                            }),
-                            BorderColor::all(if can {
-                                GOLD
-                            } else if is_relic {
-                                Color::srgb(0.76, 0.46, 0.94)
-                            } else {
-                                style::GLASS_BORDER_SOFT
-                            }),
-                        ))
-                        .with_children(|r| {
-                            r.spawn(style::heading(
+                .with_children(|col| {
+                    if let Some(rid) = &row.relic {
+                        let name = relic_data.get(rid).map_or(rid.as_str(), |x| x.name.as_str());
+                        col.spawn(Node {
+                            column_gap: px(5),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|rel| {
+                            rel.spawn(style::icon(assets, "relic", 22.0));
+                            rel.spawn(style::heading(
                                 fonts,
-                                format!("Ур. {}", row.level),
-                                13.0,
-                                if is_relic { Color::srgb(0.92, 0.76, 1.0) } else { GOLD },
+                                format!("Реликвия «{name}»"),
+                                12.5,
+                                Color::srgb(0.92, 0.76, 1.0),
                             ));
-                            r.spawn((
-                                Node {
-                                    flex_grow: 1.0,
-                                    ..default()
-                                },
-                                text(
-                                    fonts,
-                                    row.describe(relic_data),
-                                    is_relic,
-                                    12.0,
-                                    if claimed { style::TEXT_DIM } else { PARCHMENT },
-                                ),
-                            ));
-                            if can {
-                                let lv = row.level;
-                                let mut b = style::action_button(r, fonts, "Забрать", Look::Go, 30.0, 12.0);
-                                pressable(&mut b);
-                                b.observe(move |_: On<PointerClick>, mut commands: Commands| {
-                                    commands.run_system_cached_with(claim_one_pass, lv);
-                                });
-                            } else if claimed {
-                                r.spawn(style::heading(
-                                    fonts,
-                                    "Взято",
-                                    11.5,
-                                    Color::srgb(0.45, 0.85, 0.56),
-                                ));
-                            }
+                        });
+                    }
+                    if !icons.is_empty() {
+                        col.spawn(Node {
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|c| {
+                            style::cost_capsule(
+                                c,
+                                assets,
+                                fonts,
+                                &icons,
+                                12.0,
+                                if claimed { style::TEXT_DIM } else { PARCHMENT },
+                            );
                         });
                     }
                 });
+
+                if can {
+                    let lv = row.level;
+                    let mut b = style::action_button(r, fonts, "Забрать", Look::Go, 32.0, 12.0);
+                    pressable(&mut b);
+                    b.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                        commands.run_system_cached_with(claim_one_pass, lv);
+                    });
+                } else if claimed {
+                    r.spawn(style::heading(
+                        fonts,
+                        "ОК",
+                        15.0,
+                        Color::srgb(0.45, 0.88, 0.56),
+                    ));
+                } else {
+                    r.spawn(text(fonts, "", false, 11.0, style::TEXT_DIM));
+                }
             });
+        }
     });
 }
 

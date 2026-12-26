@@ -104,33 +104,123 @@ pub fn section(
     data: &PuzzleData,
     puzzles: &Puzzles,
 ) {
-    style::glass_card(col).with_children(|card| {
-        card.spawn(style::heading(
+    let solved_n = puzzles.solved.len();
+    let total_n = data.puzzles.len().max(1);
+
+    style::glass_card_styled(
+        col,
+        Color::srgba(0.84, 0.68, 0.32, 0.65),
+        Color::srgba(0.0, 0.0, 0.0, 0.44),
+    )
+    .with_children(|card| {
+        card.spawn(Node {
+            column_gap: px(10),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|hdr| {
+            hdr.spawn((
+                Node {
+                    width: px(44),
+                    height: px(44),
+                    flex_shrink: 0.0,
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::all(px(10)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.24, 0.18, 0.08, 0.88)),
+                BorderColor::all(GOLD),
+            ))
+            .with_child(style::icon(assets, "puzzle", 34.0));
+
+            hdr.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: px(3),
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                ..default()
+            })
+            .with_children(|c| {
+                c.spawn(style::heading(fonts, "Испытания тактика", 16.5, GOLD));
+                c.spawn(text(
+                    fonts,
+                    "Фиксированный отряд и ручные ульты — решает только ваш тайминг!",
+                    false,
+                    11.5,
+                    style::TEXT_DIM,
+                ));
+            });
+        });
+
+        style::glass_meter(
+            card,
             fonts,
-            format!("Испытания тактика ({}/{})", puzzles.solved.len(), data.puzzles.len()),
-            16.5,
-            GOLD,
-        ));
-        card.spawn(text(
-            fonts,
-            "Фиксированный отряд и ручные ульты: решает только тактика! За задачу: дублоны, лоции и лист.",
-            false,
-            12.0,
-            style::TEXT_DIM,
-        ));
+            solved_n as f32 / total_n as f32,
+            format!("Решено задач: {solved_n} / {}", data.puzzles.len()),
+            Color::srgb(0.42, 0.82, 0.56),
+            21.0,
+        );
+
+        card.spawn(Node {
+            column_gap: px(6),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|rew| {
+            rew.spawn(text(fonts, "За каждую задачу:", false, 11.5, style::TEXT_DIM));
+            style::cost_capsule(
+                rew,
+                assets,
+                fonts,
+                &[
+                    ("doubloons", data.reward_doubloons),
+                    ("charts", data.reward_charts),
+                    ("letters", data.reward_letters),
+                ],
+                11.0,
+                GOLD,
+            );
+        });
     });
 
     for p in &data.puzzles {
         let solved = puzzles.solved.contains(&p.id);
-        style::glass_card(col).with_children(|card| {
+        let border = if solved {
+            Color::srgba(0.44, 0.88, 0.56, 0.65)
+        } else {
+            style::GLASS_BORDER
+        };
+
+        style::glass_card_styled(col, border, Color::srgba(0.0, 0.0, 0.0, 0.42)).with_children(|card| {
             card.spawn(Node {
                 justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
-                column_gap: px(8),
+                column_gap: px(10),
                 ..default()
             })
             .with_children(|row| {
-                row.spawn(style::icon(assets, "puzzle", 32.0));
+                row.spawn((
+                    Node {
+                        width: px(40),
+                        height: px(40),
+                        flex_shrink: 0.0,
+                        border: UiRect::all(px(1.5)),
+                        border_radius: BorderRadius::all(px(9)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BackgroundColor(if solved {
+                        Color::srgba(0.14, 0.30, 0.20, 0.85)
+                    } else {
+                        Color::srgba(0.20, 0.16, 0.08, 0.85)
+                    }),
+                    BorderColor::all(border),
+                ))
+                .with_child(style::icon(assets, "puzzle", 30.0));
+
                 row.spawn(Node {
                     flex_direction: FlexDirection::Column,
                     row_gap: px(2),
@@ -143,10 +233,15 @@ pub fn section(
                         fonts,
                         &p.name,
                         14.5,
-                        if solved { Color::srgb(0.56, 0.94, 0.66) } else { Color::WHITE },
+                        if solved {
+                            Color::srgb(0.56, 0.94, 0.66)
+                        } else {
+                            Color::WHITE
+                        },
                     ));
                     c.spawn(text(fonts, &p.hint, false, 11.5, PARCHMENT));
                 });
+
                 let pid = p.id.clone();
                 let mut btn = style::action_button(
                     row,
@@ -160,6 +255,72 @@ pub fn section(
                 btn.observe(move |_: On<PointerClick>, mut commands: Commands| {
                     commands.run_system_cached_with(start_puzzle, pid.clone());
                 });
+            });
+
+            // Нижняя строка: портреты отряда VS главный враг + статус награды
+            card.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                ..default()
+            })
+            .with_children(|bot| {
+                bot.spawn(Node {
+                    column_gap: px(4),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|versus| {
+                    for (hid, _) in &p.allies {
+                        versus.spawn(style::medallion(assets, hid, 28.0, false));
+                    }
+                    versus.spawn(text(fonts, "VS", true, 10.5, Color::srgb(0.96, 0.56, 0.42)));
+                    if let Some((eid, _)) = p.enemies.first() {
+                        versus
+                            .spawn((
+                                Node {
+                                    width: px(28),
+                                    height: px(28),
+                                    border: UiRect::all(px(1.5)),
+                                    border_radius: BorderRadius::MAX,
+                                    overflow: Overflow::clip(),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.32, 0.10, 0.14, 0.85)),
+                                BorderColor::all(Color::srgba(0.94, 0.42, 0.42, 0.85)),
+                            ))
+                            .with_child((
+                                Node {
+                                    width: percent(100),
+                                    height: percent(100),
+                                    ..default()
+                                },
+                                ImageNode::new(assets.load(format!("ui/unit_{eid}.png"))),
+                            ));
+                    }
+                });
+
+                if solved {
+                    style::pill(
+                        bot,
+                        fonts,
+                        "Решено",
+                        Color::srgba(0.16, 0.36, 0.22, 0.90),
+                    );
+                } else {
+                    style::cost_capsule(
+                        bot,
+                        assets,
+                        fonts,
+                        &[
+                            ("doubloons", data.reward_doubloons),
+                            ("charts", data.reward_charts),
+                            ("letters", data.reward_letters),
+                        ],
+                        10.0,
+                        PARCHMENT,
+                    );
+                }
             });
         });
     }

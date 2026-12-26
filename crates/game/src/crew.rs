@@ -748,7 +748,12 @@ pub fn plugin(app: &mut App) {
     if std::env::var("SKYBOUND_SCREEN").as_deref() == Ok("formation") {
         initial_formation.open = true;
     }
-    app.init_resource::<Selected>()
+    let initial_selected = Selected(std::env::var("SKYBOUND_HERO").ok());
+    let initial_tab = match std::env::var("SKYBOUND_CREW_TAB").as_deref() {
+        Ok("gear") => CrewTab::Gear,
+        _ => CrewTab::Hero,
+    };
+    app.insert_resource(initial_selected)
         .init_resource::<CrewDirty>()
         .insert_resource(initial_formation)
         .init_resource::<Archive>()
@@ -756,7 +761,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<TileDrag>()
         .init_resource::<LevelHold>()
         .init_resource::<Dragging>()
-        .init_resource::<CrewTab>()
+        .insert_resource(initial_tab)
         .init_resource::<ClassFilter>()
         .init_resource::<SkillOpen>()
         .add_systems(OnEnter(Screen::Crew), spawn_crew)
@@ -820,8 +825,10 @@ fn spawn_crew(
     extras: CrewExtras,
     power: crate::power::Power,
 ) {
-    // Экипаж открывается сеткой героев; страница героя — по тапу.
-    selected.0 = None;
+    // Экипаж открывается сеткой героев; страница героя — по тапу (кроме dev-переменной).
+    if std::env::var("SKYBOUND_HERO").is_err() {
+        selected.0 = None;
+    }
     build(
         &mut commands,
         &assets,
@@ -2885,20 +2892,25 @@ fn details(
     let in_team = roster.team.contains(&hero.id);
     let owned = roster.owns(&hero.id);
 
-    // Вкладка «Снаряжение»: панель на всю ширину вместо героя.
+    // Вкладка «Снаряжение»: стеклянная панель с прокруткой, не наезжает на нижний бар.
     if owned && gear.tab == CrewTab::Gear {
         root.spawn((
             Node {
                 position_type: PositionType::Absolute,
                 top: px(HERO_TOP),
-                left: px(10),
-                right: px(10),
-                padding: UiRect::axes(px(32), px(30)),
+                bottom: px(164),
+                left: px(12),
+                right: px(12),
+                padding: UiRect::axes(px(14), px(12)),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(8),
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(14)),
                 ..default()
             },
-            Skin(Look::Tile),
+            BackgroundColor(style::GLASS_BG),
+            BorderColor::all(style::GLASS_BORDER),
+            BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.5), px(0), px(4), px(0), px(14)),
         ))
         .with_children(|panel| {
             panel
@@ -2908,11 +2920,13 @@ fn details(
                     ..default()
                 })
                 .with_children(|row| {
-                    row.spawn(style::heading(fonts, hero.name.clone(), 24.0, BRIGHT));
+                    row.spawn(style::heading(fonts, hero.name.clone(), 22.0, BRIGHT));
                     row.spawn(text(fonts, hero.title.clone(), false, 13.0, MUTED));
                 });
             tabs_row(panel, fonts, gear.tab);
-            gear_tab(panel, assets, fonts, gear);
+            style::scroll_area(panel, 7.0).with_children(|list| {
+                gear_tab(list, assets, fonts, gear);
+            });
         });
         return;
     }
@@ -3332,44 +3346,81 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
     panel
         .spawn((
             Node {
-                padding: UiRect::axes(px(10), px(7)),
+                padding: UiRect::axes(px(10), px(8)),
                 flex_direction: FlexDirection::Column,
-                row_gap: px(4),
-                border: UiRect::all(px(1)),
+                row_gap: px(5),
+                border: UiRect::all(px(1.5)),
                 border_radius: BorderRadius::all(px(10)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.16, 0.10, 0.24, 0.80)),
-            BorderColor::all(Color::srgba(0.76, 0.46, 0.94, 0.65)),
+            BackgroundColor(Color::srgba(0.16, 0.10, 0.26, 0.84)),
+            BorderColor::all(Color::srgba(0.76, 0.46, 0.94, 0.72)),
         ))
         .with_children(|rbox| {
             rbox.spawn(Node {
                 justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
-                column_gap: px(8),
+                column_gap: px(10),
                 ..default()
             })
             .with_children(|row| {
+                row.spawn((
+                    Node {
+                        width: px(44),
+                        height: px(44),
+                        flex_shrink: 0.0,
+                        border: UiRect::all(px(1.5)),
+                        border_radius: BorderRadius::all(px(8)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BackgroundColor(if info.relic.is_some() {
+                        Color::srgba(0.36, 0.18, 0.52, 0.65)
+                    } else {
+                        Color::srgba(0.0, 0.0, 0.0, 0.30)
+                    }),
+                    BorderColor::all(if info.relic.is_some() {
+                        GOLD
+                    } else {
+                        Color::srgba(0.76, 0.46, 0.94, 0.65)
+                    }),
+                ))
+                .with_child((
+                    Node {
+                        width: px(34),
+                        height: px(34),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                    ImageNode {
+                        image: assets.load("ui/icon_relic.png"),
+                        color: Color::WHITE.with_alpha(if info.relic.is_some() { 1.0 } else { 0.55 }),
+                        ..default()
+                    },
+                ));
+
                 row.spawn(Node {
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(1),
+                    row_gap: px(2),
+                    flex_grow: 1.0,
                     flex_shrink: 1.0,
                     ..default()
                 })
                 .with_children(|c| {
                     let title = match &info.relic {
                         Some((name, _)) => format!("Реликвия: {name}"),
-                        None => "Реликвия (5-й слот): пусто".to_string(),
+                        None => "Реликвия (5-й слот)".to_string(),
                     };
-                    c.spawn(style::heading(fonts, title, 12.5, GOLD));
+                    c.spawn(style::heading(fonts, title, 13.5, GOLD));
                     let sub = match &info.relic {
                         Some((_, desc)) => desc.clone(),
                         None if info.relics_owned > 0 => {
-                            format!("Открыто реликвий: {} — нажмите, чтобы надеть", info.relics_owned)
+                            format!("Открыто: {} — нажмите, чтобы надеть", info.relics_owned)
                         }
-                        None => "Откройте в Кодексе, Пропуске или Стихийных башнях".to_string(),
+                        None => "Кодекс · Сезон · Стихийные башни".to_string(),
                     };
-                    c.spawn(text(fonts, sub, false, 11.0, style::TEXT_DIM));
+                    c.spawn(text(fonts, sub, false, 11.5, style::TEXT_DIM));
                 });
                 gear_hero_button(
                     row,

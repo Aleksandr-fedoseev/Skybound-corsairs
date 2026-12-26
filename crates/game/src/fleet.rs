@@ -143,6 +143,56 @@ pub fn plugin(app: &mut App) {
         .init_resource::<FleetProgress>();
 }
 
+fn wind_key(elem: Element) -> &'static str {
+    match elem {
+        Element::Wind => "wind",
+        Element::Mist => "mist",
+        Element::Lightning => "lightning",
+        Element::Steel => "steel",
+        Element::Powder => "powder",
+    }
+}
+
+fn boss_portrait(
+    parent: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    enemy_id: &str,
+    size: f32,
+    border: Color,
+    dim: bool,
+) {
+    parent
+        .spawn((
+            Node {
+                width: px(size),
+                height: px(size),
+                flex_shrink: 0.0,
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(10)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.18, 0.10, 0.14, 0.88)),
+            BorderColor::all(border),
+        ))
+        .with_child((
+            Node {
+                width: percent(100),
+                height: percent(100),
+                ..default()
+            },
+            ImageNode {
+                image: assets.load(format!("ui/unit_{enemy_id}.png")),
+                color: if dim {
+                    Color::srgba(0.55, 0.55, 0.62, 0.72)
+                } else {
+                    Color::WHITE
+                },
+                ..default()
+            },
+        ));
+}
+
 /// Раздел «Шторм и Флотилия 2×4» на экране Активностей.
 #[allow(clippy::too_many_arguments)]
 pub fn section(
@@ -155,56 +205,189 @@ pub fn section(
     cleared: usize,
 ) {
     // 1. Хард-мод «Штормовые маршруты»
-    style::glass_card(col).with_children(|card| {
-        card.spawn(style::heading(
+    if cleared < data.hard_unlock_cleared {
+        style::locked_card(
+            col,
+            assets,
             fonts,
-            format!("Штормовые маршруты · Хард ({}/{})", fleet.hard_cleared.len(), data.hard_routes.len()),
-            16.0,
-            GOLD,
-        ));
-        if cleared < data.hard_unlock_cleared {
+            "Штормовые маршруты · Хард (6 боссов)",
+            &format!(
+                "Откроется после {} этапов кампании (сейчас {cleared})",
+                data.hard_unlock_cleared
+            ),
+        );
+        style::glass_card(col).with_children(|card| {
             card.spawn(text(
                 fonts,
-                format!("Откроется после {} этапов кампании (сейчас {cleared})", data.hard_unlock_cleared),
-                false,
-                12.0,
-                style::TEXT_DIM,
-            ));
-        } else {
-            card.spawn(text(
-                fonts,
-                "Усиленные боссы глав · за первую победу: легендарное сетовое снаряжение и буревые ядра!",
+                "Усиленные боссы всех 6 глав под штормовым ветром. За первую победу — легендарный сетовый предмет!",
                 false,
                 11.5,
                 style::TEXT_DIM,
             ));
+            card.spawn(Node {
+                column_gap: px(6),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|row| {
+                for r in &data.hard_routes {
+                    if let Some((boss, _)) = r.enemies.first() {
+                        boss_portrait(row, assets, boss, 40.0, Color::srgba(0.92, 0.44, 0.42, 0.55), true);
+                    }
+                }
+            });
+            card.spawn(Node {
+                column_gap: px(6),
+                align_items: AlignItems::Center,
+                flex_wrap: FlexWrap::Wrap,
+                ..default()
+            })
+            .with_children(|rew| {
+                rew.spawn(text(fonts, "Награды:", false, 11.5, style::TEXT_DIM));
+                style::cost_capsule(
+                    rew,
+                    assets,
+                    fonts,
+                    &[("doubloons", 120), ("storm_cores", 2)],
+                    11.0,
+                    GOLD,
+                );
+                rew.spawn((
+                    Node {
+                        padding: UiRect::axes(px(7), px(3)),
+                        column_gap: px(4),
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(8)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.28, 0.18, 0.06, 0.85)),
+                    BorderColor::all(GOLD.with_alpha(0.7)),
+                ))
+                .with_children(|g| {
+                    g.spawn(style::icon(assets, "gear_weapon", 15.0));
+                    g.spawn(text(fonts, "Легендарный сет", true, 10.5, GOLD));
+                });
+            });
+        });
+    } else {
+        style::glass_card_styled(
+            col,
+            Color::srgba(0.94, 0.48, 0.36, 0.65),
+            Color::srgba(0.0, 0.0, 0.0, 0.44),
+        )
+        .with_children(|card| {
+            card.spawn(style::heading(
+                fonts,
+                format!(
+                    "Штормовые маршруты · Хард ({}/{})",
+                    fleet.hard_cleared.len(),
+                    data.hard_routes.len()
+                ),
+                16.0,
+                GOLD,
+            ));
+            style::glass_meter(
+                card,
+                fonts,
+                fleet.hard_cleared.len() as f32 / data.hard_routes.len().max(1) as f32,
+                format!("Пройдено: {} / {}", fleet.hard_cleared.len(), data.hard_routes.len()),
+                Color::srgb(0.92, 0.46, 0.34),
+                20.0,
+            );
+            card.spawn(text(
+                fonts,
+                "За первую победу над боссом: легендарное сетовое снаряжение, буревые ядра и дублоны.",
+                false,
+                11.5,
+                style::TEXT_DIM,
+            ));
+
             for r in &data.hard_routes {
                 let done = fleet.hard_cleared.contains(&r.id);
-                card.spawn(Node {
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    column_gap: px(8),
-                    ..default()
-                })
+                card.spawn((
+                    Node {
+                        padding: UiRect::axes(px(8), px(7)),
+                        column_gap: px(8),
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(10)),
+                        ..default()
+                    },
+                    BackgroundColor(style::GLASS_SUB),
+                    BorderColor::all(if done {
+                        Color::srgba(0.44, 0.88, 0.56, 0.55)
+                    } else {
+                        style::GLASS_BORDER_SOFT
+                    }),
+                ))
                 .with_children(|row| {
-                    row.spawn(text(
-                        fonts,
-                        format!(
-                            "{} (ветер: {})",
-                            r.name,
-                            crate::crew::element_label(r.wind)
-                        ),
-                        true,
-                        12.5,
-                        if done { Color::srgb(0.56, 0.94, 0.66) } else { PARCHMENT },
-                    ));
+                    if let Some((boss, _)) = r.enemies.first() {
+                        boss_portrait(
+                            row,
+                            assets,
+                            boss,
+                            40.0,
+                            if done {
+                                Color::srgba(0.44, 0.88, 0.56, 0.75)
+                            } else {
+                                Color::srgba(0.94, 0.46, 0.36, 0.8)
+                            },
+                            done,
+                        );
+                    }
+                    row.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(3),
+                        flex_grow: 1.0,
+                        flex_shrink: 1.0,
+                        ..default()
+                    })
+                    .with_children(|info| {
+                        info.spawn(Node {
+                            column_gap: px(5),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|t| {
+                            t.spawn((
+                                Node {
+                                    width: px(16),
+                                    height: px(16),
+                                    ..default()
+                                },
+                                ImageNode::new(
+                                    assets.load(format!("ui/element_{}.png", wind_key(r.wind))),
+                                ),
+                            ));
+                            t.spawn(style::heading(
+                                fonts,
+                                &r.name,
+                                13.0,
+                                if done {
+                                    Color::srgb(0.56, 0.94, 0.66)
+                                } else {
+                                    Color::WHITE
+                                },
+                            ));
+                        });
+                        style::cost_capsule(
+                            info,
+                            assets,
+                            fonts,
+                            &[("doubloons", r.doubloons), ("storm_cores", r.cores)],
+                            10.0,
+                            PARCHMENT,
+                        );
+                    });
+
                     let rid = r.id.clone();
                     let mut btn = style::action_button(
                         row,
                         fonts,
                         if done { "Пройден" } else { "В бой" },
                         if done { Look::Off } else { Look::Go },
-                        32.0,
+                        34.0,
                         12.0,
                     );
                     if !done {
@@ -215,33 +398,83 @@ pub fn section(
                     }
                 });
             }
-        }
-    });
+        });
+    }
 
     // 2. Мульти-отрядные рейды 2×4 «Абордаж флотилии»
-    style::glass_card(col).with_children(|card| {
-        card.spawn(style::heading(
+    if cleared < data.raid_unlock_cleared {
+        style::locked_card(
+            col,
+            assets,
             fonts,
-            format!("Абордаж флотилии 2×4 ({}/{})", fleet.raids_cleared.len(), data.fleet_raids.len()),
-            16.0,
-            Color::srgb(0.54, 0.88, 0.96),
-        ));
-        if cleared < data.raid_unlock_cleared {
+            "Абордаж флотилии 2×4 (4 рейда)",
+            &format!(
+                "Откроется после {} этапов кампании (сейчас {cleared})",
+                data.raid_unlock_cleared
+            ),
+        );
+        style::glass_card(col).with_children(|card| {
             card.spawn(text(
                 fonts,
-                format!("Откроется после {} этапов кампании (сейчас {cleared})", data.raid_unlock_cleared),
-                false,
-                12.0,
-                style::TEXT_DIM,
-            ));
-        } else {
-            card.spawn(text(
-                fonts,
-                "Два корабля подряд разными отрядами: герои Корабля A блокируются, Корабль B берёт резерв!",
+                "Два корабля подряд разными отрядами: герои Корабля A блокируются, Корабль B штурмует резерв!",
                 false,
                 11.5,
                 style::TEXT_DIM,
             ));
+            card.spawn(Node {
+                column_gap: px(6),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|rew| {
+                rew.spawn(text(fonts, "Награды:", false, 11.5, style::TEXT_DIM));
+                style::cost_capsule(
+                    rew,
+                    assets,
+                    fonts,
+                    &[("doubloons", 180), ("storm_cores", 3), ("abyss_shards", 80)],
+                    11.0,
+                    Color::srgb(0.54, 0.88, 0.96),
+                );
+            });
+        });
+    } else {
+        style::glass_card_styled(
+            col,
+            Color::srgba(0.42, 0.80, 0.96, 0.65),
+            Color::srgba(0.0, 0.0, 0.0, 0.44),
+        )
+        .with_children(|card| {
+            card.spawn(style::heading(
+                fonts,
+                format!(
+                    "Абордаж флотилии 2×4 ({}/{})",
+                    fleet.raids_cleared.len(),
+                    data.fleet_raids.len()
+                ),
+                16.0,
+                Color::srgb(0.54, 0.88, 0.96),
+            ));
+            style::glass_meter(
+                card,
+                fonts,
+                fleet.raids_cleared.len() as f32 / data.fleet_raids.len().max(1) as f32,
+                format!(
+                    "Захвачено флотилий: {} / {}",
+                    fleet.raids_cleared.len(),
+                    data.fleet_raids.len()
+                ),
+                Color::srgb(0.36, 0.76, 0.94),
+                20.0,
+            );
+            card.spawn(text(
+                fonts,
+                "Два корабля подряд разными отрядами: Корабль A блокирует первый отряд, Корабль B берёт резерв.",
+                false,
+                11.5,
+                style::TEXT_DIM,
+            ));
+
             for r in &data.fleet_raids {
                 let done = fleet.raids_cleared.contains(&r.id);
                 let locked = fleet.raid_locked.get(&r.id);
@@ -255,30 +488,98 @@ pub fn section(
                 } else {
                     roster.team.len()
                 };
-                card.spawn(Node {
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    column_gap: px(8),
-                    ..default()
-                })
+
+                card.spawn((
+                    Node {
+                        padding: UiRect::axes(px(8), px(7)),
+                        column_gap: px(8),
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(10)),
+                        ..default()
+                    },
+                    BackgroundColor(style::GLASS_SUB),
+                    BorderColor::all(if done {
+                        Color::srgba(0.44, 0.88, 0.56, 0.55)
+                    } else if leg == 1 {
+                        GOLD.with_alpha(0.75)
+                    } else {
+                        style::GLASS_BORDER_SOFT
+                    }),
+                ))
                 .with_children(|row| {
-                    row.spawn(style::icon(assets, "trials", 26.0));
+                    let boss = if leg == 1 {
+                        r.ship_b.first()
+                    } else {
+                        r.ship_a.first()
+                    };
+                    if let Some((b_id, _)) = boss {
+                        boss_portrait(
+                            row,
+                            assets,
+                            b_id,
+                            40.0,
+                            Color::srgba(0.46, 0.84, 0.98, 0.75),
+                            done,
+                        );
+                    }
                     row.spawn(Node {
                         flex_direction: FlexDirection::Column,
+                        row_gap: px(3),
                         flex_grow: 1.0,
                         flex_shrink: 1.0,
                         ..default()
                     })
                     .with_children(|c| {
-                        c.spawn(style::heading(fonts, &r.name, 13.0, Color::WHITE));
-                        let sub = if done {
-                            "Флотилия захвачена".to_string()
-                        } else if leg == 1 {
-                            format!("Корабль B · доступно резерва: {reserve_count}")
+                        c.spawn(Node {
+                            column_gap: px(5),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|hdr| {
+                            hdr.spawn(style::heading(fonts, &r.name, 13.0, Color::WHITE));
+                            let stage_tag = if done {
+                                "A+B ОК"
+                            } else if leg == 1 {
+                                "A ОК · B"
+                            } else {
+                                "A · B"
+                            };
+                            style::pill(
+                                hdr,
+                                fonts,
+                                stage_tag,
+                                if done {
+                                    Color::srgba(0.16, 0.36, 0.22, 0.9)
+                                } else if leg == 1 {
+                                    Color::srgba(0.42, 0.30, 0.08, 0.9)
+                                } else {
+                                    Color::srgba(0.14, 0.24, 0.38, 0.9)
+                                },
+                            );
+                        });
+                        if leg == 1 && !done {
+                            c.spawn(text(
+                                fonts,
+                                format!("Корабль B · свободно в резерве: {reserve_count}"),
+                                false,
+                                11.0,
+                                GOLD,
+                            ));
                         } else {
-                            format!("Корабль A · награда: {} дубл., {} ядр.", r.doubloons, r.cores)
-                        };
-                        c.spawn(text(fonts, sub, false, 11.0, style::TEXT_DIM));
+                            style::cost_capsule(
+                                c,
+                                assets,
+                                fonts,
+                                &[
+                                    ("doubloons", r.doubloons),
+                                    ("storm_cores", r.cores),
+                                    ("abyss_shards", r.shards),
+                                ],
+                                10.0,
+                                PARCHMENT,
+                            );
+                        }
                     });
                     let rid = r.id.clone();
                     let label = if done {
@@ -292,8 +593,12 @@ pub fn section(
                         row,
                         fonts,
                         label,
-                        if !done && reserve_count > 0 { Look::Go } else { Look::Off },
-                        32.0,
+                        if !done && reserve_count > 0 {
+                            Look::Go
+                        } else {
+                            Look::Off
+                        },
+                        34.0,
                         12.0,
                     );
                     if !done && reserve_count > 0 {
@@ -304,8 +609,8 @@ pub fn section(
                     }
                 });
             }
-        }
-    });
+        });
+    }
 }
 
 fn start_hard(

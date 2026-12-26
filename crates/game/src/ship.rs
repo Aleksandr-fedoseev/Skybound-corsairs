@@ -894,6 +894,10 @@ pub fn plugin(app: &mut App) {
         .insert_resource(data)
         .init_resource::<OpenCompartment>()
         .init_resource::<ShipyardPick>()
+        .insert_resource(ShipyardTab(matches!(
+            std::env::var("SKYBOUND_MODAL").as_deref(),
+            Ok("tuning")
+        )))
         .add_systems(Update, (tick_build, income, refresh_timer));
 }
 
@@ -1223,8 +1227,11 @@ fn ship_offer(def: &ShipDef, ship: &Ship, chapters: u32) -> Result<(), String> {
 #[derive(Resource, Default)]
 pub struct ShipyardPick(pub usize);
 
-/// Верфь: экран с каруселью кораблей. Крупный корабль на небе, стрелки и свайп листают; ниже —
-/// чем он хорош в бою, под каких героев, сколько отсеков на базе и кнопка: купить или пересесть.
+/// Вкладка Верфи: `false` — корабли, `true` — обвес и тюнинг.
+#[derive(Resource, Default)]
+pub struct ShipyardTab(pub bool);
+
+/// Верфь: экран с каруселью кораблей и отдельной вкладкой «Обвес» (орудия, паруса, фигура).
 #[allow(clippy::too_many_arguments)]
 pub fn shipyard(
     root: &mut ChildSpawnerCommands,
@@ -1236,6 +1243,7 @@ pub fn shipyard(
     chapters: u32,
     heroes: &[game_data::HeroDef],
     pick: usize,
+    tuning_tab: bool,
 ) {
     let current = ship.current(data);
     let count = data.ships.len();
@@ -1274,6 +1282,58 @@ pub fn shipyard(
             row.spawn(heading(fonts, "Верфь", 28.0, BRIGHT));
             close_button(row, fonts);
         });
+        // Переключатель «Корабли | Обвес» прямо под заголовком.
+        p.spawn((
+            Node {
+                width: px(320),
+                height: px(38),
+                margin: UiRect::top(px(6)),
+                padding: UiRect::all(px(3)),
+                column_gap: px(4),
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(10)),
+                ..default()
+            },
+            BackgroundColor(crate::style::GLASS_BG),
+            BorderColor::all(crate::style::GLASS_BORDER),
+        ))
+        .with_children(|bar| {
+            for (is_t, label) in [(false, "Корабли"), (true, "Обвес корабля")] {
+                let active = is_t == tuning_tab;
+                let mut b = bar.spawn((
+                    Node {
+                        flex_grow: 1.0,
+                        flex_basis: px(0),
+                        height: percent(100),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    Skin(if active { Skins::TabOn } else { Skins::TabOff }),
+                ));
+                b.with_child(heading(
+                    fonts,
+                    label,
+                    13.5,
+                    if active { Color::WHITE } else { PARCHMENT },
+                ));
+                pressable(&mut b);
+                b.observe(
+                    move |_: On<PointerClick>,
+                          mut tab: ResMut<ShipyardTab>,
+                          mut rebuild: ResMut<MenuRebuild>| {
+                        if tab.0 != is_t {
+                            tab.0 = is_t;
+                            rebuild.0 = true;
+                        }
+                    },
+                );
+            }
+        });
+        if tuning_tab {
+            shipyard_tuning_panel(p, assets, fonts, &ship.tuning, profile, current);
+            return;
+        }
         // Имя, специализация и точки карусели.
         p.spawn(heading(
             fonts,
@@ -1473,18 +1533,14 @@ pub fn shipyard(
                 ));
             }
             card.spawn(text(fonts, def.about.clone(), false, 13.0, MUTED));
-            // Уникальный залп этого корабля.
+            // Уникальный залп этого корабля (одной чистой строкой, без перегруза).
             card.spawn(text(
                 fonts,
-                format!("Залп корабля: {}", broadside_desc(&def.id)),
+                format!("Залп: {}", broadside_desc(&def.id)),
                 true,
                 12.5,
                 Color::srgb(0.54, 0.88, 0.96),
             ));
-            // Тюнинг обвеса корабля (для активного корабля).
-            if here {
-                tuning_strip(card, fonts, &ship.tuning, profile);
-            }
             // Кнопка: на борту / пересесть / купить / когда откроется.
             let affordable = match (&def.price, def.doubloons) {
                 (Some(c), _) => {
@@ -1796,73 +1852,166 @@ pub fn broadside_desc(ship_id: &str) -> &'static str {
     }
 }
 
-fn tuning_strip(
-    card: &mut ChildSpawnerCommands,
+/// Полноценная вкладка «Обвес корабля» на Верфи с прокруткой и карточками модулей.
+fn shipyard_tuning_panel(
+    p: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
     fonts: &Fonts,
     tuning: &ShipTuning,
     profile: &Profile,
+    current: &ShipDef,
 ) {
-    card.spawn((
+    p.spawn((
         Node {
-            margin: UiRect::top(px(4)),
-            padding: UiRect::axes(px(8), px(6)),
+            width: px(516),
+            flex_grow: 1.0,
+            min_height: px(0),
+            margin: UiRect::axes(px(0), px(10)),
+            padding: UiRect::axes(px(12), px(12)),
             flex_direction: FlexDirection::Column,
-            row_gap: px(5),
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(10)),
+            row_gap: px(10),
             ..default()
         },
-        BackgroundColor(crate::style::GLASS_SUB),
-        BorderColor::all(crate::style::GLASS_BORDER_SOFT),
+        Skin(Skins::Tile),
     ))
-    .with_children(|box_| {
-        box_.spawn(heading(fonts, "Тюнинг обвеса (тап — сменить/купить)", 12.5, GOLD));
-        for (slot, label, opts, cur) in [
-            (0u8, "Орудия", &CANNON_OPTS, tuning.cannon),
-            (1u8, "Паруса", &SAIL_OPTS, tuning.sail),
-            (2u8, "Фигура", &FIG_OPTS, tuning.figurehead),
-        ] {
-            let opt = &opts[cur.min(opts.len() - 1)];
-            let next_i = (cur + 1) % opts.len();
-            let next_opt = &opts[next_i];
-            let next_open = tuning.is_unlocked(next_i, next_opt.key);
-            let can_buy = next_open
-                || (profile.silver >= next_opt.silver
-                    && profile.planks >= next_opt.planks
-                    && profile.ether >= next_opt.ether);
-            box_.spawn(Node {
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Center,
-                column_gap: px(6),
-                ..default()
-            })
-            .with_children(|row| {
-                row.spawn(text(
-                    fonts,
-                    format!("{label}: {} ({})", opt.name, opt.desc),
-                    false,
-                    11.5,
-                    PARCHMENT,
-                ));
-                let btn_label = if next_open {
-                    format!("→ {}", next_opt.name)
-                } else {
-                    format!("Купить: {}", next_opt.name)
-                };
-                let mut b = crate::style::action_button(
-                    row,
-                    fonts,
-                    btn_label,
-                    if can_buy { Skins::Dark } else { Skins::Off },
-                    28.0,
-                    11.0,
-                );
-                pressable(&mut b);
-                b.observe(move |_: On<PointerClick>, mut commands: Commands| {
-                    commands.run_system_cached_with(act, Action::Tune(slot, next_i));
+    .with_children(|panel| {
+        panel.spawn(heading(
+            fonts,
+            format!("Обвес флагмана «{}»", current.name),
+            17.0,
+            GOLD,
+        ));
+        panel.spawn(text(
+            fonts,
+            format!("Особый залп: {}", broadside_desc(&current.id)),
+            false,
+            12.0,
+            Color::srgb(0.54, 0.88, 0.96),
+        ));
+
+        crate::style::scroll_area(panel, 10.0).with_children(|scroll| {
+            for (slot, section_name, opts, cur) in [
+                (0u8, "Орудия (эффект залпа)", &CANNON_OPTS, tuning.cannon),
+                (1u8, "Паруса (бонус статов отряду)", &SAIL_OPTS, tuning.sail),
+                (2u8, "Носовая фигура (аура флагмана)", &FIG_OPTS, tuning.figurehead),
+            ] {
+                crate::style::glass_card(scroll).with_children(|card| {
+                    card.spawn(heading(fonts, section_name, 14.5, GOLD));
+                    for (idx, opt) in opts.iter().enumerate() {
+                        let active = idx == cur;
+                        let open = tuning.is_unlocked(idx, opt.key);
+                        let can_buy = open
+                            || (profile.silver >= opt.silver
+                                && profile.planks >= opt.planks
+                                && profile.ether >= opt.ether);
+                        let mut costs: Vec<(&str, u32)> = Vec::new();
+                        if opt.silver > 0 {
+                            costs.push(("silver", opt.silver));
+                        }
+                        if opt.planks > 0 {
+                            costs.push(("planks", opt.planks));
+                        }
+                        if opt.ether > 0 {
+                            costs.push(("ether", opt.ether));
+                        }
+
+                        card.spawn((
+                            Node {
+                                padding: UiRect::axes(px(10), px(7)),
+                                justify_content: JustifyContent::SpaceBetween,
+                                align_items: AlignItems::Center,
+                                column_gap: px(8),
+                                border: UiRect::all(px(if active { 1.5 } else { 1.0 })),
+                                border_radius: BorderRadius::all(px(9)),
+                                ..default()
+                            },
+                            BackgroundColor(if active {
+                                Color::srgba(0.14, 0.28, 0.24, 0.86)
+                            } else {
+                                crate::style::GLASS_SUB
+                            }),
+                            BorderColor::all(if active {
+                                Color::srgb(0.36, 0.88, 0.58)
+                            } else {
+                                crate::style::GLASS_BORDER_SOFT
+                            }),
+                        ))
+                        .with_children(|row| {
+                            row.spawn(Node {
+                                flex_direction: FlexDirection::Column,
+                                row_gap: px(2),
+                                flex_shrink: 1.0,
+                                ..default()
+                            })
+                            .with_children(|c| {
+                                c.spawn(heading(
+                                    fonts,
+                                    opt.name,
+                                    13.5,
+                                    if active { GOLD } else { Color::WHITE },
+                                ));
+                                c.spawn(text(fonts, opt.desc, false, 11.5, crate::style::TEXT_DIM));
+                            });
+
+                            if active {
+                                crate::style::tag(
+                                    row,
+                                    fonts,
+                                    "Надето",
+                                    Color::srgba(0.16, 0.48, 0.30, 0.85),
+                                    Color::srgb(0.36, 0.88, 0.56),
+                                    Color::WHITE,
+                                );
+                            } else if open {
+                                let mut b = crate::style::action_button(
+                                    row,
+                                    fonts,
+                                    "Надеть",
+                                    Skins::Dark,
+                                    32.0,
+                                    12.0,
+                                );
+                                pressable(&mut b);
+                                b.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                                    commands.run_system_cached_with(act, Action::Tune(slot, idx));
+                                });
+                            } else {
+                                let mut b = row.spawn((
+                                    Node {
+                                        height: px(34),
+                                        padding: UiRect::horizontal(px(8)),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    },
+                                    Skin(if can_buy { Skins::Go } else { Skins::Off }),
+                                ));
+                                b.with_children(|c| {
+                                    crate::style::cost_capsule(
+                                        c,
+                                        assets,
+                                        fonts,
+                                        &costs,
+                                        11.5,
+                                        if can_buy {
+                                            Color::WHITE
+                                        } else {
+                                            crate::style::COST_RED
+                                        },
+                                    );
+                                });
+                                if can_buy {
+                                    pressable(&mut b);
+                                    b.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                                        commands.run_system_cached_with(act, Action::Tune(slot, idx));
+                                    });
+                                }
+                            }
+                        });
+                    }
                 });
-            });
-        }
+            }
+        });
     });
 }
 

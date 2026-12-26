@@ -158,6 +158,7 @@ impl SummonTier {
 
 /// Какой герой в копии: один из героев команды, все поровну (`pick` в [0, 1)). Годится и для
 /// выбора нового героя из тех, кого ещё нет.
+#[allow(dead_code)]
 pub fn pull(pick: f32, owned: &[String]) -> String {
     let index = ((pick * owned.len() as f32) as usize).min(owned.len() - 1);
     owned[index].clone()
@@ -455,16 +456,16 @@ fn build(
                 ],
             );
             style::title(root, fonts, "Таверна", 52.0);
-            crate::help::corner(root, fonts, "tavern", 56.0, 12.0);
+            crate::help::corner(root, fonts, "tavern", 58.0, 12.0);
 
-            // Верхняя полоса ротации «Герой недели ×3» и кнопки «Вишлист (N/3)».
+            // Аккуратная стеклянная полоса «Герой недели ×3» и «Вишлист» с чистым отступом от заголовка.
             root.spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    top: px(96),
+                    top: px(106),
                     left: px(12),
                     right: px(12),
-                    height: px(42),
+                    height: px(40),
                     padding: UiRect::horizontal(px(10)),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
@@ -478,7 +479,7 @@ fn build(
             .with_children(|strip| {
                 strip
                     .spawn(Node {
-                        column_gap: px(7),
+                        column_gap: px(8),
                         align_items: AlignItems::Center,
                         ..default()
                     })
@@ -487,7 +488,7 @@ fn build(
                             left.spawn(style::medallion(assets, fid, 30.0, false));
                             left.spawn(style::heading(
                                 fonts,
-                                format!("Герой недели: {fname} ×3"),
+                                format!("Герой недели: {fname}  ×3"),
                                 13.5,
                                 GOLD,
                             ));
@@ -507,9 +508,9 @@ fn build(
                 });
             });
 
-            // Три горизонтальные карточки уровней призыва прямо на живом небе.
-            let tops = [146.0_f32, 386.0, 628.0];
-            let heights = [224.0_f32, 226.0, 228.0];
+            // Три горизонтальные карточки уровней призыва с чистыми зазорами над нижним меню.
+            let tops = [154.0_f32, 392.0, 632.0];
+            let heights = [224.0_f32, 226.0, 226.0];
             for (i, tier) in cfg.tiers.iter().enumerate() {
                 let top = tops.get(i).copied().unwrap_or(118.0 + i as f32 * 248.0);
                 let height = heights.get(i).copied().unwrap_or(230.0);
@@ -599,12 +600,12 @@ fn tier_card(
             ));
         });
 
-        // Герой слева (если задан): выглядывает чуть выше верхней рамки, аккуратно обрезан по нижней.
+        // Герой слева (если задан): аккуратно выглядывает над рамкой, не залезая на верхнюю карточку.
         if let Some(hero_id) = &tier.hero {
             let (pop_top, box_left, box_w, img_left, img_w, img_h) = match hero_id.as_str() {
-                "zara" => (-22.0, 2.0, 212.0, -4.0, 212.0, 414.0),
-                "ren" => (-18.0, 2.0, 212.0, -34.0, 280.0, 376.0),
-                _ => (-18.0, 2.0, 212.0, -10.0, 224.0, 390.0),
+                "zara" => (-10.0, 2.0, 212.0, -4.0, 212.0, 414.0),
+                "ren" => (-10.0, 2.0, 212.0, -34.0, 280.0, 376.0),
+                _ => (-10.0, 2.0, 212.0, -10.0, 224.0, 390.0),
             };
             card.spawn((
                 Node {

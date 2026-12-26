@@ -356,6 +356,7 @@ struct MenuView<'w> {
     contracts: Res<'w, Contracts>,
     board_open: Res<'w, BoardOpen>,
     yard_pick: Res<'w, crate::ship::ShipyardPick>,
+    yard_tab: Res<'w, crate::ship::ShipyardTab>,
     gear_data: Res<'w, crate::gear::GearData>,
     gear: Res<'w, crate::gear::Gear>,
     page: Res<'w, TilePage>,
@@ -394,10 +395,9 @@ struct MenuView<'w> {
     wave2: (
         Res<'w, crate::pass::PassData>,
         Res<'w, crate::pass::CorsairPass>,
-        Res<'w, crate::pass::PassOpen>,
         Res<'w, crate::codex::CodexData>,
         Res<'w, crate::codex::Codex>,
-        Res<'w, crate::codex::CodexOpen>,
+        Res<'w, crate::codex::CodexSubTab>,
         Res<'w, crate::relics::RelicData>,
         Res<'w, crate::relics::Relics>,
     ),
@@ -519,7 +519,12 @@ fn build(commands: &mut Commands, view: &MenuView) {
             backdrop(root, assets, &ship_data.scene);
             clouds(root, assets, &ship_data.scene, false);
             // Верфь — свой экран на небе: корабль и кнопки главной под ней не нужны.
-            if view.open.0.as_deref() == Some(SHIPYARD) {
+            if view.open.0.as_deref() == Some(SHIPYARD)
+                || matches!(
+                    std::env::var("SKYBOUND_MODAL").as_deref(),
+                    Ok("shipyard") | Ok("tuning")
+                )
+            {
                 top_bar(root, assets, fonts, true);
                 crate::ship::shipyard(
                     root,
@@ -531,6 +536,7 @@ fn build(commands: &mut Commands, view: &MenuView) {
                     crate::ship::chapters_done(stages, progress.cleared),
                     &screen.data.heroes,
                     view.yard_pick.0,
+                    view.yard_tab.0,
                 );
                 return;
             }
@@ -539,10 +545,11 @@ fn build(commands: &mut Commands, view: &MenuView) {
             // Передние облака на осмотре гаснут: закрывали бы комнаты.
             clouds(root, assets, &ship_data.scene, true);
             // Кнопки главной на осмотре уезжают за края, «Назад» выезжает.
+            // Чистая симметрия: 4 слева (Рейтинг, Верфь, Склад, Рынок) и 3+справка справа (Контракты, Капитан, Клады, ?).
             slide(root, Vec2::new(0.0, -260.0), false, |r| {
                 contracts_button(r, assets, fonts, view.contracts.claimable(&view.contract_data));
                 shipyard_button(r, fonts);
-                crate::help::corner(r, fonts, "ship", 148.0, 33.0);
+                crate::help::corner(r, fonts, "ship", 296.0, 33.0);
                 crate::ladder::button(r, assets, fonts);
                 crate::storage::button(r, assets, fonts, profile.chests.values().sum());
                 crate::shop::button(r, assets, fonts);
@@ -555,20 +562,15 @@ fn build(commands: &mut Commands, view: &MenuView) {
                     &view.gear,
                 );
                 let cap_rank = view.captain.1.rank(&view.captain.0);
-                let cap_ready = view.captain.1.claimable_total(&view.captain.0, &metrics);
-                crate::captain::button(r, assets, fonts, cap_rank, cap_ready);
                 let mut pass_view = view.wave2.1.clone();
                 pass_view.roll(&view.wave2.0, crate::save::today());
-                crate::pass::button(
-                    r,
-                    assets,
-                    fonts,
-                    pass_view.level(&view.wave2.0),
-                    pass_view.claimable(&view.wave2.0).len(),
-                );
-                let codex_ready =
-                    view.wave2.4.claimable_count(&view.roster, &screen.data, progress.cleared);
-                crate::codex::button(r, assets, fonts, codex_ready);
+                let total_journal_ready = view.captain.1.claimable_total(&view.captain.0, &metrics)
+                    + pass_view.claimable(&view.wave2.0).len()
+                    + view
+                        .wave2
+                        .3
+                        .claimable_count(&view.roster, &screen.data, progress.cleared);
+                crate::captain::button(r, assets, fonts, cap_rank, total_journal_ready);
                 crate::deck_life::button(r, assets, fonts, &view.deck.0);
             });
             slide(root, Vec2::new(0.0, 200.0), false, |r| {
@@ -672,28 +674,16 @@ fn build(commands: &mut Commands, view: &MenuView) {
                     &view.captain.0,
                     &view.captain.1,
                     &metrics,
-                );
-            } else if view.wave2.2.0 {
-                crate::pass::panel(
-                    root,
-                    fonts,
                     &view.wave2.0,
                     &view.wave2.1,
-                    &view.wave2.6,
-                );
-            } else if let Some(tab) = view.wave2.5.0 {
-                crate::codex::panel(
-                    root,
-                    assets,
-                    fonts,
-                    tab,
+                    &view.wave2.2,
                     &view.wave2.3,
-                    &view.wave2.4,
+                    view.wave2.4.0,
+                    &view.wave2.5,
+                    &view.wave2.6,
                     &view.roster,
                     &screen.data,
                     progress,
-                    &view.wave2.6,
-                    &view.wave2.7,
                     profile,
                 );
             } else if view.deck.1.0 {

@@ -87,9 +87,55 @@ impl Look {
 #[derive(Component, Clone, Copy)]
 pub struct Skin(pub Look);
 
+/// Прокручиваемая область внутри модальных окон (колесо мыши и перетаскивание).
+#[derive(Component)]
+pub struct ModalScroll;
+
 pub fn plugin(app: &mut App) {
     // После Update: узлы, собранные за кадр, получают картинку до отрисовки.
-    app.add_systems(PostUpdate, apply_skins);
+    app.add_systems(Update, modal_wheel_scroll)
+        .add_systems(PostUpdate, apply_skins);
+}
+
+fn modal_wheel_scroll(
+    mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
+    mut lists: Query<&mut ScrollPosition, With<ModalScroll>>,
+) {
+    for ev in wheel.read() {
+        let step = match ev.unit {
+            bevy::input::mouse::MouseScrollUnit::Line => ev.y * 42.0,
+            bevy::input::mouse::MouseScrollUnit::Pixel => ev.y,
+        };
+        for mut pos in &mut lists {
+            pos.0.y = (pos.0.y - step).max(0.0);
+        }
+    }
+}
+
+/// Прокручиваемый контейнер для списков внутри модальных панелей.
+pub fn scroll_area<'a>(parent: &'a mut ChildSpawnerCommands, row_gap: f32) -> EntityCommands<'a> {
+    let mut node = parent.spawn((
+        ModalScroll,
+        Node {
+            flex_grow: 1.0,
+            flex_shrink: 1.0,
+            min_height: px(0),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(row_gap),
+            overflow: Overflow::scroll_y(),
+            padding: UiRect::right(px(2)),
+            ..default()
+        },
+        ScrollPosition::default(),
+    ));
+    node.observe(
+        |ev: On<PointerDrag>, mut lists: Query<&mut ScrollPosition, With<ModalScroll>>| {
+            for mut pos in &mut lists {
+                pos.0.y = (pos.0.y - ev.delta.y).max(0.0);
+            }
+        },
+    );
+    node
 }
 
 fn apply_skins(

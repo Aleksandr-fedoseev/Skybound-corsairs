@@ -21,6 +21,10 @@ use crate::weekly::Mode;
 
 const BRIGHT: Color = Color::srgb(1.0, 0.93, 0.78);
 
+/// Вкладка главного экрана Активностей: 6 островов Архипелага или 4 режима Испытаний.
+#[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
+pub struct HubTab(pub bool); // false = Архипелаг, true = Испытания
+
 /// Раздел Активностей, открытый из карточки; `None` — список карточек.
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ActivitiesPage(pub Option<Page>);
@@ -160,12 +164,18 @@ pub fn plugin(app: &mut App) {
         Ok("ruins") => Some(Page::Ruins),
         Ok("arena") => Some(Page::Arena),
         Ok("expeditions") => Some(Page::Expeditions),
+        Ok("trials") => Some(Page::Trials),
+        Ok("drift") => Some(Page::Drift),
+        Ok("puzzles") => Some(Page::Puzzles),
+        Ok("fleet") => Some(Page::Fleet),
         _ => None,
     };
+    let initial_hub = matches!(std::env::var("SKYBOUND_ACTIVITY").as_deref(), Ok("challenges"));
     app.insert_resource(AbyssData::bundled())
         .init_resource::<Abyss>()
         .init_resource::<ActivitiesDirty>()
         .init_resource::<ScrollY>()
+        .insert_resource(HubTab(initial_hub))
         .insert_resource(ActivitiesPage(initial_page))
         .add_systems(OnEnter(Screen::Activities), spawn_activities)
         .add_systems(
@@ -205,6 +215,7 @@ struct View<'w> {
     profile: Res<'w, crate::menu::Profile>,
     roster: Res<'w, crate::crew::Roster>,
     page: Res<'w, ActivitiesPage>,
+    hub_tab: Res<'w, HubTab>,
     ruins: (
         Res<'w, crate::ruins::RuinsData>,
         Res<'w, crate::ruins::Ruins>,
@@ -327,21 +338,20 @@ fn build(commands: &mut Commands, view: &View) {
                     ("charts", view.profile.charts),
                 ],
             );
-            let title = match view.page.0 {
-                None => "Активности".to_string(),
-                Some(Page::Event) => view.event_data.current_name().to_string(),
-                Some(Page::Boss) => view.boss.0.name.clone(),
-                Some(Page::Abyss) => "Бездна облаков".to_string(),
-                Some(Page::Ruins) => view.ruins.0.name.clone(),
-                Some(Page::Arena) => view.arena.0.name.clone(),
-                Some(Page::Expeditions) => "Экспедиции".to_string(),
-                Some(Page::Trials) => "Стихийные башни".to_string(),
-                Some(Page::Drift) => "Штормовой дрейф".to_string(),
-                Some(Page::Puzzles) => "Испытания тактика".to_string(),
-                Some(Page::Fleet) => "Шторм и Флотилия".to_string(),
-            };
-            style::title(root, fonts, &title, 56.0);
             if let Some(page) = view.page.0 {
+                let title = match page {
+                    Page::Event => view.event_data.current_name().to_string(),
+                    Page::Boss => view.boss.0.name.clone(),
+                    Page::Abyss => "Бездна облаков".to_string(),
+                    Page::Ruins => view.ruins.0.name.clone(),
+                    Page::Arena => view.arena.0.name.clone(),
+                    Page::Expeditions => "Экспедиции".to_string(),
+                    Page::Trials => "Стихийные башни".to_string(),
+                    Page::Drift => "Штормовой дрейф".to_string(),
+                    Page::Puzzles => "Испытания тактика".to_string(),
+                    Page::Fleet => "Шторм и Флотилия".to_string(),
+                };
+                style::title(root, fonts, &title, 56.0);
                 let id = match page {
                     Page::Event => view.event_data.current(),
                     Page::Boss => "boss",
@@ -352,12 +362,15 @@ fn build(commands: &mut Commands, view: &View) {
                     Page::Trials | Page::Drift | Page::Puzzles | Page::Fleet => "abyss",
                 };
                 crate::help::corner(root, fonts, id, 60.0, 12.0);
-            }
-            match view.page.0 {
-                None => hub(root, view, floor, boats),
-                Some(page) => {
-                    back_button(root, fonts);
-                    section_page(root, view, page, floor, boats);
+                back_button(root, fonts);
+                section_page(root, view, page, floor, boats);
+            } else {
+                // В шапке экрана — чистый переключатель «Архипелаг | Испытания» без перекрытия островов.
+                hub_switcher(root, fonts, view.hub_tab.0);
+                if view.hub_tab.0 {
+                    challenges_hub(root, view);
+                } else {
+                    hub(root, view, floor, boats);
                 }
             }
             bottom_nav(root, assets, fonts, Screen::Activities);
@@ -511,35 +524,245 @@ fn hub(root: &mut ChildSpawnerCommands, view: &View, floor: u32, boats: u32) {
     for card in islands {
         spawn_island(root, assets, fonts, card);
     }
+}
 
-    // Нижняя полоса дополнительных режимов архипелага (Волны 2–3).
-    root.spawn(Node {
-        position_type: PositionType::Absolute,
-        bottom: px(84),
-        left: px(8),
-        right: px(8),
-        column_gap: px(5),
-        justify_content: JustifyContent::Center,
-        align_items: AlignItems::Center,
-        ..default()
-    })
-    .with_children(|strip| {
-        for (target, label) in [
-            (Page::Trials, "Башни"),
-            (Page::Drift, "Дрейф"),
-            (Page::Puzzles, "Тактика"),
-            (Page::Fleet, "Флотилия"),
-        ] {
-            let mut btn = style::action_button(strip, fonts, label, Look::Dark, 36.0, 12.5);
-            pressable(&mut btn);
-            btn.observe(
+/// Двухвкладочный переключатель в шапке Активностей: «Архипелаг» и «Испытания».
+fn hub_switcher(root: &mut ChildSpawnerCommands, fonts: &Fonts, on_challenges: bool) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(58),
+            left: px(76),
+            right: px(76),
+            height: px(44),
+            padding: UiRect::all(px(3)),
+            column_gap: px(4),
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px(12)),
+            ..default()
+        },
+        BackgroundColor(style::GLASS_BG),
+        BorderColor::all(style::GLASS_BORDER),
+        BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.45), px(0), px(3), px(0), px(10)),
+    ))
+    .with_children(|bar| {
+        for (is_ch, label) in [(false, "Архипелаг"), (true, "Испытания")] {
+            let active = is_ch == on_challenges;
+            let mut b = bar.spawn((
+                Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    height: percent(100),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Skin(if active { Look::TabOn } else { Look::TabOff }),
+            ));
+            b.with_child(style::heading(
+                fonts,
+                label,
+                15.0,
+                if active { Color::WHITE } else { PARCHMENT },
+            ));
+            pressable(&mut b);
+            b.observe(
                 move |_: On<PointerClick>,
-                      mut page: ResMut<ActivitiesPage>,
+                      mut tab: ResMut<HubTab>,
                       mut dirty: ResMut<ActivitiesDirty>| {
-                    page.0 = Some(target);
-                    dirty.0 = true;
+                    if tab.0 != is_ch {
+                        tab.0 = is_ch;
+                        dirty.0 = true;
+                    }
                 },
             );
+        }
+    });
+}
+
+/// Вкладка «Испытания»: 4 просторные витражные карточки эндгейм-режимов поверх живого неба.
+fn challenges_hub(root: &mut ChildSpawnerCommands, view: &View) {
+    let (assets, fonts) = (&*view.assets, &*view.fonts);
+    let trials_done: u32 = view.trials.1.best.values().sum();
+    let trials_max = view.trials.0.max_floor * view.trials.0.towers.len() as u32;
+    let drift_sub = match &view.wave3.1.run {
+        Some(r) => format!(
+            "В пути: шаг {}/{} · даров: {}",
+            r.step,
+            view.wave3.0.total_steps,
+            r.boons.len()
+        ),
+        None => format!(
+            "6 шагов · бесплатно · пройдено забегов: {}",
+            view.wave3.1.runs_cleared
+        ),
+    };
+    let puzzles_done = view.wave3.3.solved.len();
+    let puzzles_total = view.wave3.2.puzzles.len();
+    let hard_done = view.wave3.5.hard_cleared.len();
+    let raids_done = view.wave3.5.raids_cleared.len();
+
+    let cards: [(
+        Page,
+        &'static str,
+        &'static str,
+        String,
+        &'static str,
+        Color,
+        Vec<(&'static str, u32)>,
+        f32,
+        String,
+    ); 4] = [
+        (
+            Page::Trials,
+            "trials",
+            "СТИХИЙНЫЕ БАШНИ",
+            "5 башен по стихиям · строгий отбор героев · реликвии на 10-м этаже".to_string(),
+            "Башни",
+            Color::srgb(0.28, 0.78, 0.58),
+            vec![("doubloons", 50), ("abyss_shards", 25), ("relic", 1)],
+            trials_done as f32 / trials_max.max(1) as f32,
+            format!("{trials_done} / {trials_max} эт."),
+        ),
+        (
+            Page::Drift,
+            "drift",
+            "ШТОРМОВОЙ ДРЕЙФ",
+            drift_sub,
+            if view.wave3.1.run.is_some() { "Продолжить" } else { "В дрейф" },
+            Color::srgb(0.26, 0.66, 0.92),
+            vec![("doubloons", 110), ("abyss_shards", 60), ("details", 45)],
+            view.wave3.1
+                .run
+                .as_ref()
+                .map_or(0.0, |r| r.step as f32 / view.wave3.0.total_steps.max(1) as f32),
+            if view.wave3.1.run.is_some() {
+                "Активный забег".to_string()
+            } else {
+                "Без припасов".to_string()
+            },
+        ),
+        (
+            Page::Puzzles,
+            "puzzle",
+            "ИСПЫТАНИЯ ТАКТИКА",
+            "Фиксированный отряд, ручные ульты · проверяет только мастерство".to_string(),
+            "Решать",
+            Color::srgb(0.92, 0.64, 0.24),
+            vec![("doubloons", 80), ("charts", 2), ("letters", 1)],
+            puzzles_done as f32 / puzzles_total.max(1) as f32,
+            format!("{puzzles_done} / {puzzles_total} задач"),
+        ),
+        (
+            Page::Fleet,
+            "storm_cores",
+            "ШТОРМ И ФЛОТИЛИЯ 2×4",
+            format!(
+                "Хард-боссы ({hard_done}/{}) и двухволновые рейды резервом ({raids_done}/{})",
+                view.wave3.4.hard_routes.len(),
+                view.wave3.4.fleet_raids.len()
+            ),
+            "В бой",
+            Color::srgb(0.76, 0.44, 0.92),
+            vec![("doubloons", 300), ("storm_cores", 3), ("abyss_shards", 120)],
+            (hard_done + raids_done) as f32
+                / (view.wave3.4.hard_routes.len() + view.wave3.4.fleet_raids.len()).max(1) as f32,
+            format!(
+                "{} / {}",
+                hard_done + raids_done,
+                view.wave3.4.hard_routes.len() + view.wave3.4.fleet_raids.len()
+            ),
+        ),
+    ];
+
+    let mut list = root.spawn((
+        ActivitiesScroll,
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(114),
+            bottom: px(86),
+            left: px(14),
+            right: px(14),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(12),
+            overflow: Overflow::scroll_y(),
+            ..default()
+        },
+        ScrollPosition::default(),
+    ));
+    list.observe(
+        |ev: On<PointerDrag>, mut lists: Query<&mut ScrollPosition, With<ActivitiesScroll>>| {
+            for mut pos in &mut lists {
+                pos.0.y = (pos.0.y - ev.delta.y).max(0.0);
+            }
+        },
+    );
+    list.with_children(|col| {
+        for (target, icon_id, title, sub, btn_label, accent, rewards, frac, meter_text) in cards {
+            style::glass_card_styled(
+                col,
+                accent.with_alpha(0.72),
+                Color::srgba(0.0, 0.0, 0.0, 0.48),
+            )
+            .with_children(|card| {
+                card.spawn(Node {
+                    column_gap: px(12),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|top| {
+                    // Крупный художественный значок режима в витражной рамке.
+                    top.spawn((
+                        Node {
+                            width: px(64),
+                            height: px(64),
+                            flex_shrink: 0.0,
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            border: UiRect::all(px(1.5)),
+                            border_radius: BorderRadius::all(px(12)),
+                            ..default()
+                        },
+                        BackgroundColor(accent.with_alpha(0.16)),
+                        BorderColor::all(accent.with_alpha(0.65)),
+                    ))
+                    .with_child(style::icon(assets, icon_id, 52.0));
+
+                    top.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(4),
+                        flex_grow: 1.0,
+                        flex_shrink: 1.0,
+                        ..default()
+                    })
+                    .with_children(|info| {
+                        info.spawn(style::heading(fonts, title, 15.5, GOLD));
+                        info.spawn(text(fonts, sub, false, 12.0, PARCHMENT));
+                        style::glass_meter(info, fonts, frac, meter_text, accent, 19.0);
+                    });
+                });
+
+                // Нижняя строка: капсулы наград с иконками + золотая кнопка входа.
+                card.spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    column_gap: px(8),
+                    ..default()
+                })
+                .with_children(|bot| {
+                    style::cost_capsule(bot, assets, fonts, &rewards, 12.0, BRIGHT);
+                    let mut btn = style::action_button(bot, fonts, btn_label, Look::Go, 38.0, 14.0);
+                    pressable(&mut btn);
+                    btn.observe(
+                        move |_: On<PointerClick>,
+                              mut page: ResMut<ActivitiesPage>,
+                              mut dirty: ResMut<ActivitiesDirty>| {
+                            page.0 = Some(target);
+                            dirty.0 = true;
+                        },
+                    );
+                });
+            });
         }
     });
 }

@@ -1,18 +1,21 @@
-//! Ранг Капитана (уровень аккаунта с постоянными перками) и Книга достижений (Волна 1).
+//! Единый «Журнал капитана»: Ранг и перки, 24 Достижения, Сезонный пропуск и Кодекс.
 //!
-//! Опыт капитана начисляется автоматически за дела (`Deed`) и забранные достижения.
-//! Перки работают реально: расширяют потолок припасов, увеличивают серебро/журналы, снижают
-//! цену усиления снаряжения, усиливают отряд и залп корабля.
+//! Объединяет 4 системы в одном аккуратном 4-вкладочном витражном окне с прокруткой,
+//! чтобы не захламлять главный экран лишними кнопками.
 
 use bevy::prelude::*;
+use game_data::GameData;
 use serde::{Deserialize, Serialize};
 
 use crate::abyss::Abyss;
 use crate::audio::Sfx;
+use crate::codex::{Codex, CodexData, CodexTab};
 use crate::contracts::Deed;
 use crate::crew::Roster;
 use crate::gear::{Gear, LEGENDARY};
 use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, Progress, RED_DOT, Toast, pressable, text};
+use crate::pass::{CorsairPass, PassData};
+use crate::relics::{RelicData, Relics};
 use crate::ship::Ship;
 use crate::style::{self, Look, Skin};
 use crate::view::Fonts;
@@ -68,7 +71,6 @@ pub struct AchievementDef {
     pub letters: u32,
 }
 
-/// Суммарные активные бонусы всех открытых перков капитана.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ActivePerks {
     pub supply_cap: u32,
@@ -85,12 +87,10 @@ impl CaptainData {
             .expect("data/captain.json корректен")
     }
 
-    /// Сколько опыта нужно для перехода с `rank` на `rank + 1`.
     pub fn xp_for_next(&self, rank: u32) -> u32 {
         self.base_xp + self.xp_per_rank * rank.saturating_sub(1)
     }
 
-    /// Текущий ранг (1..=max_rank), прогресс внутри ранга и цель следующего.
     pub fn rank_progress(&self, mut xp: u32) -> (u32, u32, u32) {
         let mut rank = 1;
         while rank < self.max_rank {
@@ -141,7 +141,6 @@ impl CaptainData {
     }
 }
 
-/// Накопленная статистика капитана за всё время игры (сохраняется).
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LifetimeStats {
@@ -156,7 +155,6 @@ pub struct LifetimeStats {
     pub expeditions_done: u32,
 }
 
-/// Прогресс капитана и достижений (сохраняется).
 #[derive(Resource, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Captain {
@@ -166,7 +164,6 @@ pub struct Captain {
     pub stats: LifetimeStats,
 }
 
-/// Снимок текущих значений метрик (с учётом ретроактивного прогресса сохранения).
 #[derive(Clone, Copy, Default)]
 pub struct MetricsSnapshot {
     pub stages_cleared: u32,
@@ -247,7 +244,6 @@ impl Captain {
         data.active_perks(self.rank(data))
     }
 
-    /// Незабранные награды за ранги (ранги 2..=current).
     pub fn claimable_ranks(&self, data: &CaptainData) -> Vec<u32> {
         let cur = self.rank(data);
         (2..=cur)
@@ -255,7 +251,6 @@ impl Captain {
             .collect()
     }
 
-    /// Незабранные выполненные достижения.
     pub fn claimable_achievements<'a>(
         &self,
         data: &'a CaptainData,
@@ -353,15 +348,24 @@ impl Captain {
 pub enum CaptainTab {
     Rank,
     Achievements,
+    Pass,
+    Codex,
 }
 
 #[derive(Resource, Default)]
 pub struct CaptainOpen(pub Option<CaptainTab>);
 
 pub fn plugin(app: &mut App) {
+    let initial = match std::env::var("SKYBOUND_MODAL").as_deref() {
+        Ok("captain") => Some(CaptainTab::Rank),
+        Ok("achievements") => Some(CaptainTab::Achievements),
+        Ok("pass") => Some(CaptainTab::Pass),
+        Ok("codex") | Ok("codex_enemies") | Ok("codex_relics") => Some(CaptainTab::Codex),
+        _ => None,
+    };
     app.insert_resource(CaptainData::bundled())
         .init_resource::<Captain>()
-        .init_resource::<CaptainOpen>()
+        .insert_resource(CaptainOpen(initial))
         .add_systems(Update, track_deeds);
 }
 
@@ -371,7 +375,7 @@ fn track_deeds(mut deeds: MessageReader<Deed>, mut captain: ResMut<Captain>) {
     }
 }
 
-/// Кнопка «Капитан» справа на главной (под «?»).
+/// Единая кнопка «Капитан» справа на главной (под Контрактами, вместо 3 отдельных кнопок).
 pub fn button(
     root: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -382,7 +386,7 @@ pub fn button(
     let mut b = root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            top: px(220),
+            top: px(148),
             right: px(10),
             width: px(84),
             height: px(62),
@@ -394,7 +398,7 @@ pub fn button(
         Skin(Look::TabOff),
     ));
     b.with_children(|c| {
-        c.spawn(style::icon(assets, "captain", 30.0));
+        c.spawn(style::icon(assets, "captain", 32.0));
         c.spawn(style::heading(fonts, format!("Ранг {rank}"), 12.5, GOLD));
         if claimable > 0 {
             c.spawn((
@@ -430,7 +434,7 @@ pub fn button(
     );
 }
 
-/// Панель Капитана и Достижений поверх главного меню.
+/// Единая витражная панель «Журнал капитана» с 4 вкладками и плавной прокруткой.
 #[allow(clippy::too_many_arguments)]
 pub fn panel(
     root: &mut ChildSpawnerCommands,
@@ -440,32 +444,48 @@ pub fn panel(
     data: &CaptainData,
     captain: &Captain,
     metrics: &MetricsSnapshot,
+    pass_data: &PassData,
+    pass: &CorsairPass,
+    codex_data: &CodexData,
+    codex: &Codex,
+    codex_tab: CodexTab,
+    relic_data: &RelicData,
+    relics: &Relics,
+    roster: &Roster,
+    game: &GameData,
+    progress: &Progress,
+    profile: &Profile,
 ) {
     let (rank, xp, need) = data.rank_progress(captain.xp);
     let rank_ready = captain.claimable_ranks(data);
     let ach_ready = captain.claimable_achievements(data, metrics);
+    let mut pass_view = pass.clone();
+    pass_view.roll(pass_data, crate::save::today());
+    let pass_ready = pass_view.claimable(pass_data).len();
+    let codex_ready = codex.claimable_count(roster, game, progress.cleared);
 
     root.spawn((
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),
             height: percent(100),
-            padding: UiRect::new(px(12), px(12), px(66), px(88)),
+            padding: UiRect::new(px(12), px(12), px(64), px(88)),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Stretch,
             ..default()
         },
-        BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.58)),
+        BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.62)),
         GlobalZIndex(12),
     ))
     .with_children(|shade| {
         shade
             .spawn((
                 Node {
+                    flex_grow: 1.0,
+                    min_height: px(0),
                     padding: UiRect::axes(px(14), px(14)),
                     flex_direction: FlexDirection::Column,
                     row_gap: px(10),
-                    max_height: percent(100),
                     ..default()
                 },
                 Skin(Look::Tile),
@@ -478,13 +498,27 @@ pub fn panel(
                     ..default()
                 })
                 .with_children(|hdr| {
-                    hdr.spawn(style::heading(
-                        fonts,
-                        format!("Ранг {rank} · {}", data.title(rank)),
-                        17.5,
-                        style::GLASS_GOLD,
-                    ));
-                    let mut close = style::action_button(hdr, fonts, "×", Look::Dark, 34.0, 18.0);
+                    hdr.spawn(Node {
+                        column_gap: px(8),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|t| {
+                        let icon_id = match tab {
+                            CaptainTab::Rank => "captain",
+                            CaptainTab::Achievements => "ladder",
+                            CaptainTab::Pass => "pass",
+                            CaptainTab::Codex => "codex",
+                        };
+                        t.spawn(style::icon(assets, icon_id, 28.0));
+                        t.spawn(style::heading(
+                            fonts,
+                            format!("Журнал капитана · Р.{rank}"),
+                            18.5,
+                            style::GLASS_GOLD,
+                        ));
+                    });
+                    let mut close = style::action_button(hdr, fonts, "×", Look::Dark, 34.0, 19.0);
                     pressable(&mut close);
                     close.observe(
                         |_: On<PointerClick>,
@@ -496,22 +530,24 @@ pub fn panel(
                     );
                 });
 
-                // Вкладки
+                // 4 основные вкладки
                 p.spawn(Node {
-                    column_gap: px(6),
+                    column_gap: px(5),
                     ..default()
                 })
                 .with_children(|row| {
                     for (t, label, badge) in [
-                        (CaptainTab::Rank, "Ранг и перки", rank_ready.len()),
-                        (CaptainTab::Achievements, "Достижения", ach_ready.len()),
+                        (CaptainTab::Rank, "Ранг", rank_ready.len()),
+                        (CaptainTab::Achievements, "Успехи", ach_ready.len()),
+                        (CaptainTab::Pass, "Сезон", pass_ready),
+                        (CaptainTab::Codex, "Кодекс", codex_ready),
                     ] {
                         let active = t == tab;
                         let mut b = row.spawn((
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: px(0),
-                                height: px(36),
+                                height: px(38),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 ..default()
@@ -522,7 +558,7 @@ pub fn panel(
                             c.spawn(style::heading(
                                 fonts,
                                 label,
-                                13.5,
+                                13.0,
                                 if active { Color::WHITE } else { PARCHMENT },
                             ));
                             if badge > 0 {
@@ -545,7 +581,7 @@ pub fn panel(
                                 .with_child(style::heading(
                                     fonts,
                                     badge.to_string(),
-                                    11.0,
+                                    10.5,
                                     Color::WHITE,
                                 ));
                             }
@@ -564,82 +600,132 @@ pub fn panel(
 
                 match tab {
                     CaptainTab::Rank => {
-                        let frac = xp as f32 / need.max(1) as f32;
-                        let meter_label = if rank >= data.max_rank {
-                            "Максимальный ранг!".to_string()
-                        } else {
-                            format!("Опыт капитана: {xp} / {need}")
-                        };
-                        style::glass_meter(
-                            p,
-                            fonts,
-                            frac,
-                            meter_label,
-                            Color::srgb(0.24, 0.66, 0.88),
-                            24.0,
-                        );
-
-                        if !rank_ready.is_empty() {
-                            let mut btn = style::action_button(
-                                p,
-                                fonts,
-                                format!("Забрать награды за ранги ({})", rank_ready.len()),
-                                Look::Go,
-                                40.0,
-                                14.0,
-                            );
-                            pressable(&mut btn);
-                            btn.observe(|_: On<PointerClick>, mut commands: Commands| {
-                                commands.run_system_cached(claim_all_ranks);
+                        // Карточка текущего звания + шкала опыта
+                        style::glass_card(p).with_children(|card| {
+                            card.spawn(Node {
+                                column_gap: px(10),
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|r| {
+                                r.spawn(style::icon(assets, "captain", 46.0));
+                                r.spawn(Node {
+                                    flex_direction: FlexDirection::Column,
+                                    row_gap: px(4),
+                                    flex_grow: 1.0,
+                                    ..default()
+                                })
+                                .with_children(|col| {
+                                    col.spawn(style::heading(
+                                        fonts,
+                                        format!("Ранг {rank} · {}", data.title(rank)),
+                                        15.5,
+                                        GOLD,
+                                    ));
+                                    let frac = xp as f32 / need.max(1) as f32;
+                                    let label = if rank >= data.max_rank {
+                                        "Максимальный ранг!".to_string()
+                                    } else {
+                                        format!("Опыт: {xp} / {need}")
+                                    };
+                                    style::glass_meter(
+                                        col,
+                                        fonts,
+                                        frac,
+                                        label,
+                                        Color::srgb(0.24, 0.66, 0.90),
+                                        21.0,
+                                    );
+                                });
                             });
-                        }
 
-                        p.spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: px(5),
-                            ..default()
-                        })
-                        .with_children(|list| {
+                            if !rank_ready.is_empty() {
+                                let mut btn = style::action_button(
+                                    card,
+                                    fonts,
+                                    format!("Забрать награды за ранги ({})", rank_ready.len()),
+                                    Look::Go,
+                                    38.0,
+                                    13.5,
+                                );
+                                pressable(&mut btn);
+                                btn.observe(|_: On<PointerClick>, mut commands: Commands| {
+                                    commands.run_system_cached(claim_all_ranks);
+                                });
+                            }
+                        });
+
+                        // Прокручиваемый список всех 10 перков
+                        style::scroll_area(p, 7.0).with_children(|list| {
                             for perk in &data.perks {
                                 let open = rank >= perk.rank;
                                 list.spawn((
                                     Node {
-                                        padding: UiRect::axes(px(10), px(6)),
+                                        padding: UiRect::axes(px(12), px(9)),
                                         justify_content: JustifyContent::SpaceBetween,
                                         align_items: AlignItems::Center,
+                                        column_gap: px(8),
                                         border: UiRect::all(px(1)),
-                                        border_radius: BorderRadius::all(px(9)),
+                                        border_radius: BorderRadius::all(px(10)),
                                         ..default()
                                     },
                                     BackgroundColor(if open {
-                                        Color::srgba(0.10, 0.24, 0.22, 0.82)
+                                        Color::srgba(0.10, 0.24, 0.22, 0.85)
                                     } else {
                                         style::GLASS_SUB
                                     }),
                                     BorderColor::all(if open {
-                                        Color::srgba(0.32, 0.82, 0.56, 0.75)
+                                        Color::srgba(0.32, 0.84, 0.58, 0.78)
                                     } else {
                                         style::GLASS_BORDER_SOFT
                                     }),
                                 ))
                                 .with_children(|row| {
-                                    row.spawn(style::heading(
+                                    row.spawn(Node {
+                                        flex_direction: FlexDirection::Column,
+                                        row_gap: px(2),
+                                        flex_shrink: 1.0,
+                                        ..default()
+                                    })
+                                    .with_children(|col| {
+                                        col.spawn(style::heading(
+                                            fonts,
+                                            &perk.title,
+                                            13.5,
+                                            if open { GOLD } else { PARCHMENT },
+                                        ));
+                                        col.spawn(text(
+                                            fonts,
+                                            &perk.desc,
+                                            false,
+                                            12.0,
+                                            if open {
+                                                Color::srgb(0.64, 0.96, 0.74)
+                                            } else {
+                                                style::TEXT_DIM
+                                            },
+                                        ));
+                                    });
+                                    style::tag(
+                                        row,
                                         fonts,
-                                        format!("Р.{} · {}", perk.rank, perk.title),
-                                        12.5,
-                                        if open { GOLD } else { style::TEXT_DIM },
-                                    ));
-                                    row.spawn(text(
-                                        fonts,
-                                        &perk.desc,
-                                        false,
-                                        11.5,
                                         if open {
-                                            Color::srgb(0.62, 0.96, 0.72)
+                                            "Активно".to_string()
                                         } else {
-                                            style::TEXT_DIM
+                                            format!("Ранг {}", perk.rank)
                                         },
-                                    ));
+                                        if open {
+                                            Color::srgba(0.16, 0.48, 0.30, 0.85)
+                                        } else {
+                                            Color::srgba(0.10, 0.14, 0.22, 0.85)
+                                        },
+                                        if open {
+                                            Color::srgb(0.36, 0.88, 0.56)
+                                        } else {
+                                            style::GLASS_BORDER_SOFT
+                                        },
+                                        if open { Color::WHITE } else { style::TEXT_DIM },
+                                    );
                                 });
                             }
                         });
@@ -660,7 +746,6 @@ pub fn panel(
                             });
                         }
 
-                        // Сортируем: готовые к выдаче → в процессе → уже забранные.
                         let mut sorted: Vec<&AchievementDef> = data.achievements.iter().collect();
                         sorted.sort_by_key(|a| {
                             let claimed = captain.claimed_achievements.contains(&a.id);
@@ -674,24 +759,24 @@ pub fn panel(
                             }
                         });
 
-                        p.spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: px(6),
-                            ..default()
-                        })
-                        .with_children(|list| {
-                            for a in sorted.into_iter().take(8) {
+                        // Все 24 достижения в прокручиваемой области!
+                        style::scroll_area(p, 8.0).with_children(|list| {
+                            for a in sorted {
                                 let claimed = captain.claimed_achievements.contains(&a.id);
                                 let have = metrics.value(&a.metric).min(a.need);
                                 let ready = !claimed && have >= a.need;
+                                let mut reward_items: Vec<(&str, u32)> = vec![("doubloons", a.doubloons)];
+                                if a.letters > 0 {
+                                    reward_items.push(("letters", a.letters));
+                                }
+
                                 list.spawn((
                                     Node {
-                                        padding: UiRect::axes(px(10), px(7)),
-                                        justify_content: JustifyContent::SpaceBetween,
-                                        align_items: AlignItems::Center,
-                                        column_gap: px(8),
-                                        border: UiRect::all(px(1)),
-                                        border_radius: BorderRadius::all(px(10)),
+                                        padding: UiRect::axes(px(11), px(9)),
+                                        flex_direction: FlexDirection::Column,
+                                        row_gap: px(6),
+                                        border: UiRect::all(px(1.5)),
+                                        border_radius: BorderRadius::all(px(11)),
                                         ..default()
                                     },
                                     BackgroundColor(style::GLASS_SUB),
@@ -701,68 +786,115 @@ pub fn panel(
                                         style::GLASS_BORDER_SOFT
                                     }),
                                 ))
-                                .with_children(|row| {
-                                    row.spawn(Node {
-                                        flex_direction: FlexDirection::Column,
-                                        row_gap: px(2),
-                                        flex_shrink: 1.0,
+                                .with_children(|card| {
+                                    card.spawn(Node {
+                                        justify_content: JustifyContent::SpaceBetween,
+                                        align_items: AlignItems::Center,
+                                        column_gap: px(8),
                                         ..default()
                                     })
-                                    .with_children(|col| {
-                                        col.spawn(style::heading(
+                                    .with_children(|top| {
+                                        top.spawn(Node {
+                                            flex_direction: FlexDirection::Column,
+                                            row_gap: px(2),
+                                            flex_shrink: 1.0,
+                                            ..default()
+                                        })
+                                        .with_children(|col| {
+                                            col.spawn(style::heading(
+                                                fonts,
+                                                &a.name,
+                                                14.0,
+                                                if claimed { style::TEXT_DIM } else { Color::WHITE },
+                                            ));
+                                            col.spawn(text(fonts, &a.desc, false, 11.5, style::TEXT_DIM));
+                                        });
+                                        style::tag(
+                                            top,
                                             fonts,
-                                            format!("[{}] {}", a.cat, a.name),
-                                            13.0,
-                                            if claimed { style::TEXT_DIM } else { Color::WHITE },
-                                        ));
-                                        col.spawn(text(
-                                            fonts,
-                                            format!("{} ({have}/{})", a.desc, a.need),
-                                            false,
-                                            11.5,
-                                            style::TEXT_DIM,
-                                        ));
+                                            &a.cat,
+                                            Color::srgba(0.12, 0.18, 0.30, 0.85),
+                                            style::GLASS_BORDER_SOFT,
+                                            PARCHMENT,
+                                        );
                                     });
 
-                                    if ready {
-                                        let id = a.id.clone();
-                                        let mut btn = style::action_button(
-                                            row,
-                                            fonts,
-                                            "Забрать",
-                                            Look::Go,
-                                            34.0,
-                                            12.5,
-                                        );
-                                        pressable(&mut btn);
-                                        btn.observe(
-                                            move |_: On<PointerClick>, mut commands: Commands| {
-                                                commands.run_system_cached_with(
-                                                    claim_one_achievement,
-                                                    id.clone(),
-                                                );
-                                            },
-                                        );
-                                    } else if claimed {
-                                        row.spawn(style::heading(
-                                            fonts,
-                                            "Готово",
-                                            12.0,
-                                            Color::srgb(0.45, 0.85, 0.56),
-                                        ));
-                                    } else {
-                                        style::cost_capsule(
-                                            row,
-                                            assets,
-                                            fonts,
-                                            &[("doubloons", a.doubloons)],
-                                            11.5,
-                                            GOLD,
-                                        );
-                                    }
+                                    card.spawn(Node {
+                                        column_gap: px(8),
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    })
+                                    .with_children(|bot| {
+                                        bot.spawn(Node {
+                                            flex_grow: 1.0,
+                                            flex_direction: FlexDirection::Column,
+                                            ..default()
+                                        })
+                                        .with_children(|m| {
+                                            style::glass_meter(
+                                                m,
+                                                fonts,
+                                                have as f32 / a.need.max(1) as f32,
+                                                format!("{have} / {}", a.need),
+                                                if ready || claimed {
+                                                    Color::srgb(0.28, 0.78, 0.46)
+                                                } else {
+                                                    Color::srgb(0.26, 0.56, 0.84)
+                                                },
+                                                18.0,
+                                            );
+                                        });
+                                        style::cost_capsule(bot, assets, fonts, &reward_items, 11.5, GOLD);
+                                        if ready {
+                                            let id = a.id.clone();
+                                            let mut btn = style::action_button(
+                                                bot,
+                                                fonts,
+                                                "Забрать",
+                                                Look::Go,
+                                                32.0,
+                                                12.0,
+                                            );
+                                            pressable(&mut btn);
+                                            btn.observe(
+                                                move |_: On<PointerClick>, mut commands: Commands| {
+                                                    commands.run_system_cached_with(
+                                                        claim_one_achievement,
+                                                        id.clone(),
+                                                    );
+                                                },
+                                            );
+                                        } else if claimed {
+                                            bot.spawn(style::heading(
+                                                fonts,
+                                                "ОК",
+                                                15.0,
+                                                Color::srgb(0.45, 0.88, 0.56),
+                                            ));
+                                        }
+                                    });
                                 });
                             }
                         });
+                    }
+                    CaptainTab::Pass => {
+                        crate::pass::tab_content(p, assets, fonts, pass_data, pass, relic_data);
+                    }
+                    CaptainTab::Codex => {
+                        crate::codex::tab_content(
+                            p,
+                            assets,
+                            fonts,
+                            codex_tab,
+                            codex_data,
+                            codex,
+                            roster,
+                            game,
+                            progress,
+                            relic_data,
+                            relics,
+                            profile,
+                        );
                     }
                 }
             });
