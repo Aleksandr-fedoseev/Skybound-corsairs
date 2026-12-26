@@ -14,7 +14,7 @@ use crate::Screen;
 use crate::audio::Sfx;
 use crate::contracts::Deed;
 use crate::menu::{GOLD, MUTED, MenuRebuild, PARCHMENT, Profile, Progress, Toast, pressable, text};
-use crate::style::{INK, INK_GOOD, Look as Skins, Skin, heading, icon, ink};
+use crate::style::{self, Look as Skins, Skin, heading, icon};
 use crate::view::Fonts;
 
 const LACKING: Color = Color::srgb(1.0, 0.45, 0.38);
@@ -953,32 +953,37 @@ pub fn panel(
             close_button(row, fonts);
         });
 
-        // Польза отсека сейчас и на следующем уровне — на пергаменте.
+        // Польза отсека сейчас и на следующем уровне — в витражной ячейке.
         if let Some(effect) = &compartment.effect {
             p.spawn((
                 Node {
-                    padding: UiRect::axes(px(16), px(12)),
+                    padding: UiRect::axes(px(14), px(10)),
                     flex_direction: FlexDirection::Column,
                     row_gap: px(4),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(10)),
                     ..default()
                 },
-                Skin(Skins::Parchment),
+                BackgroundColor(style::GLASS_SUB),
+                BorderColor::all(style::GLASS_BORDER_SOFT),
             ))
             .with_children(|card| {
                 if level > 0 {
-                    card.spawn(ink(
+                    card.spawn(text(
                         fonts,
                         format!("Сейчас: {}", effect_line(effect, level)),
-                        17.0,
-                        INK,
+                        true,
+                        15.0,
+                        PARCHMENT,
                     ));
                 }
                 if level < data.max_level.min(ship.current(data).max_level) {
-                    card.spawn(ink(
+                    card.spawn(text(
                         fonts,
                         format!("На ур. {}: {}", level + 1, effect_line(effect, level + 1)),
-                        17.0,
-                        INK_GOOD,
+                        true,
+                        15.0,
+                        Color::srgb(0.46, 0.92, 0.56),
                     ));
                 }
             });
@@ -1358,7 +1363,7 @@ pub fn shipyard(
                     false,
                     13.0,
                     if more >= 0 && cap >= 0 {
-                        INK_GOOD
+                        Color::srgb(0.46, 0.92, 0.56)
                     } else {
                         LACKING
                     },

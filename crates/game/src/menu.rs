@@ -268,9 +268,15 @@ struct ShipSprite;
 
 pub fn plugin(app: &mut App) {
     let data = MenuData::bundled();
+    let mut progress = Progress::default();
+    if std::env::var_os("SKYBOUND_SCREENSHOT").is_some()
+        && let Ok(n) = std::env::var("SKYBOUND_CLEARED").and_then(|v| v.parse::<usize>().map_err(|_| std::env::VarError::NotPresent))
+    {
+        progress.cleared = n;
+    }
     app.insert_resource(Profile::new(&data.start))
         .insert_resource(data)
-        .init_resource::<Progress>()
+        .insert_resource(progress)
         .init_resource::<Toast>()
         .init_resource::<Voyage>()
         .init_resource::<MenuRebuild>()

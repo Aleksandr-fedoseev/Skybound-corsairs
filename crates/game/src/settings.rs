@@ -66,72 +66,89 @@ pub fn button(bar: &mut ChildSpawnerCommands, assets: &AssetServer) {
     );
 }
 
-/// Панель настроек поверх главной.
+/// Панель настроек поверх главной (витражное окно с затемнением).
 pub fn panel(root: &mut ChildSpawnerCommands, fonts: &Fonts, settings: &Settings) {
     root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            top: px(70),
-            left: px(60),
-            right: px(60),
-            padding: UiRect::axes(px(22), px(18)),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(14),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
-            ..default()
-        },
-        Skin(Look::Tile),
-        GlobalZIndex(12),
-    ))
-    .with_children(|p| {
-        p.spawn(Node {
-            justify_content: JustifyContent::SpaceBetween,
+            width: percent(100),
+            height: percent(100),
+            justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
-        })
-        .with_children(|row| {
-            row.spawn(style::heading(fonts, "Настройки", 24.0, PARCHMENT));
-            let mut close = row.spawn((
+        },
+        BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.56)),
+        GlobalZIndex(12),
+    ))
+    .with_children(|shade| {
+        shade
+            .spawn((
                 Node {
-                    width: px(40),
-                    height: px(36),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
+                    width: px(420),
+                    padding: UiRect::axes(px(20), px(18)),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(12),
                     ..default()
                 },
-                Skin(Look::Dark),
-            ));
-            close.with_child(style::heading(fonts, "×", 22.0, PARCHMENT));
-            pressable(&mut close);
-            close.observe(
-                |_: On<PointerClick>,
-                 mut open: ResMut<SettingsOpen>,
-                 mut rebuild: ResMut<MenuRebuild>| {
-                    open.0 = false;
-                    rebuild.0 = true;
-                },
-            );
-        });
-        switch(p, fonts, "Музыка", settings.music, Toggle::Music);
-        switch(p, fonts, "Звуки", settings.sfx, Toggle::Sfx);
+                Skin(Look::Tile),
+            ))
+            .with_children(|p| {
+                p.spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    margin: UiRect::bottom(px(4)),
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn(style::heading(fonts, "Настройки", 22.0, style::GLASS_GOLD));
+                    let mut close = row.spawn((
+                        Node {
+                            width: px(36),
+                            height: px(34),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        Skin(Look::Dark),
+                    ));
+                    close.with_child(style::heading(fonts, "×", 20.0, PARCHMENT));
+                    pressable(&mut close);
+                    close.observe(
+                        |_: On<PointerClick>,
+                         mut open: ResMut<SettingsOpen>,
+                         mut rebuild: ResMut<MenuRebuild>| {
+                            open.0 = false;
+                            rebuild.0 = true;
+                        },
+                    );
+                });
+                switch(p, fonts, "Музыка", settings.music, Toggle::Music);
+                switch(p, fonts, "Звуки", settings.sfx, Toggle::Sfx);
+            });
     });
 }
 
-/// Строка «Музыка [вкл]»: тап — переключить.
+/// Строка «Музыка [Вкл]»: тап — переключить.
 fn switch(parent: &mut ChildSpawnerCommands, fonts: &Fonts, label: &str, on: bool, which: Toggle) {
     parent
-        .spawn(Node {
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            ..default()
-        })
+        .spawn((
+            Node {
+                padding: UiRect::axes(px(14), px(10)),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(10)),
+                ..default()
+            },
+            BackgroundColor(style::GLASS_SUB),
+            BorderColor::all(style::GLASS_BORDER_SOFT),
+        ))
         .with_children(|row| {
-            row.spawn(style::heading(fonts, label, 20.0, PARCHMENT));
+            row.spawn(style::heading(fonts, label, 18.0, Color::WHITE));
             let mut b = row.spawn((
                 Node {
-                    width: px(110),
-                    height: px(44),
+                    width: px(106),
+                    height: px(40),
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
                     ..default()
@@ -140,9 +157,9 @@ fn switch(parent: &mut ChildSpawnerCommands, fonts: &Fonts, label: &str, on: boo
             ));
             b.with_child(style::heading(
                 fonts,
-                if on { "вкл" } else { "выкл" },
-                18.0,
-                Color::WHITE,
+                if on { "Вкл" } else { "Выкл" },
+                16.0,
+                if on { Color::WHITE } else { style::TEXT_DIM },
             ));
             pressable(&mut b);
             b.observe(

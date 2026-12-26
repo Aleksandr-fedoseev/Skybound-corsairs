@@ -139,7 +139,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Expeditions>();
 }
 
-/// Раздел экспедиций на экране «Активности».
+/// Раздел экспедиций на экране «Активности» (единый витражный стиль поверх живого неба).
 #[allow(clippy::too_many_arguments)]
 pub fn section(
     col: &mut ChildSpawnerCommands,
@@ -148,105 +148,217 @@ pub fn section(
     data: &ExpeditionData,
     exps: &Expeditions,
     boats: u32,
+    roster: &Roster,
     screen: &BattleScreen,
     now: u64,
 ) {
-    let _ = screen;
     let away = exps.running.len() as u32;
     let free = boats.saturating_sub(away);
-    style::banner(
-        col,
-        assets,
-        fonts,
-        "expeditions",
-        format!("Шлюпки: {free} из {boats}"),
-        &[if free > 0 {
-            (
-                "свободны — отправляйте".to_string(),
-                Color::srgb(0.22, 0.5, 0.26),
-            )
-        } else {
-            ("все в пути".to_string(), Color::srgb(0.45, 0.18, 0.14))
-        }],
-    );
-    col.spawn((
-        Node {
-            padding: UiRect::axes(px(16), px(14)),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(10),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
+    let free_heroes = screen
+        .data
+        .heroes
+        .iter()
+        .filter(|h| roster.owns(&h.id) && !roster.team.contains(&h.id) && !exps.is_away(&h.id))
+        .count();
+
+    // 1. Компактная шапка причала: шлюпки + свободные герои резерва.
+    style::glass_card(col).with_children(|card| {
+        card.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            column_gap: px(10),
             ..default()
-        },
-        Skin(Look::Tile),
-    ))
-    .with_children(|card| {
-        for m in &data.missions {
-            let running = exps.running.iter().find(|r| r.mission == m.id);
-            let back = running.is_some_and(|r| now >= r.ends_at);
-            card.spawn((
-                Node {
-                    padding: UiRect::axes(px(10), px(8)),
-                    column_gap: px(10),
-                    align_items: AlignItems::Center,
-                    border_radius: BorderRadius::all(px(10)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, if back { 0.12 } else { 0.05 })),
-            ))
-            .with_children(|row| {
-                row.spawn(Node {
-                    flex_grow: 1.0,
-                    flex_shrink: 1.0,
+        })
+        .with_children(|row| {
+            row.spawn(Node {
+                column_gap: px(10),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|left| {
+                left.spawn((
+                    Node {
+                        width: px(42),
+                        height: px(42),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    ImageNode::new(assets.load("ui/act_expeditions.png")),
+                    Pickable::IGNORE,
+                ));
+                left.spawn(Node {
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(5),
+                    row_gap: px(1),
                     ..default()
                 })
                 .with_children(|c| {
-                    c.spawn(text(fonts, m.name.clone(), true, 14.0, PARCHMENT));
-                    c.spawn(Node {
-                        column_gap: px(6),
-                        align_items: AlignItems::Center,
+                    c.spawn(style::heading(
+                        fonts,
+                        format!("Шлюпки {free} / {boats}"),
+                        17.0,
+                        style::GLASS_GOLD,
+                    ));
+                    c.spawn(text(
+                        fonts,
+                        if free > 0 {
+                            "Причал готов к отправке"
+                        } else {
+                            "Все шлюпки в пути"
+                        },
+                        false,
+                        12.0,
+                        style::TEXT_DIM,
+                    ));
+                });
+            });
+
+            let (bg, border, fg) = if free_heroes > 0 {
+                (
+                    Color::srgba(0.14, 0.36, 0.22, 0.85),
+                    Color::srgba(0.36, 0.82, 0.48, 0.75),
+                    Color::srgb(0.78, 1.0, 0.84),
+                )
+            } else {
+                (style::GLASS_SUB, style::GLASS_BORDER_SOFT, style::TEXT_DIM)
+            };
+            style::tag(
+                row,
+                fonts,
+                format!("Резерв: {free_heroes}"),
+                bg,
+                border,
+                fg,
+            );
+        });
+    });
+
+    // 2. Витражные карточки заданий с подсветкой готовности и живой шкалой прогресса.
+    for m in &data.missions {
+        let running = exps.running.iter().find(|r| r.mission == m.id);
+        let back = running.is_some_and(|r| now >= r.ends_at);
+        let (card_border, card_shadow) = if back {
+            (style::GLASS_GOLD, Color::srgba(0.96, 0.76, 0.24, 0.32))
+        } else if running.is_some() {
+            (style::GLASS_CYAN, Color::srgba(0.24, 0.72, 0.92, 0.28))
+        } else {
+            (style::GLASS_BORDER, Color::srgba(0.0, 0.0, 0.0, 0.40))
+        };
+
+        style::glass_card_styled(col, card_border, card_shadow).with_children(|card| {
+            // Заголовок задания + тег состояния/параметров.
+            card.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                ..default()
+            })
+            .with_children(|hdr| {
+                hdr.spawn((
+                    Node {
+                        flex_shrink: 1.0,
+                        ..default()
+                    },
+                    style::heading(fonts, m.name.clone(), 15.5, Color::WHITE),
+                ));
+                if back {
+                    style::tag(
+                        hdr,
+                        fonts,
+                        "Готово!",
+                        Color::srgba(0.56, 0.38, 0.08, 0.92),
+                        style::GLASS_GOLD,
+                        Color::WHITE,
+                    );
+                } else if running.is_none() {
+                    hdr.spawn(Node {
+                        column_gap: px(5),
+                        flex_shrink: 0.0,
                         ..default()
                     })
-                    .with_children(|info| match running {
-                        Some(r) => {
-                            for h in &r.heroes {
-                                info.spawn(style::medallion(assets, h, 32.0, false));
-                            }
-                            if back {
-                                style::pill(
-                                    info,
-                                    fonts,
-                                    "вернулись с добычей!",
-                                    Color::srgb(0.7, 0.5, 0.12),
-                                );
-                            } else {
-                                style::pill(
-                                    info,
-                                    fonts,
-                                    format!("вернутся через {}", clock((r.ends_at - now) as f32)),
-                                    Color::srgb(0.24, 0.2, 0.3),
-                                );
-                            }
-                        }
-                        None => {
-                            style::pill(
-                                info,
-                                fonts,
-                                format!("{} ч", m.hours),
-                                Color::srgb(0.24, 0.2, 0.3),
-                            );
-                            style::pill(
-                                info,
-                                fonts,
-                                format!("героев: {}", m.heroes),
-                                Color::srgb(0.24, 0.2, 0.3),
-                            );
-                        }
+                    .with_children(|tags| {
+                        style::tag(
+                            tags,
+                            fonts,
+                            format!("{} ч", m.hours),
+                            style::GLASS_SUB,
+                            style::GLASS_BORDER_SOFT,
+                            PARCHMENT,
+                        );
+                        style::tag(
+                            tags,
+                            fonts,
+                            format!("{} гер.", m.heroes),
+                            style::GLASS_SUB,
+                            style::GLASS_BORDER_SOFT,
+                            PARCHMENT,
+                        );
                     });
-                    style::costs(c, assets, fonts, &m.reward.items(), 14.0, PARCHMENT);
+                }
+            });
+
+            // Если в пути: медальоны героев + живая полоса прогресса (или отряд с добычей).
+            if let Some(r) = running {
+                card.spawn(Node {
+                    column_gap: px(8),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|row| {
+                    for h in &r.heroes {
+                        row.spawn(style::medallion(assets, h, 38.0, false));
+                    }
+                    if !back {
+                        let total = (m.hours * 3600.0).max(1.0);
+                        let left_secs = r.ends_at.saturating_sub(now) as f32;
+                        let frac = ((total - left_secs) / total).clamp(0.05, 1.0);
+                        row.spawn(Node {
+                            flex_grow: 1.0,
+                            flex_direction: FlexDirection::Column,
+                            ..default()
+                        })
+                        .with_children(|bar| {
+                            style::glass_meter(
+                                bar,
+                                fonts,
+                                frac,
+                                clock(left_secs),
+                                Color::srgb(0.18, 0.64, 0.80),
+                                22.0,
+                            );
+                        });
+                    }
                 });
+            }
+
+            // Низ: иконки добычи слева + кнопка действия справа.
+            card.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: px(10),
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn((
+                    Node {
+                        padding: UiRect::axes(px(10), px(5)),
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(9)),
+                        ..default()
+                    },
+                    BackgroundColor(style::GLASS_SUB),
+                    BorderColor::all(style::GLASS_BORDER_SOFT),
+                ))
+                .with_children(|box_| {
+                    style::costs(
+                        box_,
+                        assets,
+                        fonts,
+                        &m.reward.items(),
+                        14.0,
+                        Color::WHITE,
+                    );
+                });
+
                 let (label, active) = match running {
                     Some(_) if back => ("Забрать", true),
                     Some(_) => ("В пути", false),
@@ -254,18 +366,21 @@ pub fn section(
                 };
                 let mut button = row.spawn((
                     Node {
-                        width: px(108),
-                        height: px(44),
+                        width: px(114),
+                        height: px(42),
                         flex_shrink: 0.0,
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
-                        border: UiRect::all(px(2)),
-                        border_radius: BorderRadius::all(px(10)),
                         ..default()
                     },
                     Skin(if active { Look::Go } else { Look::Off }),
                 ));
-                button.with_child(text(fonts, label, true, 15.0, Color::WHITE));
+                button.with_child(style::heading(
+                    fonts,
+                    label,
+                    15.0,
+                    if active { Color::WHITE } else { style::TEXT_DIM },
+                ));
                 if active {
                     let id = m.id.clone();
                     pressable(&mut button);
@@ -274,8 +389,8 @@ pub fn section(
                     });
                 }
             });
-        }
-    });
+        });
+    }
 }
 
 /// Отправить экспедицию или забрать вернувшуюся.

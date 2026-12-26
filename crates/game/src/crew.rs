@@ -18,7 +18,7 @@ use crate::gear::{Gear, GearData};
 use crate::menu::{
     GOLD, MUTED, PARCHMENT, Profile, Toast, bottom_nav, pressable, spawn_toast, text,
 };
-use crate::style::{self, INK, INK_GOOD, INK_SOFT, Look, Skin};
+use crate::style::{self, Look, Skin};
 use crate::view::Fonts;
 
 /// Медальон героя в ленте отряда.
@@ -2894,7 +2894,7 @@ fn details(
         Pickable::IGNORE,
     ));
 
-    // Справа — пергамент с характеристиками и вкладки под ним.
+    // Справа — витражная карточка характеристик и вкладки под ней (без бежевого пергамента).
     root.spawn(Node {
         position_type: PositionType::Absolute,
         top: px(HERO_TOP + 6.0),
@@ -2905,48 +2905,47 @@ fn details(
         ..default()
     })
     .with_children(|col| {
-        col.spawn((
-            Node {
-                padding: UiRect::new(px(18), px(18), px(16), px(16)),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(4),
-                ..default()
-            },
-            Skin(Look::Parchment),
-        ))
-        .with_children(|card| {
+        style::glass_card(col).with_children(|card| {
             card.spawn((
                 Node {
-                    margin: UiRect::right(px(40)),
+                    margin: UiRect::right(px(34)),
                     ..default()
                 },
-                style::ink(fonts, hero.name.clone(), 30.0, INK),
+                style::heading(fonts, hero.name.clone(), 27.0, style::GLASS_GOLD),
             ));
             card.spawn((
                 Node {
-                    margin: UiRect::right(px(40)),
+                    margin: UiRect::right(px(34)),
                     ..default()
                 },
-                style::ink(fonts, hero.title.clone(), 16.0, INK_SOFT),
+                text(fonts, hero.title.clone(), false, 14.0, style::TEXT_DIM),
             ));
             stars_row(card, assets, if owned { stars } else { 0 }, 16.0);
             if owned {
-                crate::power::badge(card, assets, fonts, hero_power, 20.0, INK);
-                card.spawn(style::ink(
-                    fonts,
-                    format!("Уровень {level} / {cap}"),
-                    20.0,
-                    INK,
-                ));
+                card.spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|row| {
+                    crate::power::badge(row, assets, fonts, hero_power, 18.0, style::GLASS_GOLD);
+                    row.spawn(style::heading(
+                        fonts,
+                        format!("Ур. {level}/{cap}"),
+                        15.0,
+                        PARCHMENT,
+                    ));
+                });
                 // Полоса уровня до потолка звёзд.
                 card.spawn((
                     Node {
-                        height: px(8),
-                        margin: UiRect::bottom(px(4)),
+                        height: px(7),
+                        margin: UiRect::bottom(px(3)),
                         border_radius: BorderRadius::all(px(4)),
+                        overflow: Overflow::clip(),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.27, 0.18, 0.11, 0.35)),
+                    BackgroundColor(style::GLASS_SUB),
                 ))
                 .with_child((
                     Node {
@@ -2955,10 +2954,10 @@ fn details(
                         border_radius: BorderRadius::all(px(4)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgb(0.85, 0.55, 0.18)),
+                    BackgroundColor(Color::srgb(0.88, 0.62, 0.20)),
                 ));
             } else {
-                card.spawn(style::ink(fonts, "Ещё не в команде", 17.0, INK_SOFT));
+                card.spawn(text(fonts, "Ещё не в команде", false, 15.0, style::TEXT_DIM));
             }
             let growing = owned && !at_cap;
             for (icon, name, a, b) in [
@@ -2975,8 +2974,8 @@ fn details(
                 .with_children(|row| {
                     row.spawn((
                         Node {
-                            width: px(24),
-                            height: px(24),
+                            width: px(22),
+                            height: px(22),
                             ..default()
                         },
                         ImageNode::new(assets.load(format!("ui/stat_{icon}.png"))),
@@ -2986,35 +2985,53 @@ fn details(
                             flex_grow: 1.0,
                             ..default()
                         },
-                        style::ink(fonts, name, 19.0, INK_SOFT),
+                        text(fonts, name, false, 15.5, style::TEXT_DIM),
                     ));
-                    row.spawn(style::ink(fonts, a.to_string(), 21.0, INK));
+                    row.spawn(style::heading(fonts, a.to_string(), 17.5, Color::WHITE));
                     if growing && b > a {
-                        row.spawn(style::ink(fonts, format!("+{}", b - a), 14.0, INK_GOOD));
+                        row.spawn(style::heading(
+                            fonts,
+                            format!("+{}", b - a),
+                            13.0,
+                            Color::srgb(0.46, 0.92, 0.56),
+                        ));
                     }
                 });
             }
-            card.spawn(Node {
-                margin: UiRect::top(px(6)),
-                column_gap: px(6),
-                align_items: AlignItems::Center,
-                ..default()
-            })
+            card.spawn((
+                Node {
+                    margin: UiRect::top(px(4)),
+                    padding: UiRect::axes(px(8), px(5)),
+                    column_gap: px(6),
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(8)),
+                    ..default()
+                },
+                BackgroundColor(style::GLASS_SUB),
+                BorderColor::all(style::GLASS_BORDER_SOFT),
+            ))
             .with_children(|row| {
-                row.spawn(class_icon(assets, hero.class, 28.0));
-                row.spawn(style::ink(fonts, hero.class.label(), 19.0, INK));
+                row.spawn(class_icon(assets, hero.class, 24.0));
+                row.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
+                .with_children(|c| {
+                    c.spawn(style::heading(fonts, hero.class.label(), 15.0, PARCHMENT));
+                    c.spawn(text(
+                        fonts,
+                        format!(
+                            "{} · {}",
+                            role_label(hero.role),
+                            element_label(hero.element)
+                        ),
+                        false,
+                        11.5,
+                        style::TEXT_DIM,
+                    ));
+                });
             });
-            card.spawn(text(
-                fonts,
-                format!(
-                    "{} · {}",
-                    role_label(hero.role),
-                    element_label(hero.element)
-                ),
-                false,
-                13.0,
-                INK_SOFT,
-            ));
         });
         if owned {
             tabs_row(col, fonts, gear.tab);
@@ -3125,12 +3142,19 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
         panel
             .spawn((
                 Node {
-                    padding: UiRect::axes(px(12), px(6)),
-                    column_gap: px(8),
+                    padding: UiRect::axes(px(10), px(8)),
+                    column_gap: px(10),
                     align_items: AlignItems::Center,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(10)),
                     ..default()
                 },
-                Skin(Look::Parchment),
+                BackgroundColor(style::GLASS_SUB),
+                BorderColor::all(
+                    item.as_ref().map_or(style::GLASS_BORDER_SOFT, |i| {
+                        crate::storage::rarity_color(i.4).with_alpha(0.75)
+                    }),
+                ),
             ))
             .with_children(|row| {
                 // Иконка слота в рамке цвета редкости (пустой слот — блёклый).
@@ -3139,7 +3163,7 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                         width: px(44),
                         height: px(44),
                         flex_shrink: 0.0,
-                        border: UiRect::all(px(2)),
+                        border: UiRect::all(px(1.5)),
                         border_radius: BorderRadius::all(px(8)),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
@@ -3147,13 +3171,15 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                     },
                     BackgroundColor(
                         item.as_ref()
-                            .map_or(Color::srgba(0.0, 0.0, 0.0, 0.15), |i| {
-                                crate::storage::rarity_color(i.4).with_alpha(0.35)
+                            .map_or(Color::srgba(0.0, 0.0, 0.0, 0.30), |i| {
+                                crate::storage::rarity_color(i.4).with_alpha(0.28)
                             }),
                     ),
-                    BorderColor::all(item.as_ref().map_or(Color::srgba(0.3, 0.2, 0.1, 0.4), |i| {
-                        crate::storage::rarity_color(i.4)
-                    })),
+                    BorderColor::all(
+                        item.as_ref().map_or(style::GLASS_BORDER_SOFT, |i| {
+                            crate::storage::rarity_color(i.4)
+                        }),
+                    ),
                 ))
                 .with_child((
                     Node {
@@ -3173,10 +3199,11 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                     flex_grow: 1.0,
                     flex_shrink: 1.0,
                     flex_direction: FlexDirection::Column,
+                    row_gap: px(2),
                     ..default()
                 })
                 .with_children(|c| {
-                    c.spawn(text(fonts, name, true, 13.0, INK));
+                    c.spawn(style::heading(fonts, name, 14.0, Color::WHITE));
                     let line = item
                         .as_ref()
                         .map_or("пусто".to_string(), |(_, d, _, _, _)| d.clone());
@@ -3185,7 +3212,11 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                         line,
                         false,
                         12.0,
-                        if item.is_some() { INK_GOOD } else { INK_SOFT },
+                        if item.is_some() {
+                            Color::srgb(0.56, 0.94, 0.66)
+                        } else {
+                            style::TEXT_DIM
+                        },
                     ));
                 });
                 if let Some((id, _, (silver, details), maxed, _)) = item {

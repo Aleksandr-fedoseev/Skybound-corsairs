@@ -13,7 +13,7 @@ use crate::menu::{GOLD, PARCHMENT, Profile, Voyage, pressable, text};
 use crate::save::now;
 use crate::ship::clock;
 use crate::story::VoyageRequest;
-use crate::style::{self, Look, Skin};
+use crate::style::{self, Look};
 use crate::summary::Summary;
 use crate::view::Fonts;
 
@@ -431,56 +431,13 @@ pub fn event_card(
         _ => {}
     }
 }
-/// Ивент: баннер с главной цифрой и «осталось …», под ним — карточка с содержимым.
-fn event_frame<'a>(
-    col: &'a mut ChildSpawnerCommands,
-    assets: &AssetServer,
-    fonts: &Fonts,
-    big: String,
-) -> EntityCommands<'a> {
-    style::banner(
-        col,
-        assets,
-        fonts,
-        "event",
-        big,
-        &[(
-            format!("осталось {}", days_left(week_left())),
-            Color::srgb(0.45, 0.18, 0.14),
-        )],
-    );
-    col.spawn((
-        Node {
-            padding: UiRect::axes(px(16), px(14)),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(9),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
-            ..default()
-        },
-        Skin(Look::Tile),
-    ))
-}
-
 /// Широкая кнопка ивента.
 fn event_go<'a>(
     card: &'a mut ChildSpawnerCommands,
     fonts: &Fonts,
     label: &str,
 ) -> EntityCommands<'a> {
-    let mut go = card.spawn((
-        Node {
-            margin: UiRect::top(px(2)),
-            height: px(50),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(12)),
-            ..default()
-        },
-        Skin(Look::Go),
-    ));
-    go.with_child(text(fonts, label, true, 18.0, Color::WHITE));
+    let mut go = style::action_button(card, fonts, label, Look::Go, 48.0, 17.5);
     pressable(&mut go);
     go
 }
@@ -499,76 +456,164 @@ fn fair_card(
     owned: &[(String, String)],
 ) {
     let fair = &data.fair;
-    event_frame(col, assets, fonts, "Обмены недели".to_string()).with_children(|card| {
-        for offer in &fair.offers {
-            let left = offer.limit.saturating_sub(week_events.bought(&offer.id));
-            let can = left > 0 && offer.give.affordable(profile);
-            card.spawn((
-                Node {
-                    padding: UiRect::axes(px(10), px(8)),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(6),
-                    border_radius: BorderRadius::all(px(10)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.06)),
-            ))
-            .with_children(|c| {
-                c.spawn(Node {
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    ..default()
-                })
-                .with_children(|row| {
-                    row.spawn(text(fonts, offer.text.clone(), true, 14.0, PARCHMENT));
-                    style::pill(
-                        row,
+    // Компактная шапка Ярмарки.
+    style::glass_card(col).with_children(|card| {
+        card.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            column_gap: px(8),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn(style::heading(
+                fonts,
+                "Обмены недели",
+                17.5,
+                style::GLASS_GOLD,
+            ));
+            style::tag(
+                row,
+                fonts,
+                days_left(week_left()),
+                Color::srgba(0.45, 0.15, 0.15, 0.78),
+                Color::srgba(0.86, 0.36, 0.32, 0.72),
+                Color::srgb(1.0, 0.86, 0.82),
+            );
+        });
+    });
+
+    for offer in &fair.offers {
+        let left = offer.limit.saturating_sub(week_events.bought(&offer.id));
+        let affordable = offer.give.affordable(profile);
+        let can = left > 0 && affordable;
+        style::glass_card_styled(
+            col,
+            if can {
+                style::GLASS_BORDER
+            } else {
+                style::GLASS_BORDER_SOFT
+            },
+            Color::srgba(0.0, 0.0, 0.0, 0.36),
+        )
+        .with_children(|c| {
+            c.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn(style::heading(fonts, offer.text.clone(), 15.0, Color::WHITE));
+                style::tag(
+                    row,
+                    fonts,
+                    format!("{left}/{}", offer.limit),
+                    style::GLASS_SUB,
+                    if left > 0 {
+                        style::GLASS_BORDER_SOFT
+                    } else {
+                        Color::srgba(0.45, 0.45, 0.50, 0.30)
+                    },
+                    if left > 0 { PARCHMENT } else { style::TEXT_DIM },
+                );
+            });
+
+            c.spawn(Node {
+                column_gap: px(8),
+                row_gap: px(6),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn((
+                    Node {
+                        padding: UiRect::axes(px(10), px(5)),
+                        column_gap: px(8),
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(9)),
+                        ..default()
+                    },
+                    BackgroundColor(style::GLASS_SUB),
+                    BorderColor::all(style::GLASS_BORDER_SOFT),
+                ))
+                .with_children(|deal| {
+                    style::costs(
+                        deal,
+                        assets,
                         fonts,
-                        format!("осталось {left}"),
-                        if left > 0 {
-                            Color::srgb(0.24, 0.2, 0.3)
+                        &offer.give.items(),
+                        14.0,
+                        if affordable {
+                            PARCHMENT
                         } else {
-                            Color::srgb(0.3, 0.28, 0.27)
+                            style::COST_RED
                         },
                     );
+                    deal.spawn(style::heading(fonts, "»", 18.0, GOLD));
+                    if offer.get.copies > 0 {
+                        deal.spawn(style::heading(fonts, "копия героя", 14.0, GOLD));
+                    } else {
+                        style::costs(deal, assets, fonts, &offer.get.items(), 14.0, style::GLASS_GOLD);
+                    }
                 });
+
+                if offer.get.copies == 0 {
+                    trade_button(row, fonts, "Обменять", can, (offer.id.clone(), None));
+                }
+            });
+
+            // Выбор героя для копии — аккуратная сетка медальонов вместо кучи текстовых кнопок.
+            if offer.get.copies > 0 {
                 c.spawn(Node {
                     column_gap: px(8),
-                    row_gap: px(6),
+                    row_gap: px(8),
                     flex_wrap: FlexWrap::Wrap,
                     align_items: AlignItems::Center,
                     ..default()
                 })
-                .with_children(|row| {
-                    style::costs(row, assets, fonts, &offer.give.items(), 15.0, PARCHMENT);
-                    row.spawn(style::heading(fonts, "»", 20.0, GOLD));
-                    if offer.get.copies > 0 {
-                        row.spawn(style::heading(fonts, "копия героя", 15.0, GOLD));
-                    } else {
-                        style::costs(row, assets, fonts, &offer.get.items(), 15.0, GOLD);
-                    }
-                    row.spawn(Node {
-                        flex_grow: 1.0,
-                        ..default()
-                    });
-                    if offer.get.copies > 0 {
-                        // Копия на выбор: по кнопке на каждого героя команды.
-                        for (id, name) in owned {
-                            trade_button(
-                                row,
+                .with_children(|grid| {
+                    for (id, name) in owned {
+                        let trade = (offer.id.clone(), Some(id.clone()));
+                        let mut pick = grid.spawn((
+                            Node {
+                                padding: UiRect::axes(px(6), px(5)),
+                                flex_direction: FlexDirection::Column,
+                                align_items: AlignItems::Center,
+                                row_gap: px(2),
+                                border: UiRect::all(px(1)),
+                                border_radius: BorderRadius::all(px(9)),
+                                ..default()
+                            },
+                            BackgroundColor(style::GLASS_SUB),
+                            BorderColor::all(if can {
+                                style::GLASS_BORDER
+                            } else {
+                                style::GLASS_BORDER_SOFT
+                            }),
+                        ));
+                        pick.with_children(|item| {
+                            item.spawn(style::medallion(assets, id, 46.0, !can));
+                            item.spawn(text(
                                 fonts,
-                                name,
-                                can,
-                                (offer.id.clone(), Some(id.clone())),
-                            );
+                                name.clone(),
+                                true,
+                                11.5,
+                                if can { Color::WHITE } else { style::TEXT_DIM },
+                            ));
+                        });
+                        if can {
+                            pressable(&mut pick);
+                            pick.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                                commands.run_system_cached_with(trade_act, trade.clone());
+                            });
                         }
-                    } else {
-                        trade_button(row, fonts, "Обменять", can, (offer.id.clone(), None));
                     }
                 });
-            });
-        }
-    });
+            }
+        });
+    }
 }
 
 fn trade_button(
@@ -578,16 +623,14 @@ fn trade_button(
     active: bool,
     trade: (String, Option<String>),
 ) {
-    let mut button = row.spawn((
-        Node {
-            padding: UiRect::axes(px(10), px(6)),
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(8)),
-            ..default()
-        },
-        Skin(if active { Look::Go } else { Look::Off }),
-    ));
-    button.with_child(text(fonts, label, true, 12.0, Color::WHITE));
+    let mut button = style::action_button(
+        row,
+        fonts,
+        label,
+        if active { Look::Go } else { Look::Off },
+        38.0,
+        14.0,
+    );
     if active {
         pressable(&mut button);
         button.observe(move |_: On<PointerClick>, mut commands: Commands| {
@@ -633,44 +676,167 @@ fn regatta_card(
 ) {
     let regatta = &data.regatta;
     let leg = week_events.next_leg();
-    event_frame(
-        col,
-        assets,
-        fonts,
-        if leg < regatta.legs.len() {
-            format!("Этап {} из {}", leg + 1, regatta.legs.len())
-        } else {
-            "Финиш!".to_string()
-        },
-    )
-    .with_children(|card| {
-        style::pips(card, fonts, regatta.legs.len(), leg, Some(leg));
-        match regatta.legs.get(leg) {
-            None => {
-                style::pill(
-                    card,
+    let total = regatta.legs.len();
+
+    // 1. Компактная шапка Регаты с 5-узловым маршрутом и правилом «Ульты ×2».
+    style::glass_card(col).with_children(|card| {
+        card.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            column_gap: px(8),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn(style::heading(
+                fonts,
+                if leg < total {
+                    format!("Этап {} / {total}", leg + 1)
+                } else {
+                    "Финиш!".to_string()
+                },
+                18.0,
+                style::GLASS_GOLD,
+            ));
+            row.spawn(Node {
+                column_gap: px(6),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|tags| {
+                style::tag(
+                    tags,
                     fonts,
-                    "Трасса пройдена! Ждите следующую регату",
-                    Color::srgb(0.7, 0.5, 0.12),
+                    format!("Ульты ×{}", regatta.energy_rate),
+                    Color::srgba(0.10, 0.28, 0.42, 0.88),
+                    style::GLASS_CYAN,
+                    Color::WHITE,
                 );
+                style::tag(
+                    tags,
+                    fonts,
+                    days_left(week_left()),
+                    Color::srgba(0.45, 0.15, 0.15, 0.78),
+                    Color::srgba(0.86, 0.36, 0.32, 0.72),
+                    Color::srgb(1.0, 0.86, 0.82),
+                );
+            });
+        });
+
+        // Связанный маршрут этапов 1 → 5.
+        card.spawn(Node {
+            align_items: AlignItems::Center,
+            padding: UiRect::vertical(px(2)),
+            ..default()
+        })
+        .with_children(|track| {
+            for i in 0..total {
+                let done = i < leg;
+                let current = i == leg;
+                let (bg, border, fg) = if done {
+                    (
+                        Color::srgb(0.76, 0.56, 0.18),
+                        style::GLASS_GOLD,
+                        Color::WHITE,
+                    )
+                } else if current {
+                    (
+                        Color::srgba(0.12, 0.34, 0.46, 0.95),
+                        style::GLASS_CYAN,
+                        Color::WHITE,
+                    )
+                } else {
+                    (style::GLASS_SUB, style::GLASS_BORDER_SOFT, style::TEXT_DIM)
+                };
+                track
+                    .spawn((
+                        Node {
+                            width: px(30),
+                            height: px(30),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            border: UiRect::all(px(if current { 2.0 } else { 1.5 })),
+                            border_radius: BorderRadius::MAX,
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        BackgroundColor(bg),
+                        BorderColor::all(border),
+                    ))
+                    .with_child(style::heading(fonts, (i + 1).to_string(), 14.0, fg));
+                if i + 1 < total {
+                    track.spawn((
+                        Node {
+                            flex_grow: 1.0,
+                            height: px(2),
+                            ..default()
+                        },
+                        BackgroundColor(if done {
+                            style::GLASS_GOLD
+                        } else {
+                            style::GLASS_BORDER_SOFT
+                        }),
+                    ));
+                }
             }
-            Some(l) => {
-                let enemies = data.regatta_enemies(leg, cleared, recommended);
+        });
+    });
+
+    // 2. Карточка текущего этапа гонки.
+    match regatta.legs.get(leg) {
+        None => {
+            style::glass_card_styled(
+                col,
+                style::GLASS_GOLD,
+                Color::srgba(0.96, 0.76, 0.24, 0.30),
+            )
+            .with_children(|card| {
+                card.spawn(style::heading(
+                    fonts,
+                    "Трасса пройдена!",
+                    18.0,
+                    style::GLASS_GOLD,
+                ));
+                card.spawn(text(
+                    fonts,
+                    "Ждите следующую небесную регату",
+                    false,
+                    13.5,
+                    PARCHMENT,
+                ));
+            });
+        }
+        Some(l) => {
+            let enemies = data.regatta_enemies(leg, cleared, recommended);
+            style::glass_card(col).with_children(|card| {
                 card.spawn(Node {
-                    column_gap: px(10),
+                    justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
                     ..default()
                 })
                 .with_children(|row| {
                     row.spawn(style::heading(
                         fonts,
-                        format!("Этап {}", leg + 1),
-                        16.0,
-                        GOLD,
+                        format!("Гонка {}", leg + 1),
+                        16.5,
+                        Color::WHITE,
                     ));
-                    crate::map::enemies_row(row, assets, fonts, &ids(&enemies), None, PARCHMENT);
+                    row.spawn((
+                        Node {
+                            padding: UiRect::axes(px(10), px(4)),
+                            border: UiRect::all(px(1)),
+                            border_radius: BorderRadius::all(px(8)),
+                            ..default()
+                        },
+                        BackgroundColor(style::GLASS_SUB),
+                        BorderColor::all(style::GLASS_BORDER_SOFT),
+                    ))
+                    .with_children(|box_| {
+                        style::costs(box_, assets, fonts, &l.reward.items(), 14.0, Color::WHITE);
+                    });
                 });
-                style::reward_row(card, assets, fonts, "за этап", &l.reward.items());
+
+                crate::map::enemies_row(card, assets, fonts, &ids(&enemies), None, PARCHMENT);
+
                 event_go(card, fonts, "На старт").observe(
                     move |_: On<PointerClick>,
                           data: Res<EventData>,
@@ -684,9 +850,9 @@ fn regatta_card(
                         requests.write(VoyageRequest);
                     },
                 );
-            }
+            });
         }
-    });
+    }
 }
 
 #[cfg(test)]

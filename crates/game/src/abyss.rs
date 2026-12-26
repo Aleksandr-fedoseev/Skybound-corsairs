@@ -144,11 +144,20 @@ struct FloatingIsland {
 struct ScrollY(f32);
 
 pub fn plugin(app: &mut App) {
+    let initial_page = match std::env::var("SKYBOUND_ACTIVITY").as_deref() {
+        Ok("event") => Some(Page::Event),
+        Ok("boss") => Some(Page::Boss),
+        Ok("abyss") => Some(Page::Abyss),
+        Ok("ruins") => Some(Page::Ruins),
+        Ok("arena") => Some(Page::Arena),
+        Ok("expeditions") => Some(Page::Expeditions),
+        _ => None,
+    };
     app.insert_resource(AbyssData::bundled())
         .init_resource::<Abyss>()
         .init_resource::<ActivitiesDirty>()
         .init_resource::<ScrollY>()
-        .init_resource::<ActivitiesPage>()
+        .insert_resource(ActivitiesPage(initial_page))
         .add_systems(OnEnter(Screen::Activities), spawn_activities)
         .add_systems(
             Update,
@@ -841,6 +850,7 @@ fn section_page(root: &mut ChildSpawnerCommands, view: &View, page: Page, floor:
                 &heroes,
                 crate::arena::team_level(&view.roster),
                 view.progress.cleared,
+                view.profile.silver,
                 (&screen.data, view.power.team()),
             );
         }
@@ -851,6 +861,7 @@ fn section_page(root: &mut ChildSpawnerCommands, view: &View, page: Page, floor:
             &view.exp_data,
             &view.exps,
             boats,
+            &view.roster,
             screen,
             now(),
         ),
@@ -866,20 +877,88 @@ fn abyss_card(
     power: &crate::power::Power,
 ) {
     let ids: Vec<String> = data.enemies(floor).into_iter().map(|(id, _)| id).collect();
-    let mut chips = vec![weekly.chip(Mode::Abyss)];
-    if data.is_boss(floor) {
-        chips.push(("БОСС".to_string(), Color::srgb(0.62, 0.2, 0.16)));
-    }
-    style::banner(col, assets, fonts, "abyss", format!("Этаж {floor}"), &chips);
-    tile(col).with_children(|card| {
-        crate::map::enemies_row(card, assets, fonts, &ids, None, PARCHMENT);
+    let is_boss = data.is_boss(floor);
+    let rule = weekly.chip(Mode::Abyss);
+
+    // 1. Карточка текущего этажа в витражном стиле с бирюзовым/босс-акцентом.
+    let (card_border, card_shadow) = if is_boss {
+        (
+            Color::srgb(0.90, 0.36, 0.30),
+            Color::srgba(0.85, 0.24, 0.20, 0.35),
+        )
+    } else {
+        (style::GLASS_CYAN, Color::srgba(0.22, 0.72, 0.90, 0.26))
+    };
+    style::glass_card_styled(col, card_border, card_shadow).with_children(|card| {
         card.spawn(Node {
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
+            column_gap: px(8),
+            ..default()
+        })
+        .with_children(|hdr| {
+            hdr.spawn(Node {
+                column_gap: px(8),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|left| {
+                left.spawn(style::heading(
+                    fonts,
+                    format!("Этаж {floor}"),
+                    23.0,
+                    style::GLASS_GOLD,
+                ));
+                if is_boss {
+                    style::tag(
+                        left,
+                        fonts,
+                        "БОСС",
+                        Color::srgba(0.62, 0.16, 0.16, 0.90),
+                        Color::srgb(0.95, 0.44, 0.36),
+                        Color::WHITE,
+                    );
+                }
+            });
+            style::tag(
+                hdr,
+                fonts,
+                rule.0,
+                Color::srgba(0.10, 0.24, 0.36, 0.85),
+                rule.1,
+                Color::WHITE,
+            );
+        });
+
+        crate::map::enemies_row(card, assets, fonts, &ids, None, PARCHMENT);
+
+        card.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            column_gap: px(8),
             ..default()
         })
         .with_children(|row| {
-            style::reward_row(row, assets, fonts, "", &floor_items(data, floor));
+            row.spawn((
+                Node {
+                    padding: UiRect::axes(px(10), px(5)),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(9)),
+                    ..default()
+                },
+                BackgroundColor(style::GLASS_SUB),
+                BorderColor::all(style::GLASS_BORDER_SOFT),
+            ))
+            .with_children(|box_| {
+                style::costs(
+                    box_,
+                    assets,
+                    fonts,
+                    &floor_items(data, floor),
+                    14.0,
+                    Color::WHITE,
+                );
+            });
             crate::power::need_chip(
                 row,
                 assets,
@@ -888,18 +967,8 @@ fn abyss_card(
                 power.team(),
             );
         });
-        let mut go = card.spawn((
-            Node {
-                height: px(54),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                border: UiRect::all(px(2)),
-                border_radius: BorderRadius::all(px(12)),
-                ..default()
-            },
-            Skin(Look::Go),
-        ));
-        go.with_child(text(fonts, "Подняться", true, 20.0, Color::WHITE));
+
+        let mut go = style::action_button(card, fonts, "Подняться", Look::Go, 48.0, 18.5);
         pressable(&mut go);
         go.observe(
             move |_: On<PointerClick>,
@@ -918,42 +987,156 @@ fn abyss_card(
             },
         );
     });
-    // Впереди: следующие этажи снизу вверх — номер, босс, награда.
-    tile(col).with_children(|card| {
-        card.spawn(style::heading(fonts, "Впереди", 18.0, PARCHMENT));
-        for f in floor + 1..=floor + 7 {
-            card.spawn((
-                Node {
-                    height: px(42),
-                    padding: UiRect::horizontal(px(10)),
-                    column_gap: px(10),
+
+    // 2. Вертикальная лестница этажей впереди поверх живого неба.
+    col.spawn((
+        Node {
+            margin: UiRect::new(px(4), px(0), px(4), px(0)),
+            ..default()
+        },
+        style::heading(fonts, "Впереди", 16.0, BRIGHT),
+    ));
+
+    col.spawn(Node {
+        flex_direction: FlexDirection::Column,
+        row_gap: px(6),
+        ..default()
+    })
+    .with_children(|ladder| {
+        let end = floor + 7;
+        for f in floor + 1..=end {
+            let boss = data.is_boss(f);
+            let charts = !boss && f.is_multiple_of(data.charts_every);
+            let is_last = f == end;
+
+            ladder
+                .spawn(Node {
+                    column_gap: px(8),
                     align_items: AlignItems::Center,
-                    border_radius: BorderRadius::all(px(10)),
                     ..default()
-                },
-                BackgroundColor(if data.is_boss(f) {
-                    Color::srgba(0.62, 0.2, 0.16, 0.35)
-                } else {
-                    Color::srgba(1.0, 1.0, 1.0, 0.05)
-                }),
-            ))
-            .with_children(|row| {
-                row.spawn((
-                    Node {
-                        width: px(96),
+                })
+                .with_children(|row| {
+                    // Левая колонка: вертикальная эфирная линия и узел этажа.
+                    row.spawn(Node {
+                        width: px(22),
+                        height: px(42),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        flex_shrink: 0.0,
                         ..default()
-                    },
-                    style::heading(fonts, format!("Этаж {f}"), 17.0, GOLD),
-                ));
-                if data.is_boss(f) {
-                    style::pill(row, fonts, "БОСС", Color::srgb(0.62, 0.2, 0.16));
-                }
-                row.spawn(Node {
-                    flex_grow: 1.0,
-                    ..default()
+                    })
+                    .with_children(|rail| {
+                        // Верхняя и нижняя половины соединительной линии.
+                        rail.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                top: px(-4),
+                                bottom: px(if is_last { 21 } else { -4 }),
+                                width: px(2),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.32, 0.82, 0.96, 0.52)),
+                        ));
+                        let (dot_sz, dot_bg, dot_border) = if boss {
+                            (
+                                18.0,
+                                Color::srgb(0.76, 0.22, 0.20),
+                                style::GLASS_GOLD,
+                            )
+                        } else if charts {
+                            (
+                                14.0,
+                                style::GLASS_CYAN,
+                                Color::WHITE,
+                            )
+                        } else {
+                            (
+                                10.0,
+                                Color::srgb(0.18, 0.44, 0.58),
+                                style::GLASS_CYAN,
+                            )
+                        };
+                        rail.spawn((
+                            Node {
+                                width: px(dot_sz),
+                                height: px(dot_sz),
+                                border: UiRect::all(px(1.5)),
+                                border_radius: BorderRadius::MAX,
+                                ..default()
+                            },
+                            BackgroundColor(dot_bg),
+                            BorderColor::all(dot_border),
+                        ));
+                    });
+
+                    // Правая строка этажа: витражная карточка с подсветкой вех и боссов.
+                    let (row_bg, row_border) = if boss {
+                        (
+                            Color::srgba(0.38, 0.11, 0.14, 0.88),
+                            style::GLASS_GOLD,
+                        )
+                    } else if charts {
+                        (
+                            Color::srgba(0.08, 0.24, 0.34, 0.88),
+                            style::GLASS_CYAN,
+                        )
+                    } else {
+                        (
+                            Color::srgba(0.06, 0.10, 0.18, 0.84),
+                            style::GLASS_BORDER_SOFT,
+                        )
+                    };
+                    row.spawn((
+                        Node {
+                            flex_grow: 1.0,
+                            height: px(42),
+                            padding: UiRect::horizontal(px(12)),
+                            column_gap: px(8),
+                            align_items: AlignItems::Center,
+                            border: UiRect::all(px(if boss || charts { 1.5 } else { 1.0 })),
+                            border_radius: BorderRadius::all(px(10)),
+                            ..default()
+                        },
+                        BackgroundColor(row_bg),
+                        BorderColor::all(row_border),
+                    ))
+                    .with_children(|card| {
+                        card.spawn(style::heading(
+                            fonts,
+                            format!("Эт. {f}"),
+                            15.5,
+                            if boss {
+                                style::GLASS_GOLD
+                            } else if charts {
+                                Color::srgb(0.76, 0.96, 1.0)
+                            } else {
+                                BRIGHT
+                            },
+                        ));
+                        if boss {
+                            style::tag(
+                                card,
+                                fonts,
+                                "БОСС",
+                                Color::srgba(0.68, 0.16, 0.16, 0.92),
+                                Color::srgb(0.98, 0.56, 0.42),
+                                Color::WHITE,
+                            );
+                        }
+                        card.spawn(Node {
+                            flex_grow: 1.0,
+                            ..default()
+                        });
+                        style::costs(
+                            card,
+                            assets,
+                            fonts,
+                            &floor_items(data, f),
+                            13.0,
+                            if boss { style::GLASS_GOLD } else { PARCHMENT },
+                        );
+                    });
                 });
-                style::costs(row, assets, fonts, &floor_items(data, f), 14.0, PARCHMENT);
-            });
         }
     });
 }
@@ -972,20 +1155,6 @@ fn floor_items(data: &AbyssData, floor: u32) -> Vec<(&'static str, u32)> {
     .into_iter()
     .filter(|(_, n)| *n > 0)
     .collect()
-}
-
-fn tile<'a>(col: &'a mut ChildSpawnerCommands) -> EntityCommands<'a> {
-    col.spawn((
-        Node {
-            padding: UiRect::axes(px(16), px(14)),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(10),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
-            ..default()
-        },
-        Skin(Look::Tile),
-    ))
 }
 
 #[cfg(test)]

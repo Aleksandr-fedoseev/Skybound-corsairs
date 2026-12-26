@@ -105,7 +105,12 @@ pub fn panel(
                 Skin(Look::Tile),
             ))
             .with_children(|p| {
-                p.spawn(style::heading(fonts, "Судовой календарь", 25.0, PARCHMENT));
+                p.spawn(style::heading(
+                    fonts,
+                    "Судовой календарь",
+                    23.0,
+                    style::GLASS_GOLD,
+                ));
                 p.spawn(Node {
                     flex_wrap: FlexWrap::Wrap,
                     justify_content: JustifyContent::Center,
@@ -121,14 +126,14 @@ pub fn panel(
                 let mut go = p.spawn((
                     Node {
                         width: px(220),
-                        height: px(58),
+                        height: px(52),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
                         ..default()
                     },
                     Skin(Look::Go),
                 ));
-                go.with_child(style::heading(fonts, "Забрать", 22.0, Color::WHITE));
+                go.with_child(style::heading(fonts, "Забрать", 20.0, Color::WHITE));
                 pressable(&mut go);
                 go.observe(
                     |_: On<PointerClick>,
@@ -148,7 +153,7 @@ pub fn panel(
     });
 }
 
-/// День: номер, награда значком и числом. Забранный притушен, сегодняшний — в золоте, седьмой шире.
+/// День: номер, награда значком и числом. Забранный — зелёный «ОК», сегодняшний — в золоте, 7-й шире.
 fn day_cell(
     grid: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -158,6 +163,18 @@ fn day_cell(
     now: usize,
 ) {
     let (taken, today, last) = (i < now, i == now, i + 1 == DAYS);
+    let (bg, border) = if today {
+        (Color::srgba(0.36, 0.25, 0.06, 0.82), style::GLASS_GOLD)
+    } else if taken {
+        (
+            Color::srgba(0.08, 0.20, 0.14, 0.70),
+            Color::srgba(0.32, 0.72, 0.44, 0.55),
+        )
+    } else if last {
+        (Color::srgba(0.14, 0.16, 0.28, 0.85), style::GLASS_BORDER)
+    } else {
+        (style::GLASS_SUB, style::GLASS_BORDER_SOFT)
+    };
     grid.spawn((
         Node {
             width: px(if last { 216 } else { 104 }),
@@ -166,28 +183,41 @@ fn day_cell(
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
-            border: UiRect::all(px(if today { 3 } else { 1 })),
-            border_radius: BorderRadius::all(px(12)),
+            border: UiRect::all(px(if today { 2.0 } else { 1.0 })),
+            border_radius: BorderRadius::all(px(11)),
             ..default()
         },
-        BackgroundColor(if today {
-            Color::srgba(0.95, 0.7, 0.2, 0.25)
-        } else {
-            Color::srgba(0.0, 0.0, 0.0, 0.3)
-        }),
-        BorderColor::all(if today {
-            GOLD
-        } else {
-            Color::srgba(1.0, 1.0, 1.0, 0.15)
-        }),
+        BackgroundColor(bg),
+        BorderColor::all(border),
     ))
     .with_children(|c| {
-        c.spawn(style::heading(
-            fonts,
-            format!("{}", i + 1),
-            15.0,
-            if today { GOLD } else { MUTED },
-        ));
+        if taken {
+            c.spawn((
+                Node {
+                    padding: UiRect::axes(px(7), px(1)),
+                    border_radius: BorderRadius::all(px(6)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.14, 0.44, 0.24, 0.90)),
+            ))
+            .with_child(style::heading(
+                fonts,
+                "ОК",
+                11.0,
+                Color::srgb(0.84, 1.0, 0.88),
+            ));
+        } else {
+            c.spawn(style::heading(
+                fonts,
+                if today {
+                    "Сегодня".to_string()
+                } else {
+                    format!("День {}", i + 1)
+                },
+                13.0,
+                if today { GOLD } else { MUTED },
+            ));
+        }
         c.spawn(Node {
             column_gap: px(10),
             ..default()
@@ -200,18 +230,18 @@ fn day_cell(
                     ..default()
                 })
                 .with_children(|item| {
-                    let size = if last { 52.0 } else { 42.0 };
+                    let size = if last { 50.0 } else { 40.0 };
                     item.spawn(style::icon(assets, kind, size))
                         .insert(ImageNode {
                             image: assets.load(format!("ui/icon_{kind}.png")),
-                            color: Color::WHITE.with_alpha(if taken { 0.3 } else { 1.0 }),
+                            color: Color::WHITE.with_alpha(if taken { 0.35 } else { 1.0 }),
                             ..default()
                         });
                     item.spawn(style::heading(
                         fonts,
                         n.to_string(),
-                        16.0,
-                        if taken { MUTED } else { PARCHMENT },
+                        15.0,
+                        if taken { style::TEXT_DIM } else { PARCHMENT },
                     ));
                 });
             }

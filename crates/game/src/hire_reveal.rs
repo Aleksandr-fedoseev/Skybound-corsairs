@@ -13,12 +13,11 @@ use crate::audio::Sfx;
 use crate::battle_screen::BattleScreen;
 use crate::battlefield::AnimatedArt;
 use crate::menu::{GOLD, PARCHMENT, pressable, text};
-use crate::style::{self, INK, INK_SOFT, Look, Skin};
+use crate::style::{self, Look, Skin};
 use crate::view::Fonts;
 
 const BRASS_EDGE: Color = Color::srgb(0.79, 0.59, 0.25);
 const COPY_GLOW: Color = Color::srgb(0.70, 0.55, 1.0);
-const MUTED: Color = Color::srgb(0.75, 0.70, 0.62);
 /// Первая карта открывается через столько секунд, следующие — с шагом.
 const FIRST_FLIP: f32 = 0.7;
 const FLIP_STEP: f32 = 0.22;
@@ -254,7 +253,7 @@ fn build(
             ..default()
         },
         ImageNode::new(assets.load("backgrounds/tavern.jpg"))
-            .with_color(Color::srgb(0.32, 0.27, 0.30)),
+            .with_color(Color::srgba(0.14, 0.20, 0.34, 0.58)),
         Pickable::IGNORE,
     ));
     // Тап по экрану: карты — открыть все сразу, витрина — дальше.
@@ -273,7 +272,7 @@ fn build(
         });
     }
     root.with_children(|root| match phase {
-        Phase::Cards => cards(root, &fonts, &reveal.title, &reveal.list),
+        Phase::Cards => cards(root, &assets, &fonts, &reveal.title, &reveal.list),
         Phase::Show(n) => {
             let pulled = &reveal.list[reveal.shows[n]];
             showcase(
@@ -328,26 +327,42 @@ fn skip_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
     );
 }
 
-/// Рубашки: одна большая карта или две строки по пять.
-fn cards(root: &mut ChildSpawnerCommands, fonts: &Fonts, title: &str, list: &[Pulled]) {
+/// Рубашки карт призыва в стиле Sky-Aether: витражный navy-gold с эмблемой и ореолом редкости.
+fn cards(
+    root: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    title: &str,
+    list: &[Pulled],
+) {
     let single = list.len() == 1;
     let (w, h) = if single {
-        (200.0, 300.0)
+        (206.0, 304.0)
     } else {
-        (92.0, 138.0)
+        (94.0, 142.0)
     };
     let heading = if title.is_empty() {
         if single {
-            "Сундук вольного бойца…".to_string()
+            "Призыв экипажа…".to_string()
         } else {
-            "Десять сундуков у стойки…".to_string()
+            "Десять призывов…".to_string()
         }
     } else if single {
-        format!("{title}…")
+        title.to_string()
     } else {
-        format!("{title} ×10…")
+        format!("{title} ×10")
     };
-    root.spawn(text(fonts, heading, true, 20.0, PARCHMENT));
+    root.spawn((
+        Node {
+            padding: UiRect::axes(px(20), px(7)),
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px(12)),
+            ..default()
+        },
+        BackgroundColor(style::GLASS_BG),
+        BorderColor::all(style::GLASS_BORDER),
+    ))
+    .with_child(style::heading(fonts, heading, 20.0, style::GLASS_GOLD));
     root.spawn(Node {
         width: px(520),
         flex_wrap: FlexWrap::Wrap,
@@ -358,13 +373,21 @@ fn cards(root: &mut ChildSpawnerCommands, fonts: &Fonts, title: &str, list: &[Pu
     })
     .with_children(|grid| {
         for (i, p) in list.iter().enumerate() {
-            // Свечение рубашки: золото — копия на звезду, фиолет — копия героя, без свечения — ресурсы.
-            let glow = if p.star {
-                GOLD.with_alpha(0.8)
+            // Свечение рубашки: золото — новый/звезда, фиолет — копия героя, без свечения — ресурсы.
+            let (glow, border_c, emblem_path) = if p.new || p.star {
+                (GOLD.with_alpha(0.82), style::GLASS_GOLD, "ui/emblem_captain.png")
             } else if p.copy() {
-                COPY_GLOW.with_alpha(0.8)
+                (
+                    COPY_GLOW.with_alpha(0.75),
+                    COPY_GLOW,
+                    "ui/emblem_corsair.png",
+                )
             } else {
-                Color::NONE
+                (
+                    Color::srgba(0.0, 0.0, 0.0, 0.45),
+                    style::GLASS_BORDER,
+                    "ui/emblem_sailor.png",
+                )
             };
             grid.spawn((
                 HireCard(i),
@@ -374,7 +397,13 @@ fn cards(root: &mut ChildSpawnerCommands, fonts: &Fonts, title: &str, list: &[Pu
                     ..default()
                 },
                 UiTransform::default(),
-                BoxShadow::new(glow, px(0), px(0), px(4), px(if single { 26 } else { 14 })),
+                BoxShadow::new(
+                    glow,
+                    px(0),
+                    px(2),
+                    px(3),
+                    px(if single { 22 } else { 12 }),
+                ),
             ))
             .with_children(|card| {
                 card.spawn((
@@ -385,33 +414,52 @@ fn cards(root: &mut ChildSpawnerCommands, fonts: &Fonts, title: &str, list: &[Pu
                         height: percent(100),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
-                        border: UiRect::all(px(3)),
+                        border: UiRect::all(px(2)),
                         border_radius: BorderRadius::all(px(12)),
+                        overflow: Overflow::clip(),
                         ..default()
                     },
-                    BackgroundColor(Color::srgb(0.20, 0.12, 0.08)),
-                    BorderColor::all(Color::srgb(0.79, 0.59, 0.25)),
+                    BackgroundColor(Color::srgba(0.06, 0.11, 0.21, 0.98)),
+                    BorderColor::all(border_c),
                 ))
                 .with_children(|back| {
-                    // Сургучная печать с вопросом.
-                    let seal = if single { 96.0 } else { 46.0 };
+                    // Внутренняя тонкая золотая рамка рубашки.
                     back.spawn((
                         Node {
-                            width: px(seal),
-                            height: px(seal),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            border: UiRect::all(px(2)),
-                            border_radius: BorderRadius::all(px(seal / 2.0)),
+                            position_type: PositionType::Absolute,
+                            left: px(5),
+                            right: px(5),
+                            top: px(5),
+                            bottom: px(5),
+                            border: UiRect::all(px(1)),
+                            border_radius: BorderRadius::all(px(8)),
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.55, 0.12, 0.10)),
-                        BorderColor::all(Color::srgb(0.79, 0.59, 0.25)),
-                    ))
-                    .with_child((
-                        Text::new("?"),
-                        fonts.display(seal * 0.6),
-                        TextColor(Color::srgb(1.0, 0.85, 0.6)),
+                        BorderColor::all(border_c.with_alpha(0.45)),
+                        Pickable::IGNORE,
+                    ));
+                    // Светящийся медальон-эмблема в центре рубашки вместо старого красного «?».
+                    let orb = if single { 112.0 } else { 54.0 };
+                    back.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: px(orb),
+                            height: px(orb),
+                            border_radius: BorderRadius::MAX,
+                            ..default()
+                        },
+                        BackgroundColor(border_c.with_alpha(0.16)),
+                        Pickable::IGNORE,
+                    ));
+                    let emb = if single { 94.0 } else { 46.0 };
+                    back.spawn((
+                        Node {
+                            width: px(emb),
+                            height: px(emb),
+                            ..default()
+                        },
+                        ImageNode::new(assets.load(emblem_path)),
+                        Pickable::IGNORE,
                     ));
                 });
                 card.spawn((
@@ -420,25 +468,16 @@ fn cards(root: &mut ChildSpawnerCommands, fonts: &Fonts, title: &str, list: &[Pu
                         position_type: PositionType::Absolute,
                         width: percent(100),
                         height: percent(100),
-                        padding: UiRect::top(px(if single { 24.0 } else { 8.0 })),
                         flex_direction: FlexDirection::Column,
+                        justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::Center,
-                        row_gap: px(2),
+                        border: UiRect::all(px(2)),
                         border_radius: BorderRadius::all(px(12)),
+                        overflow: Overflow::clip(),
                         ..default()
                     },
-                    Skin(Look::Parchment),
-                    Outline::new(
-                        px(3),
-                        px(0),
-                        if p.star {
-                            GOLD
-                        } else if p.copy() {
-                            COPY_GLOW
-                        } else {
-                            BRASS_EDGE
-                        },
-                    ),
+                    BackgroundColor(Color::srgba(0.06, 0.10, 0.18, 0.96)),
+                    BorderColor::all(border_c),
                     Visibility::Hidden,
                 ));
             });
@@ -449,18 +488,33 @@ fn cards(root: &mut ChildSpawnerCommands, fonts: &Fonts, title: &str, list: &[Pu
         text(
             fonts,
             if single {
-                "нажмите, чтобы открыть"
+                "Нажмите, чтобы открыть"
             } else {
-                "нажмите, чтобы открыть все"
+                "Нажмите, чтобы открыть все"
             },
             false,
-            13.0,
-            MUTED,
+            13.5,
+            style::TEXT_DIM,
         ),
     ));
 }
 
-/// Лицевая сторона: медальон, имя, редкость, новый ли.
+fn loot_label(kind: &str) -> &'static str {
+    match kind {
+        "journals" => "Журналы",
+        "silver" => "Серебро",
+        "charts" => "Лоции",
+        "details" => "Детали",
+        "supplies" => "Припасы",
+        "ether" => "Эфир",
+        "planks" => "Доски",
+        "doubloons" => "Дублоны",
+        "letters" => "Листы",
+        _ => "Добыча",
+    }
+}
+
+/// Лицевая сторона карты призыва: верхняя цветная лента статуса, портрет/ресурс и подпись.
 fn card_face(
     card: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -469,26 +523,126 @@ fn card_face(
     p: &Pulled,
     big: bool,
 ) {
-    let k = if big { 1.8 } else { 1.0 };
+    let k: f32 = if big { 1.7 } else { 1.0 };
     if let Some((kind, n)) = p.loot.and_then(|l| l.main()) {
         card.spawn((
             Node {
-                width: px(56.0 * k),
-                height: px(56.0 * k),
-                margin: UiRect::top(px(4.0 * k)),
+                width: percent(100),
+                padding: UiRect::vertical(px(3.0 * k)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
                 ..default()
             },
-            ImageNode::new(assets.load(format!("ui/icon_{kind}.png"))),
+            BackgroundColor(Color::srgba(0.18, 0.28, 0.44, 0.55)),
+        ))
+        .with_child(style::heading(
+            fonts,
+            loot_label(kind),
+            (10.0 * k).clamp(10.0, 15.0),
+            PARCHMENT,
         ));
-        card.spawn(text(fonts, format!("+{n}"), true, 16.0 * k, INK));
-        card.spawn(text(fonts, "из сундука", false, 12.0 * k, INK_SOFT));
+        card.spawn(Node {
+            flex_grow: 1.0,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|mid| {
+            mid.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: px(50.0 * k),
+                    height: px(50.0 * k),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.55, 0.72, 0.96, 0.14)),
+            ));
+            mid.spawn((
+                Node {
+                    width: px(50.0 * k),
+                    height: px(50.0 * k),
+                    ..default()
+                },
+                ImageNode::new(assets.load(format!("ui/icon_{kind}.png"))),
+            ));
+        });
+        card.spawn((
+            Node {
+                margin: UiRect::bottom(px(6.0 * k)),
+                padding: UiRect::axes(px(8.0 * k), px(2.0 * k)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(7)),
+                ..default()
+            },
+            BackgroundColor(style::GLASS_SUB),
+            BorderColor::all(style::GLASS_BORDER_SOFT),
+        ))
+        .with_child(style::heading(
+            fonts,
+            format!("+{n}"),
+            (13.5 * k).clamp(13.0, 20.0),
+            style::GLASS_GOLD,
+        ));
         return;
     }
     let Some(hero) = data.hero(&p.id) else {
         return;
     };
-    card.spawn(style::medallion(assets, &hero.id, 62.0 * k, false));
-    card.spawn(text(fonts, hero.name.clone(), true, 14.0 * k, INK));
+    let (ribbon_text, ribbon_bg, ribbon_fg) = if p.new {
+        (
+            "НОВЫЙ!",
+            Color::srgba(0.74, 0.52, 0.10, 0.85),
+            Color::WHITE,
+        )
+    } else if p.star {
+        (
+            "ЗВЕЗДА",
+            Color::srgba(0.14, 0.48, 0.62, 0.85),
+            Color::WHITE,
+        )
+    } else {
+        (
+            "КОПИЯ",
+            Color::srgba(0.42, 0.22, 0.66, 0.80),
+            Color::srgb(0.94, 0.84, 1.0),
+        )
+    };
+    card.spawn((
+        Node {
+            width: percent(100),
+            padding: UiRect::vertical(px(3.0 * k)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(ribbon_bg),
+    ))
+    .with_child(style::heading(
+        fonts,
+        ribbon_text,
+        (10.0 * k).clamp(10.0, 15.0),
+        ribbon_fg,
+    ));
+    card.spawn(Node {
+        flex_grow: 1.0,
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        ..default()
+    })
+    .with_child(style::medallion(assets, &hero.id, 60.0 * k, false));
+    card.spawn((
+        Node {
+            margin: UiRect::bottom(px(6.0 * k)),
+            ..default()
+        },
+        style::heading(
+            fonts,
+            hero.name.clone(),
+            (13.0 * k).clamp(12.5, 20.0),
+            Color::WHITE,
+        ),
+    ));
 }
 
 /// Витрина: лучи, свечение, герой в позе победы, имя и титул.
@@ -565,55 +719,112 @@ fn showcase(
         UiTransform::default(),
         Pickable::IGNORE,
     ));
-    // Подписи — внизу, поверх лучей.
+    // Витражная именная плашка героя внизу витрины.
     root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            top: px(600),
-            width: percent(100),
+            top: px(592),
+            left: px(28),
+            right: px(28),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            row_gap: px(4),
+            row_gap: px(12),
             ..default()
         },
         Pickable::IGNORE,
     ))
-    .with_children(|info| {
-        if p.new {
-            info.spawn((
-                Text::new("НОВЫЙ ГЕРОЙ!"),
-                fonts.display(26.0),
-                TextColor(GOLD),
-                TextShadow::default(),
-            ));
-        }
-        info.spawn((
-            Text::new(hero.name.clone()),
-            fonts.display(46.0),
-            TextColor(color),
-            TextShadow::default(),
-        ));
-        info.spawn(text(
-            fonts,
-            {
-                let role = crate::crew::role_label(hero.role);
-                let element = crate::crew::element_label(hero.element);
-                if hero.title == role {
-                    format!("{role} · {element}")
-                } else {
-                    format!("{} · {role} · {element}", hero.title)
-                }
-            },
-            false,
-            16.0,
-            PARCHMENT,
-        ));
-        info.spawn((
+    .with_children(|wrap| {
+        wrap.spawn((
             Node {
-                margin: UiRect::top(px(18)),
+                width: percent(100),
+                padding: UiRect::axes(px(18), px(14)),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(6),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::all(px(14)),
                 ..default()
             },
-            text(fonts, "нажмите, чтобы продолжить »", false, 13.0, MUTED),
+            BackgroundColor(Color::srgba(0.06, 0.10, 0.18, 0.92)),
+            BorderColor::all(if p.new || p.star {
+                style::GLASS_GOLD
+            } else {
+                color
+            }),
+            BoxShadow::new(color.with_alpha(0.35), px(0), px(4), px(0), px(14)),
+        ))
+        .with_children(|info| {
+            style::tag(
+                info,
+                fonts,
+                if p.new {
+                    "НОВЫЙ ГЕРОЙ!"
+                } else if p.star {
+                    "КОПИЯ НА ЗВЕЗДУ!"
+                } else {
+                    "КОПИЯ ГЕРОЯ"
+                },
+                if p.new {
+                    Color::srgba(0.68, 0.46, 0.08, 0.92)
+                } else {
+                    Color::srgba(0.18, 0.26, 0.44, 0.90)
+                },
+                if p.new || p.star {
+                    style::GLASS_GOLD
+                } else {
+                    color
+                },
+                Color::WHITE,
+            );
+            info.spawn(Node {
+                column_gap: px(10),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn((
+                    Node {
+                        width: px(32),
+                        height: px(32),
+                        ..default()
+                    },
+                    ImageNode::new(assets.load(format!(
+                        "ui/element_{}.png",
+                        crate::crew::element_id(hero.element)
+                    ))),
+                ));
+                row.spawn(style::heading(fonts, hero.name.clone(), 36.0, Color::WHITE));
+                row.spawn((
+                    Node {
+                        width: px(32),
+                        height: px(32),
+                        ..default()
+                    },
+                    ImageNode::new(assets.load(format!("ui/class_{}.png", hero.class.id()))),
+                ));
+            });
+            info.spawn(text(
+                fonts,
+                {
+                    let role = crate::crew::role_label(hero.role);
+                    let element = crate::crew::element_label(hero.element);
+                    if hero.title == role {
+                        format!("{role} · {element}")
+                    } else {
+                        format!("{} · {role} · {element}", hero.title)
+                    }
+                },
+                false,
+                14.5,
+                PARCHMENT,
+            ));
+        });
+        wrap.spawn(text(
+            fonts,
+            "Нажмите, чтобы продолжить »",
+            false,
+            13.0,
+            style::TEXT_DIM,
         ));
     });
 }
@@ -628,15 +839,26 @@ fn summary(
     let any_star = list.iter().any(|p| p.star && !p.new);
     let any_new = list.iter().any(|p| p.new);
     root.spawn((
-        Text::new(if any_new {
+        Node {
+            padding: UiRect::axes(px(22), px(8)),
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px(12)),
+            ..default()
+        },
+        BackgroundColor(style::GLASS_BG),
+        BorderColor::all(style::GLASS_BORDER),
+    ))
+    .with_child(style::heading(
+        fonts,
+        if any_new {
             "Новый герой в команде!"
         } else if any_star {
             "Звезда ждёт слияния!"
         } else {
-            "Итоги найма"
-        }),
-        fonts.display(30.0),
-        TextColor(GOLD),
+            "Итоги призыва"
+        },
+        24.0,
+        style::GLASS_GOLD,
     ));
     root.spawn(Node {
         width: px(520),
@@ -651,26 +873,23 @@ fn summary(
             grid.spawn((
                 Node {
                     width: px(96),
-                    height: px(150),
-                    padding: UiRect::top(px(10)),
+                    height: px(148),
                     flex_direction: FlexDirection::Column,
+                    justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
-                    row_gap: px(2),
+                    border: UiRect::all(px(2)),
                     border_radius: BorderRadius::all(px(12)),
+                    overflow: Overflow::clip(),
                     ..default()
                 },
-                Skin(Look::Parchment),
-                Outline::new(
-                    px(3),
-                    px(0),
-                    if p.star {
-                        GOLD
-                    } else if p.copy() {
-                        COPY_GLOW
-                    } else {
-                        BRASS_EDGE
-                    },
-                ),
+                BackgroundColor(Color::srgba(0.06, 0.10, 0.18, 0.96)),
+                BorderColor::all(if p.new || p.star {
+                    style::GLASS_GOLD
+                } else if p.copy() {
+                    COPY_GLOW
+                } else {
+                    BRASS_EDGE
+                }),
             ))
             .with_children(|card| card_face(card, assets, fonts, data, p, false));
         }

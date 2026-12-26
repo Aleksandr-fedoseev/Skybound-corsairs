@@ -243,8 +243,16 @@ struct CardBody;
 struct CardTimer;
 
 pub fn plugin(app: &mut App) {
+    let selected = if std::env::var_os("SKYBOUND_SCREENSHOT").is_some()
+        && let Ok(n) = std::env::var("SKYBOUND_STAGE")
+            .and_then(|v| v.parse::<usize>().map_err(|_| std::env::VarError::NotPresent))
+    {
+        Some(n)
+    } else {
+        None
+    };
     app.insert_resource(MapData::bundled())
-        .init_resource::<Selected>()
+        .insert_resource(Selected(selected))
         .init_resource::<ConvoyPick>()
         .init_resource::<MapDirty>()
         .init_resource::<MapScroll>()
@@ -1046,21 +1054,21 @@ fn card(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
         Visibility::Hidden,
     ))
     .with_children(|card| {
-        // Закрыть карточку — открыть то, что под ней.
+        // Закрыть карточку — аккуратно в правом верхнем углу внутри рамки.
         let mut close = card.spawn((
             Node {
                 position_type: PositionType::Absolute,
-                top: px(-14),
-                right: px(-6),
-                width: px(36),
-                height: px(36),
+                top: px(8),
+                right: px(8),
+                width: px(32),
+                height: px(32),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..default()
             },
             Skin(Look::Dark),
         ));
-        close.with_child(crate::style::heading(fonts, "×", 22.0, PARCHMENT));
+        close.with_child(crate::style::heading(fonts, "×", 19.0, PARCHMENT));
         pressable(&mut close);
         close.observe(
             |_: On<PointerClick>, mut selected: ResMut<Selected>, mut pick: ResMut<ConvoyPick>| {
@@ -1298,7 +1306,7 @@ fn refresh_card(
                         &def.goals,
                         (have, 0),
                         Some(&squad),
-                        54.0,
+                        46.0,
                     );
                 });
                 pressable(&mut goals);
@@ -1395,7 +1403,7 @@ const TITLE: Color = Color::srgb(1.0, 0.93, 0.78);
 const READY_BG: Color = Color::srgb(0.18, 0.42, 0.22);
 const WEAK_BG: Color = Color::srgb(0.55, 0.16, 0.12);
 
-/// Враги медальонами с числом, рядом — плашка ветра боя.
+/// Враги витражными чипами с числом (тап открывает карточку врага), рядом — плашка ветра боя.
 pub(crate) fn enemies_row(
     parent: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -1413,54 +1421,39 @@ pub(crate) fn enemies_row(
     }
     parent
         .spawn(Node {
-            column_gap: px(10),
+            column_gap: px(7),
             align_items: AlignItems::Center,
             flex_wrap: FlexWrap::Wrap,
-            row_gap: px(4),
+            row_gap: px(5),
             ..default()
         })
         .with_children(|row| {
             for (id, n) in groups {
-                // Тап по врагу — окно с его пассивкой и умениями; латунное «i» подсказывает это.
-                let mut group = row.spawn(Node {
-                    align_items: AlignItems::Center,
-                    column_gap: px(2),
-                    ..default()
-                });
+                // Витражный чип врага: портрет + число, тап — подробности пассивки и умений.
+                let mut group = row.spawn((
+                    Node {
+                        padding: UiRect::new(px(3), px(8), px(3), px(3)),
+                        align_items: AlignItems::Center,
+                        column_gap: px(5),
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(10)),
+                        ..default()
+                    },
+                    BackgroundColor(crate::style::GLASS_SUB),
+                    BorderColor::all(Color::srgba(0.80, 0.36, 0.32, 0.55)),
+                ));
                 group.with_children(|g| {
                     g.spawn((
                         Node {
-                            width: px(40),
-                            height: px(40),
+                            width: px(38),
+                            height: px(38),
+                            flex_shrink: 0.0,
                             ..default()
                         },
                         ImageNode::new(assets.load(format!("ui/unit_{id}.png"))),
                         Pickable::IGNORE,
-                    ))
-                    .with_child((
-                        Node {
-                            position_type: PositionType::Absolute,
-                            right: px(-4),
-                            bottom: px(-3),
-                            width: px(17),
-                            height: px(17),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            border: UiRect::all(px(1.5)),
-                            border_radius: BorderRadius::MAX,
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgb(0.2, 0.13, 0.08)),
-                        BorderColor::all(crate::menu::BRASS),
-                        Pickable::IGNORE,
-                        children![crate::style::heading(
-                            fonts,
-                            "i",
-                            12.0,
-                            Color::srgb(1.0, 0.85, 0.45)
-                        )],
                     ));
-                    g.spawn(crate::style::heading(fonts, format!("×{n}"), 17.0, color));
+                    g.spawn(crate::style::heading(fonts, format!("×{n}"), 15.0, color));
                 });
                 pressable(&mut group);
                 let id = id.to_string();
@@ -1484,23 +1477,26 @@ pub(crate) fn enemies_row(
                     },
                 );
             }
-            // Ветер боя: значок стихии и прибавка — эта стихия бьёт сильнее.
+            // Ветер боя: витражная плашка стихии и прибавки.
             if let Some(w) = wind {
+                let ecol = crate::view::element_color(w);
                 row.spawn((
                     Node {
-                        padding: UiRect::new(px(4), px(10), px(2), px(2)),
-                        column_gap: px(4),
+                        padding: UiRect::new(px(4), px(9), px(3), px(3)),
+                        column_gap: px(5),
                         align_items: AlignItems::Center,
-                        border_radius: BorderRadius::all(px(16)),
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(10)),
                         ..default()
                     },
-                    BackgroundColor(crate::view::element_color(w).with_alpha(0.3)),
+                    BackgroundColor(ecol.with_alpha(0.20)),
+                    BorderColor::all(ecol.with_alpha(0.75)),
                 ))
                 .with_children(|chip| {
                     chip.spawn((
                         Node {
-                            width: px(30),
-                            height: px(30),
+                            width: px(28),
+                            height: px(28),
                             ..default()
                         },
                         ImageNode::new(

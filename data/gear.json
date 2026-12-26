@@ -15,5 +15,6 @@
   "craft": { "details": 20, "ether": 10, "silver": 150 },
   "forge": { "storm_cores": 6, "details": 60, "ether": 60, "silver": 1500 },
   "enhance": { "max": 15, "silver_per_level": 100, "details_per_level": 3, "extra_every": 3 },
+  "merge": { "need": 3, "legendary_cores": 0 },
   "dismantle_details": [10, 25, 60, 150]
 }

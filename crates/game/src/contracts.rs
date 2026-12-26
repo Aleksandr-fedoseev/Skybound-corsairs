@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::audio::Sfx;
-use crate::menu::{GOLD, MUTED, MenuRebuild, PARCHMENT, Spoils, pressable, text};
+use crate::menu::{MenuRebuild, PARCHMENT, Spoils, pressable};
 use crate::save::now;
 use crate::style::{self, Look, Skin};
 use crate::view::Fonts;
@@ -318,105 +318,113 @@ pub fn board(
     root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            left: px(10),
-            top: px(74),
-            width: px(520),
-            padding: UiRect::axes(px(18), px(16)),
+            width: percent(100),
+            height: percent(100),
+            padding: UiRect::new(px(12), px(12), px(66), px(88)),
             flex_direction: FlexDirection::Column,
-            row_gap: px(8),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
+            align_items: AlignItems::Stretch,
             ..default()
         },
-        Skin(Look::Tile),
+        BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.56)),
         GlobalZIndex(12),
     ))
-    .with_children(|p| {
-        p.spawn(Node {
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            ..default()
-        })
-        .with_children(|row| {
-            row.spawn(Node {
-                column_gap: px(10),
-                align_items: AlignItems::Center,
-                ..default()
-            })
-            .with_children(|t| {
-                t.spawn(text(
-                    fonts,
-                    "Доска контрактов · сегодня",
-                    true,
-                    20.0,
-                    PARCHMENT,
-                ));
-                crate::help::button(t, fonts, "contracts");
-            });
-            let mut close = row.spawn((
+    .with_children(|shade| {
+        shade
+            .spawn((
                 Node {
-                    width: px(44),
-                    height: px(36),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    border_radius: BorderRadius::all(px(8)),
+                    padding: UiRect::axes(px(14), px(14)),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(8),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.35)),
-            ));
-            close.with_child(text(fonts, "x", true, 18.0, MUTED));
-            pressable(&mut close);
-            close.observe(
-                |_: On<PointerClick>,
-                 mut open: ResMut<BoardOpen>,
-                 mut rebuild: ResMut<MenuRebuild>| {
-                    open.0 = false;
-                    rebuild.0 = true;
-                },
-            );
-        });
+                Skin(Look::Tile),
+            ))
+            .with_children(|p| {
+                p.spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    margin: UiRect::bottom(px(2)),
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn(Node {
+                        column_gap: px(8),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|t| {
+                        t.spawn(style::heading(
+                            fonts,
+                            "Контракты дня",
+                            20.0,
+                            style::GLASS_GOLD,
+                        ));
+                        crate::help::button(t, fonts, "contracts");
+                    });
+                    let mut close = row.spawn((
+                        Node {
+                            width: px(36),
+                            height: px(34),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        Skin(Look::Dark),
+                    ));
+                    close.with_child(style::heading(fonts, "×", 20.0, PARCHMENT));
+                    pressable(&mut close);
+                    close.observe(
+                        |_: On<PointerClick>,
+                         mut open: ResMut<BoardOpen>,
+                         mut rebuild: ResMut<MenuRebuild>| {
+                            open.0 = false;
+                            rebuild.0 = true;
+                        },
+                    );
+                });
 
-        for c in contracts.today_list(data) {
-            let have = count(&c.deed).min(c.need);
-            let state = if claimed(&c.id) {
-                Row::Claimed
-            } else if have >= c.need {
-                Row::Ready
-            } else {
-                Row::Progress
-            };
-            row(
-                p,
-                assets,
-                fonts,
-                &c.icon,
-                &c.text,
-                Some((have, c.need)),
-                &c.reward.items(),
-                state,
-                Claim::One(c.id.clone()),
-            );
-        }
-        let all = today && contracts.all_claimed();
-        let bonus_state = if today && contracts.bonus_claimed {
-            Row::Claimed
-        } else if all {
-            Row::Ready
-        } else {
-            Row::Progress
-        };
-        let done = contracts.picked.iter().filter(|id| claimed(id)).count() as u32;
-        row(
-            p,
-            assets,
-            fonts,
-            "ui/icon_chest_contracts.png",
-            "Все поручения дня",
-            Some((done, contracts.picked.len() as u32)),
-            &data.all_done.items(),
-            bonus_state,
-            Claim::Bonus,
-        );
+                for c in contracts.today_list(data) {
+                    let have = count(&c.deed).min(c.need);
+                    let state = if claimed(&c.id) {
+                        Row::Claimed
+                    } else if have >= c.need {
+                        Row::Ready
+                    } else {
+                        Row::Progress
+                    };
+                    row(
+                        p,
+                        assets,
+                        fonts,
+                        &c.icon,
+                        &c.text,
+                        Some((have, c.need)),
+                        &c.reward.items(),
+                        state,
+                        Claim::One(c.id.clone()),
+                    );
+                }
+                let all = today && contracts.all_claimed();
+                let bonus_state = if today && contracts.bonus_claimed {
+                    Row::Claimed
+                } else if all {
+                    Row::Ready
+                } else {
+                    Row::Progress
+                };
+                let done = contracts.picked.iter().filter(|id| claimed(id)).count() as u32;
+                row(
+                    p,
+                    assets,
+                    fonts,
+                    "ui/icon_chest_contracts.png",
+                    "Все поручения дня",
+                    Some((done, contracts.picked.len() as u32)),
+                    &data.all_done.items(),
+                    bonus_state,
+                    Claim::Bonus,
+                );
+            });
     });
 }
 
@@ -445,28 +453,32 @@ fn row(
     state: Row,
     claim: Claim,
 ) {
+    let is_bonus = matches!(claim, Claim::Bonus);
+    let (bg, border) = if state == Row::Ready {
+        (Color::srgba(0.32, 0.23, 0.06, 0.72), style::GLASS_GOLD)
+    } else if is_bonus {
+        (Color::srgba(0.14, 0.12, 0.08, 0.80), style::GLASS_BORDER)
+    } else {
+        (style::GLASS_SUB, style::GLASS_BORDER_SOFT)
+    };
     parent
         .spawn((
             Node {
-                padding: UiRect::axes(px(12), px(8)),
+                padding: UiRect::axes(px(10), px(8)),
                 column_gap: px(10),
                 align_items: AlignItems::Center,
-                border: UiRect::all(px(1)),
+                border: UiRect::all(px(if state == Row::Ready { 1.5 } else { 1.0 })),
                 border_radius: BorderRadius::all(px(10)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.04)),
-            BorderColor::all(if state == Row::Ready {
-                GOLD
-            } else {
-                Color::srgba(1.0, 1.0, 1.0, 0.1)
-            }),
+            BackgroundColor(bg),
+            BorderColor::all(border),
         ))
         .with_children(|r| {
             r.spawn((
                 Node {
-                    width: px(46),
-                    height: px(46),
+                    width: px(42),
+                    height: px(42),
                     flex_shrink: 0.0,
                     ..default()
                 },
@@ -475,55 +487,78 @@ fn row(
             ));
             r.spawn(Node {
                 flex_grow: 1.0,
+                flex_shrink: 1.0,
                 flex_direction: FlexDirection::Column,
                 row_gap: px(5),
                 ..default()
             })
             .with_children(|col| {
-                col.spawn(text(fonts, title, true, 15.0, PARCHMENT));
+                col.spawn(style::heading(
+                    fonts,
+                    title,
+                    14.5,
+                    if state == Row::Claimed {
+                        style::TEXT_DIM
+                    } else if is_bonus {
+                        style::GLASS_GOLD
+                    } else {
+                        Color::WHITE
+                    },
+                ));
                 col.spawn(Node {
-                    column_gap: px(10),
+                    column_gap: px(8),
                     align_items: AlignItems::Center,
                     ..default()
                 })
                 .with_children(|line| {
                     if let Some((have, need)) = progress {
                         line.spawn(Node {
-                            width: px(92),
+                            width: px(84),
                             flex_shrink: 0.0,
                             flex_direction: FlexDirection::Column,
                             ..default()
                         })
                         .with_children(|m| {
-                            style::meter(
+                            style::glass_meter(
                                 m,
                                 fonts,
                                 have as f32 / need.max(1) as f32,
                                 format!("{have}/{need}"),
                                 if have >= need {
-                                    Color::srgb(0.3, 0.62, 0.32)
+                                    Color::srgb(0.24, 0.68, 0.36)
                                 } else {
-                                    Color::srgb(0.55, 0.42, 0.18)
+                                    Color::srgb(0.74, 0.54, 0.18)
                                 },
+                                20.0,
                             );
                         });
                     }
-                    style::costs(line, assets, fonts, reward, 14.0, PARCHMENT);
+                    style::costs(
+                        line,
+                        assets,
+                        fonts,
+                        reward,
+                        13.5,
+                        if state == Row::Claimed {
+                            style::TEXT_DIM
+                        } else {
+                            PARCHMENT
+                        },
+                    );
                 });
             });
             let label = match state {
-                Row::Progress => "в работе",
+                Row::Progress => "В работе",
                 Row::Ready => "Забрать",
-                Row::Claimed => "готово",
+                Row::Claimed => "Готово",
             };
             let mut button = r.spawn((
                 Node {
-                    width: px(108),
-                    height: px(42),
+                    width: px(98),
+                    height: px(38),
+                    flex_shrink: 0.0,
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
-                    border: UiRect::all(px(2)),
-                    border_radius: BorderRadius::all(px(10)),
                     ..default()
                 },
                 Skin(if state == Row::Ready {
@@ -532,7 +567,16 @@ fn row(
                     Look::Off
                 }),
             ));
-            button.with_child(text(fonts, label, true, 14.0, Color::WHITE));
+            button.with_child(style::heading(
+                fonts,
+                label,
+                13.5,
+                if state == Row::Ready {
+                    Color::WHITE
+                } else {
+                    style::TEXT_DIM
+                },
+            ));
             if state == Row::Ready {
                 pressable(&mut button);
                 button.observe(move |_: On<PointerClick>, mut commands: Commands| {

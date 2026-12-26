@@ -258,7 +258,7 @@ fn theme_of(tier: &SummonTier) -> TierTheme {
             title: Color::srgb(0.98, 0.94, 0.86),
             pill_bg: Color::srgba(0.10, 0.14, 0.20, 0.78),
             pill_border: Color::srgba(0.68, 0.54, 0.38, 0.65),
-            btn_look: Look::Dark,
+            btn_look: Look::Sailor,
         },
         "captain" => TierTheme {
             border: Color::srgb(0.96, 0.82, 0.36),
@@ -266,7 +266,7 @@ fn theme_of(tier: &SummonTier) -> TierTheme {
             title: Color::srgb(1.0, 0.94, 0.72),
             pill_bg: Color::srgba(0.08, 0.16, 0.30, 0.82),
             pill_border: Color::srgba(0.48, 0.88, 1.0, 0.72),
-            btn_look: Look::Go,
+            btn_look: Look::Captain,
         },
         _ => TierTheme {
             border: Color::srgb(0.86, 0.68, 0.30),
@@ -832,40 +832,45 @@ fn compact_hire_button(
             flex_grow: 1.0,
             flex_basis: px(0),
             height: px(height),
-            padding: UiRect::bottom(px(5)),
+            padding: UiRect::axes(px(6), px(4)),
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            row_gap: px(0),
+            row_gap: px(2),
             ..default()
         },
         Skin(look),
     ));
     button.with_children(|b| {
+        let title_color = if look == Look::Off {
+            style::TEXT_DIM
+        } else {
+            Color::WHITE
+        };
         b.spawn(style::heading(
             fonts,
             title,
-            if price.is_some() { 17.0 } else { 16.0 },
-            Color::WHITE,
+            if price.is_some() { 16.5 } else { 15.0 },
+            title_color,
         ));
         if let Some(price) = price {
-            style::costs(
+            style::cost_capsule(
                 b,
                 assets,
                 fonts,
                 &[(price.kind, price.n)],
-                12.0,
+                12.5,
                 if price.affordable {
                     BRIGHT
-                } else if look == Look::Go {
-                    Color::srgb(0.48, 0.06, 0.04)
                 } else {
-                    Color::srgb(1.0, 0.54, 0.48)
+                    style::COST_RED
                 },
             );
         }
     });
-    pressable(&mut button);
+    if look != Look::Off {
+        pressable(&mut button);
+    }
     button.observe(move |_: On<PointerClick>, mut commands: Commands| {
         commands.run_system_cached_with(hire_heroes, action.clone());
     });

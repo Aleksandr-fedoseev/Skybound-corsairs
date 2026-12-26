@@ -9,25 +9,37 @@ use bevy::sprite::{BorderRect, SliceScaleMode, TextureSlicer};
 
 use crate::view::Fonts;
 
-/// Тёмные чернила — текст на пергаменте.
-pub const INK: Color = Color::srgb(0.27, 0.18, 0.11);
-/// Приглушённые чернила — подписи на пергаменте.
-pub const INK_SOFT: Color = Color::srgb(0.46, 0.35, 0.24);
-/// Зелёные чернила — «станет лучше» на пергаменте.
-pub const INK_GOOD: Color = Color::srgb(0.16, 0.45, 0.20);
+/// Полупрозрачный тёмно-синий витраж карточек на живом небе (как в Экипаже и Расстановке).
+pub const GLASS_BG: Color = Color::srgba(0.06, 0.10, 0.18, 0.88);
+/// Углублённая тёмная подложка внутри карточек и кнопок (капсулы цен, ячейки наград).
+pub const GLASS_SUB: Color = Color::srgba(0.03, 0.06, 0.12, 0.72);
+/// Тонкая золотая рамка витражных карточек.
+pub const GLASS_BORDER: Color = Color::srgba(0.84, 0.68, 0.32, 0.88);
+/// Ненавязчивая внутренняя рамка ячеек и разделителей.
+pub const GLASS_BORDER_SOFT: Color = Color::srgba(0.62, 0.68, 0.82, 0.26);
+/// Эфирный бирюзовый акцент (вехи, идущие процессы, Бездны).
+pub const GLASS_CYAN: Color = Color::srgb(0.32, 0.82, 0.96);
+/// Светло-золотой акцент готовых наград и заголовков.
+pub const GLASS_GOLD: Color = Color::srgb(0.98, 0.82, 0.40);
+/// Контрастный кораллово-красный для нехватки цены на тёмной капсуле.
+pub const COST_RED: Color = Color::srgb(1.0, 0.48, 0.44);
+/// Спокойный приглушённый текст для неактивных кнопок и подзаголовков.
+pub const TEXT_DIM: Color = Color::srgb(0.68, 0.73, 0.80);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Look {
-    /// Тёмное дерево в тонкой латунной кайме — панели и ленты (как ряд отсеков).
+    /// Полупрозрачный витраж с тонкой золотой рамкой — панели и всплывающие окна.
     Tile,
-    /// Пергамент — карточки внутри панелей.
-    Parchment,
-    /// Латунная кнопка главного действия.
+    /// Золотая сатиновая кнопка главного действия.
     Go,
-    /// Тёмная кнопка второстепенного действия.
+    /// Тёмно-синяя сатиновая кнопка второстепенного действия.
     Dark,
-    /// Недоступная кнопка.
+    /// Спокойная неактивная графитовая кнопка.
     Off,
+    /// Холодная морская сталь — Матросский призыв в Таверне.
+    Sailor,
+    /// Небесное золото с эфирными уголками — Капитанский призыв в Таверне.
+    Captain,
     TabOn,
     TabOff,
     /// Доска-заголовок.
@@ -38,10 +50,11 @@ impl Look {
     fn file(self) -> &'static str {
         match self {
             Look::Tile => "",
-            Look::Parchment => "ui/card.png",
             Look::Go => "ui/button.png",
             Look::Dark => "ui/button_dark.png",
             Look::Off => "ui/button_off.png",
+            Look::Sailor => "ui/button_sailor.png",
+            Look::Captain => "ui/button_captain.png",
             Look::TabOn => "ui/tab_on.png",
             Look::TabOff => "ui/tab_off.png",
             Look::Plank => "ui/plank.png",
@@ -53,10 +66,15 @@ impl Look {
     fn border(self) -> BorderRect {
         let (x, y) = match self {
             Look::Tile => (0.0, 0.0),
-            Look::Parchment => (16.0, 16.0),
             // Болты на концах доски не растягиваются.
             Look::Plank => (58.0, 16.0),
-            _ => (18.0, 18.0),
+            Look::Go
+            | Look::Dark
+            | Look::Off
+            | Look::Sailor
+            | Look::Captain
+            | Look::TabOn
+            | Look::TabOff => (14.0, 14.0),
         };
         BorderRect {
             min_inset: Vec2::new(x, y),
@@ -81,12 +99,19 @@ fn apply_skins(
 ) {
     for (entity, look, mut node) in &mut nodes {
         if look.0 == Look::Tile {
-            // Без картинки: заливка, тонкая латунная кайма и скругление.
-            node.border = UiRect::all(px(2));
+            // Единый витражный тёмно-синий стиль панелей и окон с тонкой золотой рамкой.
+            node.border = UiRect::all(px(1.5));
             node.border_radius = BorderRadius::all(px(14));
             commands.entity(entity).insert((
-                BackgroundColor(Color::srgb(0.07, 0.05, 0.03)),
-                BorderColor::all(Color::srgb(0.79, 0.59, 0.25)),
+                BackgroundColor(Color::srgba(0.06, 0.10, 0.18, 0.94)),
+                BorderColor::all(GLASS_BORDER),
+                BoxShadow::new(
+                    Color::srgba(0.0, 0.0, 0.0, 0.50),
+                    px(0),
+                    px(4),
+                    px(0),
+                    px(14),
+                ),
             ));
         } else {
             commands.entity(entity).insert(skin(&assets, look.0));
@@ -319,97 +344,6 @@ pub fn heading(fonts: &Fonts, value: impl Into<String>, size: f32, color: Color)
     )
 }
 
-/// Надпись чернилами на пергаменте: засечка без тени.
-pub fn ink(fonts: &Fonts, value: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (
-        Text::new(value),
-        fonts.serif(size),
-        TextColor(color),
-        Pickable::IGNORE,
-    )
-}
-
-/// Награда иконками на тёмной плашке: подпись слева, дальше «[иконка] 120 [иконка] 40».
-pub fn reward_row(
-    parent: &mut ChildSpawnerCommands,
-    assets: &AssetServer,
-    fonts: &Fonts,
-    label: &str,
-    items: &[(&str, u32)],
-) {
-    parent
-        .spawn((
-            Node {
-                padding: UiRect::axes(px(10), px(5)),
-                column_gap: px(8),
-                align_items: AlignItems::Center,
-                align_self: AlignSelf::FlexStart,
-                border_radius: BorderRadius::all(px(12)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.35)),
-        ))
-        .with_children(|row| {
-            if !label.is_empty() {
-                row.spawn(heading(fonts, label, 13.0, Color::srgb(0.8, 0.72, 0.58)));
-            }
-            costs(row, assets, fonts, items, 16.0, Color::WHITE);
-        });
-}
-
-/// Кружки этапов с номерами: пройденные — золотые, текущий — светлый ободок, дальше — тёмные.
-pub fn pips(
-    parent: &mut ChildSpawnerCommands,
-    fonts: &Fonts,
-    total: usize,
-    done: usize,
-    current: Option<usize>,
-) {
-    parent
-        .spawn(Node {
-            column_gap: px(6),
-            align_items: AlignItems::Center,
-            ..default()
-        })
-        .with_children(|row| {
-            for i in 0..total {
-                let (bg, border, color) = if i < done {
-                    (
-                        Color::srgb(0.78, 0.58, 0.18),
-                        Color::srgb(1.0, 0.86, 0.5),
-                        Color::WHITE,
-                    )
-                } else if Some(i) == current {
-                    (
-                        Color::srgb(0.25, 0.2, 0.16),
-                        Color::srgb(1.0, 0.93, 0.78),
-                        Color::WHITE,
-                    )
-                } else {
-                    (
-                        Color::srgb(0.14, 0.11, 0.1),
-                        Color::srgb(0.35, 0.3, 0.26),
-                        Color::srgb(0.55, 0.5, 0.45),
-                    )
-                };
-                row.spawn((
-                    Node {
-                        width: px(34),
-                        height: px(34),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        border: UiRect::all(px(if Some(i) == current { 3 } else { 2 })),
-                        border_radius: BorderRadius::all(px(17)),
-                        ..default()
-                    },
-                    BackgroundColor(bg),
-                    BorderColor::all(border),
-                ))
-                .with_child(heading(fonts, (i + 1).to_string(), 15.0, color));
-            }
-        });
-}
-
 /// Небольшая плашка с текстом: время, статус, условие.
 pub fn pill(parent: &mut ChildSpawnerCommands, fonts: &Fonts, label: impl Into<String>, bg: Color) {
     parent
@@ -425,27 +359,140 @@ pub fn pill(parent: &mut ChildSpawnerCommands, fonts: &Fonts, label: impl Into<S
         .with_child(heading(fonts, label, 13.0, Color::WHITE));
 }
 
-/// Полоса прогресса с подписью поверх: «12 400 / 20 000».
-pub fn meter(
+/// Полупрозрачная витражная карточка поверх живого неба (единый стиль Активностей).
+pub fn glass_card<'a>(parent: &'a mut ChildSpawnerCommands) -> EntityCommands<'a> {
+    glass_card_styled(parent, GLASS_BORDER, Color::srgba(0.0, 0.0, 0.0, 0.42))
+}
+
+/// Витражная карточка с заданной рамкой и тенью/свечением (золотая награда, эфирный процесс, босс).
+pub fn glass_card_styled<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    border: Color,
+    shadow: Color,
+) -> EntityCommands<'a> {
+    parent.spawn((
+        Node {
+            padding: UiRect::axes(px(14), px(12)),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(9),
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px(12)),
+            ..default()
+        },
+        BackgroundColor(GLASS_BG),
+        BorderColor::all(border),
+        BoxShadow::new(shadow, px(0), px(3), px(0), px(10)),
+    ))
+}
+
+/// Тёмная капсула стоимости (внутри кнопок Таверны, Арены и обменов).
+pub fn cost_capsule(
+    parent: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    items: &[(&str, u32)],
+    size: f32,
+    color: Color,
+) {
+    parent
+        .spawn((
+            Node {
+                padding: UiRect::axes(px(10), px(2)),
+                column_gap: px(4),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border_radius: BorderRadius::all(px(8)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.04, 0.06, 0.11, 0.52)),
+            Pickable::IGNORE,
+        ))
+        .with_children(|row| {
+            for (i, (kind, n)) in items.iter().enumerate() {
+                row.spawn(icon(assets, kind, size + 5.0));
+                row.spawn((
+                    Node {
+                        margin: UiRect::right(px(if i + 1 < items.len() { 6 } else { 0 })),
+                        ..default()
+                    },
+                    Text::new(n.to_string()),
+                    fonts.display(size + 1.5),
+                    TextColor(color),
+                    TextShadow {
+                        offset: Vec2::new(0.0, 1.0),
+                        color: Color::srgba(0.0, 0.0, 0.0, 0.7),
+                    },
+                    Pickable::IGNORE,
+                ));
+            }
+        });
+}
+
+/// Медальон героя с компактным кружком уровня в правом нижнем углу (без лишних строк под ним).
+pub fn medallion_level(
+    parent: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    hero: &str,
+    size: f32,
+    level: u32,
+) {
+    parent
+        .spawn((
+            Node {
+                width: px(size),
+                height: px(size),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|box_| {
+            box_.spawn(medallion(assets, hero, size, false));
+            box_.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(-3),
+                    bottom: px(-3),
+                    min_width: px(22),
+                    height: px(20),
+                    padding: UiRect::horizontal(px(4)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.07, 0.10, 0.17, 0.96)),
+                BorderColor::all(GLASS_BORDER),
+                Pickable::IGNORE,
+            ))
+            .with_child(heading(fonts, level.to_string(), 11.5, Color::srgb(1.0, 0.93, 0.78)));
+        });
+}
+
+/// Шкала прогресса в витражном стиле: тёмный navy-желоб, золотой кант, яркая полоса и чёткая цифра.
+pub fn glass_meter(
     parent: &mut ChildSpawnerCommands,
     fonts: &Fonts,
     frac: f32,
     label: impl Into<String>,
     fill: Color,
+    height: f32,
 ) {
     parent
         .spawn((
             Node {
-                height: px(26),
+                height: px(height),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                border: UiRect::all(px(2)),
-                border_radius: BorderRadius::all(px(13)),
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(height * 0.5)),
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
-            BorderColor::all(Color::srgb(0.45, 0.36, 0.25)),
+            BackgroundColor(GLASS_SUB),
+            BorderColor::all(Color::srgba(0.84, 0.68, 0.32, 0.55)),
         ))
         .with_children(|bar| {
             bar.spawn((
@@ -455,64 +502,132 @@ pub fn meter(
                     top: px(0),
                     bottom: px(0),
                     width: percent(frac.clamp(0.0, 1.0) * 100.0),
+                    border_radius: BorderRadius::all(px(height * 0.5)),
                     ..default()
                 },
                 BackgroundColor(fill),
             ));
-            bar.spawn(heading(fonts, label, 14.0, Color::WHITE));
+            let label = label.into();
+            if !label.is_empty() {
+                bar.spawn(heading(fonts, label, (height - 9.0).clamp(11.5, 14.5), Color::WHITE));
+            }
         });
 }
 
-/// Баннер раздела Активностей: иллюстрация слева, крупная главная цифра и плашки справа.
-pub fn banner(
-    col: &mut ChildSpawnerCommands,
+/// Единая карточка закрытой активности (Арена, Руины до прохождения главы 1).
+pub fn locked_card(
+    parent: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
-    art: &str,
-    big: impl Into<String>,
-    chips: &[(String, Color)],
+    headline: &str,
+    requirement: &str,
 ) {
-    col.spawn((
-        Node {
-            height: px(150),
-            padding: UiRect::axes(px(12), px(6)),
-            column_gap: px(14),
+    glass_card_styled(
+        parent,
+        Color::srgba(0.62, 0.68, 0.80, 0.45),
+        Color::srgba(0.0, 0.0, 0.0, 0.40),
+    )
+    .with_children(|card| {
+        card.spawn(Node {
+            column_gap: px(12),
             align_items: AlignItems::Center,
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
-            ..default()
-        },
-        Skin(Look::Tile),
-    ))
-    .with_children(|b| {
-        b.spawn((
-            Node {
-                width: px(146),
-                height: px(138),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            ImageNode::new(assets.load(format!("ui/act_{art}.png"))),
-        ));
-        b.spawn(Node {
-            flex_grow: 1.0,
-            flex_direction: FlexDirection::Column,
-            row_gap: px(10),
+            padding: UiRect::vertical(px(4)),
             ..default()
         })
-        .with_children(|c| {
-            c.spawn(heading(fonts, big, 34.0, Color::srgb(1.0, 0.82, 0.4)));
-            c.spawn(Node {
-                column_gap: px(6),
-                row_gap: px(6),
-                flex_wrap: FlexWrap::Wrap,
+        .with_children(|row| {
+            row.spawn((
+                Node {
+                    width: px(42),
+                    height: px(42),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::all(px(10)),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                BackgroundColor(GLASS_SUB),
+                BorderColor::all(GLASS_BORDER_SOFT),
+            ))
+            .with_child((
+                Node {
+                    width: px(22),
+                    height: px(22),
+                    ..default()
+                },
+                ImageNode::new(assets.load("ui/icon_lock.png")),
+                Pickable::IGNORE,
+            ));
+            row.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: px(3),
+                flex_shrink: 1.0,
                 ..default()
             })
-            .with_children(|row| {
-                for (label, color) in chips {
-                    pill(row, fonts, label.clone(), *color);
-                }
+            .with_children(|col| {
+                col.spawn(heading(fonts, headline, 16.0, Color::srgb(1.0, 0.93, 0.78)));
+                col.spawn((
+                    Text::new(requirement),
+                    fonts.text(false, 13.0),
+                    TextColor(TEXT_DIM),
+                    Pickable::IGNORE,
+                ));
             });
         });
     });
+}
+
+/// Тонкий компактный тег (таймер, сложность, модификатор) в витражном стиле.
+pub fn tag(
+    parent: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    label: impl Into<String>,
+    bg: Color,
+    border: Color,
+    fg: Color,
+) {
+    parent
+        .spawn((
+            Node {
+                padding: UiRect::axes(px(9), px(3)),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(8)),
+                ..default()
+            },
+            BackgroundColor(bg),
+            BorderColor::all(border),
+            Pickable::IGNORE,
+        ))
+        .with_child(heading(fonts, label, 12.5, fg));
+}
+
+/// Чистая сатиновая кнопка действия (без лишних внутренних бордеров поверх 9-slice).
+pub fn action_button<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    label: impl Into<String>,
+    look: Look,
+    height: f32,
+    font_size: f32,
+) -> EntityCommands<'a> {
+    let fg = if look == Look::Off {
+        TEXT_DIM
+    } else {
+        Color::WHITE
+    };
+    let mut b = parent.spawn((
+        Node {
+            height: px(height),
+            padding: UiRect::horizontal(px(16)),
+            flex_shrink: 0.0,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        Skin(look),
+    ));
+    b.with_child(heading(fonts, label, font_size, fg));
+    b
 }

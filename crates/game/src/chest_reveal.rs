@@ -8,7 +8,7 @@ use crate::Screen;
 use crate::audio::Sfx;
 use crate::chests::Chest;
 use crate::gear::{GearData, Item};
-use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, pressable, text};
+use crate::menu::{GOLD, MenuRebuild, Profile, pressable, text};
 use crate::storage::{SLOT_ICONS, main_stat, rarity_color};
 use crate::style::{self, Look, Skin};
 use crate::view::Fonts;
@@ -196,10 +196,10 @@ fn build(
             height: percent(100),
             ..default()
         },
-        BackgroundColor(Color::srgb(0.03, 0.02, 0.04)),
+        BackgroundColor(Color::srgb(0.03, 0.05, 0.11)),
         GlobalZIndex(40),
     ));
-    // Сцена — каюта в полутьме (как найм в Таверне), главная под ней не просвечивает.
+    // Небесно-сумеречная сцена открытия (единый стиль Sky-Aether).
     root.with_child((
         Node {
             position_type: PositionType::Absolute,
@@ -208,7 +208,7 @@ fn build(
             ..default()
         },
         ImageNode::new(assets.load("backgrounds/crew.jpg"))
-            .with_color(Color::srgb(0.26, 0.22, 0.24)),
+            .with_color(Color::srgba(0.14, 0.22, 0.38, 0.52)),
         Pickable::IGNORE,
     ));
     // Тап по экрану — сразу к итогу.
@@ -223,23 +223,42 @@ fn build(
         root.spawn((
             Node {
                 position_type: PositionType::Absolute,
-                top: px(96),
+                top: px(76),
                 width: percent(100),
                 justify_content: JustifyContent::Center,
                 ..default()
             },
             Pickable::IGNORE,
         ))
-        .with_child((
-            Text::new(if reveal.count > 1 {
-                format!("{name} ×{}", reveal.count)
-            } else {
-                name.clone()
-            }),
-            fonts.display(34.0),
-            TextColor(GOLD),
-            TextShadow::default(),
-        ));
+        .with_children(|row| {
+            row.spawn((
+                Node {
+                    padding: UiRect::axes(px(22), px(8)),
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::all(px(12)),
+                    ..default()
+                },
+                BackgroundColor(style::GLASS_BG),
+                BorderColor::all(style::GLASS_BORDER),
+                BoxShadow::new(
+                    Color::srgba(0.0, 0.0, 0.0, 0.45),
+                    px(0),
+                    px(3),
+                    px(0),
+                    px(12),
+                ),
+            ))
+            .with_child(style::heading(
+                &fonts,
+                if reveal.count > 1 {
+                    format!("{name} ×{}", reveal.count)
+                } else {
+                    name.clone()
+                },
+                26.0,
+                style::GLASS_GOLD,
+            ));
+        });
         let rays = 640.0;
         root.spawn((
             Rays,
@@ -328,7 +347,19 @@ fn build(
         ))
         .with_children(|tail| {
             if !reveal.bonus.is_empty() {
-                style::costs(tail, &assets, &fonts, &reveal.bonus, 19.0, Color::WHITE);
+                tail.spawn((
+                    Node {
+                        padding: UiRect::axes(px(16), px(7)),
+                        border: UiRect::all(px(1.5)),
+                        border_radius: BorderRadius::all(px(11)),
+                        ..default()
+                    },
+                    BackgroundColor(style::GLASS_BG),
+                    BorderColor::all(style::GLASS_BORDER),
+                ))
+                .with_children(|tray| {
+                    style::costs(tray, &assets, &fonts, &reveal.bonus, 18.0, Color::WHITE);
+                });
             }
             tail.spawn(Node {
                 column_gap: px(12),
@@ -390,7 +421,7 @@ fn button<'a>(
     b
 }
 
-/// Карточка: иконка слота на цвете редкости, редкость, основная характеристика.
+/// Витражная карточка выпавшего предмета: цветная лента редкости, свечение за иконкой, стат в капсуле.
 fn item_card(
     c: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -400,55 +431,103 @@ fn item_card(
     k: f32,
 ) {
     let color = rarity_color(item.rarity);
-    let glow = if item.rarity > 0 {
-        color.with_alpha(0.85)
+    let glow = if item.rarity >= 2 {
+        color.with_alpha(0.75)
+    } else if item.rarity == 1 {
+        color.with_alpha(0.42)
     } else {
-        Color::NONE
+        Color::srgba(0.0, 0.0, 0.0, 0.45)
     };
     c.spawn((
         Node {
             width: percent(100),
             height: percent(100),
-            padding: UiRect::top(px(6)),
             flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
-            border: UiRect::all(px(3)),
+            border: UiRect::all(px(if item.rarity >= 2 { 2.0 } else { 1.5 })),
             border_radius: BorderRadius::all(px(12)),
+            overflow: Overflow::clip(),
             ..default()
         },
-        BackgroundColor(color.darker(0.18).with_alpha(0.95)),
-        BorderColor::all(color.lighter(0.15)),
-        BoxShadow::new(glow, px(0), px(0), px(3), px(14)),
+        BackgroundColor(Color::srgba(0.06, 0.10, 0.18, 0.96)),
+        BorderColor::all(color),
+        BoxShadow::new(glow, px(0), px(2), px(2), px(12)),
     ))
     .with_children(|c| {
-        c.spawn(style::icon(
-            assets,
-            SLOT_ICONS[item.slot.min(SLOT_ICONS.len() - 1)],
-            62.0 * k,
-        ));
-        c.spawn(text(
+        // Верхняя лента редкости.
+        c.spawn((
+            Node {
+                width: percent(100),
+                padding: UiRect::vertical(px(3.0 * k)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(color.with_alpha(0.32)),
+        ))
+        .with_child(style::heading(
             fonts,
             gear_data.rarities[item.rarity].name.clone(),
-            true,
-            12.0 * k,
-            PARCHMENT,
+            (10.5 * k).clamp(10.0, 15.0),
+            color.lighter(0.25),
         ));
-        let (stat, n) = main_stat(gear_data, item);
+
+        // Иконка слота с мягким ореолом редкости.
         c.spawn(Node {
-            column_gap: px(3),
+            flex_grow: 1.0,
+            justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
         })
+        .with_children(|mid| {
+            mid.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: px(54.0 * k),
+                    height: px(54.0 * k),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(color.with_alpha(0.22)),
+            ));
+            mid.spawn(style::icon(
+                assets,
+                SLOT_ICONS[item.slot.min(SLOT_ICONS.len() - 1)],
+                56.0 * k,
+            ));
+        });
+
+        // Нижняя капсула основной характеристики.
+        let (stat, n) = main_stat(gear_data, item);
+        c.spawn((
+            Node {
+                margin: UiRect::bottom(px(6.0 * k)),
+                padding: UiRect::axes(px(8.0 * k), px(2.0 * k)),
+                column_gap: px(3),
+                align_items: AlignItems::Center,
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(7)),
+                ..default()
+            },
+            BackgroundColor(style::GLASS_SUB),
+            BorderColor::all(style::GLASS_BORDER_SOFT),
+        ))
         .with_children(|l| {
             l.spawn((
                 Node {
-                    width: px(18.0 * k),
-                    height: px(18.0 * k),
+                    width: px(15.0 * k),
+                    height: px(15.0 * k),
                     ..default()
                 },
                 ImageNode::new(assets.load(format!("ui/stat_{stat}.png"))),
             ));
-            l.spawn(text(fonts, n.to_string(), true, 15.0 * k, Color::WHITE));
+            l.spawn(style::heading(
+                fonts,
+                n.to_string(),
+                (14.0 * k).clamp(13.0, 19.0),
+                Color::WHITE,
+            ));
         });
     });
 }
@@ -461,16 +540,16 @@ fn more_card(c: &mut ChildSpawnerCommands, fonts: &Fonts, more: usize) {
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            border: UiRect::all(px(3)),
+            border: UiRect::all(px(1.5)),
             border_radius: BorderRadius::all(px(12)),
             ..default()
         },
-        BackgroundColor(Color::srgba(0.2, 0.14, 0.08, 0.95)),
-        BorderColor::all(Color::srgb(0.79, 0.59, 0.25)),
+        BackgroundColor(style::GLASS_BG),
+        BorderColor::all(style::GLASS_BORDER),
     ))
     .with_children(|c| {
-        c.spawn(style::heading(fonts, format!("+{more}"), 28.0, GOLD));
-        c.spawn(text(fonts, "на Складе", false, 12.0, PARCHMENT));
+        c.spawn(style::heading(fonts, format!("+{more}"), 26.0, style::GLASS_GOLD));
+        c.spawn(text(fonts, "на Складе", false, 11.5, style::TEXT_DIM));
     });
 }
 

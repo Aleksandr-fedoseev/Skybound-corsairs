@@ -109,17 +109,145 @@ def parchment(w=128, h=128):
     return im
 
 
-def button(top, bottom, outline, w=192, h=64):
-    t = np.linspace(0, 1, h)[:, None, None]
+def button(top, bottom, outline, w=192, h=64, inner=None, corner_accent=None, alpha=255):
+    """Плоско-сатиновая табличка со скошенными углами и тонкой металлической рамкой (4× AA)."""
+    s = 4
+    W, H = w * s, h * s
+    cut = 6 * s
+
+    def chamfer_pts(inset):
+        c = max(cut - int(inset * 0.5), 2 * s)
+        x0, y0, x1, y1 = inset, inset, W - 1 - inset, H - 1 - inset
+        return [
+            (x0 + c, y0), (x1 - c, y0),
+            (x1, y0 + c), (x1, y1 - c),
+            (x1 - c, y1), (x0 + c, y1),
+            (x0, y1 - c), (x0, y0 + c),
+        ]
+
+    # Маска внешнего контура.
+    outer_mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(outer_mask).polygon(chamfer_pts(0), fill=alpha)
+
+    # Вертикальный сатиновый градиент с едва заметной штриховкой металла.
+    t = np.linspace(0, 1, H)[:, None, None]
+    # Лёгкая S-кривая для благородного матового сатина без «леденцового» блика.
+    t = t * 0.85 + (t ** 1.4) * 0.15
     rgb = np.array(top, float) * (1 - t) + np.array(bottom, float) * t
-    rgb = np.repeat(rgb, w, axis=1) * (0.95 + noise(w, h, 2)[:, :, None] * 0.1)
-    im = finish(rgb)
-    im.putalpha(rounded_mask(w, h, 16))
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle((1, 1, w - 2, h - 2), 16, outline=outline, width=3)
-    # Блик — тонкая линия в верхней рамке: она не растягивается при нарезке.
-    d.line((14, 6, w - 15, 6), fill=(255, 255, 255, 90), width=2)
-    return im
+    rgb = np.repeat(rgb, W, axis=1)
+    # Лёгкая горизонтальная текстура матового металла.
+    rng = np.random.default_rng(17)
+    grain = rng.normal(0.0, 1.3, (H, 1, 1))
+    rgb = np.clip(rgb + grain, 0, 255)
+    im = Image.fromarray(rgb.astype(np.uint8), "RGB").convert("RGBA")
+    im.putalpha(outer_mask)
+
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(overlay)
+
+    # Тонкая тёмная тень по нижней внутренней кромке и лёгкий верхний отсвет (сатин, не глянец).
+    hi = inner if inner is not None else (255, 244, 212, 72)
+    pts_in = chamfer_pts(3 * s)
+    # Верхняя грань — деликатный светлый блик.
+    d.line([pts_in[7], pts_in[0], pts_in[1], pts_in[2]], fill=hi, width=s)
+    # Нижняя грань — мягкое углубление.
+    d.line([pts_in[2], pts_in[3], pts_in[4], pts_in[5], pts_in[6]], fill=(10, 14, 24, 95), width=int(1.5 * s))
+
+    # Тонкий тёмный разделитель внутри внешней металлической рамки.
+    pts_groove = chamfer_pts(2 * s)
+    d.polygon(pts_groove, outline=(14, 16, 24, 150), width=s)
+
+    # Чёткая внешняя металлическая рамка (~2px в 1×).
+    pts_out = chamfer_pts(0)
+    d.polygon(pts_out, outline=(*outline, 255), width=2 * s)
+    # Внутренняя тонкая световая грань рамки.
+    pts_rim = chamfer_pts(int(1.2 * s))
+    rim_hi = tuple(min(255, int(c * 1.12)) for c in outline)
+    d.line([pts_rim[7], pts_rim[0], pts_rim[1], pts_rim[2]], fill=(*rim_hi, 175), width=max(1, s // 2))
+
+    # Опциональные эфирные бирюзовые уголки (для Капитанского уровня).
+    if corner_accent is not None:
+        r = int(2.6 * s)
+        for cx, cy in [
+            (cut // 2 + s, cut // 2 + s),
+            (W - 1 - cut // 2 - s, cut // 2 + s),
+            (W - 1 - cut // 2 - s, H - 1 - cut // 2 - s),
+            (cut // 2 + s, H - 1 - cut // 2 - s),
+        ]:
+            d.polygon(
+                [(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)],
+                fill=(*corner_accent, 235),
+            )
+
+    im = Image.alpha_composite(im, overlay)
+    return im.resize((w, h), Image.LANCZOS)
+
+
+def make_buttons():
+    """Новый плоский сатиновый набор кнопок (9-slice, 192×64)."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    specs = {
+        # Основная золотая (Корсарский / В бой / Подняться / Забрать).
+        "button.png": button(
+            (204, 148, 68),
+            (138, 88, 30),
+            (242, 206, 122),
+            inner=(255, 240, 196, 85),
+        ),
+        "button_pressed.png": button(
+            (162, 112, 46),
+            (110, 68, 22),
+            (214, 176, 98),
+            inner=(255, 230, 175, 45),
+        ),
+        # Вторичная тёмно-синяя сатиновая (Назад / Архив / Сменить соперников).
+        "button_dark.png": button(
+            (40, 62, 98),
+            (22, 36, 62),
+            (206, 170, 96),
+            inner=(140, 182, 245, 65),
+        ),
+        # Спокойная неактивная (графит без золотой рамки).
+        "button_off.png": button(
+            (64, 72, 86),
+            (44, 50, 62),
+            (112, 122, 140),
+            inner=(160, 172, 192, 40),
+            alpha=235,
+        ),
+        # Матросский уровень Таверны: холодная морская сталь + серебряно-латунный кант.
+        "button_sailor.png": button(
+            (46, 72, 106),
+            (25, 42, 68),
+            (178, 194, 212),
+            inner=(176, 212, 255, 72),
+        ),
+        # Капитанский уровень Таверны: сияющее небесное золото + бирюзовые эфирные уголки.
+        "button_captain.png": button(
+            (224, 178, 82),
+            (166, 116, 36),
+            (252, 228, 148),
+            inner=(255, 248, 214, 105),
+            corner_accent=(104, 228, 255),
+        ),
+        # Вкладки и боковые кнопки HUD: единый плоский сатин без 3D-глянца.
+        "tab_on.png": button(
+            (214, 146, 52),
+            (158, 92, 24),
+            (250, 216, 128),
+            inner=(255, 244, 200, 92),
+        ),
+        "tab_off.png": button(
+            (24, 38, 64),
+            (13, 22, 40),
+            (196, 160, 86),
+            inner=(120, 162, 226, 52),
+            alpha=236,
+        ),
+    }
+    for name, im in specs.items():
+        im.save(OUT / name)
+        print("  ", name, im.size)
 
 
 def plank(w=512, h=64):
@@ -221,62 +349,243 @@ def portrait_crop(hero, anim):
     return frame.crop((left, y0 - side // 12, left + side, y0 - side // 12 + side))
 
 
+# Враги-существа (не гуманоиды), которых нужно показывать целиком, а не резать верхние 42%.
+CREATURE_UNITS = {
+    "cloud_jelly",
+    "cloud_wraith",
+    "storm_ray",
+    "storm_leviathan",
+    "storm_wisp",
+    "kraken_tentacle",
+    "rust_automaton",
+    "war_automaton",
+    "archive_guardian",
+    "storm_hydra",
+    "deep_eel",
+    "mist_hound",
+    "mother_of_depths",
+}
+
+
 def enemy_face(unit, anim):
-    """Враг для медальона: существо (широкий рисунок) — целиком, человек — голова и плечи."""
+    """Враг для медальона: существа целиком (широкие — с акцентом на перед/голову), гуманоиды — голова и плечи."""
     info = anim.get(unit)
     path = UNITS / f"{unit}.png"
     if not info or not path.exists():
         return None
     fw, fh = info["frame"]
     frame = Image.open(path).convert("RGBA").crop((0, 0, fw, fh))
-    frame = frame.crop(frame.getbbox())
+    bb = frame.getbbox()
+    if not bb:
+        return None
+    frame = frame.crop(bb)
     w, h = frame.size
-    if w > h * 0.9:
-        side = max(w, h)
+    if unit in CREATURE_UNITS or w > h * 0.9:
+        if w > h * 1.35:
+            # Широкие существа (угорь, ищейка, Мать глубин, скат): головы смотрят вправо — берём крупный квадрат справа.
+            side = int(max(h * 1.05, w * 0.62))
+            square = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+            crop_w = min(w, side)
+            part = frame.crop((w - crop_w, 0, w, h))
+            square.alpha_composite(part, ((side - crop_w) // 2, (side - h) // 2))
+            return square
+        pad = int(max(w, h) * 0.08)
+        side = max(w, h) + pad * 2
         square = Image.new("RGBA", (side, side), (0, 0, 0, 0))
         square.alpha_composite(frame, ((side - w) // 2, (side - h) // 2))
         return square
-    side = int(h * 0.42)
-    top = np.asarray(frame.crop((0, int(h * 0.04), w, int(h * 0.2))))[:, :, 3] > 40
-    cols = np.where(top.sum(axis=0) > top.shape[0] * 0.5)[0]
+    # Гуманоиды: голова + плечи (чуть шире прежних 0.42, чтобы лучше читались силуэты).
+    side = int(h * 0.52)
+    top = np.asarray(frame.crop((0, int(h * 0.04), w, int(h * 0.24))))[:, :, 3] > 40
+    cols = np.where(top.sum(axis=0) > top.shape[0] * 0.4)[0]
     cx = int(np.median(cols)) if len(cols) else w // 2
     left = min(max(cx - side // 2, 0), max(w - side, 0))
-    return frame.crop((left, 0, left + side, side))
+    return frame.crop((left, 0, min(w, left + side), min(h, side)))
 
 
 def medallion(hero, element, rarity, name, anim, size=192):
-    """Круг цвета стихии, портрет и кольцо редкости — одной картинкой."""
+    """Круг с портретом и металлической рамкой. Для врагов — тёмная виньетка и сатиновое ало-латунное кольцо."""
     big = size * 2
     im = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    col = ELEMENT[element]
-    bg = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    col = np.array(ELEMENT[element], float)
     yy, xx = np.mgrid[0:big, 0:big]
     r = np.hypot(xx - big / 2, yy - big / 2) / (big / 2)
-    shade = np.clip(1.15 - r * 0.6, 0.4, 1.2)[:, :, None]
-    rgb = np.array(col, float)[None, None, :] * shade
-    bg = finish(rgb, (r < 0.94) * 255)
-    im.alpha_composite(bg)
-    painted = rarity != "ENEMY" or "head" in anim.get(hero, {})   # боссы с местом головы — как герои
+
+    if rarity == "ENEMY":
+        # Тёмный атмосферный фон со слабым отсветом стихии — даже светлая медуза и призрак читаются чётко.
+        base = np.array([15.0, 22.0, 38.0]) * 0.72 + col * 0.28
+        core = np.array([28.0, 38.0, 62.0]) * 0.58 + col * 0.42
+        glow = np.clip(1.0 - r * 1.05, 0.0, 1.0)[:, :, None] ** 1.6
+        vignette = np.clip(1.0 - (r ** 2) * 0.55, 0.45, 1.0)[:, :, None]
+        rgb = (base[None, None, :] * (1 - glow * 0.65) + core[None, None, :] * (glow * 0.65)) * vignette
+        bg = finish(rgb, (r < 0.94) * 255)
+        im.alpha_composite(bg)
+    else:
+        shade = np.clip(1.15 - r * 0.6, 0.4, 1.2)[:, :, None]
+        rgb = col[None, None, :] * shade
+        bg = finish(rgb, (r < 0.94) * 255)
+        im.alpha_composite(bg)
+
+    painted = rarity != "ENEMY" or "head" in anim.get(hero, {})
     face = portrait_crop(hero, anim) if painted else enemy_face(hero, anim)
     if face is not None:
-        face = face.resize((int(big * 0.92), int(big * 0.92)), Image.LANCZOS)
+        scale = 0.88 if rarity == "ENEMY" else 0.92
+        face = face.resize((int(big * scale), int(big * scale)), Image.LANCZOS)
         layer = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-        off = (big - face.width) // 2
-        layer.alpha_composite(face, (off, off + big // 20))
-        mask = Image.fromarray(((r < 0.9) * 255).astype(np.uint8))
+        off_x = (big - face.width) // 2
+        off_y = (big - face.height) // 2 + (0 if rarity == "ENEMY" else big // 20)
+        if rarity == "ENEMY":
+            # Мягкая тёмная подложка-тень за силуэтом, чтобы белые/полупрозрачные враги выделялись.
+            sh_a = face.split()[3].filter(ImageFilter.GaussianBlur(radius=big * 0.025))
+            shadow = Image.new("RGBA", face.size, (6, 10, 18, 175))
+            shadow.putalpha(sh_a)
+            layer.alpha_composite(shadow, (off_x, off_y + 3))
+        layer.alpha_composite(face, (off_x, off_y))
+        mask = Image.fromarray(((r < 0.89) * 255).astype(np.uint8))
         a = np.minimum(np.asarray(layer)[:, :, 3], np.asarray(mask))
         layer.putalpha(Image.fromarray(a.astype(np.uint8)))
         im.alpha_composite(layer)
     else:
         d = ImageDraw.Draw(im)
         font = ImageFont.truetype(FONT, int(big * 0.45))
-        d.text((big / 2, big / 2), name[0], font=font, fill=(25, 28, 40), anchor="mm")
-    d = ImageDraw.Draw(im)
-    ring = RARITY[rarity]
-    w = big // 22
-    d.ellipse((w, w, big - w, big - w), outline=BRASS_DARK, width=w * 2)
-    d.ellipse((w + 2, w + 2, big - w - 2, big - w - 2), outline=ring, width=w)
+        d.text((big / 2, big / 2), name[0], font=font, fill=(220, 228, 240), anchor="mm")
+
+    if rarity == "ENEMY":
+        # Сатиновое ало-бронзовое кольцо в едином стиле со всеми новыми кнопками и карточками.
+        ring_im = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+        t_y = np.linspace(0, 1, big)[:, None, None]
+        rim_rgb = np.array([218.0, 92.0, 76.0]) * (1 - t_y) + np.array([122.0, 34.0, 32.0]) * t_y
+        rim_rgb = np.repeat(rim_rgb, big, axis=1)
+        # Внешняя тёмная кромка, основное сатиновое кольцо, тонкая светло-золотая внутренняя фаска.
+        outer_dark = (r >= 0.945) & (r <= 0.995)
+        main_ring = (r >= 0.885) & (r < 0.945)
+        inner_gold = (r >= 0.865) & (r < 0.885)
+        ring_arr = np.zeros((big, big, 4), dtype=np.uint8)
+        ring_arr[outer_dark] = (24, 14, 18, 255)
+        ring_arr[main_ring, :3] = np.clip(rim_rgb[main_ring], 0, 255).astype(np.uint8)
+        ring_arr[main_ring, 3] = 255
+        ring_arr[inner_gold] = (232, 188, 108, 210)
+        ring_im = Image.fromarray(ring_arr, "RGBA")
+        im = Image.alpha_composite(im, ring_im)
+    else:
+        d = ImageDraw.Draw(im)
+        ring = RARITY[rarity]
+        w = big // 22
+        d.ellipse((w, w, big - w, big - w), outline=BRASS_DARK, width=w * 2)
+        d.ellipse((w + 2, w + 2, big - w - 2, big - w - 2), outline=ring, width=w)
     return im.resize((size, size), Image.LANCZOS)
+
+
+def make_enemy_medallions():
+    """Перегенерировать медальоны всех врагов (unit_*.png)."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    anim = json.load(open("data/animated.json"))
+    for e in json.load(open("data/enemies.json")):
+        im = medallion(e["id"], e["element"], "ENEMY", e["name"], anim)
+        im.save(OUT / f"unit_{e['id']}.png")
+        print(f"   unit_{e['id']}.png", im.size)
+
+
+def make_goal_icons():
+    """Минималистичные сатиновые иконки целей этапов (без барочных рамок, 4× AA)."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    size = 128
+    s = 4
+    W = size * s
+    c = W // 2
+
+    def new_canvas():
+        return Image.new("RGBA", (W, W), (0, 0, 0, 0))
+
+    def finish_icon(im):
+        # Лёгкая тёмная тень для читаемости на тёмно-синем витраже.
+        sh = Image.new("RGBA", (W, W), (6, 10, 20, 150))
+        sh.putalpha(im.split()[3].filter(ImageFilter.GaussianBlur(radius=6)))
+        out = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+        out.alpha_composite(sh, (0, 5))
+        out.alpha_composite(im)
+        return out.resize((size, size), Image.LANCZOS)
+
+    gold_hi = (252, 224, 140, 255)
+    gold_mid = (224, 174, 72, 255)
+    gold_dark = (146, 98, 28, 255)
+    crimson = (224, 68, 62, 255)
+    crimson_hi = (255, 134, 122, 255)
+    emerald = (78, 212, 124, 255)
+    emerald_dark = (30, 118, 64, 255)
+    cyan_hi = (128, 232, 255, 255)
+    cyan_mid = (52, 176, 216, 255)
+    ivory = (248, 240, 222, 255)
+
+    # 1. goal_win.png — чистый корсарский вымпел (победа).
+    im = new_canvas()
+    d = ImageDraw.Draw(im)
+    # Древко.
+    d.rounded_rectangle((146, 96, 174, 424), 10, fill=gold_mid, outline=gold_hi, width=5)
+    d.ellipse((134, 74, 186, 126), fill=gold_hi, outline=gold_dark, width=5)
+    # Вымпел с ласточкиным хвостом.
+    flag = [(174, 116), (392, 146), (344, 214), (392, 282), (174, 294)]
+    d.polygon(flag, fill=crimson, outline=gold_hi, width=10)
+    # Ромб-эмблема в центре вымпела.
+    d.polygon([(264, 166), (304, 206), (264, 246), (224, 206)], fill=ivory, outline=gold_hi, width=5)
+    finish_icon(im).save(OUT / "goal_win.png")
+
+    # 2. goal_alive.png — щит с сердцем (без потерь).
+    im = new_canvas()
+    d = ImageDraw.Draw(im)
+    shield = [(c, 84), (396, 136), (382, 286), (c, 434), (130, 286), (116, 136)]
+    d.polygon(shield, fill=emerald_dark, outline=gold_hi, width=14)
+    inner_sh = [(c, 112), (370, 154), (358, 276), (c, 404), (154, 276), (142, 154)]
+    d.polygon(inner_sh, fill=(22, 76, 48, 255), outline=emerald, width=6)
+    # Сердце в центре.
+    d.ellipse((180, 176, 260, 256), fill=crimson)
+    d.ellipse((252, 176, 332, 256), fill=crimson)
+    d.polygon([(186, 232), (326, 232), (c, 344)], fill=crimson)
+    d.ellipse((202, 194, 228, 218), fill=crimson_hi)
+    finish_icon(im).save(OUT / "goal_alive.png")
+
+    # 3. goal_turns.png — песочные часы (успеть за N ходов).
+    im = new_canvas()
+    d = ImageDraw.Draw(im)
+    # Крышки часов.
+    d.rounded_rectangle((144, 86, 368, 122), 14, fill=gold_mid, outline=gold_hi, width=6)
+    d.rounded_rectangle((144, 390, 368, 426), 14, fill=gold_mid, outline=gold_hi, width=6)
+    # Колбы стекла.
+    top_glass = [(168, 122), (344, 122), (272, 250), (240, 250)]
+    bot_glass = [(240, 262), (272, 262), (344, 390), (168, 390)]
+    d.polygon(top_glass, fill=(28, 56, 86, 230), outline=cyan_hi, width=8)
+    d.polygon(bot_glass, fill=(28, 56, 86, 230), outline=cyan_hi, width=8)
+    # Песок внутри.
+    d.polygon([(204, 178), (308, 178), (264, 244), (248, 244)], fill=gold_hi)
+    d.polygon([(248, 326), (264, 326), (324, 382), (188, 382)], fill=gold_hi)
+    d.line([(c, 248), (c, 332)], fill=gold_hi, width=8)
+    finish_icon(im).save(OUT / "goal_turns.png")
+
+    # 4. goal_squad.png — капитанская треуголка и скрещённые клинки (отряд / новый герой).
+    im = new_canvas()
+    d = ImageDraw.Draw(im)
+    # Скрещённые клинки снизу.
+    d.line([(136, 398), (376, 246)], fill=ivory, width=18)
+    d.line([(376, 398), (136, 246)], fill=ivory, width=18)
+    d.line([(122, 368), (168, 412)], fill=gold_hi, width=12)
+    d.line([(390, 368), (344, 412)], fill=gold_hi, width=12)
+    # Капитанская треуголка сверху.
+    brim = [(88, 258), (168, 146), (c, 118), (344, 146), (424, 258), (340, 294), (172, 294)]
+    d.polygon(brim, fill=(32, 46, 74, 255), outline=gold_hi, width=12)
+    d.polygon([(164, 248), (348, 248), (336, 276), (176, 276)], fill=crimson)
+    # Золотой ромб-кокарда.
+    d.polygon([(c, 152), (c + 24, 188), (c, 224), (c - 24, 188)], fill=gold_hi, outline=gold_dark, width=4)
+    finish_icon(im).save(OUT / "goal_squad.png")
+
+    # 5. goal_no.png — чистый алый знак запрета поверх класса.
+    im = new_canvas()
+    d = ImageDraw.Draw(im)
+    d.ellipse((64, 64, W - 64, W - 64), outline=crimson, width=30)
+    d.line([(126, 126), (W - 126, W - 126)], fill=crimson, width=30)
+    d.ellipse((74, 74, W - 74, W - 74), outline=crimson_hi, width=6)
+    finish_icon(im).save(OUT / "goal_no.png")
+
+    print("   goal icons: win, alive, turns, squad, no")
 
 
 def figure(hero, anim):
@@ -1335,12 +1644,7 @@ def loot_icons():
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     save("card.png", parchment())
-    save("button.png", button((236, 160, 70), (176, 96, 30), (255, 226, 160)))
-    save("button_pressed.png", button((176, 96, 30), (136, 70, 20), (220, 180, 110)))
-    save("button_off.png", button((110, 112, 118), (76, 78, 84), (150, 150, 150)))
-    save("button_dark.png", button((52, 66, 98), (30, 38, 62), BRASS))
-    save("tab_on.png", tab(True))
-    save("tab_off.png", tab(False))
+    make_buttons()
     save("plank.png", plank())
     for kind in ("silver", "planks", "ether", "journals", "doubloons", "charts", "details", "supplies"):
         save(f"icon_{kind}.png", icon(kind))
@@ -1362,6 +1666,15 @@ def main():
 if __name__ == "__main__":
     if sys.argv[1:2] == ["sheets"]:
         cut_sheets(sys.argv[2:])
+        sys.exit()
+    if sys.argv[1:2] == ["buttons"]:
+        make_buttons()
+        sys.exit()
+    if sys.argv[1:2] == ["enemies"]:
+        make_enemy_medallions()
+        sys.exit()
+    if sys.argv[1:2] == ["goals"]:
+        make_goal_icons()
         sys.exit()
     if sys.argv[1:2] == ["heroes"]:
         # Портрет и фигура только названных героев и боссов: остальных не трогаем.
