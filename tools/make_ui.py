@@ -1370,6 +1370,12 @@ def passive_icon(hero, element, kind, size=160):
         d.polygon(pts, fill=(120, 140, 200), outline=dark)
         d.rectangle((s * .45, s * .32, s * .55, s * .62), fill=(240, 80, 70))
         d.rectangle((s * .34, s * .42, s * .66, s * .52), fill=(240, 80, 70))
+    elif kind == "fury":
+        # Ярость: пламя за широким клинком-лопастью.
+        flame(d, s, s * .5, s * .56, s * .66, (230, 70, 50), (255, 190, 90))
+        d.polygon([(s * .26, s * .8), (s * .34, s * .86), (s * .8, s * .3), (s * .76, s * .16), (s * .62, s * .2)], fill=(200, 205, 215), outline=dark)
+        d.line((s * .66, s * .23, s * .78, s * .27), fill=(255, 150, 50), width=w)
+        d.ellipse((s * .22, s * .7, s * .38, s * .86), fill=BRASS, outline=dark)
     return im.resize((size, size), Image.LANCZOS)
 
 

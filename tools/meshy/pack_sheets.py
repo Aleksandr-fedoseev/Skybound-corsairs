@@ -58,12 +58,18 @@ def from_video(clip: str) -> bool:
     return m.exists() and str(json.loads(m.read_text()).get("source", "")).endswith(".mp4")
 
 
+def packed(clip: str) -> bool:
+    """Кадр вынут из готового листа (уже чистый): второй раз край не поджимать."""
+    m = src / clip / "meta.json"
+    return m.exists() and json.loads(m.read_text()).get("packed", False)
+
+
 def clean(clip: str, im: Image.Image) -> Image.Image:
     """Рисунок с белого фона: убрать белую кайму, поджать и затемнить край (кадры из видео уже
     почищены при нарезке)."""
     if not a.frames:
         return outlined(im)  # рендер 3D: свой тёмный контур
-    if from_video(clip):
+    if from_video(clip) or packed(clip):
         return im
     im = defringe(im)
     return choke(white_holes(im) if a.white_holes else im)
@@ -79,27 +85,29 @@ for c in clips:
         frames[c][i] = Image.alpha_composite(Image.open(p).convert("RGBA"), frames[c][i].convert("RGBA"))
 
 
-def top_pad(c):
+def top_pad(c, key="top_pad"):
     m = src / c / "meta.json"
-    return json.loads(m.read_text()).get("top_pad", 0) if m.exists() else 0
+    return json.loads(m.read_text()).get(key, 0) if m.exists() else 0
 
 
 # Клипы с запасом сверху (крюк над головой): остальные кадры опускаем на тот же запас — общая система
 # координат, ноги на одной линии.
+# То же слева (смерч вокруг бойца): остальные кадры сдвигаем вправо на тот же запас.
 PAD = max(top_pad(c) for c in clips)
+PAD_L = max(top_pad(c, "left_pad") for c in clips)
 
 
-def lowered(im, shift):
-    can = Image.new("RGBA", (im.width, im.height + shift))
-    can.paste(im, (0, shift))
+def lowered(im, shift, right=0):
+    can = Image.new("RGBA", (im.width + right, im.height + shift))
+    can.paste(im, (right, shift))
     return can
 
 
-if PAD:
+if PAD or PAD_L:
     for c in clips:
-        shift = PAD - top_pad(c)
-        if shift:
-            frames[c] = [lowered(im, shift) for im in frames[c]]
+        shift, right = PAD - top_pad(c), PAD_L - top_pad(c, "left_pad")
+        if shift or right:
+            frames[c] = [lowered(im, shift, right) for im in frames[c]]
 
 # Общая рамка по всем кадрам.
 union = None

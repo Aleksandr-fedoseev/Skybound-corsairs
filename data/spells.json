@@ -10,12 +10,63 @@
     "rain_drops": 110,
     "bolt_time": 0.32,
     "slash_time": 0.32,
-    "sky_y": 700.0
+    "sky_y": 700.0,
+    "wall_height": 1.35,
+    "wall_time": 1.6,
+    "wall_spin_hz": 1.2,
+    "waltz_vanish": 0.3,
+    "waltz_appear": 0.13,
+    "waltz_stay": 0.11,
+    "waltz_back": 0.16,
+    "waltz_land": 0.35,
+    "waltz_reach": 0.42,
+    "waltz_ghost": 0.4,
+    "waltz_frames": [0.2, 0.8],
+    "fury_dash": 0.3,
+    "fury_linger": 0.4,
+    "fury_back": 0.3,
+    "fury_flip_hz": 9.0,
+    "fury_spin_hz": 3.5,
+    "fury_loop_hz": 2.5,
+    "fury_disk": 2.0,
+    "fury_ignite": 0.3,
+    "fury_glow": 2.0,
+    "fury_eyes": [[0.393, 0.792], [0.443, 0.794]],
+    "fury_embers": 45.0,
+    "fury_loop": [0.0, 1.0],
+    "slam_dash": 0.22,
+    "slam_reach": 0.55,
+    "slam_lift": 0.4,
+    "slam_drop": 0.1,
+    "slam_hold": 0.4,
+    "slam_back": 0.3,
+    "slam_dust": 18,
+    "slam_shake": [0.4, 14.0]
   },
   "units": {
+    "lira": {
+      "basic": { "windup": 1.1, "release": 0.8, "hand": [0.3, 0.75], "stay": true },
+      "skill": { "windup": 1.0, "stay": true }
+    },
+    "yuna": {
+      "basic": { "fx": "chord", "windup": 0.85, "release": 0.42, "hand": [0.38, 0.55], "stay": true },
+      "skill": { "fx": "shanty", "windup": 1.3, "release": 0.3, "hand": [0.3, 0.5], "stay": true },
+      "ultimate": { "fx": "solo", "windup": 1.4, "release": 0.3, "hand": [0.3, 0.5], "stay": true }
+    },
+    "iva": {
+      "basic": { "fx": "jelly_zap", "windup": 0.75, "release": 0.3, "hand": [0.48, 0.8], "stay": true },
+      "skill": { "fx": "bubble_ward", "windup": 1.0, "release": 0.3, "hand": [0.42, 0.95], "stay": true },
+      "ultimate": { "fx": "beacon", "windup": 1.3, "release": 0.3, "hand": [0.35, 0.7], "stay": true }
+    },
+    "drake": {
+      "basic": { "windup": 0.62 },
+      "skill": { "fx": "aether_wall", "windup": 0.6, "stay": true },
+      "ultimate": { "fx": "aether_wall", "windup": 1.3, "stay": true }
+    },
     "sora": {
-      "basic": { "fx": "gust", "windup": 0.35 },
-      "ultimate": { "fx": "storm", "windup": 1.2, "hit_gap": 0.22 }
+      "basic": { "fx": "gust", "windup": 0.45, "stay": true },
+      "skill": { "fx": "wind_wall", "windup": 0.5, "stay": true },
+      "ultimate": { "fx": "storm", "windup": 1.5, "hit_gap": 0.22, "stay": true }
     },
     "borg": {
       "basic": { "windup": 0.73, "release": 0.4, "hand": [0.28, 0.76], "stay": true, "hook": true },
@@ -23,15 +74,25 @@
       "ultimate": { "windup": 0.6, "stay": true }
     },
     "kaya": {
+      "ultimate": { "fx": "lead_rain", "windup": 0.74, "hit_gap": 0.06, "hand": [0.2, 0.67], "stay": true },
+      "skill": { "windup": 0.45, "release": 0.25, "hand": [0.4, 0.62], "stay": true },
       "basic": { "windup": 0.33, "release": 0.13, "hand": [0.36, 0.78] }
     },
     "mei": {
       "basic": { "windup": 0.7, "release": 0.3, "hand": [0.4, 0.72] }
     },
+    "yarosh": {
+      "basic": { "windup": 0.7 },
+      "skill": { "fx": "sky_split", "windup": 0.8, "hit_gap": 0.06, "stay": true },
+      "ultimate": { "fx": "blade_fury", "windup": 0.85, "hit_gap": 0.11 }
+    },
+    "tess": {
+      "skill": { "fx": "shadow_step", "windup": 0.6 }
+    },
     "ren": {
-      "basic": { "fx": "thrust", "windup": 0.22 },
+      "basic": { "fx": "thrust", "windup": 0.38 },
       "skill": { "fx": "whirl_slash", "windup": 0.5, "hit_gap": 0.14 },
-      "ultimate": { "fx": "thunder_strike", "windup": 1.15 }
+      "ultimate": { "fx": "storm_waltz", "windup": 0.55, "hit_gap": 0.34 }
     }
   }
 }

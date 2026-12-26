@@ -375,7 +375,7 @@ impl BattleScreen {
         }
     }
 
-    fn delay_after(&self, event: &Event) -> f32 {
+    pub fn delay_after(&self, event: &Event) -> f32 {
         let look = &self.look;
         match event {
             Event::AbilityUsed { unit, kind, .. } => self.windup(*unit, *kind),
@@ -395,6 +395,7 @@ impl BattleScreen {
             | Event::Burned { .. }
             | Event::Poisoned { .. }
             | Event::Dodged { .. }
+            | Event::Warded { .. }
             | Event::StatusApplied { .. }
             | Event::Advanced { .. }
             | Event::Delayed { .. }

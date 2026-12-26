@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 W = 540  # ширина полотна карты
 SOLID = 0.98  # строка «сплошная», если почти все пиксели непрозрачны
 PURE, EDGE = 70.0, 150.0  # расстояние до пурпура: ближе PURE — фон, дальше EDGE — рисунок
+FADE = 48  # px (в рисунке 1080 по ширине) у верха, где он растворяется
 HALO = 6  # px вокруг плотного рисунка, где полупрозрачное остаётся
 STRAY = 0.02  # отдельный кусок крупнее этой доли гряды — не её часть, убрать
 MIST = 56  # строк у нижнего края, где гряда растворяется
@@ -167,6 +168,13 @@ for raw in sorted((ROOT / "art/2d/map/passes").glob("p*_raw.png")):
     run = max(runs, key=len)
     core = (round(run[0] / 2), round(run[-1] / 2))
     height = round(img.height / 2)
+    # Верх рисунка растворяется здесь, низ — в mist(): нет ровного среза.
+    ramp = np.ones(img.height)
+    t = np.linspace(0, 1, FADE)
+    ramp[:FADE] = t * t * (3 - 2 * t)
+    rgba = np.asarray(img).astype(float)
+    rgba[..., 3] *= ramp[:, None]
+    img = Image.fromarray(rgba.astype(np.uint8), "RGBA")
     dst = ROOT / f"crates/game/assets/map/pass_{nn}.png"
     mist(img).save(dst, optimize=True)
     print(f"{dst.relative_to(ROOT)}: высота {height}, сплошная середина {core[0]}–{core[1]}")

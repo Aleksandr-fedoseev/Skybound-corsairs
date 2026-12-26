@@ -11,6 +11,7 @@ fn ability(name: &str, effects: Vec<(Target, Effect)>) -> Ability {
         charge: false,
         break_at: None,
         aim: Aim::Line,
+        reach: Reach::Melee,
     }
 }
 
@@ -923,6 +924,246 @@ fn drain_heals_and_strip_removes_shields() {
     let enemy = battle.unit(UnitId(1));
     assert_eq!(enemy.shield, 0);
     assert!(enemy.status(StatusKind::Taunt).is_none());
+}
+
+/// Боец со щитом и эфирным барьером на 5 ходов (как «Вызов» Дрейка) против одного врага.
+fn warded_vs(reach: Reach, atk: u32) -> Battle {
+    let mut knight = unit("knight", Element::Mist, 1000, 1, 1000);
+    knight.skill = Some(ability(
+        "Вызов",
+        vec![
+            (Target::Myself, Effect::Shield { percent: 0.1 }),
+            (
+                Target::Myself,
+                Effect::Status {
+                    status: StatusKind::Ward,
+                    turns: 5,
+                    power: 1.0,
+                },
+            ),
+        ],
+    ));
+    let mut foe = unit("foe", Element::Wind, 1_000_000, atk, 1);
+    foe.basic.reach = reach;
+    let mut b = Battle::new(vec![knight], vec![foe], SHIP, 3);
+    b.set_damage_scale(1.0);
+    b.act(Action::skill(None)).unwrap();
+    b
+}
+
+/// Ход врага: шагаем, пока он не ударит.
+fn foe_strikes(b: &mut Battle) -> Vec<Event> {
+    let mut events = Vec::new();
+    while !events
+        .iter()
+        .any(|e| matches!(e, Event::Damage { target: UnitId(0), .. } | Event::Warded { .. }))
+    {
+        events.extend(b.auto_step());
+    }
+    events
+}
+
+#[test]
+fn ward_stops_ranged_and_magic_but_not_melee() {
+    for reach in [Reach::Ranged, Reach::Magic] {
+        let mut b = warded_vs(reach, 50);
+        let events = foe_strikes(&mut b);
+        assert!(events.contains(&Event::Warded { unit: UnitId(0) }), "{reach:?}");
+        assert_eq!(b.unit(UnitId(0)).hp, 1000);
+        assert_eq!(b.unit(UnitId(0)).shield, 100, "щит цел: удар не дошёл");
+    }
+    let mut b = warded_vs(Reach::Melee, 50);
+    let events = foe_strikes(&mut b);
+    assert!(!events.iter().any(|e| matches!(e, Event::Warded { .. })));
+    assert!(b.unit(UnitId(0)).shield < 100, "ближний удар бьёт в щит");
+}
+
+#[test]
+fn broken_shield_ends_the_ward() {
+    // Ближний удар сильнее щита: щит сбит — барьер гаснет, следующий выстрел проходит.
+    let mut b = warded_vs(Reach::Melee, 400);
+    let events = foe_strikes(&mut b);
+    assert!(events.contains(&Event::ShieldBroken { unit: UnitId(0) }));
+    assert!(b.unit(UnitId(0)).status(StatusKind::Ward).is_none());
+}
+
+#[test]
+fn aether_ward_passive_softens_ranged_hits() {
+    let damage = |reach: Reach, passive: bool| {
+        let mut knight = unit("knight", Element::Mist, 1_000_000, 1, 1);
+        if passive {
+            knight = with_passive(knight, Passive::AetherWard { cut: 0.4 });
+        }
+        let mut foe = unit("foe", Element::Wind, 1_000_000, 200, 1000);
+        foe.basic.reach = reach;
+        let mut b = Battle::new(vec![knight], vec![foe], SHIP, 11);
+        b.set_damage_scale(1.0);
+        foe_strikes(&mut b)
+            .iter()
+            .find_map(|e| match e {
+                Event::Damage { target: UnitId(0), amount, .. } => Some(*amount as f32),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let (plain, cut) = (damage(Reach::Ranged, false), damage(Reach::Ranged, true));
+    assert!((cut / plain - 0.6).abs() < 0.02, "дальний удар слабее на 40%: {plain} → {cut}");
+    let (plain, same) = (damage(Reach::Melee, false), damage(Reach::Melee, true));
+    assert!((same / plain - 1.0).abs() < 0.02, "ближний — как был: {plain} → {same}");
+}
+
+#[test]
+fn aether_ward_passive_blocks_ranged_while_shielded() {
+    let mut knight = with_passive(
+        unit("knight", Element::Mist, 1000, 1, 1000),
+        Passive::AetherWard { cut: 0.4 },
+    );
+    knight.skill = Some(ability(
+        "Вызов",
+        vec![(Target::Myself, Effect::Shield { percent: 0.1 })],
+    ));
+    let mut foe = unit("foe", Element::Wind, 1_000_000, 50, 1);
+    foe.basic.reach = Reach::Ranged;
+    let mut b = Battle::new(vec![knight], vec![foe], SHIP, 5);
+    b.set_damage_scale(1.0);
+    b.act(Action::skill(None)).unwrap();
+    let events = foe_strikes(&mut b);
+    assert!(events.contains(&Event::Warded { unit: UnitId(0) }));
+    assert_eq!(b.unit(UnitId(0)).shield, 100);
+}
+
+#[test]
+fn fury_grows_with_lost_health() {
+    // Формула: 1 + ярость × доля потерянного здоровья.
+    assert!((fury_bonus(0.8, 1.0) - 1.0).abs() < 1e-6);
+    assert!((fury_bonus(0.8, 0.5) - 1.4).abs() < 1e-6);
+    assert!((fury_bonus(0.8, 0.25) - 1.6).abs() < 1e-6);
+    // Удар в бою: тот же seed, у раненого на четверть здоровья — ×1.6.
+    let strike = |hp: u32| {
+        let berserker = with_passive(
+            unit("berserker", Element::Steel, 1000, 200, 1000),
+            Passive::Fury { rage: 0.8 },
+        );
+        let mut b = Battle::new(vec![berserker], vec![sandbag()], SHIP, 7);
+        b.set_damage_scale(1.0);
+        b.set_hp(UnitId(0), hp);
+        b.act(Action::basic(None))
+            .unwrap()
+            .iter()
+            .find_map(|e| match e {
+                Event::Damage { target: UnitId(1), amount, .. } => Some(*amount as f32),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let (full, low) = (strike(1000), strike(250));
+    assert!((low / full - 1.6).abs() < 0.02, "{full} → {low}");
+}
+
+#[test]
+fn volley_hits_every_foe_each_wave_and_burning_harder() {
+    let (mut burnt, mut plain) = (0u64, 0u64);
+    for seed in 0..200 {
+        let mut gunner = unit("gunner", Element::Powder, 1_000_000, 100, 1000);
+        gunner.basic = ability(
+            "Поджог",
+            vec![(
+                Target::SingleEnemy,
+                Effect::Status {
+                    status: StatusKind::Burn,
+                    turns: 3,
+                    power: 0.0,
+                },
+            )],
+        );
+        gunner.ultimate = Some(ability(
+            "Ливень",
+            vec![(
+                Target::AllEnemies,
+                Effect::Volley {
+                    waves: 4,
+                    multiplier: 0.25,
+                    burning: 2.0,
+                },
+            )],
+        ));
+        let foes = vec![sandbag(), sandbag(), sandbag()];
+        let mut b = Battle::new(vec![gunner], foes, SHIP, seed);
+        b.act(Action::basic(Some(UnitId(1)))).unwrap();
+        assert!(b.unit(UnitId(1)).status(StatusKind::Burn).is_some());
+        b.fill_energy(UnitId(0));
+        let events = b.use_ultimate(UnitId(0), None).unwrap();
+        let hits: Vec<(UnitId, u32)> = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Damage { target, amount, .. } => Some((*target, *amount)),
+                _ => None,
+            })
+            .collect();
+        // Волна за волной: каждая проходит по всем врагам по порядку.
+        let order: Vec<usize> = hits.iter().map(|(t, _)| t.0).collect();
+        assert_eq!(order, [1, 2, 3].repeat(4));
+        for (t, amount) in hits {
+            match t.0 {
+                1 => burnt += amount as u64,
+                2 => plain += amount as u64,
+                _ => {}
+            }
+        }
+    }
+    let ratio = burnt as f64 / plain as f64;
+    assert!((1.9..2.1).contains(&ratio), "по горящему ×{ratio}");
+}
+
+/// Вихрь (ульта Яроша): каждый оборот проходит по всем врагам, после оборота бьющий лечится
+/// долей нанесённого за этот оборот.
+#[test]
+fn whirl_hits_every_foe_each_spin_and_heals_share_per_spin() {
+    let mut berserk = unit("berserk", Element::Steel, 100_000, 100, 1000);
+    berserk.ultimate = Some(ability(
+        "Мельница",
+        vec![(
+            Target::AllEnemies,
+            Effect::Whirl {
+                spins: 4,
+                multiplier: 0.4,
+                share: 0.5,
+            },
+        )],
+    ));
+    let foes = vec![sandbag(), sandbag(), sandbag()];
+    let mut b = Battle::new(vec![berserk], foes, SHIP, 3);
+    b.set_hp(UnitId(0), 1000);
+    b.fill_energy(UnitId(0));
+    let events = b.use_ultimate(UnitId(0), None).unwrap();
+    let mut order = Vec::new();
+    let mut spin_dealt = 0u32;
+    let mut heals = Vec::new();
+    for e in &events {
+        match *e {
+            Event::Damage { target, amount, .. } => {
+                order.push(target.0);
+                spin_dealt += amount;
+            }
+            Event::Healed {
+                target: UnitId(0),
+                amount,
+                ..
+            } => {
+                heals.push((amount, spin_dealt));
+                spin_dealt = 0;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(order, [1, 2, 3].repeat(4));
+    assert_eq!(heals.len(), 4, "по лечению на оборот");
+    for (healed, dealt) in &heals {
+        assert!(*dealt > 0);
+        assert_eq!(*healed, (*dealt as f32 * 0.5).round() as u32);
+    }
+    let total: u32 = heals.iter().map(|h| h.0).sum();
+    assert_eq!(b.unit(UnitId(0)).hp, 1000 + total);
 }
 
 /// Отряд из двух героев против щупальца, которое хватает первым же ходом.

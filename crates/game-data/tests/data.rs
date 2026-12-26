@@ -104,3 +104,32 @@ fn hero_abilities_do_not_repeat() {
         }
     }
 }
+
+/// «Грозовой вальс» Рэна: по одному удару каждому живому врагу, самый раненый — последним.
+#[test]
+fn ren_waltz_hits_every_enemy_once_weakest_last() {
+    use battle_core::{Event, Side};
+    let data = GameData::bundled().unwrap();
+    let team = vec![data.hero("ren").unwrap().to_unit(10)];
+    let enemies = data.stage_enemies("1-3").unwrap();
+    let mut battle = Battle::new(team, enemies, Ship { broadside_power: 120 }, 7);
+    let foes: Vec<_> = battle.alive(Side::Enemy).map(|u| u.id).collect();
+    assert!(foes.len() >= 3);
+    // Раненый — не первый по порядку, чтобы порядок что-то проверял.
+    let weakest = foes[1];
+    let hp = battle.unit(weakest).def.stats.max_hp;
+    battle.set_hp(weakest, hp * 3 / 10);
+    let ren = battle.alive(Side::Ally).next().unwrap().id;
+    battle.fill_energy(ren);
+    let events = battle.use_ultimate(ren, None).unwrap();
+    let hits: Vec<_> = events
+        .iter()
+        .filter_map(|e| match *e {
+            Event::Damage { source: Some(s), target, .. } if s == ren => Some(target),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(hits.len(), foes.len(), "{hits:?}");
+    assert!(foes.iter().all(|f| hits.contains(f)));
+    assert_eq!(hits.last(), Some(&weakest));
+}

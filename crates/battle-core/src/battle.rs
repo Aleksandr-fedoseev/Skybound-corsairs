@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::ai;
 use crate::rng::Rng;
 use crate::unit::{
-    Ability, Effect, Element, Passive, Side, Status, StatusKind, Target, Unit, UnitDef, UnitId,
+    Ability, Aim, Effect, Element, Passive, Reach, Side, Status, StatusKind, Target, Unit, UnitDef, UnitId,
 };
 use crate::{
     BROADSIDE_MAX, BROADSIDE_PER_ACTION, CHARGE_BREAK, CHARGE_STUN, CHARGE_TIME, CRIT_CHANCE,
@@ -19,6 +19,12 @@ use crate::{
     FRONT_SLOTS, FRONT_WEIGHT, POISON_STACKS, SPEAR_POWER, WALL_GUARD, WEAKNESS_MULTIPLIER,
     WEDGE_ENERGY, WIND_BONUS, WIND_SHIFT_TURNS,
 };
+
+/// Множитель урона «Ярости»: 1 + `rage` × доля потерянного здоровья.
+/// Пример: `rage` 0.8, здоровья 25% — удар ×1.6.
+pub fn fury_bonus(rage: f32, hp_ratio: f32) -> f32 {
+    1.0 + rage * (1.0 - hp_ratio).clamp(0.0, 1.0)
+}
 
 /// Корабль игрока в бою. Сила залпа зависит от уровня пушечной палубы.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -165,6 +171,10 @@ pub enum Event {
     Dodged {
         unit: UnitId,
     },
+    /// Дальний удар или заклинание погасли об эфирный барьер бойца.
+    Warded {
+        unit: UnitId,
+    },
     /// Боец `by` схватил бойца `unit`: тот пропускает ходы, пока его не отпустят.
     Grabbed {
         unit: UnitId,
@@ -241,6 +251,8 @@ pub struct Battle {
     aim_roll: f32,
     /// Предел ходов: после него бой кончается (босс недели).
     turn_limit: Option<u32>,
+    /// Чем бьёт умение, которое сейчас действует (ответные удары и залп — вблизи).
+    reach: Reach,
 }
 
 impl Battle {
@@ -276,6 +288,11 @@ impl Battle {
         if unit.def.ultimate.is_some() {
             unit.energy = ENERGY_MAX;
         }
+    }
+
+    /// Умение бойца готово сразу (проверка эффекта умения в бою).
+    pub fn ready_skill(&mut self, id: UnitId) {
+        self.units[id.0].skill_cooldown = 0;
     }
 
     /// Особое правило боя: залп корабля заряжен с первого хода.
@@ -329,6 +346,7 @@ impl Battle {
             front_weight: Some(FRONT_WEIGHT),
             aim_roll: 0.0,
             turn_limit: None,
+            reach: Reach::Melee,
         };
         let mut events = Vec::new();
         battle.check_outcome(&mut events);
@@ -1040,6 +1058,7 @@ impl Battle {
         });
         if shield_broken {
             events.push(Event::ShieldBroken { unit: target });
+            self.remove_status(target, StatusKind::Ward, events);
         }
         self.after_loss(target, saved, events);
     }
@@ -1086,6 +1105,71 @@ impl Battle {
 
     fn alive_ids(&self, side: Side) -> Vec<UnitId> {
         self.alive(side).map(|u| u.id).collect()
+    }
+
+    /// Шквал волнами: каждая волна бьёт всех живых врагов по очереди, горящих — сильнее.
+    fn volley(
+        &mut self,
+        actor: UnitId,
+        waves: u32,
+        multiplier: f32,
+        burning: f32,
+        events: &mut Vec<Event>,
+    ) {
+        let foes_side = self.units[actor.0].side.opposite();
+        for _ in 0..waves {
+            for foe in self.alive_ids(foes_side) {
+                if !self.units[actor.0].is_alive() {
+                    return;
+                }
+                if !self.units[foe.0].is_alive() {
+                    continue;
+                }
+                let k = if self.units[foe.0].status(StatusKind::Burn).is_some() {
+                    burning
+                } else {
+                    1.0
+                };
+                self.attack(actor, foe, multiplier * k, false, false, events);
+            }
+        }
+    }
+
+    /// Вихрь: обороты по всем живым врагам; после каждого — лечение долей нанесённого.
+    fn whirl(
+        &mut self,
+        actor: UnitId,
+        spins: u32,
+        multiplier: f32,
+        share: f32,
+        events: &mut Vec<Event>,
+    ) {
+        let foes_side = self.units[actor.0].side.opposite();
+        for _ in 0..spins {
+            let mut dealt = 0;
+            for foe in self.alive_ids(foes_side) {
+                if !self.units[actor.0].is_alive() {
+                    return;
+                }
+                if self.units[foe.0].is_alive() {
+                    dealt += self.attack(actor, foe, multiplier, false, false, events);
+                }
+            }
+            let unit = &mut self.units[actor.0];
+            if !unit.is_alive() {
+                return;
+            }
+            let amount =
+                ((dealt as f32 * share).round() as u32).min(unit.def.stats.max_hp - unit.hp);
+            if amount > 0 {
+                unit.hp += amount;
+                events.push(Event::Healed {
+                    source: actor,
+                    target: actor,
+                    amount,
+                });
+            }
+        }
     }
 
     /// Цель для эффектов «один враг» / «один союзник».
@@ -1135,7 +1219,20 @@ impl Battle {
             single_enemy
         };
         let single_ally = self.resolve_single(actor, side, chosen);
+        self.reach = ability.reach;
+        self.apply_effects(actor, ability, single_enemy, single_ally, events);
+        self.reach = Reach::Melee;
+    }
 
+    fn apply_effects(
+        &mut self,
+        actor: UnitId,
+        ability: &Ability,
+        single_enemy: Option<UnitId>,
+        single_ally: Option<UnitId>,
+        events: &mut Vec<Event>,
+    ) {
+        let side = self.units[actor.0].side;
         for te in &ability.effects {
             if !self.units[actor.0].is_alive() {
                 return;
@@ -1151,7 +1248,7 @@ impl Battle {
                         if self.units[t.0].is_alive() || !self.units[actor.0].is_alive() {
                             break;
                         }
-                        target = ai::aim_target(self, actor, aim);
+                        target = ai::aim_target(self, actor, ability.aim);
                     }
                     continue;
                 }
@@ -1167,6 +1264,26 @@ impl Battle {
                     }
                     continue;
                 }
+                Effect::Waltz { multiplier, finale } => {
+                    // Самый раненый — на десерт: сначала все остальные по порядку.
+                    let last = ai::aim_target(self, actor, Aim::Weakest);
+                    for t in self.alive_ids(side.opposite()) {
+                        if Some(t) == last {
+                            continue;
+                        }
+                        if !self.units[actor.0].is_alive() {
+                            break;
+                        }
+                        self.attack(actor, t, multiplier, false, false, events);
+                    }
+                    if let Some(t) = last
+                        && self.units[t.0].is_alive()
+                        && self.units[actor.0].is_alive()
+                    {
+                        self.attack(actor, t, multiplier * finale, true, false, events);
+                    }
+                    continue;
+                }
                 Effect::Barrage { hits, multiplier } => {
                     for _ in 0..hits {
                         let foes = self.alive_ids(side.opposite());
@@ -1178,6 +1295,22 @@ impl Battle {
                         let blind = self.units[foes[i].0].status(StatusKind::Blind).is_some();
                         self.attack(actor, foes[i], multiplier, true, blind, events);
                     }
+                    continue;
+                }
+                Effect::Volley {
+                    waves,
+                    multiplier,
+                    burning,
+                } => {
+                    self.volley(actor, waves, multiplier, burning, events);
+                    continue;
+                }
+                Effect::Whirl {
+                    spins,
+                    multiplier,
+                    share,
+                } => {
+                    self.whirl(actor, spins, multiplier, share, events);
                     continue;
                 }
                 _ => {}
@@ -1214,7 +1347,11 @@ impl Battle {
                         };
                         self.attack(actor, target, multiplier * k, single, false, events);
                     }
-                    Effect::Chain { .. } | Effect::Barrage { .. } => {}
+                    Effect::Chain { .. }
+                    | Effect::Barrage { .. }
+                    | Effect::Waltz { .. }
+                    | Effect::Volley { .. }
+                    | Effect::Whirl { .. } => {}
                     Effect::Heal { percent } => self.heal(actor, target, percent, false, events),
                     Effect::Mend { percent } => self.heal(actor, target, percent, true, events),
                     Effect::Shield { percent } => {
@@ -1390,7 +1527,18 @@ impl Battle {
         {
             events.push(Event::Dodged { unit: target });
             // Ответный удар: от него не уклониться, и он не порождает новых.
+            let reach = std::mem::replace(&mut self.reach, Reach::Melee);
             self.attack(target, actor, counter, false, false, events);
+            self.reach = reach;
+            return 0;
+        }
+        // Эфирный барьер: дальнее и магия не проходят (статус или пассивка под щитом).
+        let shielded_ward = t.shield > 0 && matches!(t.passive(), Some(Passive::AetherWard { .. }));
+        if !self.reach.is_melee()
+            && a.side != t.side
+            && (t.status(StatusKind::Ward).is_some() || shielded_ward)
+        {
+            events.push(Event::Warded { unit: target });
             return 0;
         }
         let (a, t) = (&self.units[actor.0], &self.units[target.0]);
@@ -1402,6 +1550,10 @@ impl Battle {
             && t.hp_ratio() < below
         {
             k *= 1.0 + bonus;
+        }
+        // «Ярость»: чем меньше здоровья, тем сильнее удар.
+        if let Some(Passive::Fury { rage }) = a.passive() {
+            k *= fury_bonus(rage, a.hp_ratio());
         }
         if let Some(blind) = a.status(StatusKind::Blind) {
             k *= (1.0 - blind.power).max(0.0);
@@ -1441,6 +1593,12 @@ impl Battle {
             && let Some(Passive::Breaker { bonus }) = a.passive()
         {
             k *= 1.0 + bonus;
+        }
+        // «Эфирный барьер» (пассивка): дальнее и магия по бойцу слабее.
+        if !self.reach.is_melee()
+            && let Some(Passive::AetherWard { cut }) = t.passive()
+        {
+            k *= 1.0 - cut;
         }
         // «Последний рубеж»: раненый держится крепче.
         if let Some(Passive::LastStand { below, guard }) = t.passive()
@@ -1541,6 +1699,7 @@ impl Battle {
         });
         if shield_broken {
             events.push(Event::ShieldBroken { unit: target });
+            self.remove_status(target, StatusKind::Ward, events);
         }
         if broken {
             self.break_charge(target, events);

@@ -41,6 +41,12 @@ fn ability_worth(a: &Ability) -> f32 {
                 } => multiplier * (1.0 + burning) / 2.0 * area,
                 Effect::Chain { multiplier } => multiplier * 1.3,
                 Effect::Barrage { hits, multiplier } => multiplier * hits as f32,
+                Effect::Waltz { multiplier, finale } => multiplier * (AREA_TARGETS - 1.0 + finale),
+                Effect::Volley {
+                    waves,
+                    multiplier,
+                    burning,
+                } => multiplier * waves as f32 * (1.0 + burning) / 2.0 * area,
                 Effect::Heal { percent }
                 | Effect::Mend { percent }
                 | Effect::Shield { percent } => percent * HEAL_WORTH * area,
@@ -59,6 +65,7 @@ fn ability_worth(a: &Ability) -> f32 {
                         StatusKind::Poison => power * turns * 1.2,
                         StatusKind::Sunder => power * turns * 0.6,
                         StatusKind::Taunt => turns * 0.3,
+                        StatusKind::Ward => turns * 0.5,
                         // Вешается только хваткой (`Effect::Grab`).
                         StatusKind::Grabbed => 0.0,
                     }
@@ -67,6 +74,11 @@ fn ability_worth(a: &Ability) -> f32 {
                 Effect::Revive { percent } => percent * HEAL_WORTH * 2.0,
                 Effect::Detonate { multiplier } => multiplier * area,
                 Effect::Drain { multiplier, share } => multiplier * (1.0 + share) * area,
+                Effect::Whirl {
+                    spins,
+                    multiplier,
+                    share,
+                } => multiplier * spins as f32 * (1.0 + share) * area,
                 Effect::Strip => 0.4 * area,
                 Effect::Grab { turns, .. } => turns as f32 * 0.5,
                 _ => 0.0,

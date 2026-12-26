@@ -9,6 +9,8 @@
 - slash.png, thrust.png — разрез саблей (серп) и укол (веретено): белая сердцевина, голубое свечение.
 - cloud_1..3.png — пухлые облака для фона главной (плывут мимо корабля).
 - whirl.png — круговой взмах: кольцо-комета, голова справа, хвост гаснет по часовой стрелке.
+- note.png, bubble.png, fire_ring.png, beam.png — ноты Юны, пузырь-щит Ивы, огненное кольцо, столб
+  света маяка: рисунки Gemini на чёрном из art/2d/fx/spells/ (подсказки там же, prompts/).
 Нужны Pillow и numpy.
 """
 from pathlib import Path
@@ -180,8 +182,32 @@ def cloud(seed):
     img.filter(ImageFilter.GaussianBlur(1.6)).save(OUT / f"cloud_{seed}.png", optimize=True)
 
 
+def spell_art(name, size):
+    """Рисунок эффекта на чёрном → по размеру `size` (ширина, высота) с прозрачными краями."""
+    src = ROOT / "art" / "2d" / "fx" / "spells" / f"{name}.png"
+    if not src.exists():
+        print("нет рисунка", src.relative_to(ROOT))
+        return
+    img = from_black(Image.open(src))
+    img = img.crop(img.getchannel("A").point(lambda v: 255 if v > 12 else 0).getbbox())
+    img.thumbnail(size, Image.Resampling.LANCZOS)
+    can = Image.new("RGBA", size)
+    can.paste(img, ((size[0] - img.width) // 2, (size[1] - img.height) // 2))
+    if name == "beam":
+        # Столб света без резкого среза: сверху тает в небо, снизу мягко у палубы.
+        px = np.asarray(can).astype(np.float32)
+        y = np.linspace(0, 1, size[1])[:, None]
+        px[..., 3] *= np.clip(y / 0.3, 0, 1) * np.clip((1 - y) / 0.08, 0, 1)
+        can = Image.fromarray(px.astype(np.uint8), "RGBA")
+    can.save(OUT / f"{name}.png", optimize=True)
+
+
 tornado()
 gust()
+spell_art("note", (192, 192))
+spell_art("bubble", (384, 384))
+spell_art("fire_ring", (384, 384))
+spell_art("beam", (192, 768))
 whirl()
 for i in (1, 2, 3):
     cloud(i)

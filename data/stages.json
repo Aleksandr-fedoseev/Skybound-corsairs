@@ -275,7 +275,7 @@
     "id": "2-2",
     "name": "Таможенные доки",
     "recommended_level": 12,
-    "goals": [{"goal": "win"}, {"goal": "element", "element": "powder", "n": 2}, {"goal": "turns", "n": 65}],
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "mist", "n": 1}, {"goal": "turns", "n": 65}],
     "wind": "powder",
     "enemies": [
       {
@@ -541,7 +541,7 @@
     "id": "3-2",
     "name": "Кладбище кораблей",
     "recommended_level": 21,
-    "goals": [{"goal": "win"}, {"goal": "element", "element": "powder", "n": 2}, {"goal": "turns", "n": 50}],
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "mist", "n": 2}, {"goal": "turns", "n": 50}],
     "wind": "powder",
     "enemies": [
       {
@@ -616,7 +616,7 @@
     "id": "3-5",
     "name": "Рынок подоблачников",
     "recommended_level": 24,
-    "goals": [{"goal": "win"}, {"goal": "element", "element": "powder", "n": 2}, {"goal": "without", "class": "support"}],
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "mist", "n": 2}, {"goal": "without", "class": "support"}],
     "wind": "powder",
     "enemies": [
       {
@@ -799,7 +799,7 @@
     "name": "Совет кланов",
     "recommended_level": 31,
     "wind": "powder",
-    "goals": [{"goal": "win"}, {"goal": "element", "element": "powder", "n": 2}, {"goal": "turns", "n": 50}],
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "lightning", "n": 2}, {"goal": "turns", "n": 50}],
     "enemies": [
       {
         "enemy": "clan_gunner",
@@ -844,7 +844,7 @@
     "name": "Пороховые склады",
     "recommended_level": 33,
     "wind": "powder",
-    "goals": [{"goal": "win"}, {"goal": "element", "element": "powder", "n": 2}, {"goal": "without", "class": "support"}],
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "mist", "n": 2}, {"goal": "without", "class": "support"}],
     "enemies": [
       {
         "enemy": "clan_gunner",
@@ -1280,7 +1280,7 @@
     "id": "6-2",
     "name": "Флот Вейла",
     "recommended_level": 51,
-    "goals": [{"goal": "win"}, {"goal": "hero", "id": "vik"}, {"goal": "turns", "n": 40}],
+    "goals": [{"goal": "win"}, {"goal": "hero", "id": "yarosh"}, {"goal": "turns", "n": 40}],
     "enemies": [
       {
         "enemy": "vale_marine",
@@ -1301,7 +1301,7 @@
     "name": "Палуба флагмана",
     "recommended_level": 52,
     "wind": "powder",
-    "goals": [{"goal": "win"}, {"goal": "element", "element": "powder", "n": 2}, {"goal": "no_losses"}],
+    "goals": [{"goal": "win"}, {"goal": "element", "element": "mist", "n": 2}, {"goal": "no_losses"}],
     "enemies": [
       {
         "enemy": "flagship_gunner",

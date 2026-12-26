@@ -1,0 +1,9 @@
+{
+  "vanish": 0.12,
+  "appear_at": 0.26,
+  "stay_after": 0.32,
+  "away": 0.16,
+  "behind": 0.6,
+  "smoke": 1.1,
+  "slash": 1.2
+}

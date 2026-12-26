@@ -22,9 +22,8 @@
       ]
     },
     "ultimate": {
-      "name": "Гроза над палубой",
-      "aim": "weakest",
-      "effects": [{ "target": "single_enemy", "type": "chain", "multiplier": 3.3 }]
+      "name": "Грозовой вальс",
+      "effects": [{ "target": "all_enemies", "type": "waltz", "multiplier": 1.3, "finale": 1.9 }]
     }
   },
   {
@@ -80,8 +79,8 @@
       ]
     },
     "ultimate": {
-      "name": "Бортовой залп",
-      "effects": [{ "target": "all_enemies", "type": "blast", "multiplier": 1.3, "burning": 1.8 }]
+      "name": "Свинцовый ливень",
+      "effects": [{ "target": "all_enemies", "type": "volley", "waves": 5, "multiplier": 0.45, "burning": 1.5 }]
     }
   },
   {
@@ -214,28 +213,27 @@
     "title": "Живая баррикада",
     "role": "boarder",
     "class": "tank",
-    "element": "powder",
+    "element": "mist",
     "base_stats": { "max_hp": 1350, "atk": 70, "def": 75, "spd": 95 },
     "growth": { "max_hp": 80, "atk": 3, "def": 4, "spd": 0 },
-    "passive": { "name": "Шипы", "type": "thorns", "reflect": 0.25 },
+    "passive": { "name": "Эфирный барьер", "type": "aether_ward", "cut": 0.3 },
     "basic": {
-      "name": "Мушкетон в упор",
+      "name": "Удар мечом",
       "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
     },
     "skill": {
       "name": "Вызов",
-      "cooldown": 3,
+      "cooldown": 2,
       "effects": [
         { "target": "myself", "type": "status", "status": "taunt", "turns": 2, "power": 1.0 },
         { "target": "myself", "type": "shield", "percent": 0.12 }
       ]
     },
     "ultimate": {
-      "name": "Пороховая бочка",
+      "name": "Эфирная стена",
       "effects": [
-        { "target": "all_enemies", "type": "damage", "multiplier": 1.2 },
-        { "target": "all_enemies", "type": "status", "status": "sunder", "turns": 2, "power": 0.25 },
-        { "target": "all_enemies", "type": "delay", "fraction": 0.15 }
+        { "target": "all_allies", "type": "status", "status": "ward", "turns": 1, "power": 1.0 },
+        { "target": "all_allies", "type": "status", "status": "fortify", "turns": 1, "power": 0.3 }
       ]
     }
   },
@@ -267,55 +265,48 @@
     }
   },
   {
-    "id": "vik",
-    "name": "Вик",
-    "title": "Тихая отрава",
-    "role": "saboteur",
+    "id": "yarosh",
+    "name": "Ярош",
+    "title": "Неукротимый",
+    "role": "berserker",
     "class": "damage",
     "element": "steel",
-    "base_stats": { "max_hp": 1000, "atk": 92, "def": 45, "spd": 112 },
-    "growth": { "max_hp": 52, "atk": 4, "def": 3, "spd": 0 },
-    "passive": { "name": "Токсины", "type": "venom", "per_stack": 0.1 },
+    "base_stats": { "max_hp": 1250, "atk": 100, "def": 50, "spd": 104 },
+    "growth": { "max_hp": 56, "atk": 4, "def": 3, "spd": 0 },
+    "passive": { "name": "Ярость", "type": "fury", "rage": 0.8 },
     "basic": {
-      "name": "Отравленный клинок",
-      "effects": [
-        { "target": "single_enemy", "type": "damage", "multiplier": 1.0 },
-        { "target": "single_enemy", "type": "status", "status": "poison", "turns": 3, "power": 0.45 }
-      ]
+      "name": "Рубка лопастью",
+      "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
     },
     "skill": {
-      "name": "Разрыв брони",
+      "name": "Раскол неба",
       "cooldown": 3,
       "effects": [
-        { "target": "single_enemy", "type": "damage", "multiplier": 1.5 },
-        { "target": "single_enemy", "type": "status", "status": "sunder", "turns": 2, "power": 0.3 }
+        { "target": "single_enemy", "type": "damage", "multiplier": 1.4 },
+        { "target": "all_enemies", "type": "damage", "multiplier": 0.6 }
       ]
     },
     "ultimate": {
-      "name": "Чума на борту",
-      "effects": [
-        { "target": "all_enemies", "type": "damage", "multiplier": 0.6 },
-        { "target": "all_enemies", "type": "status", "status": "poison", "turns": 3, "power": 0.35 },
-        { "target": "all_enemies", "type": "detonate", "multiplier": 1.0 }
-      ]
+      "name": "Мельница",
+      "effects": [{ "target": "all_enemies", "type": "whirl", "spins": 4, "multiplier": 0.36, "share": 0.3 }]
     }
   },
   {
     "id": "yuna",
     "name": "Юна",
     "title": "Сердце абордажа",
-    "role": "drummer",
+    "role": "bard",
     "class": "support",
     "element": "powder",
     "base_stats": { "max_hp": 1000, "atk": 74, "def": 50, "spd": 118 },
     "growth": { "max_hp": 52, "atk": 3, "def": 3, "spd": 0 },
     "passive": { "name": "Ритм", "type": "rhythm", "energy": 15 },
     "basic": {
-      "name": "Сигнальный барабан",
+      "name": "Искристый аккорд",
       "effects": [{ "target": "single_enemy", "type": "damage", "multiplier": 1.0 }]
     },
     "skill": {
-      "name": "Боевой барабан",
+      "name": "Шанти абордажа",
       "cooldown": 3,
       "effects": [{ "target": "all_allies", "type": "energy", "amount": 30 }]
     },

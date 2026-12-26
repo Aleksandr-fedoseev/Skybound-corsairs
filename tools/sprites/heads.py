@@ -6,7 +6,7 @@
 import numpy as np
 
 # Доля ширины парадного образа (art/2d/<герой>/design.png): из него портрет, карточка и фигура.
-HEAD_X = {"drake": .538, "iva": .494, "vik": .489, "yuna": .6, "zara": .547, "taras": .547,
+HEAD_X = {"yarosh": .41, "drake": .538, "iva": .45, "vik": .489, "yuna": .44, "zara": .547, "taras": .547,
           "severin": .49, "vale": .5}
 # Доля ширины кадра боевой стойки (pack_sheets.py --center): портрет там, где образа под рукой нет.
 STANCE_X = {"drake": .504, "iva": .53, "vik": .6, "yuna": .54, "zara": .543, "taras": .533,
@@ -18,7 +18,7 @@ FACE = {"heart_spark": 1.05, "storm_hound": .62}
 
 # У кого вырезать и мелкие белые просветы внутри фигуры (между рукой и телом, в петлях верёвки,
 # между молниями). Не для одетых в белое: Северина, Мэй.
-GAPS = {"drake", "iva", "vik", "yuna", "zara", "taras", "vale", "storm_hydra", "hydra_head",
+GAPS = {"iva", "vik", "yuna", "zara", "taras", "vale", "storm_hydra", "hydra_head",
         "storm_hound", "cloud_wraith", "silver_guard", "war_automaton", "clan_raider",
         "clan_gunner", "imperial_duelist", "vale_marine", "flagship_gunner", "imperial_alchemist", "heart_spark",
         "thunder_eel"}

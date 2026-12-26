@@ -323,6 +323,9 @@ pub struct UnitModel {
     pub hover: bool,
     /// Чем стреляет дальнобойный боец; `None` — ближний бой.
     pub shot: Option<Shot>,
+    /// Насколько риг ушёл от дома в своей постановке (мельница Яроша): цифры и вспышки на
+    /// бойце показываются там, где он сейчас.
+    pub away: Vec2,
 }
 
 /// То, что двигают анимации: силуэт сейчас, спрайт или скелет потом.
@@ -343,6 +346,36 @@ pub struct Flipbook {
     pub art: AnimatedArt,
     /// Загруженные листы (общий и клипов) по пути.
     sheets: HashMap<String, Handle<Image>>,
+}
+
+impl Flipbook {
+    /// Поставить кадр клипа листа `name` на доле `k` (0..1) — для своих постановок (вальс Рэна).
+    /// Возвращает отражение клипа (-1 — нарисован лицом влево), сдвиг UV кадра и лист.
+    pub fn show(
+        &self,
+        materials: &mut Assets<ColorMaterial>,
+        name: &str,
+        k: f32,
+    ) -> Option<(f32, Affine2, Handle<Image>)> {
+        let sheet = self.art.clips.get(name)?;
+        let n = if sheet.seq.is_empty() {
+            sheet.frames.max(1)
+        } else {
+            sheet.seq.len() as u32
+        };
+        let step = ((k.clamp(0.0, 1.0) * n as f32) as u32).min(n - 1);
+        let frame = sheet.seq.get(step as usize).copied().unwrap_or(step);
+        let uv = self.art.uv(sheet, frame);
+        let texture = self.sheets.get(self.art.sheet_of(sheet))?.clone();
+        if let Some(mut material) = materials.get_mut(&self.material) {
+            material.uv_transform = uv;
+            if material.texture.as_ref() != Some(&texture) {
+                material.texture = Some(texture.clone());
+            }
+        }
+        let mirror = if self.art.faces_left.iter().any(|c| c == name) { -1.0 } else { 1.0 };
+        Some((mirror, uv, texture))
+    }
 }
 
 #[derive(Component)]
@@ -937,6 +970,7 @@ fn spawn_model(
             facing,
             shot: screen.field.ranged.get(&unit.def.id).copied(),
             hover: screen.field.hover.contains(&unit.def.id),
+            away: Vec2::ZERO,
         },
         ModelAnim {
             clip: Clip::Idle,

@@ -333,6 +333,12 @@ pub const SHAPES: [(usize, &str, &str); 3] = [
 ];
 
 impl Roster {
+    /// Забыть героев, которых больше нет в игре (Вик убран, решение #209): иначе бой с ними не соберётся.
+    pub fn forget_removed(&mut self, data: &game_data::GameData) {
+        self.heroes.retain(|id, _| data.hero(id).is_some());
+        self.team.retain(|id| data.hero(id).is_some());
+    }
+
     pub fn new(crew: &CrewData) -> Self {
         Self {
             heroes: crew
@@ -623,6 +629,13 @@ struct ReserveScroll;
 #[derive(Resource, Default)]
 struct ReserveScrollY(f32);
 
+/// Сколько палец прошёл с нажатия по сетке героев — протяжка не открывает карточку.
+#[derive(Resource, Default)]
+struct TileDrag(f32);
+
+/// Дальше этого (px) — прокрутка, а не нажатие на героя.
+const TAP_SLOP: f32 = 12.0;
+
 /// Вертикальная прокрутка списков (архив, резерв).
 type VerticalScrolled = Or<(With<ArchiveScroll>, With<ReserveScroll>)>;
 
@@ -728,6 +741,7 @@ pub fn plugin(app: &mut App) {
         .insert_resource(initial_formation)
         .init_resource::<Archive>()
         .init_resource::<ReserveScrollY>()
+        .init_resource::<TileDrag>()
         .init_resource::<LevelHold>()
         .init_resource::<Dragging>()
         .init_resource::<CrewTab>()
@@ -766,7 +780,8 @@ pub(crate) fn role_label(role: Role) -> &'static str {
         Role::Medic => "Корабельный врач",
         Role::WindShaman => "Шаманка ветров",
         Role::Saboteur => "Саботажник",
-        Role::Drummer => "Барабанщица",
+        Role::Bard => "Бард",
+        Role::Berserker => "Берсерк",
     }
 }
 
@@ -1257,7 +1272,10 @@ fn hero_grid(
         ScrollPosition(Vec2::new(0.0, scroll)),
     ));
     list.observe(
-        |ev: On<PointerDrag>, mut lists: Query<&mut ScrollPosition, With<ReserveScroll>>| {
+        |ev: On<PointerDrag>,
+         mut lists: Query<&mut ScrollPosition, With<ReserveScroll>>,
+         mut drag: ResMut<TileDrag>| {
+            drag.0 += ev.delta.length();
             for mut pos in &mut lists {
                 pos.0.y = (pos.0.y - ev.delta.y).max(0.0);
             }
@@ -1390,12 +1408,15 @@ fn archive_view(
         ScrollPosition(Vec2::new(0.0, scroll)),
     ));
     list.observe(
-        |ev: On<PointerDrag>, mut lists: Query<&mut ScrollPosition, With<ArchiveScroll>>| {
-            for mut pos in &mut lists {
-                pos.0.y = (pos.0.y - ev.delta.y).max(0.0);
-            }
-        },
-    );
+            |ev: On<PointerDrag>,
+             mut lists: Query<&mut ScrollPosition, With<ArchiveScroll>>,
+             mut drag: ResMut<TileDrag>| {
+                drag.0 += ev.delta.length();
+                for mut pos in &mut lists {
+                    pos.0.y = (pos.0.y - ev.delta.y).max(0.0);
+                }
+            },
+        );
     list.with_children(|grid| {
         for hero in heroes {
             hero_tile(
@@ -2684,11 +2705,16 @@ fn hero_tile(
         }
     });
     pressable(&mut tile);
+    tile.observe(|_: On<PointerPress>, mut drag: ResMut<TileDrag>| drag.0 = 0.0);
     tile.observe(
         move |_: On<PointerClick>,
+              drag: Res<TileDrag>,
               mut selected: ResMut<Selected>,
               mut skill: ResMut<SkillOpen>,
               mut dirty: ResMut<CrewDirty>| {
+            if drag.0 > TAP_SLOP {
+                return;
+            }
             selected.0 = Some(id.clone());
             skill.0 = None;
             dirty.0 = true;

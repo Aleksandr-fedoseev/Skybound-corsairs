@@ -641,6 +641,16 @@ impl Ship {
         Some((build.id, build.to))
     }
 
+    /// Тестовая клавиша: все корабли верфи без покупки, команда остаётся на текущем.
+    #[cfg(feature = "dev")]
+    pub fn dev_own_all(&mut self, data: &ShipData) {
+        let current = self.current.clone();
+        for s in &data.ships {
+            self.buy(&s.id);
+        }
+        self.board(&current);
+    }
+
     /// Тестовая клавиша: следующий корабль верфи без покупки (по кругу).
     #[cfg(feature = "dev")]
     pub fn dev_next_ship(&mut self, data: &ShipData) {

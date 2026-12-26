@@ -211,6 +211,10 @@ fn battle_sounds(
             Event::Dodged { .. } => {
                 sfx.write(Sfx("flip"));
             }
+            // Выстрел или заклинание погасли об эфирный барьер — звон металла.
+            Event::Warded { .. } => {
+                sfx.write(Sfx("hammer"));
+            }
             Event::Saved { .. } | Event::Revived { .. } => {
                 sfx.write(Sfx("levelup"));
             }

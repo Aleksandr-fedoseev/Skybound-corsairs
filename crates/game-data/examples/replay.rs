@@ -1,7 +1,7 @@
 //! Один автобой текстом: кто ходит, что делает, сколько урона.
 //!
 //! Запуск: `cargo run -p game-data --example replay -- [этап] [уровень] [seed] [отряд]`
-//! Отряд — через запятую по местам, например `drake,iva,vik,yuna`.
+//! Отряд — через запятую по местам, например `drake,iva,tess,yuna`.
 
 use std::path::Path;
 
@@ -120,6 +120,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Event::Struggled { unit } => println!("  {} в хватке: ход пропущен", name(unit)),
                 Event::Freed { unit, by } => println!("  {} отпускает {}", name(by), name(unit)),
                 Event::Dodged { unit } => println!("    {} уклоняется", name(unit)),
+                Event::Warded { unit } => println!("    {}: удар гаснет об эфирный барьер", name(unit)),
                 Event::Saved { unit, by } => println!("    {} спасает {}", name(by), name(unit)),
                 Event::BattleEnded { outcome } => println!("\nИтог: {outcome:?}"),
             }

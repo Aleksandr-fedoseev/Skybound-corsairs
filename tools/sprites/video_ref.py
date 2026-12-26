@@ -26,11 +26,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("unit")
     ap.add_argument("--bg", choices=list(BG_COLORS), default="green")
+    ap.add_argument("--clean", action="store_true",
+                    help="стойка уже чисто вырезана (кадр из листа поз): прозрачность как есть, без поджатия края — тонкие древко и цепь остаются")
     a = ap.parse_args()
     folder = ROOT / "art/2d" / a.unit
     src = next(folder / f"idle.{e}" for e in ("png", "jpeg", "jpg") if (folder / f"idle.{e}").exists())
     raw = Image.open(src)
-    if raw.mode == "RGBA" and raw.getextrema()[3][0] == 0:
+    if a.clean:
+        rgba = raw.convert("RGBA")
+    elif raw.mode == "RGBA" and raw.getextrema()[3][0] == 0:
         # рисунок уже вырезан: своя прозрачность, срезать 1 px края
         # рисунок уже вырезан, но с белой каймой и белыми просветами (звенья цепи Борга):
         # светлое бесцветное, связанное с прозрачным, и крупные белые просветы — тоже фон

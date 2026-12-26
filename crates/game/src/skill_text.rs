@@ -93,7 +93,7 @@ pub fn enemy_lines(ability: &Ability) -> Vec<String> {
         }
         Aim::Tank => out.push("Танк — абордажник; нет его — самый крепкий герой".into()),
         Aim::Support => out.push(
-            "Поддержка — лекарь, навигатор, шаман ветра или барабанщица; нет её — самый раненый герой"
+            "Поддержка — лекарь, навигатор, шаман ветра или бард; нет её — самый раненый герой"
                 .into(),
         ),
         _ => {}
@@ -155,7 +155,7 @@ pub fn lines(ability: &Ability) -> Vec<String> {
         }
         Aim::Tank => out.push("Танк — абордажник; нет его — самый крепкий враг. Цель выбирает сама".into()),
         Aim::Support => out.push(
-            "Поддержка — лекарь, навигатор, шаман ветра или барабанщица; нет её — самый раненый враг. Цель выбирает сама"
+            "Поддержка — лекарь, навигатор, шаман ветра или бард; нет её — самый раненый враг. Цель выбирает сама"
                 .into(),
         ),
     }
@@ -227,9 +227,29 @@ fn effect_lines(ability: &Ability) -> Vec<String> {
                     foes(Target::SingleEnemy),
                     pct(multiplier)
                 ),
+                Effect::Waltz { multiplier, finale } => format!(
+                    "Проходит по всем врагам: каждому удар {}% атаки, последний — самому раненому, {}%",
+                    pct(multiplier),
+                    pct(multiplier * finale)
+                ),
                 Effect::Barrage { hits, multiplier } => format!(
                     "{hits} ударов по случайным врагам: по {}% атаки, по ослеплённым — всегда крит",
                     pct(multiplier)
+                ),
+                Effect::Volley {
+                    waves,
+                    multiplier,
+                    burning,
+                } => format!(
+                    "Шквал пуль: {waves} {} по всем врагам, каждая — {}% атаки, по горящим — {}%",
+                    match (waves % 100, waves % 10) {
+                        (11..=14, _) => "волн",
+                        (_, 1) => "волна",
+                        (_, 2..=4) => "волны",
+                        _ => "волн",
+                    },
+                    pct(multiplier),
+                    pct(multiplier * burning)
                 ),
                 Effect::Status {
                     status,
@@ -297,6 +317,9 @@ fn effect_lines(ability: &Ability) -> Vec<String> {
                             "Провокация на {turns}: одиночные удары врагов идут в {}, кроме умений, что выбирают цель сами",
                             if t == Target::Myself { "этого бойца" } else { whom }
                         ),
+                        StatusKind::Ward => format!(
+                            "Эфирный барьер на {whom} на {turns}: дальние удары и заклинания не проходят, пока не сбит щит"
+                        ),
                         StatusKind::Grabbed => format!("Держит {whom} {turns}"),
                     }
                 }
@@ -327,6 +350,21 @@ fn effect_lines(ability: &Ability) -> Vec<String> {
                 Effect::Drain { multiplier, share } => format!(
                     "Урон {}: {}% атаки, {}% нанесённого лечит бьющего",
                     foes(t),
+                    pct(multiplier),
+                    pct(share)
+                ),
+                Effect::Whirl {
+                    spins,
+                    multiplier,
+                    share,
+                } => format!(
+                    "{spins} {} по всем врагам: каждый — {}% атаки, {}% нанесённого лечит бьющего",
+                    match (spins % 100, spins % 10) {
+                        (11..=14, _) => "оборотов",
+                        (_, 1) => "оборот",
+                        (_, 2..=4) => "оборота",
+                        _ => "оборотов",
+                    },
                     pct(multiplier),
                     pct(share)
                 ),
@@ -397,6 +435,15 @@ pub fn passive(p: &PassiveDef) -> String {
             "Когда здоровья меньше {}%, урон по нему меньше на {}%",
             pct(below),
             pct(guard)
+        ),
+        Passive::AetherWard { cut } => format!(
+            "Дальние удары и заклинания по нему слабее на {}%, а пока на нём щит — не проходят вовсе",
+            pct(cut)
+        ),
+        Passive::Fury { rage } => format!(
+            "Чем меньше у него здоровья, тем сильнее бьёт: на половине здоровья +{}% урона, на краю гибели — до +{}%",
+            pct(rage / 2.0),
+            pct(rage)
         ),
         Passive::Venom { per_stack } => format!(
             "Урон по отравленным больше на {}% за каждый заряд яда",

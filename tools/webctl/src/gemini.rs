@@ -16,7 +16,11 @@ const PROMPTS: &str = "tools/sprites/video_prompts.json";
 
 pub fn video(b: &mut Bidi, unit: &str, clip: &str) -> Res<String> {
     let dir = Path::new("art/2d").join(unit).join("video");
-    let reference = dir.join("ref.png");
+    // Свой фон у клипа (`<клип>_bg`): яркие эффекты одного цвета с фоном при вырезке становятся дырами.
+    let reference = match clip_bg(unit, clip)? {
+        Some(bg) => dir.join(format!("ref_{bg}.png")),
+        None => dir.join("ref.png"),
+    };
     if !reference.exists() {
         return Err(format!("нет {}: python3 tools/sprites/video_ref.py {unit}", reference.display()));
     }
@@ -34,14 +38,25 @@ pub fn image(b: &mut Bidi, out: &str, prompt_file: &str, refs: &[String]) -> Res
     let text = read_prompt(prompt_file)?;
     let refs: Vec<PathBuf> = refs.iter().map(PathBuf::from).collect();
     new_request(b, "Create image", &refs, &text, 300)?;
-    download(b, "text:Download full size image", Path::new(out))
+    download_last_image(b, Path::new(out))
+}
+
+/// Скачать картинку из последнего ответа: кнопка «Download full size» теперь есть и у загруженного
+/// образца, поиск по подписи брал его. Помечаем кнопку скачивания внутри последнего ответа.
+fn download_last_image(b: &mut Bidi, out: &Path) -> Res<String> {
+    let mark = "(() => { document.querySelectorAll('[data-webctl-dl]').forEach(e => e.removeAttribute('data-webctl-dl')); \
+                const rs = document.querySelectorAll('model-response'); const r = rs[rs.length - 1]; if (!r) return null; \
+                const bs = [...r.querySelectorAll('button')].filter(e => /download/i.test((e.getAttribute('aria-label') || '') + ' ' + e.innerText)); \
+                const e = bs.pop(); if (!e) return null; e.setAttribute('data-webctl-dl', '1'); return true })()";
+    wait(b, mark, 30)?;
+    download(b, "[data-webctl-dl]", out)
 }
 
 /// `gemini-edit <выход.png> <файл с текстом>` — правка в открытом чате (образцы уже в нём).
 pub fn edit(b: &mut Bidi, out: &str, prompt_file: &str) -> Res<String> {
     let text = read_prompt(prompt_file)?;
     send_and_wait(b, &text, 300)?;
-    download(b, "text:Download full size image", Path::new(out))
+    download_last_image(b, Path::new(out))
 }
 
 fn read_prompt(file: &str) -> Res<String> {
@@ -61,6 +76,11 @@ fn new_request(b: &mut Bidi, tool: &str, refs: &[PathBuf], text: &str, secs: u64
     };
     b.cmd("browsingContext.navigate", json!({"context": b.tab, "url": url, "wait": "complete"}))?;
     wait(b, "document.querySelector('.ql-editor')", 30)?;
+    // Всплывающие предложения (геолокация, «Animate your photos») перекрывают кнопки — отказываемся.
+    std::thread::sleep(Duration::from_millis(1500));
+    b.eval(
+        "[...document.querySelectorAll('button')].filter(e => e.offsetParent && ['Dismiss', 'Not now'].includes(e.innerText.trim())).forEach(e => e.click())",
+    )?;
 
     // Инструмент неактивен — значит, исчерпан лимит.
     open_tools(b)?;
@@ -181,11 +201,23 @@ fn settle() {
     std::thread::sleep(Duration::from_millis(600));
 }
 
+fn prompts() -> Res<Value> {
+    let src = std::fs::read_to_string(PROMPTS).map_err(|e| format!("{PROMPTS}: {e}"))?;
+    serde_json::from_str(&src).map_err(|e| e.to_string())
+}
+
+/// Фон клипа, если он не общий для бойца.
+fn clip_bg(unit: &str, clip: &str) -> Res<Option<String>> {
+    Ok(prompts()?[unit][format!("{clip}_bg")].as_str().map(str::to_string))
+}
+
 /// Шаблон клипа + хвост, `{поле}` — из записи бойца.
 fn prompt(unit: &str, clip: &str) -> Res<String> {
-    let src = std::fs::read_to_string(PROMPTS).map_err(|e| format!("{PROMPTS}: {e}"))?;
-    let all: Value = serde_json::from_str(&src).map_err(|e| e.to_string())?;
-    let fields = all[unit].as_object().ok_or_else(|| format!("нет бойца {unit} в {PROMPTS}"))?;
+    let all = prompts()?;
+    let mut fields = all[unit].as_object().ok_or_else(|| format!("нет бойца {unit} в {PROMPTS}"))?.clone();
+    if let Some(bg) = clip_bg(unit, clip)? {
+        fields.insert("bg".into(), Value::String(bg));
+    }
     // Свой текст клипа (`<клип>_full`) и хвост (`tail`) — для существ, у которых нет ног и поз.
     let tpl = fields
         .get(&format!("{clip}_full"))

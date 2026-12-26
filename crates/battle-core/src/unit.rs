@@ -57,8 +57,10 @@ pub enum Role {
     WindShaman,
     /// Саботажник: яды и ослабление.
     Saboteur,
-    /// Барабанщица: энергия ульт отряду.
-    Drummer,
+    /// Бард: энергия ульт отряду.
+    Bard,
+    /// Берсерк: урон по площади, сильнее раненым.
+    Berserker,
 }
 
 impl Role {
@@ -66,7 +68,7 @@ impl Role {
     pub fn supports(self) -> bool {
         matches!(
             self,
-            Role::Medic | Role::Navigator | Role::WindShaman | Role::Drummer
+            Role::Medic | Role::Navigator | Role::WindShaman | Role::Bard
         )
     }
 }
@@ -117,6 +119,9 @@ pub enum StatusKind {
     Sunder,
     /// Провокация: удары врагов «по построению» идут в этого бойца (решение #142).
     Taunt,
+    /// Эфирный барьер: дальние удары и заклинания по бойцу не проходят; сбили щит — барьер
+    /// гаснет (решение #203).
+    Ward,
     /// Схвачен: пропускает свои ходы, держит `source`. Сила — сколько урона ещё надо нанести
     /// держащему, чтобы он отпустил.
     Grabbed,
@@ -127,7 +132,11 @@ impl StatusKind {
     pub fn harmful(self) -> bool {
         !matches!(
             self,
-            StatusKind::Regen | StatusKind::Empower | StatusKind::Fortify | StatusKind::Taunt
+            StatusKind::Regen
+                | StatusKind::Empower
+                | StatusKind::Fortify
+                | StatusKind::Taunt
+                | StatusKind::Ward
         )
     }
 }
@@ -187,6 +196,11 @@ pub enum Passive {
     Breaker { bonus: f32 },
     /// Здоровья меньше доли `below` — урон по бойцу меньше на `guard`.
     LastStand { below: f32, guard: f32 },
+    /// Дальние удары и заклинания по бойцу слабее на `cut`, а пока на нём щит — не проходят
+    /// вовсе (решение #203).
+    AetherWard { cut: f32 },
+    /// «Ярость»: урон больше на `rage` × доля потерянного здоровья (полздоровья — +`rage`/2).
+    Fury { rage: f32 },
 }
 
 impl Passive {
@@ -212,6 +226,8 @@ impl Passive {
             Passive::Hearty { heal } => *heal *= k,
             Passive::Breaker { bonus } => *bonus *= k,
             Passive::LastStand { guard, .. } => *guard = (*guard * k).min(0.6),
+            Passive::AetherWard { cut } => *cut = (*cut * k).min(0.7),
+            Passive::Fury { rage } => *rage *= k,
         }
     }
 }
@@ -234,6 +250,15 @@ pub enum Effect {
     Chain { multiplier: f32 },
     /// `hits` ударов по случайным врагам; по ослеплённым — всегда крит.
     Barrage { hits: u32, multiplier: f32 },
+    /// Вальс: удар по каждому живому врагу по очереди (`multiplier`), самый раненый — последним,
+    /// сильнее в `finale` раз. Каждый удар отдельный: пассивки на удар срабатывают на каждом.
+    Waltz { multiplier: f32, finale: f32 },
+    /// `waves` волн по всем живым врагам, каждая — `multiplier`; по горящим — ещё ×`burning`.
+    Volley {
+        waves: u32,
+        multiplier: f32,
+        burning: f32,
+    },
     /// Повесить статус на `turns` ходов цели. У горения `power` — доля атаки, у остальных — доля.
     Status {
         status: StatusKind,
@@ -267,6 +292,13 @@ pub enum Effect {
     Strip,
     /// Удар, часть нанесённого урона (`share`) лечит бьющего.
     Drain { multiplier: f32, share: f32 },
+    /// Вихрь: `spins` оборотов, каждый бьёт всех живых врагов (`multiplier`); после оборота
+    /// бьющий лечится на `share` нанесённого за этот оборот.
+    Whirl {
+        spins: u32,
+        multiplier: f32,
+        share: f32,
+    },
     /// Схватить цель: она пропускает `turns` своих ходов, а бьющий до тех пор бьёт только её.
     /// Отпускает, получив урон в долю `break_at` своего здоровья, погибнув или когда схваченный
     /// жмёт ульту. Последнего свободного бойца не схватить.
@@ -281,8 +313,11 @@ impl Effect {
             | Effect::Blast { multiplier, .. }
             | Effect::Chain { multiplier }
             | Effect::Barrage { multiplier, .. }
+            | Effect::Waltz { multiplier, .. }
+            | Effect::Volley { multiplier, .. }
             | Effect::Detonate { multiplier }
-            | Effect::Drain { multiplier, .. } => Some(multiplier),
+            | Effect::Drain { multiplier, .. }
+            | Effect::Whirl { multiplier, .. } => Some(multiplier),
             Effect::Status {
                 status: StatusKind::Burn | StatusKind::Poison,
                 power,
@@ -309,9 +344,29 @@ impl Effect {
                 | Effect::Blast { .. }
                 | Effect::Chain { .. }
                 | Effect::Barrage { .. }
+                | Effect::Waltz { .. }
+                | Effect::Volley { .. }
                 | Effect::Detonate { .. }
                 | Effect::Drain { .. }
+                | Effect::Whirl { .. }
         )
+    }
+}
+
+/// Чем бьёт умение: вблизи, издалека или магией (решение #203). Дальнее и магию гасит
+/// эфирный барьер.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reach {
+    #[default]
+    Melee,
+    Ranged,
+    Magic,
+}
+
+impl Reach {
+    pub fn is_melee(&self) -> bool {
+        *self == Reach::Melee
     }
 }
 
@@ -365,6 +420,9 @@ pub struct Ability {
     /// В кого бьют эффекты «один враг».
     #[serde(default, skip_serializing_if = "Aim::is_line")]
     pub aim: Aim,
+    /// Вблизи, издалека или магией.
+    #[serde(default, skip_serializing_if = "Reach::is_melee")]
+    pub reach: Reach,
 }
 
 impl Ability {
