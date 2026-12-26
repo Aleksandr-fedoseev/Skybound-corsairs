@@ -534,6 +534,90 @@ pub struct Build {
     pub left: f32,
 }
 
+/// Тюнинг корабля: орудия, паруса и носовая фигура (Волна 1.5, сохраняется).
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ShipTuning {
+    /// 0: обычные, 1: зажигательные, 2: гарпунные (+15% залпа), 3: эфирные (+10 энергии).
+    pub cannon: usize,
+    /// 0: полотняные, 1: штормовые (+6% скор.), 2: бронированные (+8% HP), 3: эфирные (+8% атаки).
+    pub sail: usize,
+    /// 0: стандарт, 1: крылатая (+10% старт. щит), 2: грозовая (+15% крит. урон), 3: золотая (+15% серебра).
+    pub figurehead: usize,
+    /// Купленные модули: `"cannon:1"`, `"sail:2"`, `"fig:3"`.
+    pub unlocked: Vec<String>,
+}
+
+pub struct TuningOpt {
+    pub key: &'static str,
+    pub name: &'static str,
+    pub desc: &'static str,
+    pub silver: u32,
+    pub planks: u32,
+    pub ether: u32,
+}
+
+pub const CANNON_OPTS: [TuningOpt; 4] = [
+    TuningOpt { key: "cannon:0", name: "Обычные", desc: "Стандартный залп", silver: 0, planks: 0, ether: 0 },
+    TuningOpt { key: "cannon:1", name: "Зажигательные", desc: "Залп поджигает врагов (2 х.)", silver: 1200, planks: 300, ether: 0 },
+    TuningOpt { key: "cannon:2", name: "Гарпунные", desc: "+15% к урону залпа", silver: 1800, planks: 400, ether: 0 },
+    TuningOpt { key: "cannon:3", name: "Эфирные", desc: "+10 энергии отряду при залпе", silver: 2500, planks: 0, ether: 150 },
+];
+
+pub const SAIL_OPTS: [TuningOpt; 4] = [
+    TuningOpt { key: "sail:0", name: "Полотняные", desc: "Базовый ход", silver: 0, planks: 0, ether: 0 },
+    TuningOpt { key: "sail:1", name: "Штормовые", desc: "+6% скорости отряду", silver: 1200, planks: 300, ether: 0 },
+    TuningOpt { key: "sail:2", name: "Бронированные", desc: "+8% HP отряду", silver: 1500, planks: 400, ether: 0 },
+    TuningOpt { key: "sail:3", name: "Эфирные", desc: "+8% атаки отряду", silver: 2200, planks: 0, ether: 150 },
+];
+
+pub const FIG_OPTS: [TuningOpt; 4] = [
+    TuningOpt { key: "fig:0", name: "Бушприт", desc: "Без бонуса", silver: 0, planks: 0, ether: 0 },
+    TuningOpt { key: "fig:1", name: "Крылатая", desc: "+10% стартовый щит отряду", silver: 1600, planks: 0, ether: 100 },
+    TuningOpt { key: "fig:2", name: "Грозовая", desc: "+15% крит. урона отряду", silver: 2000, planks: 0, ether: 120 },
+    TuningOpt { key: "fig:3", name: "Золотая", desc: "+15% серебра с боёв", silver: 2400, planks: 0, ether: 150 },
+];
+
+impl ShipTuning {
+    pub fn is_unlocked(&self, idx: usize, key: &str) -> bool {
+        idx == 0 || self.unlocked.iter().any(|u| u == key)
+    }
+
+    pub fn cannon_mod(&self) -> battle_core::CannonMod {
+        match self.cannon {
+            1 => battle_core::CannonMod::Incendiary,
+            2 => battle_core::CannonMod::Harpoon,
+            3 => battle_core::CannonMod::Aether,
+            _ => battle_core::CannonMod::Standard,
+        }
+    }
+
+    pub fn sail_pct(&self) -> crate::gear::StatPct {
+        let mut p = crate::gear::StatPct::default();
+        match self.sail {
+            1 => p.spd += 0.06,
+            2 => p.hp += 0.08,
+            3 => p.atk += 0.08,
+            _ => {}
+        }
+        p
+    }
+
+    pub fn figurehead_mods(&self) -> battle_core::UnitMods {
+        let mut m = battle_core::UnitMods::default();
+        match self.figurehead {
+            1 => m.start_shield += 0.10,
+            2 => m.crit_dmg_bonus += 0.15,
+            _ => {}
+        }
+        m
+    }
+
+    pub fn silver_bonus(&self) -> f32 {
+        if self.figurehead == 3 { 0.15 } else { 0.0 }
+    }
+}
+
 /// Уровни отсеков, купленные корабли и стройка. Пока на клиенте; сохраняются в файл (`save.rs`).
 #[derive(Resource, Clone, Serialize, Deserialize)]
 pub struct Ship {
@@ -546,6 +630,9 @@ pub struct Ship {
     pub owned: Vec<String>,
     #[serde(default)]
     current: String,
+    /// Обвес и тюнинг корабля (орудия, паруса, носовая фигура).
+    #[serde(default)]
+    pub tuning: ShipTuning,
 }
 
 /// Старые сохранения: уровень Корпуса превращается в корабли (Корпус 3+ — второй ранг, 6+ — третий).
@@ -563,6 +650,7 @@ impl Ship {
             journals_pending: 0.0,
             owned: Vec::new(),
             current: String::new(),
+            tuning: ShipTuning::default(),
         };
         ship.migrate(data);
         ship
@@ -614,6 +702,11 @@ impl Ship {
     /// Корабль, на котором команда сейчас.
     pub fn current<'a>(&self, data: &'a ShipData) -> &'a ShipDef {
         data.ship(&self.current).unwrap_or(&data.ships[0])
+    }
+
+    /// Уникальный залп текущего корабля в бою.
+    pub fn broadside_kind(&self, data: &ShipData) -> battle_core::BroadsideKind {
+        broadside_kind_for(&self.current(data).id)
     }
 
     pub fn owns(&self, id: &str) -> bool {
@@ -1380,6 +1473,18 @@ pub fn shipyard(
                 ));
             }
             card.spawn(text(fonts, def.about.clone(), false, 13.0, MUTED));
+            // Уникальный залп этого корабля.
+            card.spawn(text(
+                fonts,
+                format!("Залп корабля: {}", broadside_desc(&def.id)),
+                true,
+                12.5,
+                Color::srgb(0.54, 0.88, 0.96),
+            ));
+            // Тюнинг обвеса корабля (для активного корабля).
+            if here {
+                tuning_strip(card, fonts, &ship.tuning, profile);
+            }
             // Кнопка: на борту / пересесть / купить / когда откроется.
             let affordable = match (&def.price, def.doubloons) {
                 (Some(c), _) => {
@@ -1503,6 +1608,7 @@ enum Action {
     Open(Screen),
     Buy(String),
     Board(String),
+    Tune(u8, usize),
 }
 
 fn action_button(
@@ -1629,7 +1735,135 @@ fn act(
             sfx.write(Sfx("done"));
             rebuild.0 = true;
         }
+        Action::Tune(slot, idx) => {
+            let opts: &[TuningOpt; 4] = match slot {
+                0 => &CANNON_OPTS,
+                1 => &SAIL_OPTS,
+                _ => &FIG_OPTS,
+            };
+            let next = idx % opts.len();
+            let opt = &opts[next];
+            if !ship.tuning.is_unlocked(next, opt.key) {
+                if profile.silver < opt.silver
+                    || profile.planks < opt.planks
+                    || profile.ether < opt.ether
+                {
+                    toast.show(&format!(
+                        "Для «{}» нужно: {} сер.{}{}",
+                        opt.name,
+                        opt.silver,
+                        if opt.planks > 0 { format!(", {} дос.", opt.planks) } else { String::new() },
+                        if opt.ether > 0 { format!(", {} эф.", opt.ether) } else { String::new() },
+                    ));
+                    return;
+                }
+                profile.silver -= opt.silver;
+                profile.planks -= opt.planks;
+                profile.ether -= opt.ether;
+                ship.tuning.unlocked.push(opt.key.to_string());
+                toast.show(&format!("Установлен модуль «{}»: {}", opt.name, opt.desc));
+                sfx.write(Sfx("hammer"));
+            } else {
+                sfx.write(Sfx("click"));
+            }
+            match slot {
+                0 => ship.tuning.cannon = next,
+                1 => ship.tuning.sail = next,
+                _ => ship.tuning.figurehead = next,
+            }
+            rebuild.0 = true;
+        }
     }
+}
+
+pub fn broadside_kind_for(ship_id: &str) -> battle_core::BroadsideKind {
+    match ship_id {
+        "lastochka" => battle_core::BroadsideKind::GrapeshotHaste,
+        "petrel" => battle_core::BroadsideKind::StormShock,
+        "leviathan" => battle_core::BroadsideKind::IronRamShield,
+        "falcon" => battle_core::BroadsideKind::AetherBeamWind,
+        _ => battle_core::BroadsideKind::GrapeshotHaste,
+    }
+}
+
+pub fn broadside_desc(ship_id: &str) -> &'static str {
+    match ship_id {
+        "lastochka" => "Картечь по всем + ускорение отряда на 15%",
+        "petrel" => "Молниевый залп + отброс врагов 20% и разрыв брони",
+        "leviathan" => "Таран ×1.15 + щит 15% макс. HP всему отряду",
+        "falcon" => "Эфирный луч + ветер в стихию отряда и +15 энергии",
+        _ => "Залп по всем врагам",
+    }
+}
+
+fn tuning_strip(
+    card: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    tuning: &ShipTuning,
+    profile: &Profile,
+) {
+    card.spawn((
+        Node {
+            margin: UiRect::top(px(4)),
+            padding: UiRect::axes(px(8), px(6)),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(5),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(10)),
+            ..default()
+        },
+        BackgroundColor(crate::style::GLASS_SUB),
+        BorderColor::all(crate::style::GLASS_BORDER_SOFT),
+    ))
+    .with_children(|box_| {
+        box_.spawn(heading(fonts, "Тюнинг обвеса (тап — сменить/купить)", 12.5, GOLD));
+        for (slot, label, opts, cur) in [
+            (0u8, "Орудия", &CANNON_OPTS, tuning.cannon),
+            (1u8, "Паруса", &SAIL_OPTS, tuning.sail),
+            (2u8, "Фигура", &FIG_OPTS, tuning.figurehead),
+        ] {
+            let opt = &opts[cur.min(opts.len() - 1)];
+            let next_i = (cur + 1) % opts.len();
+            let next_opt = &opts[next_i];
+            let next_open = tuning.is_unlocked(next_i, next_opt.key);
+            let can_buy = next_open
+                || (profile.silver >= next_opt.silver
+                    && profile.planks >= next_opt.planks
+                    && profile.ether >= next_opt.ether);
+            box_.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: px(6),
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn(text(
+                    fonts,
+                    format!("{label}: {} ({})", opt.name, opt.desc),
+                    false,
+                    11.5,
+                    PARCHMENT,
+                ));
+                let btn_label = if next_open {
+                    format!("→ {}", next_opt.name)
+                } else {
+                    format!("Купить: {}", next_opt.name)
+                };
+                let mut b = crate::style::action_button(
+                    row,
+                    fonts,
+                    btn_label,
+                    if can_buy { Skins::Dark } else { Skins::Off },
+                    28.0,
+                    11.0,
+                );
+                pressable(&mut b);
+                b.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                    commands.run_system_cached_with(act, Action::Tune(slot, next_i));
+                });
+            });
+        }
+    });
 }
 
 #[cfg(test)]

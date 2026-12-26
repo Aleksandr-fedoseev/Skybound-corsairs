@@ -163,6 +163,60 @@ pub fn pull(pick: f32, owned: &[String]) -> String {
     owned[index].clone()
 }
 
+/// Герой недели (ротация по номеру недели): удваивает/утраивает свой шанс в Таверне.
+pub fn weekly_featured(
+    week: u64,
+    heroes: &[game_data::HeroDef],
+    start_team: &[String],
+) -> Option<String> {
+    let pool: Vec<&str> = heroes
+        .iter()
+        .filter(|h| !start_team.iter().any(|s| s == &h.id))
+        .map(|h| h.id.as_str())
+        .collect();
+    if pool.is_empty() {
+        return heroes.first().map(|h| h.id.clone());
+    }
+    Some(pool[(week as usize) % pool.len()].to_string())
+}
+
+/// Взвешенный выбор с учётом «Героя недели» (×3) и Вишлиста (×2.5).
+pub fn weighted_pull(
+    pick: f32,
+    pool: &[String],
+    featured: Option<&str>,
+    wishlist: &[String],
+) -> String {
+    if pool.is_empty() {
+        return String::new();
+    }
+    let weights: Vec<f32> = pool
+        .iter()
+        .map(|id| {
+            let mut w = 1.0_f32;
+            if featured == Some(id.as_str()) {
+                w *= 3.0;
+            }
+            if wishlist.iter().any(|x| x == id) {
+                w *= 2.5;
+            }
+            w
+        })
+        .collect();
+    let total: f32 = weights.iter().sum();
+    let mut left = pick.clamp(0.0, 0.99999) * total;
+    for (id, w) in pool.iter().zip(weights) {
+        if left < w {
+            return id.clone();
+        }
+        left -= w;
+    }
+    pool.last().cloned().unwrap_or_default()
+}
+
+/// Максимум героев в Вишлисте Таверны.
+pub const WISHLIST_MAX: usize = 3;
+
 /// Состояние Таверны между заходами (гаранты и бесплатные наймы сохраняются в файл).
 #[derive(Resource, Clone, Serialize, Deserialize)]
 pub struct TavernState {
@@ -177,6 +231,9 @@ pub struct TavernState {
     /// Наймов подряд без нового героя по каждому уровню призыва.
     #[serde(default)]
     pub pity: HashMap<String, u32>,
+    /// Вишлист до 3 желаемых героев (повышенный вес выпадения ×2.5).
+    #[serde(default)]
+    pub wishlist: Vec<String>,
 }
 
 fn fresh_rng() -> Rng {
@@ -190,6 +247,7 @@ impl Default for TavernState {
             free_used: (0, 0),
             since_new: 0,
             pity: HashMap::new(),
+            wishlist: Vec::new(),
         }
     }
 }
@@ -288,6 +346,9 @@ struct TavernRoot;
 #[derive(Component)]
 struct OddsOverlay;
 
+#[derive(Component)]
+struct WishlistOverlay;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Hire {
     Free,
@@ -343,12 +404,18 @@ fn rebuild_tavern(
         .filter(|h| !roster.owns(&h.id))
         .map(|h| h.id.clone())
         .collect();
+    let featured = weekly_featured(crate::events::week(), &screen.data.heroes, &screen.crew.start_team);
+    let featured_name = featured
+        .as_deref()
+        .and_then(|id| screen.data.hero(id))
+        .map(|h| h.name.clone());
     build(
         &mut commands,
         &assets,
         &fonts,
         &cfg,
         (&state, &fresh),
+        featured.as_deref().zip(featured_name.as_deref()),
         ship.free_hires(&ship_data),
         &profile,
     );
@@ -361,6 +428,7 @@ fn build(
     fonts: &Fonts,
     cfg: &TavernData,
     (state, fresh): (&TavernState, &[String]),
+    featured: Option<(&str, &str)>,
     free_per_day: u32,
     profile: &Profile,
 ) {
@@ -386,12 +454,62 @@ fn build(
                     ("silver", profile.silver),
                 ],
             );
-            style::title(root, fonts, "Таверна", 56.0);
-            crate::help::corner(root, fonts, "tavern", 60.0, 12.0);
+            style::title(root, fonts, "Таверна", 52.0);
+            crate::help::corner(root, fonts, "tavern", 56.0, 12.0);
+
+            // Верхняя полоса ротации «Герой недели ×3» и кнопки «Вишлист (N/3)».
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(96),
+                    left: px(12),
+                    right: px(12),
+                    height: px(42),
+                    padding: UiRect::horizontal(px(10)),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::all(px(11)),
+                    ..default()
+                },
+                BackgroundColor(style::GLASS_BG),
+                BorderColor::all(style::GLASS_BORDER),
+            ))
+            .with_children(|strip| {
+                strip
+                    .spawn(Node {
+                        column_gap: px(7),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|left| {
+                        if let Some((fid, fname)) = featured {
+                            left.spawn(style::medallion(assets, fid, 30.0, false));
+                            left.spawn(style::heading(
+                                fonts,
+                                format!("Герой недели: {fname} ×3"),
+                                13.5,
+                                GOLD,
+                            ));
+                        }
+                    });
+                let mut wish_btn = style::action_button(
+                    strip,
+                    fonts,
+                    format!("Вишлист {}/{WISHLIST_MAX}", state.wishlist.len()),
+                    Look::Dark,
+                    30.0,
+                    12.5,
+                );
+                pressable(&mut wish_btn);
+                wish_btn.observe(|_: On<PointerClick>, mut commands: Commands| {
+                    commands.run_system_cached(show_wishlist);
+                });
+            });
 
             // Три горизонтальные карточки уровней призыва прямо на живом небе.
-            let tops = [116.0_f32, 366.0, 622.0];
-            let heights = [226.0_f32, 232.0, 234.0];
+            let tops = [146.0_f32, 386.0, 628.0];
+            let heights = [224.0_f32, 226.0, 228.0];
             for (i, tier) in cfg.tiers.iter().enumerate() {
                 let top = tops.get(i).copied().unwrap_or(118.0 + i as f32 * 248.0);
                 let height = heights.get(i).copied().unwrap_or(230.0);
@@ -1163,6 +1281,8 @@ fn hire_heroes(
         .filter(|h| !roster.owns(&h.id))
         .map(|h| h.id.clone())
         .collect();
+    let featured = weekly_featured(crate::events::week(), &screen.data.heroes, &crew.start_team);
+    let wishlist = state.wishlist.clone();
     let state = &mut *state;
     let mut copies = (0..count)
         .map(|_| state.rng.next_f32() < tier.copy_chance)
@@ -1177,7 +1297,12 @@ fn hire_heroes(
             let roll = state.rng.next_f32();
             let new = !fresh.is_empty() && tier.new_hero_due(since_new, copy, roll);
             if new {
-                let id = pull(state.rng.next_f32(), &fresh);
+                let id = weighted_pull(
+                    state.rng.next_f32(),
+                    &fresh,
+                    featured.as_deref(),
+                    &wishlist,
+                );
                 fresh.retain(|f| *f != id);
                 owned.push(id.clone());
                 roster.recruit(&id);
@@ -1193,7 +1318,12 @@ fn hire_heroes(
                 since_new += 1;
             }
             if copy {
-                let id = pull(state.rng.next_f32(), &owned);
+                let id = weighted_pull(
+                    state.rng.next_f32(),
+                    &owned,
+                    featured.as_deref(),
+                    &wishlist,
+                );
                 let before = roster.star_copies_ready(&id, &crew);
                 roster.recruit(&id);
                 let star = !before && roster.star_copies_ready(&id, &crew);
@@ -1220,6 +1350,149 @@ fn hire_heroes(
     }
     reveal.start(tier.title.clone(), list);
     dirty.0 = true;
+}
+
+/// Окно выбора Вишлиста (до 3 героев с шансом ×2.5).
+fn show_wishlist(
+    mut commands: Commands,
+    existing: Query<Entity, With<WishlistOverlay>>,
+    assets: Res<AssetServer>,
+    fonts: Res<Fonts>,
+    state: Res<TavernState>,
+    screen: Res<crate::battle_screen::BattleScreen>,
+) {
+    for e in &existing {
+        commands.entity(e).despawn();
+    }
+    commands
+        .spawn((
+            WishlistOverlay,
+            DespawnOnExit(Screen::Tavern),
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                padding: UiRect::axes(px(16), px(120)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.72)),
+            GlobalZIndex(20),
+        ))
+        .with_children(|shade| {
+            shade
+                .spawn((
+                    Node {
+                        width: percent(100),
+                        padding: UiRect::axes(px(14), px(14)),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(10),
+                        ..default()
+                    },
+                    Skin(Look::Tile),
+                ))
+                .with_children(|p| {
+                    p.spawn(Node {
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|hdr| {
+                        hdr.spawn(style::heading(
+                            &fonts,
+                            format!("Вишлист ({}/{WISHLIST_MAX}) · шанс ×2.5", state.wishlist.len()),
+                            16.5,
+                            GOLD,
+                        ));
+                        let mut close = style::action_button(hdr, &fonts, "Готово", Look::Go, 32.0, 13.0);
+                        pressable(&mut close);
+                        close.observe(
+                            |_: On<PointerClick>,
+                             mut commands: Commands,
+                             overlays: Query<Entity, With<WishlistOverlay>>,
+                             mut dirty: ResMut<TavernDirty>| {
+                                for o in &overlays {
+                                    commands.entity(o).despawn();
+                                }
+                                dirty.0 = true;
+                            },
+                        );
+                    });
+                    p.spawn(text(
+                        &fonts,
+                        "Отметьте до 3 героев — они будут выпадать чаще в Корсарском и Капитанском призыве",
+                        false,
+                        12.0,
+                        style::TEXT_DIM,
+                    ));
+                    p.spawn(Node {
+                        flex_wrap: FlexWrap::Wrap,
+                        column_gap: px(8),
+                        row_gap: px(8),
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    })
+                    .with_children(|grid| {
+                        for h in &screen.data.heroes {
+                            let picked = state.wishlist.iter().any(|x| x == &h.id);
+                            let mut cell = grid.spawn((
+                                Node {
+                                    width: px(92),
+                                    padding: UiRect::axes(px(4), px(6)),
+                                    flex_direction: FlexDirection::Column,
+                                    align_items: AlignItems::Center,
+                                    row_gap: px(4),
+                                    border: UiRect::all(px(if picked { 2.5 } else { 1.0 })),
+                                    border_radius: BorderRadius::all(px(10)),
+                                    ..default()
+                                },
+                                BackgroundColor(if picked {
+                                    Color::srgba(0.24, 0.20, 0.08, 0.90)
+                                } else {
+                                    style::GLASS_SUB
+                                }),
+                                BorderColor::all(if picked {
+                                    GOLD
+                                } else {
+                                    style::GLASS_BORDER_SOFT
+                                }),
+                            ));
+                            cell.with_children(|c| {
+                                c.spawn(style::medallion(&assets, &h.id, 48.0, false));
+                                c.spawn(style::heading(
+                                    &fonts,
+                                    &h.name,
+                                    12.0,
+                                    if picked { GOLD } else { PARCHMENT },
+                                ));
+                            });
+                            let id = h.id.clone();
+                            pressable(&mut cell);
+                            cell.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                                commands.run_system_cached_with(toggle_wishlist, id.clone());
+                            });
+                        }
+                    });
+                });
+        });
+}
+
+fn toggle_wishlist(
+    In(id): In<String>,
+    mut state: ResMut<TavernState>,
+    mut toast: ResMut<Toast>,
+    mut commands: Commands,
+) {
+    if let Some(pos) = state.wishlist.iter().position(|x| x == &id) {
+        state.wishlist.remove(pos);
+    } else if state.wishlist.len() >= WISHLIST_MAX {
+        toast.show("В Вишлисте максимум 3 героя — сначала снимите одного");
+        return;
+    } else {
+        state.wishlist.push(id);
+    }
+    commands.run_system_cached(show_wishlist);
 }
 
 #[cfg(test)]
@@ -1287,5 +1560,21 @@ mod tests {
         let state: TavernState = serde_json::from_str(json).expect("legacy save loads");
         assert_eq!(state.since_new_for("corsair"), 17);
         assert_eq!(state.since_new_for("captain"), 0);
+    }
+
+    #[test]
+    fn featured_and_wishlist_boost_pull_weights() {
+        let pool = vec!["a".into(), "b".into(), "c".into(), "d".into()];
+        let wish = vec!["b".into()];
+        let featured_hits = (0..1000)
+            .filter(|i| weighted_pull(*i as f32 / 1000.0, &pool, Some("a"), &wish) == "a")
+            .count();
+        let wish_hits = (0..1000)
+            .filter(|i| weighted_pull(*i as f32 / 1000.0, &pool, Some("a"), &wish) == "b")
+            .count();
+        let base_hits = (0..1000)
+            .filter(|i| weighted_pull(*i as f32 / 1000.0, &pool, Some("a"), &wish) == "c")
+            .count();
+        assert!(featured_hits > wish_hits && wish_hits > base_hits * 2);
     }
 }

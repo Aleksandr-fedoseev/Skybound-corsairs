@@ -1285,3 +1285,34 @@ fn cheat_death_relic_saves_once_with_shield() {
     assert_eq!(battle.unit(UnitId(0)).hp, 1);
     assert_eq!(battle.unit(UnitId(0)).shield, 50);
 }
+
+#[test]
+fn unique_ship_broadsides_and_cannon_mods_trigger() {
+    let ally = unit("a", Element::Wind, 1000, 50, 120);
+    let foe = sandbag();
+    let mut battle = Battle::new(vec![ally], vec![foe], SHIP, 13);
+    battle.set_ship_special(
+        battle_core::BroadsideKind::IronRamShield,
+        battle_core::CannonMod::Incendiary,
+    );
+    battle.charge_broadside();
+    let events = battle.auto_turn();
+    assert!(events.iter().any(|e| matches!(e, Event::BroadsideFired)));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Shielded { target: UnitId(0), .. })),
+        "Левиафан даёт щит отряду при залпе"
+    );
+    assert!(
+        events.iter().any(|e| matches!(
+            e,
+            Event::StatusApplied {
+                unit: UnitId(1),
+                status: StatusKind::Burn,
+                ..
+            }
+        )),
+        "Зажигательные орудия поджигают врагов"
+    );
+}

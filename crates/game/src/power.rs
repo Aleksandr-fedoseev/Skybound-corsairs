@@ -48,6 +48,8 @@ pub struct Power<'w> {
 impl Power<'_> {
     fn member(&self, id: &str) -> Member {
         let mut sets = self.gear.0.set_summary(id, &self.gear.1);
+        sets.pct.add(&self.ship.0.tuning.sail_pct());
+        sets.mods.add(&self.ship.0.tuning.figurehead_mods());
         let cap = self.captain.0.perks(&self.captain.1).team_stat_pct;
         sets.pct.hp += cap;
         sets.pct.atk += cap;

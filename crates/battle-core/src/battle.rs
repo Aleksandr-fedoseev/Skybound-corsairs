@@ -26,6 +26,37 @@ pub fn fury_bonus(rage: f32, hp_ratio: f32) -> f32 {
     1.0 + rage * (1.0 - hp_ratio).clamp(0.0, 1.0)
 }
 
+/// Уникальный тип залпа корабля в бою (Волна 1.5).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BroadsideKind {
+    /// Классический залп (для тестов/умолчания).
+    #[default]
+    Standard,
+    /// «Ласточка»: картечь по врагам + ускорение союзников на 15%.
+    GrapeshotHaste,
+    /// «Буревестник»: молниевый залп + отброс врагов на 20% и разрыв брони на 2 хода.
+    StormShock,
+    /// «Левиафан»: таранный залп ×1.15 + щит 15% макс. HP всем союзникам.
+    IronRamShield,
+    /// «Золотой сокол»: эфирный луч + смена ветра на стихию отряда и +15 энергии союзникам.
+    AetherBeamWind,
+}
+
+/// Тюнинг орудий корабля (влияет на залп).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CannonMod {
+    #[default]
+    Standard,
+    /// Зажигательные: поджигают врагов на 2 хода при залпе.
+    Incendiary,
+    /// Гарпунные: +15% к урону залпа.
+    Harpoon,
+    /// Эфирные: +10 энергии каждому союзнику при залпе.
+    Aether,
+}
+
 /// Корабль игрока в бою. Сила залпа зависит от уровня пушечной палубы.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ship {
@@ -231,6 +262,8 @@ impl std::error::Error for BattleError {}
 pub struct Battle {
     units: Vec<Unit>,
     ship: Ship,
+    ship_kind: BroadsideKind,
+    cannon_mod: CannonMod,
     broadside: u32,
     rng: Rng,
     current: Option<UnitId>,
@@ -337,6 +370,8 @@ impl Battle {
         let mut battle = Battle {
             units,
             ship,
+            ship_kind: BroadsideKind::Standard,
+            cannon_mod: CannonMod::Standard,
             broadside: 0,
             rng: Rng::new(seed),
             current: None,
@@ -361,6 +396,12 @@ impl Battle {
     }
 
     // ---- Чтение состояния ----
+
+    /// Задать уникальный тип залпа корабля и тюнинг орудий.
+    pub fn set_ship_special(&mut self, kind: BroadsideKind, cannon: CannonMod) {
+        self.ship_kind = kind;
+        self.cannon_mod = cannon;
+    }
 
     pub fn units(&self) -> &[Unit] {
         &self.units
@@ -1700,9 +1741,111 @@ impl Battle {
     fn fire_broadside(&mut self, events: &mut Vec<Event>) {
         self.broadside = 0;
         events.push(Event::BroadsideFired);
-        let raw = self.ship.broadside_power as f32;
-        for target in self.alive_ids(Side::Enemy) {
+        let mut raw = self.ship.broadside_power as f32;
+        if self.ship_kind == BroadsideKind::IronRamShield {
+            raw *= 1.15;
+        }
+        if self.cannon_mod == CannonMod::Harpoon {
+            raw *= 1.15;
+        }
+        let foes = self.alive_ids(Side::Enemy);
+        for target in foes.iter().copied() {
             self.hit(None, target, raw, false, false, events);
+        }
+        // Особый эффект уникального корабля.
+        match self.ship_kind {
+            BroadsideKind::Standard => {}
+            BroadsideKind::GrapeshotHaste => {
+                for ally in self.alive_ids(Side::Ally) {
+                    self.advance(ally, 0.15, events);
+                }
+            }
+            BroadsideKind::StormShock => {
+                let src = self.alive_ids(Side::Ally).first().copied().unwrap_or(UnitId(0));
+                for foe in self.alive_ids(Side::Enemy) {
+                    let u = &mut self.units[foe.0];
+                    u.action_value += u.base_action_value() * 0.20;
+                    events.push(Event::Delayed {
+                        unit: foe,
+                        fraction: 0.20,
+                    });
+                    self.add_status(
+                        foe,
+                        Status {
+                            kind: StatusKind::Sunder,
+                            turns: 2,
+                            power: 0.20,
+                            source: src,
+                            stacks: 1,
+                            fresh: false,
+                        },
+                        events,
+                    );
+                }
+            }
+            BroadsideKind::IronRamShield => {
+                let src = self.alive_ids(Side::Ally).first().copied().unwrap_or(UnitId(0));
+                for ally in self.alive_ids(Side::Ally) {
+                    let u = &mut self.units[ally.0];
+                    let sh = (u.def.stats.max_hp as f32 * 0.15 * self.damage_scale).round() as u32;
+                    u.shield = u.shield.max(sh);
+                    events.push(Event::Shielded {
+                        source: src,
+                        target: ally,
+                        amount: u.shield,
+                    });
+                }
+            }
+            BroadsideKind::AetherBeamWind => {
+                // Развернуть ветер в преобладающую стихию отряда + 15 энергии всем.
+                let mut counts = [0u32; 5];
+                for u in self.alive(Side::Ally) {
+                    if let Some(i) = Element::ALL.iter().position(|e| *e == u.def.element) {
+                        counts[i] += 1;
+                    }
+                }
+                if let Some((best_i, _)) = counts.iter().enumerate().max_by_key(|&(_, c)| c) {
+                    let best = Element::ALL[best_i];
+                    if self.wind != Some(best) {
+                        self.wind = Some(best);
+                        self.wind_since = self.turn;
+                        events.push(Event::WindChanged {
+                            wind: best,
+                            by: None,
+                        });
+                    }
+                }
+                for ally in self.alive_ids(Side::Ally) {
+                    self.gain_energy(ally, 15);
+                }
+            }
+        }
+        // Особый эффект тюнинга орудий.
+        match self.cannon_mod {
+            CannonMod::Incendiary => {
+                let src = self.alive_ids(Side::Ally).first().copied().unwrap_or(UnitId(0));
+                let burn_pow = raw * 0.25;
+                for foe in self.alive_ids(Side::Enemy) {
+                    self.add_status(
+                        foe,
+                        Status {
+                            kind: StatusKind::Burn,
+                            turns: 2,
+                            power: burn_pow,
+                            source: src,
+                            stacks: 1,
+                            fresh: false,
+                        },
+                        events,
+                    );
+                }
+            }
+            CannonMod::Aether => {
+                for ally in self.alive_ids(Side::Ally) {
+                    self.gain_energy(ally, 10);
+                }
+            }
+            CannonMod::Standard | CannonMod::Harpoon => {}
         }
     }
 

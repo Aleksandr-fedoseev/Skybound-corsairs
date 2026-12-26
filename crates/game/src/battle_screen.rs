@@ -186,6 +186,10 @@ pub struct BattleScreen {
     pub gym_bonus: u32,
     /// Сила залпа: от уровня Пушечной палубы.
     pub broadside_power: u32,
+    /// Уникальный тип залпа текущего корабля.
+    pub ship_kind: battle_core::BroadsideKind,
+    /// Тюнинг орудий корабля.
+    pub cannon_mod: battle_core::CannonMod,
     pub seed: u64,
     pub battle: Battle,
     /// Итоги боя по бойцам: урон, лечение, принятое — по уже показанным событиям.
@@ -255,6 +259,8 @@ impl BattleScreen {
             front,
             gym_bonus: 0,
             broadside_power: BASE_BROADSIDE,
+            ship_kind: battle_core::BroadsideKind::Standard,
+            cannon_mod: battle_core::CannonMod::Standard,
             seed,
             stats: battle_core::BattleStats::new(&battle),
             battle,
@@ -317,6 +323,7 @@ impl BattleScreen {
             self.broadside_power,
             self.seed,
         );
+        self.battle.set_ship_special(self.ship_kind, self.cannon_mod);
         // Обучение: у первого героя ульта готова сразу — подсказка зовёт нажать.
         if self.tutorial && !self.team.is_empty() {
             self.battle.fill_energy(UnitId(0));
@@ -595,19 +602,23 @@ pub fn enter(
     };
     screen.team = roster.members(&ids);
     screen.front = roster.front;
-    // Корабль усиливает героев своих стихий (специализация под отряд), капитан — весь отряд.
+    // Корабль усиливает героев своих стихий (специализация под отряд), капитан и тюнинг — весь отряд.
     let bonus = &ship.current(&ship_data).bonus;
     let cap_perks = captain.0.perks(&captain.1);
+    let sail_pct = ship.tuning.sail_pct();
+    let fig_mods = ship.tuning.figurehead_mods();
     let BattleScreen { team, data, .. } = &mut *screen;
     for m in team.iter_mut() {
         m.gear = gear.0.bonus(&m.id, &gear.1);
         let sets = gear.0.set_summary(&m.id, &gear.1);
         m.set_pct = sets.pct;
+        m.set_pct.add(&sail_pct);
         m.set_pct.hp += cap_perks.team_stat_pct;
         m.set_pct.atk += cap_perks.team_stat_pct;
         m.set_pct.def += cap_perks.team_stat_pct;
         m.set_pct.spd += cap_perks.team_stat_pct;
         m.mods = sets.mods;
+        m.mods.add(&fig_mods);
         if let Some(hero) = data.hero(&m.id) {
             m.ship_boost = bonus.boost_for(hero.element);
         }
@@ -616,6 +627,8 @@ pub fn enter(
         * bonus.broadside
         * (1.0 + cap_perks.broadside_pct))
         .round() as u32;
+    screen.ship_kind = ship.broadside_kind(&ship_data);
+    screen.cannon_mod = ship.tuning.cannon_mod();
     let next = progress.next_stage(screen.data.stages.len());
     screen.stage = voyage.stage.unwrap_or(next);
     // Самый первый бой — без автобоя: игрок сам жмёт ульты (подсказка — `tutorial.rs`). Дальше

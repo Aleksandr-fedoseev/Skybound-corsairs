@@ -2512,9 +2512,10 @@ pub(crate) struct Spoils<'w> {
 }
 
 impl Spoils<'_> {
-    /// Серебро за победу с прибавкой корабля («Золотой сокол» — +20%) и перков Капитана.
+    /// Серебро за победу с прибавкой корабля («Золотой сокол» — +20%), тюнинга и перков Капитана.
     pub fn battle_silver(&self, silver: u32) -> u32 {
         let k = self.ship.current(&self.ship_data).bonus.silver
+            + self.ship.tuning.silver_bonus()
             + self.captain.perks(&self.captain_data).silver_pct;
         (silver as f32 * (1.0 + k)).round() as u32
     }
