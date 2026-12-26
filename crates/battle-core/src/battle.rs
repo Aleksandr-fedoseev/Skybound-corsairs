@@ -310,18 +310,22 @@ impl Battle {
         let mut units = Vec::with_capacity(allies.len() + enemies.len());
         for (side, defs) in [(Side::Ally, allies), (Side::Enemy, enemies)] {
             for def in defs {
+                let start_shield =
+                    (def.stats.max_hp as f32 * def.mods.start_shield).round() as u32;
+                let start_energy = def.mods.start_energy.min(ENERGY_MAX);
                 let mut unit = Unit {
                     id: UnitId(units.len()),
                     side,
                     hp: def.stats.max_hp,
-                    energy: 0,
+                    energy: start_energy,
                     action_value: 0.0,
                     turns_taken: 0,
                     skill_cooldown: 0,
                     charging: None,
-                    shield: 0,
+                    shield: start_shield,
                     statuses: Vec::new(),
                     passive_spent: false,
+                    cheat_death_spent: false,
                     def,
                 };
                 unit.action_value = unit.base_action_value();
@@ -596,6 +600,18 @@ impl Battle {
         // Ульта вырывает схваченного из хватки.
         self.remove_status(unit, StatusKind::Grabbed, &mut events);
         self.apply_ability(unit, &ultimate, target, &mut events);
+        // Реликвия «Компас Ветров»: ульта переводит ветер в стихию носителя.
+        if self.units[unit.0].def.mods.ult_seize_wind {
+            let elem = self.units[unit.0].def.element;
+            if self.wind != Some(elem) {
+                self.wind = Some(elem);
+                self.wind_since = self.turn;
+                events.push(Event::WindChanged {
+                    wind: elem,
+                    by: Some(unit),
+                });
+            }
+        }
         // «Ритм»: ульта союзника даёт остальным своим энергию.
         let side = self.units[unit.0].side;
         let rhythm: u32 = self
@@ -954,6 +970,15 @@ impl Battle {
                 self.units[id.0].hp = 1;
                 return (hp - 1, Some((by, heal)));
             }
+            let shield_frac = self.units[id.0].def.mods.cheat_death_shield;
+            if shield_frac > 0.0 && !self.units[id.0].cheat_death_spent {
+                self.units[id.0].cheat_death_spent = true;
+                self.units[id.0].hp = 1;
+                let max = self.units[id.0].def.stats.max_hp;
+                let sh = (max as f32 * shield_frac).round() as u32;
+                self.units[id.0].shield = self.units[id.0].shield.max(sh);
+                return (hp - 1, Some((id, 0.0)));
+            }
         }
         self.units[id.0].hp = hp.saturating_sub(amount);
         (amount.min(hp), None)
@@ -963,7 +988,15 @@ impl Battle {
     fn after_loss(&mut self, id: UnitId, saved: Option<(UnitId, f32)>, events: &mut Vec<Event>) {
         if let Some((by, heal)) = saved {
             events.push(Event::Saved { unit: id, by });
-            self.heal(by, id, heal, false, events);
+            if heal > 0.0 {
+                self.heal(by, id, heal, false, events);
+            } else if self.units[id.0].shield > 0 {
+                events.push(Event::Shielded {
+                    source: by,
+                    target: id,
+                    amount: self.units[id.0].shield,
+                });
+            }
         } else if !self.units[id.0].is_alive() {
             events.push(Event::Defeated { unit: id });
             // Погиб державший — схваченный свободен.
@@ -982,12 +1015,13 @@ impl Battle {
         overflow_shield: bool,
         events: &mut Vec<Event>,
     ) {
+        let heal_bonus = 1.0 + self.units[source.0].def.mods.heal_shield_bonus;
         let unit = &mut self.units[target.0];
         if !unit.is_alive() {
             return;
         }
         let max = unit.def.stats.max_hp;
-        let full = (max as f32 * percent * self.damage_scale).round() as u32;
+        let full = (max as f32 * percent * heal_bonus * self.damage_scale).round() as u32;
         let amount = full.min(max - unit.hp);
         unit.hp += amount;
         let overflow = full - amount;
@@ -1355,8 +1389,12 @@ impl Battle {
                     Effect::Heal { percent } => self.heal(actor, target, percent, false, events),
                     Effect::Mend { percent } => self.heal(actor, target, percent, true, events),
                     Effect::Shield { percent } => {
+                        let shield_bonus = 1.0 + self.units[actor.0].def.mods.heal_shield_bonus;
                         let unit = &mut self.units[target.0];
-                        let amount = (unit.def.stats.max_hp as f32 * percent * self.damage_scale)
+                        let amount = (unit.def.stats.max_hp as f32
+                            * percent
+                            * shield_bonus
+                            * self.damage_scale)
                             .round() as u32;
                         unit.shield = unit.shield.max(amount);
                         events.push(Event::Shielded {
@@ -1606,6 +1644,10 @@ impl Battle {
         {
             k *= 1.0 - guard;
         }
+        // Снижение входящего урона от сетов/реликвий.
+        if t.def.mods.dmg_cut > 0.0 {
+            k *= (1.0 - t.def.mods.dmg_cut).max(0.2);
+        }
         let mark = t.status(StatusKind::Mark).map(|m| m.power);
         let raw = a.def.stats.atk as f32 * k * (1.0 + mark.unwrap_or(0.0));
         let weakness = a.def.element.is_strong_against(t.def.element);
@@ -1613,21 +1655,44 @@ impl Battle {
             self.remove_status(target, StatusKind::Mark, events);
         }
         let dealt = self.hit(Some(actor), target, raw, weakness, force_crit, events);
-        // Шипы: ударивший получает долю урона обратно.
-        if let Some(Passive::Thorns { reflect }) = self.units[target.0].passive()
+        // Вампиризм от сетов и реликвий.
+        let lifesteal = self.units[actor.0].def.mods.lifesteal;
+        if lifesteal > 0.0 && dealt > 0 && self.units[actor.0].is_alive() {
+            let unit = &mut self.units[actor.0];
+            let max = unit.def.stats.max_hp;
+            let heal = ((dealt as f32 * lifesteal).round() as u32).min(max - unit.hp);
+            if heal > 0 {
+                unit.hp += heal;
+                events.push(Event::Healed {
+                    source: actor,
+                    target: actor,
+                    amount: heal,
+                });
+            }
+        }
+        // Шипы и отражение от реликвий: ударивший получает долю урона обратно.
+        let thorns = match self.units[target.0].passive() {
+            Some(Passive::Thorns { reflect }) => reflect,
+            _ => 0.0,
+        } + self.units[target.0].def.mods.reflect_bonus;
+        if thorns > 0.0
             && self.units[actor.0].is_alive()
             && self.units[actor.0].side != self.units[target.0].side
         {
-            let back = (dealt as f32 * reflect).round() as u32;
+            let back = (dealt as f32 * thorns).round() as u32;
             self.pure_damage(target, actor, back, events);
         }
-        // Добил — сразу ближе к следующему ходу.
-        if !self.units[target.0].is_alive()
-            && self.units[actor.0].is_alive()
-            && let Some(Passive::Finisher { advance, .. }) = self.units[actor.0].passive()
-            && advance > 0.0
-        {
-            self.advance(actor, advance, events);
+        // Добил — продвижение по шкале («Добивающий») и энергия от реликвий.
+        if !self.units[target.0].is_alive() && self.units[actor.0].is_alive() {
+            if let Some(Passive::Finisher { advance, .. }) = self.units[actor.0].passive()
+                && advance > 0.0
+            {
+                self.advance(actor, advance, events);
+            }
+            let kill_e = self.units[actor.0].def.mods.kill_energy;
+            if kill_e > 0 {
+                self.gain_energy(actor, kill_e);
+            }
         }
         dealt
     }
@@ -1650,15 +1715,21 @@ impl Battle {
         force_crit: bool,
         events: &mut Vec<Event>,
     ) -> u32 {
-        let crit = self.rng.chance(CRIT_CHANCE) || force_crit;
+        let (crit_bonus, crit_dmg_bonus, armor_pen) = source
+            .map(|s| {
+                let m = &self.units[s.0].def.mods;
+                (m.crit_bonus, m.crit_dmg_bonus, m.armor_pen)
+            })
+            .unwrap_or((0.0, 0.0, 0.0));
+        let crit = self.rng.chance((CRIT_CHANCE + crit_bonus).clamp(0.0, 1.0)) || force_crit;
         let variance = self.rng.range_f32(0.95, 1.05);
-        let def = self.defense(target);
+        let def = self.defense(target) * (1.0 - armor_pen.clamp(0.0, 0.8));
         let mut amount = raw * self.damage_scale * 100.0 / (100.0 + def) * variance;
         if weakness {
             amount *= WEAKNESS_MULTIPLIER;
         }
         if crit {
-            amount *= CRIT_MULTIPLIER;
+            amount *= CRIT_MULTIPLIER + crit_dmg_bonus;
         }
         let amount = amount.round().max(1.0) as u32;
 

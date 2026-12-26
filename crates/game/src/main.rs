@@ -13,6 +13,7 @@ mod blade_fury;
 mod blockade;
 mod boss;
 mod calendar;
+mod captain;
 mod chest_reveal;
 mod chests;
 mod contracts;
@@ -38,6 +39,7 @@ mod scenery;
 mod settings;
 mod shadow_step;
 mod ship;
+mod shop;
 mod skill_text;
 mod softbody;
 mod spells;
@@ -162,6 +164,8 @@ fn main() {
     .add_plugins(tutorial::plugin)
     .add_plugins(weekly::plugin)
     .add_plugins(calendar::plugin)
+    .add_plugins(shop::plugin)
+    .add_plugins(captain::plugin)
     .add_plugins(style::plugin)
     .add_message::<Shown>()
     .init_resource::<summary::ResultSummary>()

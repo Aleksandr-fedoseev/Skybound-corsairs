@@ -500,7 +500,9 @@ pub fn member_unit(
     unit.stats.atk += m.gear.atk;
     unit.stats.def += m.gear.def;
     unit.stats.spd += m.gear.spd;
+    m.set_pct.apply(&mut unit.stats);
     m.ship_boost.apply(&mut unit.stats);
+    unit.mods.add(&m.mods);
     unit
 }
 
@@ -577,6 +579,7 @@ pub fn enter(
     ship: Res<crate::ship::Ship>,
     ship_data: Res<crate::ship::ShipData>,
     gear: (Res<crate::gear::Gear>, Res<crate::gear::GearData>),
+    captain: (Res<crate::captain::Captain>, Res<crate::captain::CaptainData>),
 ) {
     screen.custom = voyage.custom.clone();
     // Блокада и Руины: идёт тот отряд, с которым начали, — только выжившие, даже если в Экипаже
@@ -592,16 +595,27 @@ pub fn enter(
     };
     screen.team = roster.members(&ids);
     screen.front = roster.front;
-    // Корабль усиливает героев своих стихий (специализация под отряд).
+    // Корабль усиливает героев своих стихий (специализация под отряд), капитан — весь отряд.
     let bonus = &ship.current(&ship_data).bonus;
+    let cap_perks = captain.0.perks(&captain.1);
     let BattleScreen { team, data, .. } = &mut *screen;
     for m in team.iter_mut() {
         m.gear = gear.0.bonus(&m.id, &gear.1);
+        let sets = gear.0.set_summary(&m.id, &gear.1);
+        m.set_pct = sets.pct;
+        m.set_pct.hp += cap_perks.team_stat_pct;
+        m.set_pct.atk += cap_perks.team_stat_pct;
+        m.set_pct.def += cap_perks.team_stat_pct;
+        m.set_pct.spd += cap_perks.team_stat_pct;
+        m.mods = sets.mods;
         if let Some(hero) = data.hero(&m.id) {
             m.ship_boost = bonus.boost_for(hero.element);
         }
     }
-    screen.broadside_power = (ship.broadside(&ship_data) as f32 * bonus.broadside).round() as u32;
+    screen.broadside_power = (ship.broadside(&ship_data) as f32
+        * bonus.broadside
+        * (1.0 + cap_perks.broadside_pct))
+        .round() as u32;
     let next = progress.next_stage(screen.data.stages.len());
     screen.stage = voyage.stage.unwrap_or(next);
     // Самый первый бой — без автобоя: игрок сам жмёт ульты (подсказка — `tutorial.rs`). Дальше

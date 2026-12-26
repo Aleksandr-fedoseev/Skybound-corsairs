@@ -593,6 +593,7 @@ fn claim_reward(
     mut spoils: Spoils,
     mut rebuild: ResMut<MenuRebuild>,
     mut sfx: MessageWriter<Sfx>,
+    mut deeds: MessageWriter<Deed>,
 ) {
     if contracts.day != Contracts::today() {
         return;
@@ -621,6 +622,7 @@ fn claim_reward(
     spoils.profile.charts += reward.charts;
     spoils.profile.supplies += reward.supplies;
     spoils.profile.details += reward.details;
+    deeds.write(Deed("contract"));
     crate::chests::ChestDrop::put(reward.chest, &mut spoils.profile);
     sfx.write(Sfx("coin"));
     rebuild.0 = true;

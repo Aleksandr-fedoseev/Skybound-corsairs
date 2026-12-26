@@ -297,6 +297,10 @@ pub struct Member {
     pub skills: [u32; 3],
     /// Прибавка от надетого снаряжения.
     pub gear: battle_core::Stats,
+    /// Процентные бонусы от сетов снаряжения (2/4).
+    pub set_pct: crate::gear::StatPct,
+    /// Боевые модификаторы (сеты, реликвии, пробуждение).
+    pub mods: battle_core::UnitMods,
     /// Прибавка от корабля, если стихия героя — его.
     pub ship_boost: crate::ship::Boost,
 }
@@ -386,6 +390,12 @@ impl Roster {
         self.heroes.get(id).map_or(0, |h| h.copies)
     }
 
+    pub fn take_copies(&mut self, id: &str, n: u32) {
+        if let Some(h) = self.heroes.get_mut(id) {
+            h.copies = h.copies.saturating_sub(n);
+        }
+    }
+
     /// Герой из Таверны: новый — в команду, уже нанятый — копией. `true`, если новый.
     pub fn recruit(&mut self, id: &str) -> bool {
         match self.heroes.get_mut(id) {
@@ -440,6 +450,8 @@ impl Roster {
                     def: 0,
                     spd: 0,
                 },
+                set_pct: crate::gear::StatPct::default(),
+                mods: battle_core::UnitMods::default(),
                 ship_boost: crate::ship::Boost::default(),
             })
             .collect()
@@ -885,6 +897,8 @@ struct GearInfo {
     tab: CrewTab,
     /// По слотам: имя слота и надетый предмет.
     slots: Vec<(String, Option<WornItem>)>,
+    /// Активные и частичные бонусы сетов снаряжения.
+    sets: Vec<crate::gear::ActiveSetBonus>,
     details: u32,
     stock: usize,
 }
@@ -892,6 +906,7 @@ struct GearInfo {
 fn gear_info(view: &CrewExtras, profile: &Profile, hero: &str) -> GearInfo {
     let worn = view.gear.worn_by(hero);
     let data = &view.gear_data;
+    let summary = view.gear.set_summary(hero, data);
     GearInfo {
         tab: *view.tab,
         slots: data
@@ -911,6 +926,7 @@ fn gear_info(view: &CrewExtras, profile: &Profile, hero: &str) -> GearInfo {
                 (slot.name.clone(), item)
             })
             .collect(),
+        sets: summary.active,
         details: profile.details,
         stock: view.gear.items.len(),
     }
@@ -3252,6 +3268,36 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                         format!("+1: {silver} сер., {details} дет.")
                     };
                     gear_hero_button(row, fonts, &label, !maxed, HeroGear::Enhance(id));
+                }
+            });
+    }
+    if !info.sets.is_empty() {
+        panel
+            .spawn((
+                Node {
+                    padding: UiRect::axes(px(10), px(7)),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(4),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(10)),
+                    ..default()
+                },
+                BackgroundColor(style::GLASS_SUB),
+                BorderColor::all(style::GLASS_BORDER_SOFT),
+            ))
+            .with_children(|box_node| {
+                for s in &info.sets {
+                    let active2 = s.count >= 2;
+                    let active4 = s.count >= 4;
+                    let header_color = if active2 { s.color } else { style::TEXT_DIM };
+                    let desc = if active4 {
+                        format!("{} (4/4): {} · {}", s.name, s.two_desc, s.four_desc)
+                    } else if active2 {
+                        format!("{} ({}/4): {} · [4]: {}", s.name, s.count, s.two_desc, s.four_desc)
+                    } else {
+                        format!("{} (1/4): [2] {}", s.name, s.two_desc)
+                    };
+                    box_node.spawn(text(fonts, desc, active2, 11.5, header_color));
                 }
             });
     }

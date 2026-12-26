@@ -76,6 +76,7 @@ impl HeroDef {
             skill: Some(self.skill.clone()),
             ultimate: Some(self.ultimate.clone()),
             passive: self.passive.clone(),
+            mods: Default::default(),
         }
     }
 }
@@ -110,6 +111,7 @@ impl EnemyDef {
             skill: self.skill.clone(),
             ultimate: None,
             passive: self.passive.clone(),
+            mods: Default::default(),
         }
     }
 }

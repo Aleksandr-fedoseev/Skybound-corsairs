@@ -38,6 +38,7 @@ fn unit(id: &str, element: Element, hp: u32, atk: u32, spd: u32) -> UnitDef {
         skill: None,
         ultimate: None,
         passive: None,
+        mods: Default::default(),
     }
 }
 
@@ -1243,4 +1244,44 @@ fn ultimate_breaks_out_of_the_grip() {
     let events = battle.use_ultimate(MEDIC, None).unwrap();
     assert!(events.iter().any(|e| matches!(e, Event::Freed { .. })));
     assert!(battle.unit(MEDIC).held_by().is_none());
+}
+
+#[test]
+fn gear_set_and_relic_mods_apply_in_battle() {
+    let mut hero = unit("hero", Element::Wind, 1000, 200, 120);
+    hero.mods = battle_core::UnitMods {
+        start_shield: 0.25,
+        start_energy: 30,
+        lifesteal: 0.20,
+        armor_pen: 0.5,
+        dmg_cut: 0.2,
+        ..Default::default()
+    };
+    let enemy = unit("foe", Element::Steel, 1000, 100, 80);
+    let mut battle = Battle::new(vec![hero], vec![enemy], SHIP, 42);
+    // Стартовый щит и энергия сразу в начале боя.
+    assert_eq!(battle.unit(UnitId(0)).shield, 250);
+    assert_eq!(battle.unit(UnitId(0)).energy, 30);
+    // Снизим HP героя, чтобы проверить вампиризм при атаке.
+    battle.set_hp(UnitId(0), 500);
+    let events = battle.auto_turn();
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Healed { target: UnitId(0), amount, .. } if *amount > 0)),
+        "вампиризм должен лечить атакующего: {events:?}"
+    );
+    assert!(battle.unit(UnitId(0)).hp > 500);
+}
+
+#[test]
+fn cheat_death_relic_saves_once_with_shield() {
+    let mut hero = unit("hero", Element::Mist, 100, 10, 50);
+    hero.mods.cheat_death_shield = 0.5;
+    let boss = unit("boss", Element::Wind, 1000, 9999, 200);
+    let mut battle = Battle::new(vec![hero], vec![boss], SHIP, 7);
+    let events = battle.auto_turn();
+    assert!(events.iter().any(|e| matches!(e, Event::Saved { unit: UnitId(0), .. })));
+    assert_eq!(battle.unit(UnitId(0)).hp, 1);
+    assert_eq!(battle.unit(UnitId(0)).shield, 50);
 }

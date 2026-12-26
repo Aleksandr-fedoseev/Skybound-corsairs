@@ -42,16 +42,25 @@ pub struct Power<'w> {
     screen: Res<'w, BattleScreen>,
     gear: (Res<'w, Gear>, Res<'w, GearData>),
     ship: (Res<'w, Ship>, Res<'w, ShipData>),
+    captain: (Res<'w, crate::captain::Captain>, Res<'w, crate::captain::CaptainData>),
 }
 
 impl Power<'_> {
     fn member(&self, id: &str) -> Member {
+        let mut sets = self.gear.0.set_summary(id, &self.gear.1);
+        let cap = self.captain.0.perks(&self.captain.1).team_stat_pct;
+        sets.pct.hp += cap;
+        sets.pct.atk += cap;
+        sets.pct.def += cap;
+        sets.pct.spd += cap;
         Member {
             id: id.to_string(),
             level: self.roster.level(id),
             stars: self.roster.stars(id),
             skills: self.roster.skills(id),
             gear: self.gear.0.bonus(id, &self.gear.1),
+            set_pct: sets.pct,
+            mods: sets.mods,
             ship_boost: self
                 .screen
                 .data
@@ -78,8 +87,9 @@ impl Power<'_> {
 
     pub fn ship(&self) -> u32 {
         let bonus = &self.ship.0.current(&self.ship.1).bonus;
+        let cap_b = 1.0 + self.captain.0.perks(&self.captain.1).broadside_pct;
         battle_core::ship_power(
-            (self.ship.0.broadside(&self.ship.1) as f32 * bonus.broadside).round() as u32,
+            (self.ship.0.broadside(&self.ship.1) as f32 * bonus.broadside * cap_b).round() as u32,
         )
     }
 

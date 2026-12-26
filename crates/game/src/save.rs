@@ -60,6 +60,10 @@ pub struct SaveData {
     pub calendar: crate::calendar::Calendar,
     #[serde(default)]
     pub settings: crate::settings::Settings,
+    #[serde(default)]
+    pub shop: crate::shop::ShopState,
+    #[serde(default)]
+    pub captain: crate::captain::Captain,
 }
 
 pub fn now() -> u64 {
@@ -198,7 +202,9 @@ pub fn apply(app: &mut App, mut save: SaveData) {
         .insert_resource(save.ruins)
         .insert_resource(save.arena)
         .insert_resource(save.calendar)
-        .insert_resource(save.settings);
+        .insert_resource(save.settings)
+        .insert_resource(save.shop)
+        .insert_resource(save.captain);
     if !report.is_empty() {
         app.world_mut().resource_mut::<Toast>().show_long(&report);
     }
@@ -227,6 +233,8 @@ struct State<'w> {
     arena: Res<'w, Arena>,
     calendar: Res<'w, crate::calendar::Calendar>,
     settings: Res<'w, crate::settings::Settings>,
+    shop: Res<'w, crate::shop::ShopState>,
+    captain: Res<'w, crate::captain::Captain>,
 }
 
 impl State<'_> {
@@ -250,6 +258,8 @@ impl State<'_> {
             arena: self.arena.clone(),
             calendar: self.calendar.clone(),
             settings: self.settings.clone(),
+            shop: self.shop.clone(),
+            captain: self.captain.clone(),
         }
     }
 }
@@ -300,6 +310,8 @@ mod tests {
             arena: Arena::default(),
             calendar: Default::default(),
             settings: Default::default(),
+            shop: Default::default(),
+            captain: Default::default(),
         }
     }
 

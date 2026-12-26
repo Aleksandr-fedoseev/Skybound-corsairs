@@ -171,8 +171,11 @@ impl Arena {
         let mut sum = if win {
             let points = data.rivals[tier].points;
             self.rating += points;
-            let mut sum =
-                Summary::new("Победа на Арене!").chip(format!("+{points} очков"), Tone::Good);
+            let medals = 15 + (tier as u32) * 5;
+            profile.arena_medals += medals;
+            let mut sum = Summary::new("Победа на Арене!")
+                .chip(format!("+{points} очков"), Tone::Good)
+                .gain("arena_medals", medals as i64);
             if self.wins_today < data.daily_rewarded_wins {
                 self.wins_today += 1;
                 data.win_reward.put(profile);

@@ -1669,7 +1669,91 @@ def main():
         save(f"unit_{e['id']}.png", medallion(e["id"], e["element"], "ENEMY", e["name"], anim))
 
 
+def wave_icons():
+    """Процедурные иконки Sky-Aether для новых систем (Волны 1–3): `python3 tools/make_ui.py wave_icons`."""
+    import math
+    specs = {
+        "icon_market": ((196, 134, 46), (250, 224, 152), "scales"),
+        "icon_captain": ((44, 98, 168), (248, 214, 112), "star"),
+        "icon_arena_medals": ((188, 64, 54), (252, 220, 130), "medal"),
+        "icon_abyss_shards": ((42, 132, 176), (170, 240, 255), "crystal"),
+        "icon_corsair_tokens": ((156, 78, 186), (255, 224, 140), "coin"),
+        "icon_relic": ((132, 74, 192), (242, 210, 255), "compass"),
+        "icon_pass": ((182, 126, 42), (255, 238, 178), "scroll"),
+        "icon_codex": ((56, 116, 148), (235, 225, 198), "book"),
+        "icon_trials": ((46, 144, 116), (218, 255, 232), "tower"),
+        "icon_drift": ((54, 110, 196), (195, 236, 255), "vortex"),
+        "icon_puzzle": ((176, 98, 52), (255, 228, 176), "chess"),
+        "icon_treasure": ((198, 144, 38), (255, 240, 170), "cross"),
+    }
+    OUT.mkdir(parents=True, exist_ok=True)
+    for name, (bg, fg, shape) in specs.items():
+        s = 256
+        im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        # Латунный медальон-подложка
+        d.ellipse((10, 10, s - 10, s - 10), fill=(214, 168, 72, 255), outline=(92, 62, 22, 255), width=6)
+        d.ellipse((24, 24, s - 24, s - 24), fill=(*bg, 255), outline=(252, 228, 162, 220), width=4)
+        c = s // 2
+        if shape == "scales":
+            d.line((c, 58, c, 190), fill=fg, width=10)
+            d.line((64, 96, 192, 96), fill=fg, width=10)
+            d.polygon([(54, 148), (94, 148), (74, 102)], outline=fg, fill=(*fg, 190))
+            d.polygon([(162, 148), (202, 148), (182, 102)], outline=fg, fill=(*fg, 190))
+            d.rectangle((92, 186, 164, 200), fill=fg)
+        elif shape == "star":
+            pts = []
+            for i in range(10):
+                ang = -math.pi / 2 + i * math.pi / 5
+                rad = 74 if i % 2 == 0 else 32
+                pts.append((c + math.cos(ang) * rad, c + math.sin(ang) * rad))
+            d.polygon(pts, fill=fg, outline=(120, 82, 20, 255))
+        elif shape == "medal":
+            d.polygon([(84, 52), (120, 52), (132, 118), (96, 118)], fill=(235, 195, 105, 255))
+            d.polygon([(172, 52), (136, 52), (124, 118), (160, 118)], fill=(235, 195, 105, 255))
+            d.ellipse((78, 104, 178, 204), fill=fg, outline=(128, 86, 22, 255), width=6)
+            d.ellipse((98, 124, 158, 184), outline=(188, 64, 54, 255), width=5)
+        elif shape == "crystal":
+            d.polygon([(c, 44), (178, 110), (156, 202), (100, 202), (78, 110)], fill=fg, outline=(28, 72, 108, 255))
+            d.polygon([(c, 44), (144, 114), (c, 196), (112, 114)], fill=(255, 255, 255, 160))
+        elif shape == "coin":
+            d.ellipse((62, 62, 194, 194), fill=fg, outline=(112, 56, 142, 255), width=6)
+            d.polygon([(c, 84), (162, c), (c, 172), (94, c)], fill=(*bg, 255))
+        elif shape == "compass":
+            d.ellipse((62, 62, 194, 194), outline=fg, width=8)
+            d.polygon([(c, 50), (144, c), (c, 206), (112, c)], fill=fg)
+            d.polygon([(50, c), (c, 112), (206, c), (c, 144)], fill=(*fg, 190))
+        elif shape == "scroll":
+            d.rounded_rectangle((74, 56, 182, 200), radius=16, fill=fg, outline=(110, 74, 24, 255), width=5)
+            for y in (92, 122, 152, 174):
+                d.line((96, y, 160, y), fill=(*bg, 255), width=7)
+        elif shape == "book":
+            d.rounded_rectangle((68, 56, 188, 200), radius=12, fill=fg, outline=(36, 72, 98, 255), width=5)
+            d.line((96, 58, 96, 198), fill=(*bg, 255), width=8)
+            d.ellipse((124, 102, 164, 142), fill=(*bg, 255))
+        elif shape == "tower":
+            d.polygon([(92, 198), (104, 82), (152, 82), (164, 198)], fill=fg)
+            d.rectangle((86, 62, 170, 86), fill=fg)
+            d.rectangle((116, 144, 140, 198), fill=(*bg, 255))
+        elif shape == "vortex":
+            for r, w in [(68, 8), (44, 7), (22, 6)]:
+                d.arc((c - r, c - r, c + r, c + r), 20, 290, fill=fg, width=w)
+            d.ellipse((c - 10, c - 10, c + 10, c + 10), fill=fg)
+        elif shape == "chess":
+            d.ellipse((100, 62, 156, 118), fill=fg)
+            d.polygon([(92, 192), (108, 116), (148, 116), (164, 192)], fill=fg)
+            d.rectangle((78, 186, 178, 202), fill=fg)
+        elif shape == "cross":
+            d.line((76, 76, 180, 180), fill=fg, width=20)
+            d.line((180, 76, 76, 180), fill=fg, width=20)
+        im.resize((96, 96), Image.LANCZOS).save(OUT / f"{name}.png")
+        print("  ", f"{name}.png")
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["wave_icons"]:
+        wave_icons()
+        sys.exit()
     if sys.argv[1:2] == ["sheets"]:
         cut_sheets(sys.argv[2:])
         sys.exit()

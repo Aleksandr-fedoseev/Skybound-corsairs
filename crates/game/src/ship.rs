@@ -543,7 +543,7 @@ pub struct Ship {
     journals_pending: f32,
     /// Купленные корабли и тот, на котором команда сейчас.
     #[serde(default)]
-    owned: Vec<String>,
+    pub owned: Vec<String>,
     #[serde(default)]
     current: String,
 }

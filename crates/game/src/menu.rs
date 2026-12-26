@@ -122,6 +122,15 @@ pub struct Profile {
     /// Неоткрытые сундуки по видам (`chests.rs`).
     #[serde(default)]
     pub chests: std::collections::BTreeMap<crate::chests::Chest, u32>,
+    /// Медали Арены (тратятся в Магазине Арены).
+    #[serde(default)]
+    pub arena_medals: u32,
+    /// Осколки Бездны (тратятся в Магазине Бездны).
+    #[serde(default)]
+    pub abyss_shards: u32,
+    /// Жетоны корсара (за лишние копии 6★ героев).
+    #[serde(default)]
+    pub corsair_tokens: u32,
 }
 
 /// Старые сохранения без припасов получают стартовый запас.
@@ -148,6 +157,9 @@ impl Profile {
             best_power: 0,
             letters: 0,
             chests: Default::default(),
+            arena_medals: 0,
+            abyss_shards: 0,
+            corsair_tokens: 0,
         }
     }
 }
@@ -367,6 +379,18 @@ struct MenuView<'w> {
         Res<'w, crate::calendar::CalendarData>,
         Res<'w, crate::calendar::Calendar>,
     ),
+    shop: (
+        Res<'w, crate::shop::ShopData>,
+        Res<'w, crate::shop::ShopState>,
+        Res<'w, crate::shop::ShopOpen>,
+    ),
+    captain: (
+        Res<'w, crate::captain::CaptainData>,
+        Res<'w, crate::captain::Captain>,
+        Res<'w, crate::captain::CaptainOpen>,
+        Res<'w, Abyss>,
+        Res<'w, crate::crew::CrewData>,
+    ),
 }
 
 fn spawn_menu(mut commands: Commands, view: MenuView) {
@@ -507,6 +531,18 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 crate::help::corner(r, fonts, "ship", 148.0, 33.0);
                 crate::ladder::button(r, assets, fonts);
                 crate::storage::button(r, assets, fonts, profile.chests.values().sum());
+                crate::shop::button(r, assets, fonts);
+                let metrics = crate::captain::MetricsSnapshot::collect(
+                    &view.captain.1,
+                    progress,
+                    &view.roster,
+                    ship,
+                    &view.captain.3,
+                    &view.gear,
+                );
+                let cap_rank = view.captain.1.rank(&view.captain.0);
+                let cap_ready = view.captain.1.claimable_total(&view.captain.0, &metrics);
+                crate::captain::button(r, assets, fonts, cap_rank, cap_ready);
             });
             slide(root, Vec2::new(0.0, 200.0), false, |r| {
                 let squad =
@@ -580,6 +616,36 @@ fn build(commands: &mut Commands, view: &MenuView) {
             bottom_nav(root, assets, fonts, Screen::Menu);
             if view.settings.1.0 {
                 crate::settings::panel(root, fonts, &view.settings.0);
+            } else if let Some(tab) = view.shop.2.0 {
+                crate::shop::panel(
+                    root,
+                    assets,
+                    fonts,
+                    tab,
+                    &view.shop.0,
+                    &view.shop.1,
+                    profile,
+                    &view.roster,
+                    &view.captain.4,
+                );
+            } else if let Some(tab) = view.captain.2.0 {
+                let metrics = crate::captain::MetricsSnapshot::collect(
+                    &view.captain.1,
+                    progress,
+                    &view.roster,
+                    ship,
+                    &view.captain.3,
+                    &view.gear,
+                );
+                crate::captain::panel(
+                    root,
+                    assets,
+                    fonts,
+                    tab,
+                    &view.captain.0,
+                    &view.captain.1,
+                    &metrics,
+                );
             } else if let Some(tab) = view.storage.0.0 {
                 crate::storage::panel(
                     root,
@@ -2441,17 +2507,22 @@ pub(crate) struct Spoils<'w> {
     pub profile: ResMut<'w, Profile>,
     ship: Res<'w, Ship>,
     ship_data: Res<'w, ShipData>,
+    captain: Res<'w, crate::captain::Captain>,
+    captain_data: Res<'w, crate::captain::CaptainData>,
 }
 
 impl Spoils<'_> {
-    /// Серебро за победу с прибавкой корабля («Золотой сокол» — +20%).
+    /// Серебро за победу с прибавкой корабля («Золотой сокол» — +20%) и перков Капитана.
     pub fn battle_silver(&self, silver: u32) -> u32 {
-        let k = self.ship.current(&self.ship_data).bonus.silver;
+        let k = self.ship.current(&self.ship_data).bonus.silver
+            + self.captain.perks(&self.captain_data).silver_pct;
         (silver as f32 * (1.0 + k)).round() as u32
     }
 
     pub fn give(&mut self, silver: u32, planks: u32, journals: u32) {
         let cap = self.ship.capacity(&self.ship_data);
+        let j_bonus = self.captain.perks(&self.captain_data).journals_pct;
+        let journals = (journals as f32 * (1.0 + j_bonus)).round() as u32;
         let p = &mut self.profile;
         p.silver = (p.silver + silver).min(cap.silver);
         p.planks = (p.planks + planks).min(cap.planks);
@@ -2651,12 +2722,15 @@ fn count_victory(
                 p.doubloons += r.doubloons;
                 p.figureheads += r.figureheads;
                 p.details += r.details;
+                let shards = 10 + floor / 2 + if abyss_data.is_boss(floor) { 25 } else { 0 };
+                p.abyss_shards += shards;
                 let chest = chest_data.abyss(floor);
                 crate::chests::ChestDrop::put(chest, p);
                 let (chest_icon, chests) =
                     crate::chests::ChestDrop::item(chest).unwrap_or(("chest_abyss", 0));
                 Summary::new(format!("Этаж {floor} пройден!"))
                     .gain(chest_icon, chests as i64)
+                    .gain("abyss_shards", shards as i64)
                     .gain("silver", r.silver as i64)
                     .gain("journals", r.journals as i64)
                     .gain("details", r.details as i64)

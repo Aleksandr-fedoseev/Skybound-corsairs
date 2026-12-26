@@ -697,6 +697,28 @@ fn item_card(
                 style::GLASS_GOLD,
             ));
         }
+        if let Some(set_id) = item.set.as_deref()
+            && let Some(set) = v.gear_data.set_def(set_id)
+        {
+            c.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: px(22),
+                    left: px(4),
+                    padding: UiRect::axes(px(4), px(0)),
+                    border_radius: BorderRadius::all(px(4)),
+                    ..default()
+                },
+                BackgroundColor(set.bevy_color().with_alpha(0.88)),
+                Pickable::IGNORE,
+            ))
+            .with_child(style::heading(
+                fonts,
+                set.name.chars().take(3).collect::<String>(),
+                9.5,
+                Color::srgb(0.05, 0.08, 0.14),
+            ));
+        }
         if let Some(hero) = &wearer {
             c.spawn((
                 Node {
@@ -1157,6 +1179,7 @@ fn merge_all_gear(
     mut toast: ResMut<Toast>,
     mut rebuild: ResMut<MenuRebuild>,
     mut sfx: MessageWriter<Sfx>,
+    mut deeds: MessageWriter<crate::contracts::Deed>,
 ) {
     for e in &existing {
         commands.entity(e).despawn();
@@ -1169,6 +1192,9 @@ fn merge_all_gear(
     }
     profile.details += batch.refund_details;
     profile.silver += batch.refund_silver;
+    for _ in 0..batch.created.len() {
+        deeds.write(crate::contracts::Deed("merge_gear"));
+    }
     let best = batch.created.iter().map(|i| i.rarity).max().unwrap_or(0);
     let mut msg = format!(
         "Слито предметов: {} · лучшее: {}",
