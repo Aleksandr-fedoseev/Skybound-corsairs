@@ -197,6 +197,11 @@ impl RuinsData {
             wind: None,
             enemy_hp: 1.0,
             turn_limit: None,
+            extra_mods: Default::default(),
+            fixed_allies: Vec::new(),
+            fixed_seed: None,
+            fixed_front: None,
+            force_manual: false,
         }
     }
 }

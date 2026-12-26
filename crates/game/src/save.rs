@@ -72,6 +72,14 @@ pub struct SaveData {
     pub trials: crate::trials::Trials,
     #[serde(default)]
     pub codex: crate::codex::Codex,
+    #[serde(default)]
+    pub drift: crate::drift::StormDrift,
+    #[serde(default)]
+    pub puzzles: crate::puzzles::Puzzles,
+    #[serde(default)]
+    pub fleet: crate::fleet::FleetProgress,
+    #[serde(default)]
+    pub deck_life: crate::deck_life::DeckLife,
 }
 
 pub fn now() -> u64 {
@@ -216,7 +224,11 @@ pub fn apply(app: &mut App, mut save: SaveData) {
         .insert_resource(save.relics)
         .insert_resource(save.pass)
         .insert_resource(save.trials)
-        .insert_resource(save.codex);
+        .insert_resource(save.codex)
+        .insert_resource(save.drift)
+        .insert_resource(save.puzzles)
+        .insert_resource(save.fleet)
+        .insert_resource(save.deck_life);
     if !report.is_empty() {
         app.world_mut().resource_mut::<Toast>().show_long(&report);
     }
@@ -251,6 +263,10 @@ struct State<'w> {
     pass: Res<'w, crate::pass::CorsairPass>,
     trials: Res<'w, crate::trials::Trials>,
     codex: Res<'w, crate::codex::Codex>,
+    drift: Res<'w, crate::drift::StormDrift>,
+    puzzles: Res<'w, crate::puzzles::Puzzles>,
+    fleet: Res<'w, crate::fleet::FleetProgress>,
+    deck_life: Res<'w, crate::deck_life::DeckLife>,
 }
 
 impl State<'_> {
@@ -280,6 +296,10 @@ impl State<'_> {
             pass: self.pass.clone(),
             trials: self.trials.clone(),
             codex: self.codex.clone(),
+            drift: self.drift.clone(),
+            puzzles: self.puzzles.clone(),
+            fleet: self.fleet.clone(),
+            deck_life: self.deck_life.clone(),
         }
     }
 }
@@ -336,6 +356,10 @@ mod tests {
             pass: Default::default(),
             trials: Default::default(),
             codex: Default::default(),
+            drift: Default::default(),
+            puzzles: Default::default(),
+            fleet: Default::default(),
+            deck_life: Default::default(),
         }
     }
 

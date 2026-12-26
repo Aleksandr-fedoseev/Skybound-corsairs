@@ -560,6 +560,11 @@ fn stage_background(screen: &BattleScreen) -> Option<&StageBackground> {
         Some(FightKind::Arena(_)) => "arena",
         Some(FightKind::Trial(..)) => "abyss",
         Some(FightKind::HeroTrial(_)) => "arena",
+        Some(FightKind::Drift(..)) => "ruins",
+        Some(FightKind::Puzzle(_)) => "arena",
+        Some(FightKind::HardRoute(_)) => "storm",
+        Some(FightKind::FleetRaid(..)) => "blockade",
+        Some(FightKind::Treasure) => "convoy",
     };
     resolve(screen.field.fight_backgrounds.get(kind)?)
 }

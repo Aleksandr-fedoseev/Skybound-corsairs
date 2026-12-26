@@ -272,6 +272,9 @@ fn spawn_hud(
                 | crate::battle_screen::FightKind::Ruins(..)
                 | crate::battle_screen::FightKind::Arena(_)
                 | crate::battle_screen::FightKind::Boss
+                | crate::battle_screen::FightKind::Drift(..)
+                | crate::battle_screen::FightKind::FleetRaid(..)
+                | crate::battle_screen::FightKind::Treasure
         )
     });
     let heroes: Vec<UnitId> = screen

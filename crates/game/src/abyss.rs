@@ -34,6 +34,9 @@ pub enum Page {
     Arena,
     Expeditions,
     Trials,
+    Drift,
+    Puzzles,
+    Fleet,
 }
 
 #[derive(Resource, Deserialize)]
@@ -113,6 +116,11 @@ impl AbyssData {
             wind: None,
             enemy_hp: 1.0,
             turn_limit: None,
+            extra_mods: Default::default(),
+            fixed_allies: Vec::new(),
+            fixed_seed: None,
+            fixed_front: None,
+            force_manual: false,
         }
     }
 }
@@ -210,6 +218,14 @@ struct View<'w> {
     trials: (
         Res<'w, crate::trials::TrialsData>,
         Res<'w, crate::trials::Trials>,
+    ),
+    wave3: (
+        Res<'w, crate::drift::DriftData>,
+        Res<'w, crate::drift::StormDrift>,
+        Res<'w, crate::puzzles::PuzzleData>,
+        Res<'w, crate::puzzles::Puzzles>,
+        Res<'w, crate::fleet::FleetData>,
+        Res<'w, crate::fleet::FleetProgress>,
     ),
 }
 
@@ -320,6 +336,9 @@ fn build(commands: &mut Commands, view: &View) {
                 Some(Page::Arena) => view.arena.0.name.clone(),
                 Some(Page::Expeditions) => "Экспедиции".to_string(),
                 Some(Page::Trials) => "Стихийные башни".to_string(),
+                Some(Page::Drift) => "Штормовой дрейф".to_string(),
+                Some(Page::Puzzles) => "Испытания тактика".to_string(),
+                Some(Page::Fleet) => "Шторм и Флотилия".to_string(),
             };
             style::title(root, fonts, &title, 56.0);
             if let Some(page) = view.page.0 {
@@ -330,7 +349,7 @@ fn build(commands: &mut Commands, view: &View) {
                     Page::Ruins => "ruins",
                     Page::Arena => "arena",
                     Page::Expeditions => "expeditions",
-                    Page::Trials => "abyss",
+                    Page::Trials | Page::Drift | Page::Puzzles | Page::Fleet => "abyss",
                 };
                 crate::help::corner(root, fonts, id, 60.0, 12.0);
             }
@@ -493,28 +512,35 @@ fn hub(root: &mut ChildSpawnerCommands, view: &View, floor: u32, boats: u32) {
         spawn_island(root, assets, fonts, card);
     }
 
-    // Нижняя полоса дополнительных режимов архипелага (Стихийные башни и др.).
+    // Нижняя полоса дополнительных режимов архипелага (Волны 2–3).
     root.spawn(Node {
         position_type: PositionType::Absolute,
         bottom: px(84),
-        left: px(10),
-        right: px(10),
-        column_gap: px(6),
+        left: px(8),
+        right: px(8),
+        column_gap: px(5),
         justify_content: JustifyContent::Center,
         align_items: AlignItems::Center,
         ..default()
     })
     .with_children(|strip| {
-        let mut btn = style::action_button(strip, fonts, "Башни стихий", Look::Dark, 36.0, 13.0);
-        pressable(&mut btn);
-        btn.observe(
-            |_: On<PointerClick>,
-             mut page: ResMut<ActivitiesPage>,
-             mut dirty: ResMut<ActivitiesDirty>| {
-                page.0 = Some(Page::Trials);
-                dirty.0 = true;
-            },
-        );
+        for (target, label) in [
+            (Page::Trials, "Башни"),
+            (Page::Drift, "Дрейф"),
+            (Page::Puzzles, "Тактика"),
+            (Page::Fleet, "Флотилия"),
+        ] {
+            let mut btn = style::action_button(strip, fonts, label, Look::Dark, 36.0, 12.5);
+            pressable(&mut btn);
+            btn.observe(
+                move |_: On<PointerClick>,
+                      mut page: ResMut<ActivitiesPage>,
+                      mut dirty: ResMut<ActivitiesDirty>| {
+                    page.0 = Some(target);
+                    dirty.0 = true;
+                },
+            );
+        }
     });
 }
 
@@ -904,6 +930,30 @@ fn section_page(root: &mut ChildSpawnerCommands, view: &View, page: Page, floor:
             &view.trials.1,
             &view.roster,
             &screen.data,
+            view.progress.cleared,
+        ),
+        Page::Drift => crate::drift::section(
+            col,
+            &view.assets,
+            fonts,
+            &view.wave3.0,
+            &view.wave3.1,
+            &screen.data,
+        ),
+        Page::Puzzles => crate::puzzles::section(
+            col,
+            &view.assets,
+            fonts,
+            &view.wave3.2,
+            &view.wave3.3,
+        ),
+        Page::Fleet => crate::fleet::section(
+            col,
+            &view.assets,
+            fonts,
+            &view.wave3.4,
+            &view.wave3.5,
+            &view.roster,
             view.progress.cleared,
         ),
     });

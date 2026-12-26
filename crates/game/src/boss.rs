@@ -114,6 +114,11 @@ impl BossData {
             wind: w.wind,
             enemy_hp: w.hp,
             turn_limit: Some(self.turn_limit),
+            extra_mods: Default::default(),
+            fixed_allies: Vec::new(),
+            fixed_seed: None,
+            fixed_front: None,
+            force_manual: false,
         }
     }
 }

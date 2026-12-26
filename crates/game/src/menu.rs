@@ -401,6 +401,10 @@ struct MenuView<'w> {
         Res<'w, crate::relics::RelicData>,
         Res<'w, crate::relics::Relics>,
     ),
+    deck: (
+        Res<'w, crate::deck_life::DeckLife>,
+        Res<'w, crate::deck_life::DeckPanelOpen>,
+    ),
 }
 
 fn spawn_menu(mut commands: Commands, view: MenuView) {
@@ -565,6 +569,7 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 let codex_ready =
                     view.wave2.4.claimable_count(&view.roster, &screen.data, progress.cleared);
                 crate::codex::button(r, assets, fonts, codex_ready);
+                crate::deck_life::button(r, assets, fonts, &view.deck.0);
             });
             slide(root, Vec2::new(0.0, 200.0), false, |r| {
                 let squad =
@@ -690,6 +695,15 @@ fn build(commands: &mut Commands, view: &MenuView) {
                     &view.wave2.6,
                     &view.wave2.7,
                     profile,
+                );
+            } else if view.deck.1.0 {
+                crate::deck_life::panel(
+                    root,
+                    assets,
+                    fonts,
+                    &view.deck.0,
+                    &view.roster,
+                    &screen.data,
                 );
             } else if let Some(tab) = view.storage.0.0 {
                 crate::storage::panel(
@@ -2644,6 +2658,24 @@ pub(crate) fn stage_win(
 }
 
 /// Победа приносит добычу; на этапе главы — открывает следующий этап и сюжет.
+#[derive(SystemParam)]
+struct ExtraVictory<'w> {
+    trials: ResMut<'w, crate::trials::Trials>,
+    relics: ResMut<'w, crate::relics::Relics>,
+    codex_data: Res<'w, crate::codex::CodexData>,
+    codex: ResMut<'w, crate::codex::Codex>,
+    roster: ResMut<'w, crate::crew::Roster>,
+    drift_data: Res<'w, crate::drift::DriftData>,
+    drift: ResMut<'w, crate::drift::StormDrift>,
+    puzzle_data: Res<'w, crate::puzzles::PuzzleData>,
+    puzzles: ResMut<'w, crate::puzzles::Puzzles>,
+    fleet_data: Res<'w, crate::fleet::FleetData>,
+    fleet: ResMut<'w, crate::fleet::FleetProgress>,
+    deck_life: ResMut<'w, crate::deck_life::DeckLife>,
+    gear: ResMut<'w, crate::gear::Gear>,
+    gear_data: Res<'w, crate::gear::GearData>,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn count_victory(
     screen: Res<BattleScreen>,
@@ -2666,19 +2698,28 @@ fn count_victory(
     ruins: (Res<crate::ruins::RuinsData>, ResMut<crate::ruins::Ruins>),
     arena: (Res<crate::arena::ArenaData>, ResMut<crate::arena::Arena>),
     chest_data: Res<crate::chests::ChestData>,
-    wave2: (
-        ResMut<crate::trials::Trials>,
-        ResMut<crate::relics::Relics>,
-        Res<crate::codex::CodexData>,
-        ResMut<crate::codex::Codex>,
-        ResMut<crate::crew::Roster>,
-    ),
+    extra: ExtraVictory,
 ) {
     let (abyss_data, mut abyss) = abyss;
     let (ruins_data, mut ruins) = ruins;
     let (arena_data, mut arena) = arena;
     let (event_data, mut week_events, boss_data, mut boss) = events;
-    let (mut trials, mut relics, codex_data, mut codex, mut roster) = wave2;
+    let ExtraVictory {
+        mut trials,
+        mut relics,
+        codex_data,
+        mut codex,
+        mut roster,
+        drift_data,
+        mut drift,
+        puzzle_data,
+        mut puzzles,
+        fleet_data,
+        mut fleet,
+        mut deck_life,
+        mut gear,
+        gear_data,
+    } = extra;
     let Some(outcome) = screen.shown_outcome else {
         return;
     };
@@ -2767,6 +2808,51 @@ fn count_victory(
             };
             deeds.write(Deed("win"));
             codex.finish_hero_trial(hero_id, &codex_data, &mut roster, &mut spoils.profile)
+        }
+        (outcome, Some(fight)) if matches!(fight.kind, FightKind::Drift(..)) => {
+            let FightKind::Drift(elite, boss) = fight.kind else {
+                unreachable!()
+            };
+            let win = outcome == Outcome::Victory;
+            if win {
+                deeds.write(Deed("win"));
+            }
+            drift.on_battle_result(
+                win,
+                elite,
+                boss,
+                survivors(&screen),
+                &drift_data,
+                &mut spoils.profile,
+                &mut gear,
+                &gear_data,
+            )
+        }
+        (Outcome::Victory, Some(fight)) if matches!(fight.kind, FightKind::Puzzle(_)) => {
+            let FightKind::Puzzle(pid) = &fight.kind else {
+                unreachable!()
+            };
+            deeds.write(Deed("win"));
+            puzzles.solve(pid, &puzzle_data, &mut spoils.profile)
+        }
+        (Outcome::Victory, Some(fight)) if matches!(fight.kind, FightKind::HardRoute(_)) => {
+            let FightKind::HardRoute(hid) = &fight.kind else {
+                unreachable!()
+            };
+            deeds.write(Deed("win"));
+            fleet.finish_hard(hid, &fleet_data, &mut spoils.profile, &mut gear, &gear_data)
+        }
+        (Outcome::Victory, Some(fight)) if matches!(fight.kind, FightKind::FleetRaid(..)) => {
+            let FightKind::FleetRaid(rid, leg) = &fight.kind else {
+                unreachable!()
+            };
+            deeds.write(Deed("win"));
+            let used: Vec<String> = screen.team.iter().map(|m| m.id.clone()).collect();
+            fleet.finish_raid_leg(rid, *leg, used, &fleet_data, &mut spoils.profile)
+        }
+        (Outcome::Victory, Some(fight)) if fight.kind == FightKind::Treasure => {
+            deeds.write(Deed("win"));
+            deck_life.finish_treasure(&mut spoils.profile, &mut gear, &gear_data)
         }
         (Outcome::Victory, Some(fight)) if matches!(fight.kind, FightKind::Regatta(_)) => {
             let FightKind::Regatta(leg) = fight.kind else {

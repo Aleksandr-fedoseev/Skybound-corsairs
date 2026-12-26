@@ -20,10 +20,13 @@ mod codex;
 mod contracts;
 mod convoys;
 mod crew;
+mod deck_life;
 mod dev;
+mod drift;
 mod enemy_info;
 mod events;
 mod expeditions;
+mod fleet;
 mod fx;
 mod gear;
 mod help;
@@ -35,6 +38,7 @@ mod map_sky;
 mod menu;
 mod pass;
 mod power;
+mod puzzles;
 mod relics;
 mod ruins;
 mod save;
@@ -171,6 +175,7 @@ fn main() {
     .add_plugins(shop::plugin)
     .add_plugins(captain::plugin)
     .add_plugins((relics::plugin, pass::plugin, trials::plugin, codex::plugin))
+    .add_plugins((drift::plugin, puzzles::plugin, fleet::plugin, deck_life::plugin))
     .add_plugins(style::plugin)
     .add_message::<Shown>()
     .init_resource::<summary::ResultSummary>()
