@@ -520,7 +520,6 @@ fn claim_codex_heroes(
     roster: Res<Roster>,
     mut codex: ResMut<Codex>,
     mut profile: ResMut<Profile>,
-    mut toast: ResMut<Toast>,
     mut rebuild: ResMut<MenuRebuild>,
     mut sfx: MessageWriter<Sfx>,
 ) {
@@ -535,7 +534,6 @@ fn claim_codex_heroes(
         let got = n * data.hero_unlock_doubloons;
         profile.doubloons += got;
         sfx.write(Sfx("coin"));
-        toast.show(&format!("Кодекс героев: +{got} дублонов!"));
         rebuild.0 = true;
     }
 }
@@ -546,7 +544,6 @@ fn claim_codex_enemies(
     progress: Res<Progress>,
     mut codex: ResMut<Codex>,
     mut profile: ResMut<Profile>,
-    mut toast: ResMut<Toast>,
     mut rebuild: ResMut<MenuRebuild>,
     mut sfx: MessageWriter<Sfx>,
 ) {
@@ -561,7 +558,6 @@ fn claim_codex_enemies(
         let got = n * data.enemy_unlock_doubloons;
         profile.doubloons += got;
         sfx.write(Sfx("coin"));
-        toast.show(&format!("Бестиарий: +{got} дублонов!"));
         rebuild.0 = true;
     }
 }
@@ -585,9 +581,7 @@ fn forge_relic(
     profile.storm_cores -= data.forge_cores;
     profile.abyss_shards -= data.forge_shards;
     relics.unlock(&id);
-    let name = data.get(&id).map_or(id.as_str(), |r| r.name.as_str());
     sfx.write(Sfx("ssr"));
-    toast.show(&format!("Выкована Реликвия «{name}»! Наденьте её в Экипаже"));
     rebuild.0 = true;
 }
 

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::audio::Sfx;
 use crate::contracts::Deed;
-use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, Toast, pressable, text};
+use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, pressable, text};
 use crate::relics::{RelicData, Relics};
 use crate::save::today;
 use crate::style::{self, Look};
@@ -391,14 +391,12 @@ fn claim_one_pass(
     mut pass: ResMut<CorsairPass>,
     mut profile: ResMut<Profile>,
     mut relics: ResMut<Relics>,
-    mut toast: ResMut<Toast>,
     mut rebuild: ResMut<MenuRebuild>,
     mut sfx: MessageWriter<Sfx>,
 ) {
     pass.roll(&data, today());
     if pass.claim(level, &data, &mut profile, &mut relics) {
         sfx.write(Sfx("coin"));
-        toast.show(&format!("Награда ур. {level} получена!"));
         rebuild.0 = true;
     }
 }
@@ -408,7 +406,6 @@ fn claim_all_pass(
     mut pass: ResMut<CorsairPass>,
     mut profile: ResMut<Profile>,
     mut relics: ResMut<Relics>,
-    mut toast: ResMut<Toast>,
     mut rebuild: ResMut<MenuRebuild>,
     mut sfx: MessageWriter<Sfx>,
 ) {
@@ -422,7 +419,6 @@ fn claim_all_pass(
     }
     if n > 0 {
         sfx.write(Sfx("ssr"));
-        toast.show(&format!("Забрано наград пропуска: {n}!"));
         rebuild.0 = true;
     }
 }

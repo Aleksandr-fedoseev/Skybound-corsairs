@@ -1817,7 +1817,6 @@ fn act(
                 profile.planks -= opt.planks;
                 profile.ether -= opt.ether;
                 ship.tuning.unlocked.push(opt.key.to_string());
-                toast.show(&format!("Установлен модуль «{}»: {}", opt.name, opt.desc));
                 sfx.write(Sfx("hammer"));
             } else {
                 sfx.write(Sfx("click"));

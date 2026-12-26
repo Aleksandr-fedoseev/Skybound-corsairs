@@ -745,8 +745,7 @@ fn do_buy(
         crate::events::week(),
         &mut rng,
     ) {
-        Ok(msg) => {
-            toast.show(&msg);
+        Ok(_) => {
             sfx.write(Sfx("coin"));
             deeds.write(Deed("shop_buy"));
             rebuild.0 = true;
@@ -772,7 +771,6 @@ fn refresh_market(
     state.market_refresh += 1;
     state.market_bought.clear();
     sfx.write(Sfx("click"));
-    toast.show("Ассортимент Чёрного рынка обновлён!");
     rebuild.0 = true;
 }
 
@@ -785,15 +783,12 @@ fn exchange_copies(
     mut rebuild: ResMut<MenuRebuild>,
     mut sfx: MessageWriter<Sfx>,
 ) {
-    let (copies, tokens) = convert_spare_copies(&mut roster, &crew, &data, &mut profile);
+    let (copies, _tokens) = convert_spare_copies(&mut roster, &crew, &data, &mut profile);
     if copies == 0 {
         toast.show("Нет лишних копий у героев 6 зв.");
         return;
     }
     sfx.write(Sfx("coin"));
-    toast.show(&format!(
-        "Обменено копий: {copies} → +{tokens} жетонов корсара"
-    ));
     rebuild.0 = true;
 }
 

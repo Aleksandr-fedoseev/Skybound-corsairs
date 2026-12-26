@@ -15,7 +15,7 @@ use crate::audio::Sfx;
 use crate::battle_screen::{Boost, CustomFight, FightKind};
 use crate::crew::Roster;
 use crate::gear::{Gear, GearData};
-use crate::menu::{GOLD, PARCHMENT, Profile, Toast, Voyage, pressable, text};
+use crate::menu::{GOLD, PARCHMENT, Profile, Voyage, pressable, text};
 use crate::save::now;
 use crate::story::VoyageRequest;
 use crate::style::{self, Look};
@@ -788,11 +788,9 @@ fn choose_boon(
     mut drift: ResMut<StormDrift>,
     mut dirty: ResMut<ActivitiesDirty>,
     mut sfx: MessageWriter<Sfx>,
-    mut toast: ResMut<Toast>,
 ) {
     if drift.pick_boon(&id) {
         sfx.write(Sfx("done"));
-        toast.show("Дар выбран! Переходим к следующему шагу");
         dirty.0 = true;
     }
 }
@@ -807,7 +805,6 @@ fn enter_node(
     mut voyage: ResMut<Voyage>,
     mut req: MessageWriter<VoyageRequest>,
     mut dirty: ResMut<ActivitiesDirty>,
-    mut toast: ResMut<Toast>,
     mut sfx: MessageWriter<Sfx>,
 ) {
     let Some(run) = &mut drift.run else {
@@ -824,7 +821,6 @@ fn enter_node(
             }
             run.step += 1;
             sfx.write(Sfx("done"));
-            toast.show("Отряд отдохнул у костра: +45% HP (павшие подняты)");
             dirty.0 = true;
         }
         NodeKind::Altar => {
@@ -836,8 +832,6 @@ fn enter_node(
             let choices = StormDrift::roll_choices(run, &data);
             if let Some(first) = choices.first() {
                 run.boons.push(first.clone());
-                let name = data.relic(first).map_or(first.as_str(), |r| r.name.as_str());
-                toast.show(&format!("Алтарь бури даровал: «{name}» (−15% HP)"));
             }
             run.step += 1;
             sfx.write(Sfx("ssr"));
@@ -858,14 +852,9 @@ fn enter_node(
             };
             let mut rng = Rng::new(run.seed ^ (run.step as u64 * 911));
             let picked = pool[(rng.next_u64() as usize) % pool.len()].clone();
-            let name = screen
-                .data
-                .hero(&picked)
-                .map_or_else(|| picked.clone(), |h| h.name.clone());
             run.guest = Some(picked);
             run.step += 1;
             sfx.write(Sfx("ssr"));
-            toast.show(&format!("К дрейфу присоединился наёмник: {name}!"));
             dirty.0 = true;
         }
         NodeKind::Battle | NodeKind::Elite | NodeKind::Boss => {

@@ -3492,7 +3492,6 @@ fn hero_gear_act(
     data: Res<GearData>,
     mut gear: ResMut<Gear>,
     mut relics: ResMut<crate::relics::Relics>,
-    relic_data: Res<crate::relics::RelicData>,
     captain: (Res<crate::captain::Captain>, Res<crate::captain::CaptainData>),
     mut profile: ResMut<Profile>,
     mut toast: ResMut<Toast>,
@@ -3531,16 +3530,10 @@ fn hero_gear_act(
             }
         }
         HeroGear::CycleRelic => {
-            match relics.cycle_for(&hero) {
-                Some(rid) => {
-                    let name = relic_data.get(&rid).map_or(rid.as_str(), |r| r.name.as_str());
-                    toast.show(&format!("Надета реликвия «{name}»"));
-                    sfx.write(Sfx("done"));
-                }
-                None => {
-                    toast.show("Реликвия снята");
-                    sfx.write(Sfx("click"));
-                }
+            if relics.cycle_for(&hero).is_some() {
+                sfx.write(Sfx("done"));
+            } else {
+                sfx.write(Sfx("click"));
             }
         }
     }

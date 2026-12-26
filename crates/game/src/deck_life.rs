@@ -13,7 +13,7 @@ use crate::battle_screen::{CustomFight, FightKind};
 use crate::contracts::Deed;
 use crate::crew::Roster;
 use crate::gear::{Gear, GearData};
-use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, RED_DOT, Toast, Voyage, pressable, text};
+use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, RED_DOT, Voyage, pressable, text};
 use crate::save::{now, today};
 use crate::story::VoyageRequest;
 use crate::style::{self, Look, Skin};
@@ -31,6 +31,8 @@ pub struct DeckLife {
     pub merc_day: u64,
     pub active_merc: Option<String>,
     pub last_deck_event: u64,
+    #[serde(skip)]
+    pub last_event_text: Option<String>,
 }
 
 impl DeckLife {
@@ -277,16 +279,23 @@ pub fn panel(
                             })
                             .with_children(|c| {
                                 c.spawn(style::heading(fonts, "Событие у борта", 15.0, GOLD));
+                                let body = if event_ready {
+                                    "У борта замечена бутылка с картой и лодка контрабандиста!"
+                                } else if let Some(last) = &deck.last_event_text {
+                                    last.as_str()
+                                } else {
+                                    "На палубе спокойно · новое событие через 2 часа"
+                                };
                                 c.spawn(text(
                                     fonts,
-                                    if event_ready {
-                                        "У борта замечена бутылка с картой и лодка контрабандиста!"
-                                    } else {
-                                        "На палубе спокойно · новое событие через 2 часа"
-                                    },
+                                    body,
                                     false,
                                     12.0,
-                                    PARCHMENT,
+                                    if !event_ready && deck.last_event_text.is_some() {
+                                        Color::srgb(0.56, 0.94, 0.66)
+                                    } else {
+                                        PARCHMENT
+                                    },
                                 ));
                             });
                         });
@@ -482,7 +491,6 @@ pub fn panel(
 fn do_deck_event(
     mut deck: ResMut<DeckLife>,
     mut profile: ResMut<Profile>,
-    mut toast: ResMut<Toast>,
     mut rebuild: ResMut<MenuRebuild>,
     mut sfx: MessageWriter<Sfx>,
 ) {
@@ -491,26 +499,19 @@ fn do_deck_event(
         return;
     }
     let msg = deck.trigger_deck_event(now_s, &mut profile);
+    deck.last_event_text = Some(msg);
     sfx.write(Sfx("coin"));
-    toast.show_long(&msg);
     rebuild.0 = true;
 }
 
 fn pick_daily_merc(
     In(hero_id): In<String>,
     mut deck: ResMut<DeckLife>,
-    screen: Res<crate::battle_screen::BattleScreen>,
-    mut toast: ResMut<Toast>,
     mut rebuild: ResMut<MenuRebuild>,
     mut sfx: MessageWriter<Sfx>,
 ) {
-    if deck.hire_daily_merc(hero_id.clone(), today()) {
-        let name = screen
-            .data
-            .hero(&hero_id)
-            .map_or(hero_id.as_str(), |h| h.name.as_str());
+    if deck.hire_daily_merc(hero_id, today()) {
         sfx.write(Sfx("ssr"));
-        toast.show(&format!("Наёмник {name} готов помочь в следующем бою!"));
         rebuild.0 = true;
     }
 }

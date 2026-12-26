@@ -13,7 +13,7 @@ use crate::codex::{Codex, CodexData, CodexTab};
 use crate::contracts::Deed;
 use crate::crew::Roster;
 use crate::gear::{Gear, LEGENDARY};
-use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, Progress, RED_DOT, Toast, pressable, text};
+use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, Progress, RED_DOT, pressable, text};
 use crate::pass::{CorsairPass, PassData};
 use crate::relics::{RelicData, Relics};
 use crate::ship::Ship;
@@ -905,32 +905,18 @@ fn claim_all_ranks(
     data: Res<CaptainData>,
     mut captain: ResMut<Captain>,
     mut profile: ResMut<Profile>,
-    mut toast: ResMut<Toast>,
     mut rebuild: ResMut<MenuRebuild>,
     mut sfx: MessageWriter<Sfx>,
 ) {
     let ranks = captain.claimable_ranks(&data);
-    let mut doubloons = 0;
-    let mut supplies = 0;
-    let mut letters = 0;
+    let mut any = false;
     for r in &ranks {
         if captain.claim_rank(*r, &data, &mut profile) {
-            let (d, s, l) = data.rank_reward_for(*r);
-            doubloons += d;
-            supplies += s;
-            letters += l;
+            any = true;
         }
     }
-    if !ranks.is_empty() {
+    if any {
         sfx.write(Sfx("ssr"));
-        toast.show(&format!(
-            "Награда за ранги: +{doubloons} дубл., +{supplies} прип.{}",
-            if letters > 0 {
-                format!(", +{letters} лист.")
-            } else {
-                String::new()
-            }
-        ));
         rebuild.0 = true;
     }
 }
@@ -946,14 +932,12 @@ fn claim_one_achievement(
     abyss: Res<Abyss>,
     gear: Res<Gear>,
     mut profile: ResMut<Profile>,
-    mut toast: ResMut<Toast>,
     mut rebuild: ResMut<MenuRebuild>,
     mut sfx: MessageWriter<Sfx>,
 ) {
     let m = MetricsSnapshot::collect(&captain, &progress, &roster, &ship, &abyss, &gear);
     if captain.claim_achievement(&id, &data, &m, &mut profile) {
         sfx.write(Sfx("coin"));
-        toast.show("Достижение забрано! Опыт капитана увеличен");
         rebuild.0 = true;
     }
 }
@@ -968,7 +952,6 @@ fn claim_all_achievements(
     abyss: Res<Abyss>,
     gear: Res<Gear>,
     mut profile: ResMut<Profile>,
-    mut toast: ResMut<Toast>,
     mut rebuild: ResMut<MenuRebuild>,
     mut sfx: MessageWriter<Sfx>,
 ) {
@@ -986,7 +969,6 @@ fn claim_all_achievements(
     }
     if n > 0 {
         sfx.write(Sfx("ssr"));
-        toast.show(&format!("Забрано достижений: {n}!"));
         rebuild.0 = true;
     }
 }
