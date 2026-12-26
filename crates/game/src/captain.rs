@@ -655,77 +655,83 @@ pub fn panel(
                             }
                         });
 
-                        // Прокручиваемый список всех 10 перков
-                        style::scroll_area(p, 7.0).with_children(|list| {
-                            for perk in &data.perks {
-                                let open = rank >= perk.rank;
-                                list.spawn((
-                                    Node {
-                                        padding: UiRect::axes(px(12), px(9)),
-                                        justify_content: JustifyContent::SpaceBetween,
-                                        align_items: AlignItems::Center,
-                                        column_gap: px(8),
-                                        border: UiRect::all(px(1)),
-                                        border_radius: BorderRadius::all(px(10)),
-                                        ..default()
-                                    },
-                                    BackgroundColor(if open {
-                                        Color::srgba(0.10, 0.24, 0.22, 0.85)
-                                    } else {
-                                        style::GLASS_SUB
-                                    }),
-                                    BorderColor::all(if open {
-                                        Color::srgba(0.32, 0.84, 0.58, 0.78)
-                                    } else {
-                                        style::GLASS_BORDER_SOFT
-                                    }),
-                                ))
+                        // 2-колоночная сетка компактных плиток-перков (меньше текста, больше визуала!)
+                        style::scroll_area(p, 8.0).with_children(|list| {
+                            for pair in data.perks.chunks(2) {
+                                list.spawn(Node {
+                                    column_gap: px(8),
+                                    ..default()
+                                })
                                 .with_children(|row| {
-                                    row.spawn(Node {
-                                        flex_direction: FlexDirection::Column,
-                                        row_gap: px(2),
-                                        flex_shrink: 1.0,
-                                        ..default()
-                                    })
-                                    .with_children(|col| {
-                                        col.spawn(style::heading(
-                                            fonts,
-                                            &perk.title,
-                                            13.5,
-                                            if open { GOLD } else { PARCHMENT },
-                                        ));
-                                        col.spawn(text(
-                                            fonts,
-                                            &perk.desc,
-                                            false,
-                                            12.0,
-                                            if open {
-                                                Color::srgb(0.64, 0.96, 0.74)
-                                            } else {
-                                                style::TEXT_DIM
+                                    for perk in pair {
+                                        let open = rank >= perk.rank;
+                                        row.spawn((
+                                            Node {
+                                                flex_grow: 1.0,
+                                                flex_basis: px(0),
+                                                padding: UiRect::axes(px(9), px(8)),
+                                                flex_direction: FlexDirection::Column,
+                                                row_gap: px(4),
+                                                border: UiRect::all(px(if open { 1.5 } else { 1.0 })),
+                                                border_radius: BorderRadius::all(px(11)),
+                                                ..default()
                                             },
-                                        ));
-                                    });
-                                    style::tag(
-                                        row,
-                                        fonts,
-                                        if open {
-                                            "Активно".to_string()
-                                        } else {
-                                            format!("Ранг {}", perk.rank)
-                                        },
-                                        if open {
-                                            Color::srgba(0.16, 0.48, 0.30, 0.85)
-                                        } else {
-                                            Color::srgba(0.10, 0.14, 0.22, 0.85)
-                                        },
-                                        if open {
-                                            Color::srgb(0.36, 0.88, 0.56)
-                                        } else {
-                                            style::GLASS_BORDER_SOFT
-                                        },
-                                        if open { Color::WHITE } else { style::TEXT_DIM },
-                                    );
+                                            BackgroundColor(if open {
+                                                Color::srgba(0.10, 0.25, 0.22, 0.88)
+                                            } else {
+                                                style::GLASS_SUB
+                                            }),
+                                            BorderColor::all(if open {
+                                                Color::srgba(0.32, 0.84, 0.58, 0.82)
+                                            } else {
+                                                style::GLASS_BORDER_SOFT
+                                            }),
+                                        ))
+                                        .with_children(|tile| {
+                                            tile.spawn(Node {
+                                                justify_content: JustifyContent::SpaceBetween,
+                                                align_items: AlignItems::Center,
+                                                ..default()
+                                            })
+                                            .with_children(|top| {
+                                                top.spawn(style::heading(
+                                                    fonts,
+                                                    format!("Р.{}", perk.rank),
+                                                    13.0,
+                                                    if open {
+                                                        Color::srgb(0.46, 0.94, 0.62)
+                                                    } else {
+                                                        GOLD
+                                                    },
+                                                ));
+                                                if open {
+                                                    top.spawn(style::heading(
+                                                        fonts,
+                                                        "ОК",
+                                                        11.5,
+                                                        Color::srgb(0.46, 0.94, 0.62),
+                                                    ));
+                                                }
+                                            });
+                                            tile.spawn(style::heading(
+                                                fonts,
+                                                &perk.title,
+                                                12.5,
+                                                if open { Color::WHITE } else { PARCHMENT },
+                                            ));
+                                            tile.spawn(text(
+                                                fonts,
+                                                &perk.desc,
+                                                false,
+                                                10.5,
+                                                if open {
+                                                    Color::srgb(0.64, 0.96, 0.74)
+                                                } else {
+                                                    style::TEXT_DIM
+                                                },
+                                            ));
+                                        });
+                                    }
                                 });
                             }
                         });

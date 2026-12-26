@@ -32,6 +32,7 @@ pub struct CodexData {
 
 #[derive(Clone, Deserialize)]
 pub struct HeroBio {
+    #[allow(dead_code)]
     pub bio: String,
     pub trial_title: String,
     pub enemies: Vec<(String, u32)>,
@@ -192,6 +193,16 @@ pub fn tab_content(
         }
     });
 
+fn elem_key(e: battle_core::Element) -> &'static str {
+    match e {
+        battle_core::Element::Wind => "wind",
+        battle_core::Element::Mist => "mist",
+        battle_core::Element::Lightning => "lightning",
+        battle_core::Element::Steel => "steel",
+        battle_core::Element::Powder => "powder",
+    }
+}
+
     match tab {
         CodexTab::Heroes => {
             let claimable = roster
@@ -204,7 +215,7 @@ pub fn tab_content(
                     p,
                     fonts,
                     format!(
-                        "Забрать награды Кодекса (+{} дубл.)",
+                        "Забрать (+{} дубл.)",
                         claimable as u32 * data.hero_unlock_doubloons
                     ),
                     Look::Go,
@@ -217,71 +228,93 @@ pub fn tab_content(
                 });
             }
 
+            // 3-колоночная галерея портретов героев без лишних текстов!
+            let owned_heroes: Vec<&game_data::HeroDef> = game
+                .heroes
+                .iter()
+                .filter(|h| roster.owns(&h.id))
+                .collect();
             style::scroll_area(p, 8.0).with_children(|list| {
-                for hero in game.heroes.iter().filter(|h| roster.owns(&h.id)) {
-                    let bio = data.bios.get(&hero.id);
-                    let done = codex.trials_done.contains(&hero.id);
-                    list.spawn((
-                        Node {
-                            padding: UiRect::axes(px(10), px(9)),
-                            column_gap: px(10),
-                            align_items: AlignItems::Center,
-                            border: UiRect::all(px(1)),
-                            border_radius: BorderRadius::all(px(10)),
-                            ..default()
-                        },
-                        BackgroundColor(style::GLASS_SUB),
-                        BorderColor::all(style::GLASS_BORDER_SOFT),
-                    ))
+                for trio in owned_heroes.chunks(3) {
+                    list.spawn(Node {
+                        column_gap: px(8),
+                        ..default()
+                    })
                     .with_children(|row| {
-                        row.spawn(style::medallion(assets, &hero.id, 46.0, false));
-                        row.spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: px(3),
-                            flex_grow: 1.0,
-                            flex_shrink: 1.0,
-                            ..default()
-                        })
-                        .with_children(|c| {
-                            c.spawn(Node {
-                                column_gap: px(6),
-                                align_items: AlignItems::Center,
-                                ..default()
-                            })
-                            .with_children(|h| {
-                                h.spawn(style::heading(fonts, &hero.name, 14.0, Color::WHITE));
-                                h.spawn(text(
-                                    fonts,
-                                    crate::crew::element_label(hero.element),
-                                    false,
-                                    11.0,
-                                    GOLD,
-                                ));
-                            });
-                            c.spawn(text(
-                                fonts,
-                                bio.map_or("", |b| b.bio.as_str()),
-                                false,
-                                11.0,
-                                style::TEXT_DIM,
-                            ));
-                        });
-                        if bio.is_some() {
-                            let hid = hero.id.clone();
-                            let mut btn = style::action_button(
-                                row,
-                                fonts,
-                                if done { "Пройдено" } else { "Бой" },
-                                if done { Look::Off } else { Look::Go },
-                                34.0,
-                                12.5,
-                            );
-                            if !done {
-                                pressable(&mut btn);
-                                btn.observe(move |_: On<PointerClick>, mut commands: Commands| {
-                                    commands.run_system_cached_with(start_hero_trial, hid.clone());
+                        for hero in trio {
+                            let has_trial = data.bios.contains_key(&hero.id);
+                            let done = codex.trials_done.contains(&hero.id);
+                            row.spawn((
+                                Node {
+                                    flex_grow: 1.0,
+                                    flex_basis: px(0),
+                                    padding: UiRect::axes(px(6), px(8)),
+                                    flex_direction: FlexDirection::Column,
+                                    align_items: AlignItems::Center,
+                                    row_gap: px(5),
+                                    border: UiRect::all(px(1.5)),
+                                    border_radius: BorderRadius::all(px(11)),
+                                    ..default()
+                                },
+                                BackgroundColor(style::GLASS_SUB),
+                                BorderColor::all(if done {
+                                    Color::srgba(0.44, 0.88, 0.56, 0.65)
+                                } else {
+                                    style::GLASS_BORDER
+                                }),
+                            ))
+                            .with_children(|card| {
+                                card.spawn(Node {
+                                    width: px(66),
+                                    height: px(66),
+                                    ..default()
+                                })
+                                .with_children(|box_| {
+                                    box_.spawn(style::medallion(assets, &hero.id, 66.0, false));
+                                    box_.spawn((
+                                        Node {
+                                            position_type: PositionType::Absolute,
+                                            right: px(-3),
+                                            bottom: px(-3),
+                                            width: px(22),
+                                            height: px(22),
+                                            ..default()
+                                        },
+                                        ImageNode::new(assets.load(format!(
+                                            "ui/element_{}.png",
+                                            elem_key(hero.element)
+                                        ))),
+                                    ));
                                 });
-                            }
+                                card.spawn(style::heading(fonts, &hero.name, 13.0, Color::WHITE));
+                                if has_trial {
+                                    let hid = hero.id.clone();
+                                    let mut btn = style::action_button(
+                                        card,
+                                        fonts,
+                                        if done { "ОК" } else { "Бой" },
+                                        if done { Look::Off } else { Look::Go },
+                                        28.0,
+                                        11.5,
+                                    );
+                                    if !done {
+                                        pressable(&mut btn);
+                                        btn.observe(
+                                            move |_: On<PointerClick>, mut commands: Commands| {
+                                                commands
+                                                    .run_system_cached_with(start_hero_trial, hid.clone());
+                                            },
+                                        );
+                                    }
+                                }
+                            });
+                        }
+                        for _ in trio.len()..3 {
+                            row.spawn(Node {
+                                flex_grow: 1.0,
+                                flex_basis: px(0),
+                                ..default()
+                            });
                         }
                     });
                 }
@@ -296,7 +329,7 @@ pub fn tab_content(
                 p,
                 fonts,
                 discovered.len() as f32 / game.enemies.len().max(1) as f32,
-                format!("Изучено врагов: {} / {}", discovered.len(), game.enemies.len()),
+                format!("{} / {}", discovered.len(), game.enemies.len()),
                 Color::srgb(0.32, 0.72, 0.88),
                 20.0,
             );
@@ -305,7 +338,7 @@ pub fn tab_content(
                     p,
                     fonts,
                     format!(
-                        "Забрать награды Бестиария (+{} дубл.)",
+                        "Забрать (+{} дубл.)",
                         claimable as u32 * data.enemy_unlock_doubloons
                     ),
                     Look::Go,
@@ -318,73 +351,82 @@ pub fn tab_content(
                 });
             }
 
-            // 2-колоночная сетка портретов встреченных врагов
+            // 3-колоночная галерея всех встреченных врагов
             style::scroll_area(p, 8.0).with_children(|scroll| {
                 if discovered.is_empty() {
                     scroll.spawn(text(
                         fonts,
-                        "Пройдите первый этап кампании, чтобы открыть записи о врагах",
+                        "Откроется после 1-го боя",
                         false,
                         12.5,
                         style::TEXT_DIM,
                     ));
                     return;
                 }
-                scroll
-                    .spawn(Node {
-                        flex_wrap: FlexWrap::Wrap,
-                        column_gap: px(8),
-                        row_gap: px(8),
-                        justify_content: JustifyContent::SpaceBetween,
-                        ..default()
-                    })
-                    .with_children(|grid| {
-                        for id in &discovered {
-                            if let Some(enemy) = game.enemy(id) {
-                                grid.spawn((
-                                    Node {
-                                        width: percent(48.5),
-                                        padding: UiRect::axes(px(8), px(8)),
-                                        column_gap: px(8),
-                                        align_items: AlignItems::Center,
-                                        border: UiRect::all(px(1)),
-                                        border_radius: BorderRadius::all(px(10)),
-                                        ..default()
-                                    },
-                                    BackgroundColor(style::GLASS_SUB),
-                                    BorderColor::all(style::GLASS_BORDER_SOFT),
-                                ))
-                                .with_children(|card| {
-                                    card.spawn((
+                for trio in discovered.chunks(3) {
+                    scroll
+                        .spawn(Node {
+                            column_gap: px(8),
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            for id in trio {
+                                if let Some(enemy) = game.enemy(id) {
+                                    row.spawn((
                                         Node {
-                                            width: px(42),
-                                            height: px(42),
-                                            flex_shrink: 0.0,
+                                            flex_grow: 1.0,
+                                            flex_basis: px(0),
+                                            padding: UiRect::axes(px(6), px(7)),
+                                            flex_direction: FlexDirection::Column,
+                                            align_items: AlignItems::Center,
+                                            row_gap: px(4),
+                                            border: UiRect::all(px(1)),
+                                            border_radius: BorderRadius::all(px(10)),
                                             ..default()
                                         },
-                                        ImageNode::new(assets.load(format!("ui/unit_{id}.png"))),
-                                        Pickable::IGNORE,
-                                    ));
-                                    card.spawn(Node {
-                                        flex_direction: FlexDirection::Column,
-                                        row_gap: px(2),
-                                        flex_shrink: 1.0,
-                                        ..default()
-                                    })
-                                    .with_children(|c| {
-                                        c.spawn(style::heading(fonts, &enemy.name, 12.0, Color::WHITE));
-                                        c.spawn(text(
-                                            fonts,
-                                            crate::crew::element_label(enemy.element),
-                                            false,
-                                            11.0,
-                                            GOLD,
+                                        BackgroundColor(style::GLASS_SUB),
+                                        BorderColor::all(style::GLASS_BORDER_SOFT),
+                                    ))
+                                    .with_children(|card| {
+                                        card.spawn((
+                                            Node {
+                                                width: px(56),
+                                                height: px(56),
+                                                border: UiRect::all(px(1.5)),
+                                                border_radius: BorderRadius::all(px(10)),
+                                                overflow: Overflow::clip(),
+                                                ..default()
+                                            },
+                                            BackgroundColor(Color::srgba(0.18, 0.12, 0.16, 0.85)),
+                                            BorderColor::all(style::GLASS_BORDER_SOFT),
+                                        ))
+                                        .with_child((
+                                            Node {
+                                                width: percent(100),
+                                                height: percent(100),
+                                                ..default()
+                                            },
+                                            ImageNode::new(assets.load(format!("ui/unit_{id}.png"))),
+                                            Pickable::IGNORE,
+                                        ));
+                                        card.spawn((
+                                            Text::new(&enemy.name),
+                                            fonts.display(11.5),
+                                            TextColor(Color::WHITE),
+                                            TextLayout::justify(Justify::Center),
                                         ));
                                     });
+                                }
+                            }
+                            for _ in trio.len()..3 {
+                                row.spawn(Node {
+                                    flex_grow: 1.0,
+                                    flex_basis: px(0),
+                                    ..default()
                                 });
                             }
-                        }
-                    });
+                        });
+                }
             });
         }
         CodexTab::Relics => {
@@ -405,8 +447,8 @@ pub fn tab_content(
             .with_children(|bar| {
                 bar.spawn(style::heading(
                     fonts,
-                    format!("Открыто: {}/{}", relics.owned.len(), relic_data.relics.len()),
-                    12.5,
+                    format!("{}/{}", relics.owned.len(), relic_data.relics.len()),
+                    13.5,
                     Color::srgb(0.90, 0.72, 1.0),
                 ));
                 style::cost_capsule(
@@ -422,91 +464,110 @@ pub fn tab_content(
                 );
             });
 
+            // 2-колоночная витрина 8 УНИКАЛЬНЫХ живописных Реликвий!
             style::scroll_area(p, 8.0).with_children(|list| {
-                for r in &relic_data.relics {
-                    let owned = relics.owns(&r.id);
-                    let wearer = relics.wearer(&r.id);
-                    list.spawn((
-                        Node {
-                            padding: UiRect::axes(px(10), px(8)),
-                            column_gap: px(10),
-                            align_items: AlignItems::Center,
-                            border: UiRect::all(px(1.5)),
-                            border_radius: BorderRadius::all(px(11)),
-                            ..default()
-                        },
-                        BackgroundColor(if owned {
-                            Color::srgba(0.18, 0.12, 0.28, 0.88)
-                        } else {
-                            style::GLASS_SUB
-                        }),
-                        BorderColor::all(if owned {
-                            Color::srgb(0.76, 0.46, 0.94)
-                        } else {
-                            style::GLASS_BORDER_SOFT
-                        }),
-                    ))
+                for pair in relic_data.relics.chunks(2) {
+                    list.spawn(Node {
+                        column_gap: px(8),
+                        ..default()
+                    })
                     .with_children(|row| {
-                        row.spawn((
-                            Node {
-                                width: px(46),
-                                height: px(46),
-                                flex_shrink: 0.0,
-                                justify_content: JustifyContent::Center,
-                                align_items: AlignItems::Center,
-                                border: UiRect::all(px(1)),
-                                border_radius: BorderRadius::all(px(10)),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgba(0.32, 0.16, 0.50, 0.35)),
-                            BorderColor::all(Color::srgba(0.76, 0.46, 0.94, 0.60)),
-                        ))
-                        .with_child(style::icon(assets, "relic", 38.0));
+                        for r in pair {
+                            let owned = relics.owns(&r.id);
+                            let wearer = relics.wearer(&r.id);
+                            row.spawn((
+                                Node {
+                                    flex_grow: 1.0,
+                                    flex_basis: px(0),
+                                    padding: UiRect::axes(px(8), px(9)),
+                                    flex_direction: FlexDirection::Column,
+                                    align_items: AlignItems::Center,
+                                    row_gap: px(5),
+                                    border: UiRect::all(px(1.5)),
+                                    border_radius: BorderRadius::all(px(12)),
+                                    ..default()
+                                },
+                                BackgroundColor(if owned {
+                                    Color::srgba(0.18, 0.11, 0.28, 0.90)
+                                } else {
+                                    style::GLASS_SUB
+                                }),
+                                BorderColor::all(if owned {
+                                    GOLD
+                                } else {
+                                    Color::srgba(0.76, 0.46, 0.94, 0.55)
+                                }),
+                            ))
+                            .with_children(|card| {
+                                card.spawn((
+                                    Node {
+                                        width: px(76),
+                                        height: px(76),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        border: UiRect::all(px(1.5)),
+                                        border_radius: BorderRadius::all(px(14)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(0.28, 0.14, 0.44, 0.42)),
+                                    BorderColor::all(if owned {
+                                        GOLD
+                                    } else {
+                                        Color::srgba(0.76, 0.46, 0.94, 0.65)
+                                    }),
+                                ))
+                                .with_child((
+                                    Node {
+                                        width: px(64),
+                                        height: px(64),
+                                        ..default()
+                                    },
+                                    ImageNode {
+                                        image: assets.load(format!("ui/relic_{}.png", r.id)),
+                                        color: Color::WHITE.with_alpha(if owned { 1.0 } else { 0.82 }),
+                                        ..default()
+                                    },
+                                    Pickable::IGNORE,
+                                ));
 
-                        row.spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: px(2),
-                            flex_grow: 1.0,
-                            flex_shrink: 1.0,
-                            ..default()
-                        })
-                        .with_children(|c| {
-                            c.spawn(style::heading(
-                                fonts,
-                                &r.name,
-                                13.5,
-                                if owned { GOLD } else { PARCHMENT },
-                            ));
-                            c.spawn(text(fonts, &r.desc, false, 11.0, style::TEXT_DIM));
-                        });
+                                card.spawn((
+                                    Text::new(&r.name),
+                                    fonts.display(13.0),
+                                    TextColor(if owned { GOLD } else { Color::WHITE }),
+                                    TextLayout::justify(Justify::Center),
+                                ));
 
-                        if let Some(hid) = wearer {
-                            row.spawn(style::medallion(assets, hid, 36.0, false));
-                        } else if owned {
-                            style::tag(
-                                row,
-                                fonts,
-                                "Свободна",
-                                Color::srgba(0.14, 0.34, 0.24, 0.85),
-                                Color::srgb(0.36, 0.84, 0.56),
-                                Color::WHITE,
-                            );
-                        } else {
-                            let rid = r.id.clone();
-                            let mut btn = style::action_button(
-                                row,
-                                fonts,
-                                "Ковать",
-                                if can_forge { Look::Go } else { Look::Off },
-                                32.0,
-                                12.0,
-                            );
-                            if can_forge {
-                                pressable(&mut btn);
-                                btn.observe(move |_: On<PointerClick>, mut commands: Commands| {
-                                    commands.run_system_cached_with(forge_relic, rid.clone());
-                                });
-                            }
+                                if let Some(hid) = wearer {
+                                    card.spawn(style::medallion(assets, hid, 32.0, false));
+                                } else if owned {
+                                    style::tag(
+                                        card,
+                                        fonts,
+                                        "Открыта",
+                                        Color::srgba(0.14, 0.34, 0.24, 0.85),
+                                        Color::srgb(0.36, 0.84, 0.56),
+                                        Color::WHITE,
+                                    );
+                                } else {
+                                    let rid = r.id.clone();
+                                    let mut btn = style::action_button(
+                                        card,
+                                        fonts,
+                                        "Ковать",
+                                        if can_forge { Look::Go } else { Look::Off },
+                                        30.0,
+                                        12.0,
+                                    );
+                                    if can_forge {
+                                        pressable(&mut btn);
+                                        btn.observe(
+                                            move |_: On<PointerClick>, mut commands: Commands| {
+                                                commands.run_system_cached_with(forge_relic, rid.clone());
+                                            },
+                                        );
+                                    }
+                                }
+                            });
                         }
                     });
                 }

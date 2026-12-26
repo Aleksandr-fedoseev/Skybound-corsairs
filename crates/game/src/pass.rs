@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::audio::Sfx;
 use crate::contracts::Deed;
-use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, pressable, text};
+use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, pressable};
 use crate::relics::{RelicData, Relics};
 use crate::save::today;
 use crate::style::{self, Look};
@@ -255,130 +255,140 @@ pub fn tab_content(
         }
     });
 
-    // Все 30 уровней в прокручиваемой ленте
-    style::scroll_area(p, 7.0).with_children(|list| {
-        for row in &data.levels {
-            let claimed = view.claimed.contains(&row.level);
-            let can = !claimed && row.level <= level;
-            let is_relic = row.relic.is_some();
-            let icons = row.reward_icons();
+    // 3-колоночная сочная витрина наград (вехи 10/20/30 с уникальным артом реликвии!)
+    style::scroll_area(p, 8.0).with_children(|list| {
+        for trio in data.levels.chunks(3) {
+            list.spawn(Node {
+                column_gap: px(8),
+                ..default()
+            })
+            .with_children(|row_box| {
+                for row in trio {
+                    let claimed = view.claimed.contains(&row.level);
+                    let can = !claimed && row.level <= level;
+                    let is_relic = row.relic.is_some();
+                    let icons = row.reward_icons();
 
-            list.spawn((
-                Node {
-                    padding: UiRect::axes(px(10), px(8)),
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    column_gap: px(8),
-                    border: UiRect::all(px(if is_relic || can { 1.5 } else { 1.0 })),
-                    border_radius: BorderRadius::all(px(10)),
-                    ..default()
-                },
-                BackgroundColor(if is_relic {
-                    Color::srgba(0.20, 0.12, 0.30, 0.88)
-                } else {
-                    style::GLASS_SUB
-                }),
-                BorderColor::all(if can {
-                    GOLD
-                } else if is_relic {
-                    Color::srgb(0.76, 0.46, 0.94)
-                } else {
-                    style::GLASS_BORDER_SOFT
-                }),
-            ))
-            .with_children(|r| {
-                // Круглый медальон уровня
-                r.spawn((
-                    Node {
-                        width: px(36),
-                        height: px(36),
-                        flex_shrink: 0.0,
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        border: UiRect::all(px(1.5)),
-                        border_radius: BorderRadius::MAX,
-                        ..default()
-                    },
-                    BackgroundColor(if row.level <= level {
-                        Color::srgba(0.32, 0.24, 0.08, 0.92)
-                    } else {
-                        Color::srgba(0.06, 0.09, 0.15, 0.90)
-                    }),
-                    BorderColor::all(if is_relic {
-                        Color::srgb(0.84, 0.56, 1.0)
-                    } else if row.level <= level {
-                        GOLD
-                    } else {
-                        style::GLASS_BORDER_SOFT
-                    }),
-                ))
-                .with_child(style::heading(
-                    fonts,
-                    row.level.to_string(),
-                    14.0,
-                    if row.level <= level { GOLD } else { style::TEXT_DIM },
-                ));
-
-                // Иконки наград (+ реликвия, если есть)
-                r.spawn(Node {
-                    flex_grow: 1.0,
-                    flex_shrink: 1.0,
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(3),
-                    ..default()
-                })
-                .with_children(|col| {
-                    if let Some(rid) = &row.relic {
-                        let name = relic_data.get(rid).map_or(rid.as_str(), |x| x.name.as_str());
-                        col.spawn(Node {
-                            column_gap: px(5),
+                    let mut tile = row_box.spawn((
+                        Node {
+                            flex_grow: 1.0,
+                            flex_basis: px(0),
+                            padding: UiRect::axes(px(6), px(8)),
+                            flex_direction: FlexDirection::Column,
                             align_items: AlignItems::Center,
+                            row_gap: px(5),
+                            border: UiRect::all(px(if is_relic || can { 2.0 } else { 1.0 })),
+                            border_radius: BorderRadius::all(px(12)),
                             ..default()
-                        })
-                        .with_children(|rel| {
-                            rel.spawn(style::icon(assets, "relic", 22.0));
-                            rel.spawn(style::heading(
-                                fonts,
-                                format!("Реликвия «{name}»"),
-                                12.5,
-                                Color::srgb(0.92, 0.76, 1.0),
-                            ));
-                        });
-                    }
-                    if !icons.is_empty() {
-                        col.spawn(Node {
-                            align_items: AlignItems::Center,
-                            ..default()
-                        })
-                        .with_children(|c| {
-                            style::cost_capsule(
-                                c,
-                                assets,
-                                fonts,
-                                &icons,
-                                12.0,
-                                if claimed { style::TEXT_DIM } else { PARCHMENT },
-                            );
-                        });
-                    }
-                });
-
-                if can {
-                    let lv = row.level;
-                    let mut b = style::action_button(r, fonts, "Забрать", Look::Go, 32.0, 12.0);
-                    pressable(&mut b);
-                    b.observe(move |_: On<PointerClick>, mut commands: Commands| {
-                        commands.run_system_cached_with(claim_one_pass, lv);
-                    });
-                } else if claimed {
-                    r.spawn(style::heading(
-                        fonts,
-                        "ОК",
-                        15.0,
-                        Color::srgb(0.45, 0.88, 0.56),
+                        },
+                        BackgroundColor(if is_relic {
+                            Color::srgba(0.24, 0.13, 0.36, 0.92)
+                        } else if can {
+                            Color::srgba(0.26, 0.20, 0.08, 0.90)
+                        } else {
+                            style::GLASS_SUB
+                        }),
+                        BorderColor::all(if can {
+                            GOLD
+                        } else if is_relic {
+                            Color::srgb(0.82, 0.52, 1.0)
+                        } else {
+                            style::GLASS_BORDER_SOFT
+                        }),
                     ));
-                } else {
-                    r.spawn(text(fonts, "", false, 11.0, style::TEXT_DIM));
+                    tile.with_children(|card| {
+                        // Номер уровня сверху
+                        card.spawn(Node {
+                            width: percent(100),
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|top| {
+                            top.spawn(style::heading(
+                                fonts,
+                                format!("Ур.{}", row.level),
+                                11.5,
+                                if row.level <= level { GOLD } else { style::TEXT_DIM },
+                            ));
+                            if claimed {
+                                top.spawn(style::heading(
+                                    fonts,
+                                    "ОК",
+                                    11.0,
+                                    Color::srgb(0.45, 0.88, 0.56),
+                                ));
+                            }
+                        });
+
+                        // Главная крупная иконка награды (уникальная Реликвия или иконка ресурса)
+                        if let Some(rid) = &row.relic {
+                            let name = relic_data.get(rid).map_or(rid.as_str(), |x| x.name.as_str());
+                            card.spawn((
+                                Node {
+                                    width: px(58),
+                                    height: px(58),
+                                    ..default()
+                                },
+                                ImageNode {
+                                    image: assets.load(format!("ui/relic_{rid}.png")),
+                                    color: Color::WHITE.with_alpha(if claimed { 0.5 } else { 1.0 }),
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                            ));
+                            card.spawn((
+                                Text::new(name),
+                                fonts.display(10.5),
+                                TextColor(GOLD),
+                                TextLayout::justify(Justify::Center),
+                            ));
+                        } else if let Some((kind, amount)) = icons.first() {
+                            card.spawn((
+                                Node {
+                                    width: px(46),
+                                    height: px(46),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                            ))
+                            .with_child(style::icon(assets, kind, 44.0));
+                            card.spawn(style::heading(
+                                fonts,
+                                format!("×{amount}"),
+                                13.5,
+                                if claimed { style::TEXT_DIM } else { Color::WHITE },
+                            ));
+                            if let Some((k2, a2)) = icons.get(1) {
+                                style::cost_capsule(
+                                    card,
+                                    assets,
+                                    fonts,
+                                    &[(k2, *a2)],
+                                    9.5,
+                                    if claimed { style::TEXT_DIM } else { PARCHMENT },
+                                );
+                            }
+                        }
+
+                        if can {
+                            let lv = row.level;
+                            let mut b = style::action_button(card, fonts, "Забрать", Look::Go, 26.0, 11.0);
+                            pressable(&mut b);
+                            b.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                                commands.run_system_cached_with(claim_one_pass, lv);
+                            });
+                        }
+                    });
+                    if can {
+                        let lv = row.level;
+                        pressable(&mut tile);
+                        tile.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                            commands.run_system_cached_with(claim_one_pass, lv);
+                        });
+                    }
                 }
             });
         }

@@ -908,8 +908,8 @@ struct GearInfo {
     slots: Vec<(String, Option<WornItem>)>,
     /// Активные и частичные бонусы сетов снаряжения.
     sets: Vec<crate::gear::ActiveSetBonus>,
-    /// Реликвия (5-й слот): (имя, описание), если надета; и сколько всего реликвий открыто.
-    relic: Option<(String, String)>,
+    /// Реликвия (5-й слот): (id, имя, описание), если надета; и сколько всего реликвий открыто.
+    relic: Option<(String, String, String)>,
     relics_owned: usize,
     /// Строка пробуждения на звёздах 3★/5★/6★.
     awakening: String,
@@ -933,7 +933,7 @@ fn gear_info(
         .0
         .worn_by(hero)
         .and_then(|rid| view.relics.1.get(rid))
-        .map(|r| (r.name.clone(), r.desc.clone()));
+        .map(|r| (r.id.clone(), r.name.clone(), r.desc.clone()));
     let awakening = game
         .hero(hero)
         .map(|h| crate::relics::awakening_summary(h.role, roster.stars(hero)))
@@ -3213,10 +3213,7 @@ fn tabs_row(panel: &mut ChildSpawnerCommands, fonts: &Fonts, tab: CrewTab) {
 fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, info: GearInfo) {
     panel.spawn(text(
         fonts,
-        format!(
-            "Деталей {} · предметов на складе {} · новые — из сундуков (Склад на главной) и Мастерской",
-            info.details, info.stock
-        ),
+        format!("Детали: {} · Склад: {}", info.details, info.stock),
         false,
         12.0,
         MUTED,
@@ -3394,7 +3391,10 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                     },
                     Pickable::IGNORE,
                     ImageNode {
-                        image: assets.load("ui/icon_relic.png"),
+                        image: assets.load(match &info.relic {
+                            Some((rid, _, _)) => format!("ui/relic_{rid}.png"),
+                            None => "ui/icon_relic.png".to_string(),
+                        }),
                         color: Color::WHITE.with_alpha(if info.relic.is_some() { 1.0 } else { 0.55 }),
                         ..default()
                     },
@@ -3409,16 +3409,14 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                 })
                 .with_children(|c| {
                     let title = match &info.relic {
-                        Some((name, _)) => format!("Реликвия: {name}"),
-                        None => "Реликвия (5-й слот)".to_string(),
+                        Some((_, name, _)) => name.clone(),
+                        None => "Реликвия".to_string(),
                     };
                     c.spawn(style::heading(fonts, title, 13.5, GOLD));
                     let sub = match &info.relic {
-                        Some((_, desc)) => desc.clone(),
-                        None if info.relics_owned > 0 => {
-                            format!("Открыто: {} — нажмите, чтобы надеть", info.relics_owned)
-                        }
-                        None => "Кодекс · Сезон · Стихийные башни".to_string(),
+                        Some((_, _, desc)) => desc.clone(),
+                        None if info.relics_owned > 0 => format!("Доступно: {}", info.relics_owned),
+                        None => "пусто".to_string(),
                     };
                     c.spawn(text(fonts, sub, false, 11.5, style::TEXT_DIM));
                 });

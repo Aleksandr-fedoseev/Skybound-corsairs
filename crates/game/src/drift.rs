@@ -76,6 +76,7 @@ impl NodeKind {
         }
     }
 
+    #[allow(dead_code)]
     pub fn desc(self) -> &'static str {
         match self {
             NodeKind::Battle => "Обычный бой · выбор 1 из 3 даров",
@@ -349,7 +350,7 @@ fn node_visual(kind: NodeKind) -> (&'static str, Color) {
     }
 }
 
-/// Раздел «Штормовой дрейф» на экране Активностей.
+/// Раздел «Штормовой дрейф» — крупный визуальный остров, компактный маршрут, минимум текста.
 pub fn section(
     col: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -358,89 +359,55 @@ pub fn section(
     drift: &StormDrift,
     game: &GameData,
 ) {
-    // Шапка режима
-    style::glass_card_styled(
-        col,
-        Color::srgba(0.42, 0.82, 0.96, 0.65),
-        Color::srgba(0.0, 0.0, 0.0, 0.44),
-    )
-    .with_children(|card| {
-        card.spawn(Node {
-            column_gap: px(10),
+    let Some(run) = &drift.run else {
+        // Большой парящий остров Штормового дрейфа прямо над небом!
+        col.spawn(Node {
+            flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
+            row_gap: px(8),
+            margin: UiRect::top(px(6)),
             ..default()
         })
-        .with_children(|hdr| {
-            hdr.spawn((
+        .with_children(|stage| {
+            stage.spawn((
                 Node {
-                    width: px(46),
-                    height: px(46),
-                    flex_shrink: 0.0,
-                    border: UiRect::all(px(1.5)),
-                    border_radius: BorderRadius::all(px(10)),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
+                    width: px(220),
+                    height: px(236),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.10, 0.22, 0.34, 0.88)),
-                BorderColor::all(Color::srgba(0.46, 0.84, 0.98, 0.85)),
-            ))
-            .with_child(style::icon(assets, "drift", 36.0));
-
-            hdr.spawn(Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(3),
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                ..default()
-            })
-            .with_children(|c| {
-                c.spawn(Node {
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    ..default()
-                })
-                .with_children(|top| {
-                    top.spawn(style::heading(fonts, "Штормовой дрейф", 16.5, GOLD));
-                    style::pill(
-                        top,
-                        fonts,
-                        format!("Пройдено: {}", drift.runs_cleared),
-                        Color::srgba(0.16, 0.32, 0.48, 0.9),
-                    );
-                });
-                c.spawn(text(
+                ImageNode::new(assets.load("ui/island_drift.png")),
+            ));
+            if drift.runs_cleared > 0 {
+                style::pill(
+                    stage,
                     fonts,
-                    "Бесплатный рогалик-забег на 6 шагов: дары бури, развилки и тест-драйв наёмников!",
-                    false,
-                    11.5,
-                    style::TEXT_DIM,
-                ));
-            });
+                    format!("Пройдено: {}", drift.runs_cleared),
+                    Color::srgba(0.14, 0.34, 0.48, 0.92),
+                );
+            }
         });
-    });
 
-    let Some(run) = &drift.run else {
-        // Визуальный маршрут 6 шагов + особенности + награды финала + кнопка старта
-        style::glass_card(col).with_children(|card| {
-            card.spawn(style::heading(fonts, "Маршрут забега · 6 узлов", 14.5, Color::WHITE));
-
-            // 6 кружков маршрута
+        // Компактная карточка маршрута + лут-иконки + большая кнопка старта
+        style::glass_card_styled(
+            col,
+            Color::srgba(0.42, 0.82, 0.96, 0.72),
+            Color::srgba(0.0, 0.0, 0.0, 0.46),
+        )
+        .with_children(|card| {
             card.spawn(Node {
                 justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
-                column_gap: px(4),
+                column_gap: px(5),
                 ..default()
             })
             .with_children(|track| {
-                let labels = ["1", "2", "3", "4", "5", "Босс"];
-                for (i, lbl) in labels.iter().enumerate() {
+                for (i, lbl) in ["1", "2", "3", "4", "5", "Босс"].iter().enumerate() {
                     let is_boss = i == 5;
                     track
                         .spawn((
                             Node {
                                 flex_grow: 1.0,
-                                height: px(32),
+                                height: px(34),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 border: UiRect::all(px(1.5)),
@@ -448,7 +415,7 @@ pub fn section(
                                 ..default()
                             },
                             BackgroundColor(if is_boss {
-                                Color::srgba(0.40, 0.14, 0.18, 0.85)
+                                Color::srgba(0.42, 0.14, 0.18, 0.88)
                             } else {
                                 style::GLASS_SUB
                             }),
@@ -461,61 +428,17 @@ pub fn section(
                         .with_child(style::heading(
                             fonts,
                             *lbl,
-                            12.0,
+                            12.5,
                             if is_boss { GOLD } else { PARCHMENT },
                         ));
                 }
             });
 
-            // 3 компактные карточки механик
             card.spawn(Node {
-                column_gap: px(6),
-                ..default()
-            })
-            .with_children(|feats| {
-                for (ico, title, sub, col_accent) in [
-                    ("drift", "Без припасов", "HP переносится", Color::srgb(0.46, 0.82, 0.96)),
-                    ("relic", "Дары бури", "1 из 3 за бой", Color::srgb(0.78, 0.56, 0.98)),
-                    ("captain", "Наёмники", "Проба героев", GOLD),
-                ] {
-                    feats
-                        .spawn((
-                            Node {
-                                flex_grow: 1.0,
-                                flex_basis: px(0),
-                                padding: UiRect::axes(px(6), px(7)),
-                                flex_direction: FlexDirection::Column,
-                                align_items: AlignItems::Center,
-                                row_gap: px(3),
-                                border: UiRect::all(px(1)),
-                                border_radius: BorderRadius::all(px(9)),
-                                ..default()
-                            },
-                            BackgroundColor(style::GLASS_SUB),
-                            BorderColor::all(col_accent.with_alpha(0.45)),
-                        ))
-                        .with_children(|f| {
-                            f.spawn(style::icon(assets, ico, 24.0));
-                            f.spawn(text(fonts, title, true, 11.0, col_accent));
-                            f.spawn(text(fonts, sub, false, 10.0, style::TEXT_DIM));
-                        });
-                }
-            });
-        });
-
-        // Награды финала и кнопка старта
-        style::glass_card_styled(
-            col,
-            GOLD.with_alpha(0.65),
-            Color::srgba(0.0, 0.0, 0.0, 0.44),
-        )
-        .with_children(|card| {
-            card.spawn(style::heading(fonts, "Награда за победу над Боссом", 14.5, GOLD));
-            card.spawn(Node {
-                column_gap: px(6),
-                row_gap: px(6),
-                flex_wrap: FlexWrap::Wrap,
+                justify_content: JustifyContent::Center,
+                column_gap: px(8),
                 align_items: AlignItems::Center,
+                flex_wrap: FlexWrap::Wrap,
                 ..default()
             })
             .with_children(|rew| {
@@ -524,8 +447,8 @@ pub fn section(
                     assets,
                     fonts,
                     &[("doubloons", 90), ("abyss_shards", 45), ("details", 45)],
-                    11.5,
-                    PARCHMENT,
+                    12.0,
+                    GOLD,
                 );
                 rew.spawn((
                     Node {
@@ -536,23 +459,16 @@ pub fn section(
                         border_radius: BorderRadius::all(px(8)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.28, 0.18, 0.06, 0.85)),
+                    BackgroundColor(Color::srgba(0.28, 0.18, 0.06, 0.88)),
                     BorderColor::all(GOLD.with_alpha(0.75)),
                 ))
                 .with_children(|g| {
-                    g.spawn(style::icon(assets, "gear_weapon", 16.0));
-                    g.spawn(text(fonts, "Лег. сет (2+ элиты)", true, 10.5, GOLD));
+                    g.spawn(style::icon(assets, "gear_weapon", 18.0));
+                    g.spawn(text(fonts, "Лег.", true, 11.5, GOLD));
                 });
             });
 
-            let mut btn = style::action_button(
-                card,
-                fonts,
-                "Начать Штормовой дрейф",
-                Look::Go,
-                46.0,
-                15.0,
-            );
+            let mut btn = style::action_button(card, fonts, "В дрейф!", Look::Go, 48.0, 16.5);
             pressable(&mut btn);
             btn.observe(|_: On<PointerClick>, mut commands: Commands| {
                 commands.run_system_cached(begin_drift);
@@ -561,7 +477,7 @@ pub fn section(
         return;
     };
 
-    // Статус текущего забега
+    // Статус активного забега: шаги + медальоны отряда + дары
     style::glass_card(col).with_children(|card| {
         card.spawn(Node {
             justify_content: JustifyContent::SpaceBetween,
@@ -571,9 +487,9 @@ pub fn section(
         .with_children(|row| {
             row.spawn(style::heading(
                 fonts,
-                format!("Шаг {} из {} · даров: {}", run.step, data.total_steps, run.boons.len()),
-                14.5,
-                Color::WHITE,
+                format!("Шаг {} / {}", run.step, data.total_steps),
+                16.0,
+                GOLD,
             ));
             let mut quit = style::action_button(row, fonts, "Сброс", Look::Dark, 28.0, 11.5);
             pressable(&mut quit);
@@ -586,12 +502,11 @@ pub fn section(
             card,
             fonts,
             (run.step.saturating_sub(1)) as f32 / data.total_steps.max(1) as f32,
-            format!("Прогресс дрейфа: {}/{}", run.step, data.total_steps),
+            "",
             Color::srgb(0.32, 0.76, 0.94),
-            20.0,
+            12.0,
         );
 
-        // Состояние HP отряда с портретами
         card.spawn(Node {
             column_gap: px(8),
             align_items: AlignItems::Center,
@@ -608,7 +523,7 @@ pub fn section(
                         ..default()
                     })
                     .with_children(|slot| {
-                        slot.spawn(style::medallion(assets, hid, 36.0, *hp <= 0.0));
+                        slot.spawn(style::medallion(assets, hid, 42.0, *hp <= 0.0));
                         let pct = (*hp * 100.0).round() as u32;
                         let col_hp = if *hp > 0.55 {
                             Color::srgb(0.46, 0.92, 0.58)
@@ -617,7 +532,7 @@ pub fn section(
                         } else {
                             Color::srgb(0.92, 0.36, 0.38)
                         };
-                        slot.spawn(text(fonts, format!("{pct}%"), true, 10.0, col_hp));
+                        slot.spawn(text(fonts, format!("{pct}%"), true, 10.5, col_hp));
                     });
             }
             if let Some(guest) = &run.guest {
@@ -629,21 +544,15 @@ pub fn section(
                             column_gap: px(5),
                             align_items: AlignItems::Center,
                             border: UiRect::all(px(1)),
-                            border_radius: BorderRadius::all(px(8)),
+                            border_radius: BorderRadius::all(px(10)),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.14, 0.30, 0.20, 0.8)),
-                        BorderColor::all(Color::srgba(0.46, 0.92, 0.62, 0.7)),
+                        BackgroundColor(Color::srgba(0.14, 0.30, 0.20, 0.85)),
+                        BorderColor::all(Color::srgba(0.46, 0.92, 0.62, 0.75)),
                     ))
                     .with_children(|g| {
-                        g.spawn(style::medallion(assets, guest, 26.0, false));
-                        g.spawn(text(
-                            fonts,
-                            format!("Гость: {name}"),
-                            true,
-                            11.0,
-                            Color::srgb(0.56, 0.94, 0.66),
-                        ));
+                        g.spawn(style::medallion(assets, guest, 30.0, false));
+                        g.spawn(text(fonts, name, true, 11.5, Color::srgb(0.56, 0.94, 0.66)));
                     });
             }
         });
@@ -660,8 +569,8 @@ pub fn section(
                 ..default()
             })
             .with_children(|b| {
-                b.spawn(style::icon(assets, "relic", 18.0));
-                b.spawn(text(fonts, names.join(" · "), false, 11.5, GOLD));
+                b.spawn(style::icon(assets, "relic", 20.0));
+                b.spawn(text(fonts, names.join(" · "), true, 11.5, GOLD));
             });
         }
     });
@@ -670,11 +579,11 @@ pub fn section(
     if !run.pending_choices.is_empty() {
         style::glass_card_styled(
             col,
-            GOLD.with_alpha(0.8),
-            Color::srgba(0.0, 0.0, 0.0, 0.45),
+            GOLD.with_alpha(0.85),
+            Color::srgba(0.0, 0.0, 0.0, 0.46),
         )
         .with_children(|card| {
-            card.spawn(style::heading(fonts, "Выберите 1 из 3 даров бури:", 15.5, GOLD));
+            card.spawn(style::heading(fonts, "Выберите дар", 16.0, GOLD));
             for id in &run.pending_choices {
                 if let Some(relic) = data.relic(id) {
                     let rid = relic.id.clone();
@@ -687,11 +596,11 @@ pub fn section(
                             border_radius: BorderRadius::all(px(10)),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.16, 0.12, 0.28, 0.90)),
+                        BackgroundColor(Color::srgba(0.16, 0.12, 0.28, 0.92)),
                         BorderColor::all(GOLD),
                     ));
                     btn.with_children(|c| {
-                        c.spawn(style::icon(assets, "relic", 30.0));
+                        c.spawn(style::icon(assets, "relic", 36.0));
                         c.spawn(Node {
                             flex_direction: FlexDirection::Column,
                             row_gap: px(2),
@@ -699,7 +608,7 @@ pub fn section(
                             ..default()
                         })
                         .with_children(|txt| {
-                            txt.spawn(style::heading(fonts, &relic.name, 14.0, GOLD));
+                            txt.spawn(style::heading(fonts, &relic.name, 14.5, GOLD));
                             txt.spawn(text(fonts, &relic.desc, false, 11.5, PARCHMENT));
                         });
                     });
@@ -713,14 +622,22 @@ pub fn section(
         return;
     }
 
-    // Развилка узлов текущего шага
+    // Развилка узлов — визуальные карточки с крупной иконкой и минимумом слов
     let options = StormDrift::step_options(run, data);
     for kind in options {
         let (ico, accent) = node_visual(kind);
+        let short_tag = match kind {
+            NodeKind::Battle => "+дар",
+            NodeKind::Elite => "+дар · x2 лут",
+            NodeKind::Campfire => "+45% HP",
+            NodeKind::Altar => "−15% HP → дар",
+            NodeKind::Mercenary => "Гостевой герой",
+            NodeKind::Boss => "Финал · Лег.",
+        };
         style::glass_card_styled(
             col,
-            accent.with_alpha(0.75),
-            Color::srgba(0.0, 0.0, 0.0, 0.42),
+            accent.with_alpha(0.8),
+            Color::srgba(0.0, 0.0, 0.0, 0.44),
         )
         .with_children(|card| {
             card.spawn(Node {
@@ -732,32 +649,32 @@ pub fn section(
             .with_children(|row| {
                 row.spawn((
                     Node {
-                        width: px(42),
-                        height: px(42),
+                        width: px(50),
+                        height: px(50),
                         flex_shrink: 0.0,
                         border: UiRect::all(px(1.5)),
-                        border_radius: BorderRadius::all(px(10)),
+                        border_radius: BorderRadius::all(px(12)),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
                         ..default()
                     },
                     BackgroundColor(accent.with_alpha(0.18)),
-                    BorderColor::all(accent.with_alpha(0.75)),
+                    BorderColor::all(accent.with_alpha(0.85)),
                 ))
-                .with_child(style::icon(assets, ico, 32.0));
+                .with_child(style::icon(assets, ico, 38.0));
 
                 row.spawn(Node {
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(2),
+                    row_gap: px(3),
                     flex_grow: 1.0,
                     flex_shrink: 1.0,
                     ..default()
                 })
                 .with_children(|c| {
-                    c.spawn(style::heading(fonts, kind.label(), 14.5, Color::WHITE));
-                    c.spawn(text(fonts, kind.desc(), false, 11.5, style::TEXT_DIM));
+                    c.spawn(style::heading(fonts, kind.label(), 15.5, Color::WHITE));
+                    c.spawn(text(fonts, short_tag, true, 12.0, accent));
                 });
-                let mut btn = style::action_button(row, fonts, "Выбрать", Look::Go, 36.0, 12.5);
+                let mut btn = style::action_button(row, fonts, "Идти", Look::Go, 38.0, 13.5);
                 pressable(&mut btn);
                 btn.observe(move |_: On<PointerClick>, mut commands: Commands| {
                     commands.run_system_cached_with(enter_node, kind);

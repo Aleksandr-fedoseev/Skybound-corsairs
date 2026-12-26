@@ -261,15 +261,15 @@ pub fn panel(
                 });
 
                 style::scroll_area(p, 10.0).with_children(|list| {
-                    // 1. Событие на палубе
+                    // 1. Событие у борта — компактная визуальная карточка
                     style::glass_card(list).with_children(|card| {
                         card.spawn(Node {
-                            column_gap: px(10),
+                            column_gap: px(12),
                             align_items: AlignItems::Center,
                             ..default()
                         })
                         .with_children(|row| {
-                            row.spawn(style::icon(assets, "drift", 48.0));
+                            row.spawn(style::icon(assets, "drift", 54.0));
                             row.spawn(Node {
                                 flex_direction: FlexDirection::Column,
                                 row_gap: px(3),
@@ -278,44 +278,43 @@ pub fn panel(
                                 ..default()
                             })
                             .with_children(|c| {
-                                c.spawn(style::heading(fonts, "Событие у борта", 15.0, GOLD));
-                                let body = if event_ready {
-                                    "У борта замечена бутылка с картой и лодка контрабандиста!"
-                                } else if let Some(last) = &deck.last_event_text {
-                                    last.as_str()
+                                c.spawn(style::heading(fonts, "У борта", 15.5, GOLD));
+                                if !event_ready && let Some(last) = &deck.last_event_text {
+                                    c.spawn(text(
+                                        fonts,
+                                        last,
+                                        true,
+                                        11.5,
+                                        Color::srgb(0.56, 0.94, 0.66),
+                                    ));
                                 } else {
-                                    "На палубе спокойно · новое событие через 2 часа"
-                                };
-                                c.spawn(text(
-                                    fonts,
-                                    body,
-                                    false,
-                                    12.0,
-                                    if !event_ready && deck.last_event_text.is_some() {
-                                        Color::srgb(0.56, 0.94, 0.66)
-                                    } else {
-                                        PARCHMENT
-                                    },
-                                ));
+                                    c.spawn(text(
+                                        fonts,
+                                        if event_ready { "Находка в воде!" } else { "Через 2 ч." },
+                                        false,
+                                        12.0,
+                                        PARCHMENT,
+                                    ));
+                                }
                             });
+                            let mut btn = style::action_button(
+                                row,
+                                fonts,
+                                if event_ready { "Осмотреть" } else { "Тихо" },
+                                if event_ready { Look::Go } else { Look::Off },
+                                36.0,
+                                13.0,
+                            );
+                            if event_ready {
+                                pressable(&mut btn);
+                                btn.observe(|_: On<PointerClick>, mut commands: Commands| {
+                                    commands.run_system_cached(do_deck_event);
+                                });
+                            }
                         });
-                        let mut btn = style::action_button(
-                            card,
-                            fonts,
-                            if event_ready { "Осмотреть борт!" } else { "Пока тихо" },
-                            if event_ready { Look::Go } else { Look::Off },
-                            38.0,
-                            13.5,
-                        );
-                        if event_ready {
-                            pressable(&mut btn);
-                            btn.observe(|_: On<PointerClick>, mut commands: Commands| {
-                                commands.run_system_cached(do_deck_event);
-                            });
-                        }
                     });
 
-                    // 2. Карта сокровищ
+                    // 2. Карта сокровищ — 4 визуальные плитки обрывков карты!
                     style::glass_card(list).with_children(|card| {
                         card.spawn(Node {
                             column_gap: px(10),
@@ -323,42 +322,74 @@ pub fn panel(
                             ..default()
                         })
                         .with_children(|row| {
-                            row.spawn(style::icon(assets, "treasure", 48.0));
+                            row.spawn(style::icon(assets, "treasure", 54.0));
                             row.spawn(Node {
                                 flex_direction: FlexDirection::Column,
-                                row_gap: px(4),
+                                row_gap: px(6),
                                 flex_grow: 1.0,
                                 flex_shrink: 1.0,
                                 ..default()
                             })
                             .with_children(|c| {
-                                c.spawn(style::heading(
-                                    fonts,
-                                    format!("Карта сокровищ · кладов: {}", deck.treasures_found),
-                                    14.5,
-                                    GOLD,
-                                ));
-                                style::glass_meter(
-                                    c,
-                                    fonts,
-                                    deck.map_fragments as f32 / MAP_FRAGMENTS_NEED as f32,
-                                    format!("Обрывки: {} / {MAP_FRAGMENTS_NEED}", deck.map_fragments),
-                                    Color::srgb(0.86, 0.62, 0.18),
-                                    19.0,
-                                );
+                                c.spawn(Node {
+                                    justify_content: JustifyContent::SpaceBetween,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                })
+                                .with_children(|top| {
+                                    top.spawn(style::heading(fonts, "Карта сокровищ", 15.0, GOLD));
+                                    top.spawn(text(
+                                        fonts,
+                                        format!("{}/{MAP_FRAGMENTS_NEED}", deck.map_fragments),
+                                        true,
+                                        13.0,
+                                        PARCHMENT,
+                                    ));
+                                });
+                                // 4 фрагмента карты
+                                c.spawn(Node {
+                                    column_gap: px(6),
+                                    ..default()
+                                })
+                                .with_children(|frags| {
+                                    for i in 0..MAP_FRAGMENTS_NEED {
+                                        let have = i < deck.map_fragments;
+                                        frags
+                                            .spawn((
+                                                Node {
+                                                    flex_grow: 1.0,
+                                                    height: px(28),
+                                                    justify_content: JustifyContent::Center,
+                                                    align_items: AlignItems::Center,
+                                                    border: UiRect::all(px(1.5)),
+                                                    border_radius: BorderRadius::all(px(7)),
+                                                    ..default()
+                                                },
+                                                BackgroundColor(if have {
+                                                    Color::srgba(0.46, 0.32, 0.08, 0.90)
+                                                } else {
+                                                    style::GLASS_SUB
+                                                }),
+                                                BorderColor::all(if have {
+                                                    GOLD
+                                                } else {
+                                                    style::GLASS_BORDER_SOFT
+                                                }),
+                                            ))
+                                            .with_child(style::heading(
+                                                fonts,
+                                                format!("{}", i + 1),
+                                                12.0,
+                                                if have { GOLD } else { style::TEXT_DIM },
+                                            ));
+                                    }
+                                });
                             });
                         });
-                        card.spawn(text(
-                            fonts,
-                            "Обрывки падают за конвои, экспедиции и события на палубе. Награда клада: дублоны, детали и эпич./лег. предмет.",
-                            false,
-                            11.5,
-                            style::TEXT_DIM,
-                        ));
                         let mut btn = style::action_button(
                             card,
                             fonts,
-                            if map_ready { "Отправиться за Кладом!" } else { "Соберите 4 обрывка" },
+                            if map_ready { "Искать клад!" } else { "Нужно 4 обрывка" },
                             if map_ready { Look::Go } else { Look::Off },
                             38.0,
                             13.5,
@@ -371,7 +402,7 @@ pub fn panel(
                         }
                     });
 
-                    // 3. Ежедневный Наёмник
+                    // 3. Ежедневный Наёмник — 4 крупных портретных карточки героев!
                     style::glass_card(list).with_children(|card| {
                         card.spawn(Node {
                             justify_content: JustifyContent::SpaceBetween,
@@ -388,7 +419,7 @@ pub fn panel(
                             style::tag(
                                 h,
                                 fonts,
-                                "1 бой / день · +2 ур.",
+                                "+2 ур. · 1 бой",
                                 Color::srgba(0.10, 0.28, 0.38, 0.70),
                                 Color::srgba(0.36, 0.78, 0.94, 0.55),
                                 PARCHMENT,
@@ -403,31 +434,17 @@ pub fn panel(
                                 ..default()
                             })
                             .with_children(|r| {
-                                r.spawn(style::medallion(assets, active, 44.0, false));
-                                r.spawn(text(
+                                r.spawn(style::medallion(assets, active, 54.0, false));
+                                r.spawn(style::heading(
                                     fonts,
-                                    format!("На борту ждёт {name} — выйдет на помощь в следующем бою кампании или Бездны!"),
-                                    true,
-                                    12.0,
+                                    format!("{name} на борту"),
+                                    14.5,
                                     Color::srgb(0.56, 0.94, 0.66),
                                 ));
                             });
                         } else if !merc_ready {
-                            card.spawn(text(
-                                fonts,
-                                "Наёмник дня уже помогал сегодня — новый появится в 00:00 UTC",
-                                false,
-                                12.0,
-                                style::TEXT_DIM,
-                            ));
+                            card.spawn(text(fonts, "Обновится завтра", false, 12.0, style::TEXT_DIM));
                         } else {
-                            card.spawn(text(
-                                fonts,
-                                "Выберите гостевого героя на 1 сложный бой кампании или Бездны:",
-                                false,
-                                11.5,
-                                style::TEXT_DIM,
-                            ));
                             let choices: Vec<&game_data::HeroDef> = {
                                 let unowned: Vec<_> = game
                                     .heroes
@@ -453,27 +470,20 @@ pub fn panel(
                                         Node {
                                             flex_grow: 1.0,
                                             flex_basis: px(0),
-                                            padding: UiRect::axes(px(4), px(7)),
+                                            padding: UiRect::axes(px(4), px(8)),
                                             flex_direction: FlexDirection::Column,
                                             align_items: AlignItems::Center,
-                                            row_gap: px(4),
+                                            row_gap: px(5),
                                             border: UiRect::all(px(1.5)),
-                                            border_radius: BorderRadius::all(px(10)),
+                                            border_radius: BorderRadius::all(px(11)),
                                             ..default()
                                         },
                                         BackgroundColor(style::GLASS_SUB),
                                         BorderColor::all(style::GLASS_BORDER),
                                     ));
                                     c.with_children(|col| {
-                                        col.spawn(style::medallion(assets, &h.id, 46.0, false));
-                                        col.spawn(style::heading(fonts, &h.name, 12.0, GOLD));
-                                        col.spawn(text(
-                                            fonts,
-                                            crate::crew::element_label(h.element),
-                                            false,
-                                            10.0,
-                                            style::TEXT_DIM,
-                                        ));
+                                        col.spawn(style::medallion(assets, &h.id, 58.0, false));
+                                        col.spawn(style::heading(fonts, &h.name, 12.5, GOLD));
                                     });
                                     pressable(&mut c);
                                     c.observe(move |_: On<PointerClick>, mut commands: Commands| {

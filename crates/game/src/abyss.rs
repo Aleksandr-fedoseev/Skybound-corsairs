@@ -580,191 +580,144 @@ fn hub_switcher(root: &mut ChildSpawnerCommands, fonts: &Fonts, on_challenges: b
     });
 }
 
-/// Вкладка «Испытания»: 4 просторные витражные карточки эндгейм-режимов поверх живого неба.
+/// Вкладка «Испытания»: 4 больших парящих острова на живом небе (как родной «Архипелаг»).
 fn challenges_hub(root: &mut ChildSpawnerCommands, view: &View) {
     let (assets, fonts) = (&*view.assets, &*view.fonts);
+    let cleared = view.progress.cleared;
+
+    // Воздушные пунктирные маршруты между 4 островами Испытаний.
+    let routes = [
+        ([232.0_f32, 260.0], [298.0, 264.0], [336.0, 326.0], 8usize),
+        ([316.0, 418.0], [250.0, 456.0], [212.0, 504.0], 9),
+        ([216.0, 594.0], [282.0, 622.0], [330.0, 668.0], 8),
+    ];
+    for (p0, ctrl, p1, steps) in routes {
+        flight_route(root, p0, ctrl, p1, steps);
+    }
+
     let trials_done: u32 = view.trials.1.best.values().sum();
     let trials_max = view.trials.0.max_floor * view.trials.0.towers.len() as u32;
-    let drift_sub = match &view.wave3.1.run {
-        Some(r) => format!(
-            "В пути: шаг {}/{} · даров: {}",
-            r.step,
-            view.wave3.0.total_steps,
-            r.boons.len()
-        ),
-        None => format!(
-            "6 шагов · бесплатно · пройдено забегов: {}",
-            view.wave3.1.runs_cleared
-        ),
+    let trials_locked = cleared < view.trials.0.unlock_cleared;
+    let trials_badge = if trials_locked {
+        Badge {
+            text: format!("Этап {}", view.trials.0.unlock_cleared),
+            bg: Color::srgb(0.24, 0.24, 0.28),
+            fg: PARCHMENT,
+            locked: true,
+            highlight: false,
+        }
+    } else {
+        Badge {
+            text: format!("{trials_done}/{trials_max}"),
+            bg: Color::srgb(0.16, 0.56, 0.44),
+            fg: Color::WHITE,
+            locked: false,
+            highlight: false,
+        }
     };
+
+    let drift_badge = match &view.wave3.1.run {
+        Some(r) => Badge {
+            text: format!("Шаг {}/{}", r.step, view.wave3.0.total_steps),
+            bg: Color::srgb(0.14, 0.52, 0.72),
+            fg: Color::WHITE,
+            locked: false,
+            highlight: true,
+        },
+        None => Badge {
+            text: "Старт!".to_string(),
+            bg: Color::srgb(0.84, 0.56, 0.12),
+            fg: Color::srgb(0.14, 0.08, 0.03),
+            locked: false,
+            highlight: true,
+        },
+    };
+
     let puzzles_done = view.wave3.3.solved.len();
     let puzzles_total = view.wave3.2.puzzles.len();
-    let hard_done = view.wave3.5.hard_cleared.len();
-    let raids_done = view.wave3.5.raids_cleared.len();
+    let puzzles_badge = Badge {
+        text: format!("{puzzles_done}/{puzzles_total}"),
+        bg: Color::srgb(0.76, 0.48, 0.12),
+        fg: Color::WHITE,
+        locked: false,
+        highlight: puzzles_done < puzzles_total,
+    };
 
-    let cards: [(
-        Page,
-        &'static str,
-        &'static str,
-        String,
-        &'static str,
-        Color,
-        Vec<(&'static str, u32)>,
-        f32,
-        String,
-    ); 4] = [
-        (
-            Page::Trials,
-            "trials",
-            "СТИХИЙНЫЕ БАШНИ",
-            "5 башен по стихиям · строгий отбор героев · реликвии на 10-м этаже".to_string(),
-            "Башни",
-            Color::srgb(0.28, 0.78, 0.58),
-            vec![("doubloons", 50), ("abyss_shards", 25), ("relic", 1)],
-            trials_done as f32 / trials_max.max(1) as f32,
-            format!("{trials_done} / {trials_max} эт."),
-        ),
-        (
-            Page::Drift,
-            "drift",
-            "ШТОРМОВОЙ ДРЕЙФ",
-            drift_sub,
-            if view.wave3.1.run.is_some() { "Продолжить" } else { "В дрейф" },
-            Color::srgb(0.26, 0.66, 0.92),
-            vec![("doubloons", 110), ("abyss_shards", 60), ("details", 45)],
-            view.wave3.1
-                .run
-                .as_ref()
-                .map_or(0.0, |r| r.step as f32 / view.wave3.0.total_steps.max(1) as f32),
-            if view.wave3.1.run.is_some() {
-                "Активный забег".to_string()
-            } else {
-                "Без припасов".to_string()
-            },
-        ),
-        (
-            Page::Puzzles,
-            "puzzle",
-            "ИСПЫТАНИЯ ТАКТИКА",
-            "Фиксированный отряд, ручные ульты · проверяет только мастерство".to_string(),
-            "Решать",
-            Color::srgb(0.92, 0.64, 0.24),
-            vec![("doubloons", 80), ("charts", 2), ("letters", 1)],
-            puzzles_done as f32 / puzzles_total.max(1) as f32,
-            format!("{puzzles_done} / {puzzles_total} задач"),
-        ),
-        (
-            Page::Fleet,
-            "storm_cores",
-            "ШТОРМ И ФЛОТИЛИЯ 2×4",
-            format!(
-                "Хард-боссы ({hard_done}/{}) и двухволновые рейды резервом ({raids_done}/{})",
-                view.wave3.4.hard_routes.len(),
-                view.wave3.4.fleet_raids.len()
-            ),
-            "В бой",
-            Color::srgb(0.76, 0.44, 0.92),
-            vec![("doubloons", 300), ("storm_cores", 3), ("abyss_shards", 120)],
-            (hard_done + raids_done) as f32
-                / (view.wave3.4.hard_routes.len() + view.wave3.4.fleet_raids.len()).max(1) as f32,
-            format!(
-                "{} / {}",
-                hard_done + raids_done,
-                view.wave3.4.hard_routes.len() + view.wave3.4.fleet_raids.len()
-            ),
-        ),
+    let fleet_done = view.wave3.5.hard_cleared.len() + view.wave3.5.raids_cleared.len();
+    let fleet_total = view.wave3.4.hard_routes.len() + view.wave3.4.fleet_raids.len();
+    let fleet_locked = cleared < view.wave3.4.hard_unlock_cleared;
+    let fleet_badge = if fleet_locked {
+        Badge {
+            text: format!("Этап {}", view.wave3.4.hard_unlock_cleared),
+            bg: Color::srgb(0.24, 0.24, 0.28),
+            fg: PARCHMENT,
+            locked: true,
+            highlight: false,
+        }
+    } else {
+        Badge {
+            text: format!("{fleet_done}/{fleet_total}"),
+            bg: Color::srgb(0.68, 0.24, 0.28),
+            fg: Color::WHITE,
+            locked: false,
+            highlight: false,
+        }
+    };
+
+    let islands = [
+        IslandCard {
+            art: "ui/island_trials.png",
+            title: "БАШНИ СТИХИЙ",
+            subtitle: None,
+            badge: trials_badge,
+            page: Page::Trials,
+            center_x: 158.0,
+            top: 122.0,
+            img_w: 196.0,
+            img_h: 238.0,
+            phase: 0.2,
+        },
+        IslandCard {
+            art: "ui/island_drift.png",
+            title: "ШТОРМОВОЙ ДРЕЙФ",
+            subtitle: None,
+            badge: drift_badge,
+            page: Page::Drift,
+            center_x: 382.0,
+            top: 238.0,
+            img_w: 214.0,
+            img_h: 228.0,
+            phase: 1.5,
+        },
+        IslandCard {
+            art: "ui/island_puzzles.png",
+            title: "ПАЛУБА ТАКТИКА",
+            subtitle: None,
+            badge: puzzles_badge,
+            page: Page::Puzzles,
+            center_x: 156.0,
+            top: 452.0,
+            img_w: 220.0,
+            img_h: 208.0,
+            phase: 2.8,
+        },
+        IslandCard {
+            art: "ui/island_fleet.png",
+            title: "ФЛОТИЛИЯ 2×4",
+            subtitle: None,
+            badge: fleet_badge,
+            page: Page::Fleet,
+            center_x: 380.0,
+            top: 576.0,
+            img_w: 218.0,
+            img_h: 222.0,
+            phase: 4.1,
+        },
     ];
 
-    let mut list = root.spawn((
-        ActivitiesScroll,
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(114),
-            bottom: px(86),
-            left: px(14),
-            right: px(14),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(12),
-            overflow: Overflow::scroll_y(),
-            ..default()
-        },
-        ScrollPosition::default(),
-    ));
-    list.observe(
-        |ev: On<PointerDrag>, mut lists: Query<&mut ScrollPosition, With<ActivitiesScroll>>| {
-            for mut pos in &mut lists {
-                pos.0.y = (pos.0.y - ev.delta.y).max(0.0);
-            }
-        },
-    );
-    list.with_children(|col| {
-        for (target, icon_id, title, sub, btn_label, accent, rewards, frac, meter_text) in cards {
-            style::glass_card_styled(
-                col,
-                accent.with_alpha(0.72),
-                Color::srgba(0.0, 0.0, 0.0, 0.48),
-            )
-            .with_children(|card| {
-                card.spawn(Node {
-                    column_gap: px(12),
-                    align_items: AlignItems::Center,
-                    ..default()
-                })
-                .with_children(|top| {
-                    // Крупный художественный значок режима в витражной рамке.
-                    top.spawn((
-                        Node {
-                            width: px(64),
-                            height: px(64),
-                            flex_shrink: 0.0,
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            border: UiRect::all(px(1.5)),
-                            border_radius: BorderRadius::all(px(12)),
-                            ..default()
-                        },
-                        BackgroundColor(accent.with_alpha(0.16)),
-                        BorderColor::all(accent.with_alpha(0.65)),
-                    ))
-                    .with_child(style::icon(assets, icon_id, 52.0));
-
-                    top.spawn(Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: px(4),
-                        flex_grow: 1.0,
-                        flex_shrink: 1.0,
-                        ..default()
-                    })
-                    .with_children(|info| {
-                        info.spawn(style::heading(fonts, title, 15.5, GOLD));
-                        info.spawn(text(fonts, sub, false, 12.0, PARCHMENT));
-                        style::glass_meter(info, fonts, frac, meter_text, accent, 19.0);
-                    });
-                });
-
-                // Нижняя строка: капсулы наград с иконками + золотая кнопка входа.
-                card.spawn(Node {
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    column_gap: px(8),
-                    ..default()
-                })
-                .with_children(|bot| {
-                    style::cost_capsule(bot, assets, fonts, &rewards, 12.0, BRIGHT);
-                    let mut btn = style::action_button(bot, fonts, btn_label, Look::Go, 38.0, 14.0);
-                    pressable(&mut btn);
-                    btn.observe(
-                        move |_: On<PointerClick>,
-                              mut page: ResMut<ActivitiesPage>,
-                              mut dirty: ResMut<ActivitiesDirty>| {
-                            page.0 = Some(target);
-                            dirty.0 = true;
-                        },
-                    );
-                });
-            });
-        }
-    });
+    for card in islands {
+        spawn_island(root, assets, fonts, card);
+    }
 }
 
 struct Badge {
