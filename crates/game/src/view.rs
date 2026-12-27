@@ -1194,26 +1194,43 @@ pub fn draw_summary(
                 })
                 .with_children(|row| {
                     for (kind, n) in &sum.gains {
+                        let tier = if *n < 0 {
+                            crate::style::CardTier::Common
+                        } else if kind.starts_with("chest_")
+                            || matches!(
+                                *kind,
+                                "doubloons" | "letters" | "figureheads" | "relic"
+                            )
+                        {
+                            crate::style::CardTier::Legendary
+                        } else if matches!(
+                            *kind,
+                            "storm_cores" | "abyss_shards" | "arena_medals" | "corsair_tokens"
+                        ) {
+                            crate::style::CardTier::Epic
+                        } else if matches!(*kind, "charts" | "supplies" | "journals") {
+                            crate::style::CardTier::Rare
+                        } else {
+                            crate::style::CardTier::Common
+                        };
                         row.spawn((
                             Node {
-                                width: px(84),
-                                padding: UiRect::vertical(px(6)),
+                                width: px(88),
+                                height: px(106),
+                                padding: UiRect::new(px(6), px(6), px(12), px(8)),
                                 flex_direction: FlexDirection::Column,
+                                justify_content: JustifyContent::SpaceBetween,
                                 align_items: AlignItems::Center,
-                                row_gap: px(2),
-                                border: UiRect::all(px(2)),
-                                border_radius: BorderRadius::all(px(12)),
                                 ..default()
                             },
-                            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.07)),
-                            BorderColor::all(if *n > 0 {
-                                Color::srgb(0.75, 0.6, 0.3)
-                            } else {
-                                Color::srgb(0.6, 0.25, 0.2)
-                            }),
+                            ImageNode {
+                                image: assets.load(tier.file()),
+                                image_mode: NodeImageMode::Stretch,
+                                ..default()
+                            },
                         ))
                         .with_children(|c| {
-                            c.spawn(crate::style::icon(&assets, kind, 44.0));
+                            c.spawn(crate::style::icon(&assets, kind, 52.0));
                             let (label, color) = if *n > 0 {
                                 (format!("+{}", crate::style::compact(*n as u32)), BRIGHT)
                             } else {
@@ -1222,7 +1239,16 @@ pub fn draw_summary(
                                     Color::srgb(1.0, 0.55, 0.45),
                                 )
                             };
-                            c.spawn(crate::style::heading(&fonts, label, 20.0, color));
+                            c.spawn((
+                                Text::new(label),
+                                fonts.display(18.0),
+                                TextColor(color),
+                                TextShadow {
+                                    offset: Vec2::new(0.0, 1.5),
+                                    color: Color::srgba(0.0, 0.0, 0.0, 0.85),
+                                },
+                                Pickable::IGNORE,
+                            ));
                         });
                     }
                 });

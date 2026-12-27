@@ -1040,6 +1040,7 @@ pub fn panel(
         },
         Skin(Skins::Tile),
         GlobalZIndex(10),
+        crate::style::UiPopIn::modal(),
     ))
     .with_children(|p| {
         p.spawn(Node {

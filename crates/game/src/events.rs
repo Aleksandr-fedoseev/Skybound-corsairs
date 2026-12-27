@@ -461,6 +461,24 @@ fn fair_card(
     owned: &[(String, String)],
 ) {
     let fair = &data.fair;
+    // 0. Парящий остров Ярмарки
+    col.spawn(Node {
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        margin: UiRect::bottom(px(-6)),
+        ..default()
+    })
+    .with_child((
+        Node {
+            width: px(148),
+            height: px(150),
+            ..default()
+        },
+        ImageNode::new(assets.load("ui/island_event.png")),
+        style::UiFloat::new(0.1, 4.5),
+        Pickable::IGNORE,
+    ));
+
     // Компактная шапка Ярмарки.
     style::glass_card(col).with_children(|card| {
         card.spawn(Node {
@@ -583,23 +601,31 @@ fn fair_card(
                         let trade = (offer.id.clone(), Some(id.clone()));
                         let mut pick = grid.spawn((
                             Node {
-                                padding: UiRect::axes(px(6), px(5)),
+                                width: px(84),
+                                height: px(106),
+                                padding: UiRect::new(px(4), px(4), px(10), px(7)),
                                 flex_direction: FlexDirection::Column,
+                                justify_content: JustifyContent::SpaceBetween,
                                 align_items: AlignItems::Center,
-                                row_gap: px(2),
-                                border: UiRect::all(px(1)),
-                                border_radius: BorderRadius::all(px(9)),
                                 ..default()
                             },
-                            BackgroundColor(style::GLASS_SUB),
-                            BorderColor::all(if can {
-                                style::GLASS_BORDER
-                            } else {
-                                style::GLASS_BORDER_SOFT
-                            }),
+                            ImageNode {
+                                image: assets.load(if can {
+                                    style::CardTier::Legendary.file()
+                                } else {
+                                    style::CardTier::Common.file()
+                                }),
+                                image_mode: NodeImageMode::Stretch,
+                                color: if can {
+                                    Color::WHITE
+                                } else {
+                                    Color::srgba(0.6, 0.6, 0.65, 0.72)
+                                },
+                                ..default()
+                            },
                         ));
                         pick.with_children(|item| {
-                            item.spawn(style::medallion(assets, id, 46.0, !can));
+                            item.spawn(style::medallion(assets, id, 52.0, !can));
                             item.spawn(text(
                                 fonts,
                                 name.clone(),
@@ -610,6 +636,7 @@ fn fair_card(
                         });
                         if can {
                             pressable(&mut pick);
+                            style::hover_lift(&mut pick);
                             pick.observe(move |_: On<PointerClick>, mut commands: Commands| {
                                 commands.run_system_cached_with(trade_act, trade.clone());
                             });
@@ -682,6 +709,24 @@ fn regatta_card(
     let regatta = &data.regatta;
     let leg = week_events.next_leg();
     let total = regatta.legs.len();
+
+    // 0. Парящий остров Регаты
+    col.spawn(Node {
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        margin: UiRect::bottom(px(-6)),
+        ..default()
+    })
+    .with_child((
+        Node {
+            width: px(154),
+            height: px(156),
+            ..default()
+        },
+        ImageNode::new(assets.load("ui/island_event.png")),
+        style::UiFloat::new(0.3, 5.0),
+        Pickable::IGNORE,
+    ));
 
     // 1. Компактная шапка Регаты с 5-узловым маршрутом и правилом «Ульты ×2».
     style::glass_card(col).with_children(|card| {

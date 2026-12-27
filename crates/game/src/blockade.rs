@@ -280,6 +280,24 @@ pub fn card(
         format!("Волна {} / {total}", wave + 1)
     };
 
+    // 0. Парящий остров ивента над карточкой обороны
+    col.spawn(Node {
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        margin: UiRect::bottom(px(-6)),
+        ..default()
+    })
+    .with_child((
+        Node {
+            width: px(164),
+            height: px(166),
+            ..default()
+        },
+        ImageNode::new(assets.load("ui/island_event.png")),
+        style::UiFloat::new(0.2, 5.0),
+        Pickable::IGNORE,
+    ));
+
     // 1. Компактная шапка обороны: трек из 15 волн, встроенный HP отряда и взятые усиления.
     style::glass_card(col).with_children(|card| {
         card.spawn(Node {
