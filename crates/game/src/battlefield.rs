@@ -38,7 +38,7 @@ const BAR_WIDTH: f32 = 66.0;
 /// Слои по глубине: фон, затемнение, модели (чем ниже на экране, тем ближе), цифры.
 const Z_BACKGROUND: f32 = 0.0;
 const Z_DECK: f32 = 1.0;
-const Z_DIM: f32 = 2.0;
+pub const Z_DIM: f32 = 2.0;
 const Z_MODELS: f32 = 10.0;
 pub const Z_FLOATING: f32 = 50.0;
 
@@ -225,6 +225,11 @@ impl AnimatedArt {
         self.clips.get(self.clip_name(clip))
     }
 
+    /// Нарисовано ли у бойца это движение.
+    pub fn has(&self, act: Act) -> bool {
+        self.clips.contains_key(act.name())
+    }
+
     /// Имя клипа листа (позы) для клипа рига; нет такого — `idle`.
     pub fn clip_name(&self, clip: Clip) -> &str {
         let name = match clip {
@@ -240,6 +245,8 @@ impl AnimatedArt {
             Clip::Hit { .. } => "hit",
             Clip::Death => "death",
             Clip::Victory => "victory",
+            Clip::Act(act) => act.name(),
+            Clip::Wounded => "wounded",
         };
         if self.clips.contains_key(name) {
             name
@@ -446,10 +453,60 @@ fn shield_chains(commands: &mut Commands, assets: &AssetServer, id: UnitId, art:
         .id()
 }
 
+/// Стальной купол вокруг бойца, пока держится щит.
+#[derive(Component)]
+pub struct ShieldDome {
+    id: UnitId,
+    /// 0 — нет, 1 — стоит; щит сбит — купол раздаётся и тает.
+    shown: f32,
+}
+
+/// Высота купола в ростах бойца и его непрозрачность.
+const DOME_HEIGHT: f32 = 1.24;
+const DOME_ALPHA: f32 = 0.7;
+
+fn shield_dome(commands: &mut Commands, assets: &AssetServer, id: UnitId, art: &AnimatedArt, size: Vec2) -> Entity {
+    let [cx, _] = art.body.unwrap_or([0.5, art.top]);
+    let stature = (art.top - art.foot) * size.y;
+    commands
+        .spawn((
+            ShieldDome { id, shown: 0.0 },
+            Sprite {
+                image: assets.load("fx/vfx/shell.png"),
+                custom_size: Some(Vec2::new(0.86, 1.0) * stature * DOME_HEIGHT),
+                ..default()
+            },
+            Transform::from_xyz((cx - 0.5) * size.x, stature * 0.5, 0.02),
+            Visibility::Hidden,
+        ))
+        .id()
+}
+
+/// Купол вспыхивает вместе со щитом, чуть дышит, со сбитым щитом лопается.
+pub fn animate_shield_domes(
+    time: Res<Time>,
+    screen: Res<BattleScreen>,
+    mut domes: Query<(&mut ShieldDome, &mut Transform, &mut Sprite, &mut Visibility)>,
+) {
+    for (mut dome, mut tf, mut sprite, mut vis) in &mut domes {
+        let on = screen.shown_shield.get(dome.id.0).is_some_and(|s| *s > 0)
+            && screen.shown_hp.get(dome.id.0).is_some_and(|h| *h > 0);
+        let step = time.delta_secs() * CHAIN_SPEED;
+        dome.shown = (dome.shown + if on { step } else { -step }).clamp(0.0, 1.0);
+        let k = dome.shown;
+        let breath = 0.12 * (time.elapsed_secs() * 2.4).sin();
+        let scale = if on { 0.8 + 0.2 * k + 0.08 * (PI * k).sin() } else { 1.0 + 0.35 * (1.0 - k) };
+        tf.scale = Vec3::new(scale, scale, 1.0);
+        sprite.color = Color::srgba(1.0, 1.0, 1.0, k * (DOME_ALPHA + breath));
+        *vis = if k > 0.0 { Visibility::Inherited } else { Visibility::Hidden };
+    }
+}
+
 /// Цепи щита: появляются, когда боец получил щит, разлетаются, когда щит сбит.
 pub fn animate_shield_chains(
     time: Res<Time>,
     screen: Res<BattleScreen>,
+    models: Query<(&UnitModel, &ModelAnim)>,
     mut chains: Query<(&mut ShieldChain, &mut Transform, &mut Visibility)>,
 ) {
     let dt = time.delta_secs();
@@ -458,6 +515,18 @@ pub fn animate_shield_chains(
             && screen.shown_hp.get(chain.id.0).is_some_and(|h| *h > 0);
         if on {
             chain.broken = false;
+            // У кого купол, цепь в клипе ульты уже нарисована на теле — своя ждёт конца клипа.
+            let id = &screen.battle.unit(chain.id).def.id;
+            let drawn = screen.field.spells.get(id, battle_core::AbilityKind::Ultimate).is_some_and(|s| s.dome);
+            if drawn
+                && models
+                    .iter()
+                    .any(|(m, a)| m.id == chain.id && matches!(a.clip, Clip::Attack { big: true, .. }))
+            {
+                chain.shown = 1.0;
+                *vis = Visibility::Hidden;
+                continue;
+            }
             chain.shown = (chain.shown + dt * CHAIN_SPEED).min(1.0);
             // Цепь стягивается: из широкой петли — по телу, с лёгким пружинящим довесом.
             let k = chain.shown;
@@ -516,7 +585,41 @@ pub enum Clip {
     },
     Death,
     Victory,
+    /// Движение целиком из листа, риг стоит: выход, блок, уклонение, жест в стойке.
+    Act(Act),
+    /// Стойка раненого — только поза листа, сам клип остаётся `Idle`.
+    Wounded,
 }
+
+/// Нарисованные движения сверх обычных; есть не у всех бойцов (`AnimatedArt::has`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Act {
+    Entry,
+    Guard,
+    Dodge,
+    Gesture,
+}
+
+impl Act {
+    pub fn name(self) -> &'static str {
+        match self {
+            Act::Entry => "entry",
+            Act::Guard => "guard",
+            Act::Dodge => "dodge",
+            Act::Gesture => "gesture",
+        }
+    }
+}
+
+/// Выход: сколько бойцы ждут друг друга (с), когда касаются палубы и с какой высоты падают (в ростах)
+/// сверх нарисованного прыжка.
+const ENTRY_STAGGER: f32 = 0.18;
+const ENTRY_LAND: f32 = 0.42;
+const ENTRY_DROP: f32 = 2.2;
+/// Раненый — меньше этой доли здоровья.
+const WOUNDED_BELOW: f32 = 0.3;
+/// Раз во сколько секунд боец в стойке позволяет себе жест.
+const GESTURE_EVERY: f32 = 14.0;
 
 #[derive(Component)]
 pub struct ModelAnim {
@@ -842,7 +945,12 @@ fn spawn_model(
             ))
             .id();
         let chains = shield_chains(commands, assets, id, art, size);
-        vec![sprite, chains]
+        let ult = screen.field.spells.get(&unit.def.id, battle_core::AbilityKind::Ultimate);
+        if ult.is_some_and(|s| s.dome) {
+            vec![sprite, chains, shield_dome(commands, assets, id, art, size)]
+        } else {
+            vec![sprite, chains]
+        }
     } else {
         vec![legs, weapon, body, head, letter]
     };
@@ -960,6 +1068,7 @@ fn spawn_model(
         .add_children(&overhead_children)
         .id();
 
+    let enters = screen.field.animated.get(&unit.def.id).is_some_and(|art| art.has(Act::Entry));
     let mut model = commands.spawn((
         UnitModel {
             id,
@@ -973,9 +1082,10 @@ fn spawn_model(
             away: Vec2::ZERO,
         },
         ModelAnim {
-            clip: Clip::Idle,
+            clip: if enters { Clip::Act(Act::Entry) } else { Clip::Idle },
             timer: Timer::from_seconds(0.01, TimerMode::Once),
-            elapsed: 0.0,
+            // Бойцы прыгают на палубу по очереди.
+            elapsed: if enters { -ENTRY_STAGGER * (1.0 + id.0 as f32) } else { 0.0 },
             flash: 0.0,
             grip: 0.0,
             grip_to: None,
@@ -1092,6 +1202,23 @@ pub fn animate_models(
             .and_then(|b| b.art.clips.get("death"))
             .is_some_and(|c| c.frames > 1);
 
+        let hp = screen.shown_hp.get(model.id.0).copied().unwrap_or(0) as f32;
+        let max_hp = screen.battle.unit(model.id).def.stats.max_hp.max(1) as f32;
+        let wounded = hp > 0.0
+            && hp < max_hp * WOUNDED_BELOW
+            && flipbook.is_some_and(|b| b.art.clips.contains_key("wounded"));
+        // Жест в стойке: у каждого своё время, раненому не до того.
+        if anim.clip == Clip::Idle
+            && !wounded
+            && anim.grip == 0.0
+            && flipbook.is_some_and(|b| b.art.has(Act::Gesture))
+        {
+            let beat = |at: f32| ((at + phase.abs() * 23.0) / GESTURE_EVERY).floor();
+            if beat(now) > beat(now - dt.as_secs_f32()) {
+                anim.play(Clip::Act(Act::Gesture), 0.0);
+            }
+        }
+
         match anim.clip {
             Clip::Idle => {}
             Clip::Attack { to, big, .. } => {
@@ -1173,6 +1300,13 @@ pub fn animate_models(
             }
             // Победа: своя нарисованная поза и дыхание, без общих прыжков.
             Clip::Victory => {}
+            Clip::Act(Act::Entry) => {
+                // До своей очереди бойца не видно, потом падает с рея и приземляется кадром клипа.
+                let k = (anim.elapsed / ENTRY_LAND).clamp(0.0, 1.0);
+                offset.y = h * ENTRY_DROP * (1.0 - k * k);
+                fade = if anim.elapsed < 0.0 { 0.0 } else { (anim.elapsed / 0.08).min(1.0) };
+            }
+            Clip::Act(_) | Clip::Wounded => {}
         }
         // Кадр спрайт-листа: зацикленные клипы — по часам, остальные — на время клипа рига
         // (смерть замирает на последнем кадре).
@@ -1186,6 +1320,8 @@ pub fn animate_models(
         {
             // Держит — остаётся в позе удара, дотянувшись до схваченного.
             Clip::Attack { to: *to, big: false, skill: false }
+        } else if anim.clip == Clip::Idle && wounded {
+            Clip::Wounded
         } else {
             anim.clip
         };
@@ -1206,7 +1342,7 @@ pub fn animate_models(
                 }
                 Some(fps) => (now * fps + phase * 7.0) as u32 % n,
                 None => {
-                    let k = sheet.seconds.map_or(t, |s| anim.elapsed / s.max(0.01));
+                    let k = sheet.seconds.map_or(t, |s| anim.elapsed.max(0.0) / s.max(0.01));
                     ((k * n as f32) as u32).min(n - 1)
                 }
             };
@@ -1222,7 +1358,7 @@ pub fn animate_models(
             // Ключевая поза (один рисунок) живёт за счёт рига — её не трогаем.
             if n > 1 {
                 // Стойку и действие из ролика не сжимаем: присед и замах уже в кадрах.
-                if matches!(anim.clip, Clip::Idle | Clip::Attack { .. }) {
+                if matches!(anim.clip, Clip::Idle | Clip::Attack { .. } | Clip::Act(_)) {
                     scale = Vec2::ONE;
                 }
                 angle *= 0.3;
@@ -1234,7 +1370,7 @@ pub fn animate_models(
             .unwrap_or(0.0);
         if anim.timer.is_finished()
             && anim.elapsed >= own
-            && matches!(anim.clip, Clip::Attack { .. } | Clip::Hit { .. })
+            && matches!(anim.clip, Clip::Attack { .. } | Clip::Hit { .. } | Clip::Act(_))
         {
             anim.clip = Clip::Idle;
         }

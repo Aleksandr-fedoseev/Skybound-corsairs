@@ -27,6 +27,9 @@ mod gear;
 mod help;
 mod hire_reveal;
 mod ladder;
+mod fire;
+mod grapeshot;
+mod healing;
 mod lead_rain;
 mod map;
 mod map_sky;
@@ -52,6 +55,7 @@ mod tavern;
 mod tutorial;
 mod view;
 mod waltz;
+mod wind;
 mod weekly;
 mod window_icon;
 
@@ -119,7 +123,7 @@ fn main() {
         primary_window: Some(window),
         ..default()
     }))
-    .add_plugins((dev::plugin, window_icon::plugin))
+    .add_plugins((dev::plugin, window_icon::plugin, fire::plugin, wind::plugin))
     .insert_state(match std::env::var(SCREEN_VAR).as_deref() {
         Ok("battle") => Screen::Battle,
         Ok("crew") | Ok("formation") => Screen::Crew,
@@ -191,7 +195,7 @@ fn main() {
             battle_screen::play_events,
             fx::spawn_effects,
             spells::spawn_spells,
-            lead_rain::spawn_lead_rain,
+            (lead_rain::spawn_lead_rain, grapeshot::spawn_grapeshot, healing::spawn_healing),
             shadow_step::spawn_shadow_step,
             (
                 view::refresh_status,
@@ -202,7 +206,7 @@ fn main() {
                 view::draw_summary,
                 view::refresh_title,
                 battlefield::refresh_overhead,
-                battlefield::animate_shield_chains,
+                (battlefield::animate_shield_chains, battlefield::animate_shield_domes),
                 battlefield::refresh_shield_bars,
                 status_icons::spawn_slots,
                 status_icons::refresh,
@@ -224,7 +228,7 @@ fn main() {
                 spells::animate_whirls,
                 spells::animate_wind_walls,
                 spells::animate_flyers,
-                lead_rain::animate_lead_rain,
+                (lead_rain::animate_lead_rain, grapeshot::animate_grapeshot, grapeshot::animate_burning, healing::animate_healing),
                 shadow_step::animate_shadow_step.after(battlefield::animate_models),
                 fx::animate_band,
                 fx::animate_screen,

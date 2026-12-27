@@ -14,6 +14,10 @@ use crate::{Bidi, Res, click, download, type_text, wait};
 
 const PROMPTS: &str = "tools/sprites/video_prompts.json";
 
+/// Поле ввода и меню «+» на странице Gemini (разметка с декабря 2026).
+const INPUT: &str = "[role=textbox][contenteditable]";
+const MENU: &str = "button[aria-label^=\"Open input menu\"]";
+
 pub fn video(b: &mut Bidi, unit: &str, clip: &str) -> Res<String> {
     let dir = Path::new("art/2d").join(unit).join("video");
     // Свой фон у клипа (`<клип>_bg`): яркие эффекты одного цвета с фоном при вырезке становятся дырами.
@@ -25,38 +29,78 @@ pub fn video(b: &mut Bidi, unit: &str, clip: &str) -> Res<String> {
         return Err(format!("нет {}: python3 tools/sprites/video_ref.py {unit}", reference.display()));
     }
     let text = prompt(unit, clip)?;
-    new_request(b, "Create video", &[reference], &text, 600)?;
+    new_request(b, "Create videos", &[reference], &text, 600)?;
     let out = dir.join(format!("{clip}.mp4"));
     if out.exists() {
         std::fs::rename(&out, dir.join(format!("{clip}_prev.mp4"))).map_err(|e| e.to_string())?;
     }
-    download(b, "text:Download video", &out)
+    download_last_media(b, &out)
 }
 
 /// `gemini-image <выход.png> <файл с текстом> [образцы…]` — новый чат.
 pub fn image(b: &mut Bidi, out: &str, prompt_file: &str, refs: &[String]) -> Res<String> {
     let text = read_prompt(prompt_file)?;
     let refs: Vec<PathBuf> = refs.iter().map(PathBuf::from).collect();
-    new_request(b, "Create image", &refs, &text, 300)?;
-    download_last_image(b, Path::new(out))
+    new_request(b, "Create images", &refs, &text, 300)?;
+    download_last_media(b, Path::new(out))
 }
 
-/// Скачать картинку из последнего ответа: кнопка «Download full size» теперь есть и у загруженного
-/// образца, поиск по подписи брал его. Помечаем кнопку скачивания внутри последнего ответа.
-fn download_last_image(b: &mut Bidi, out: &Path) -> Res<String> {
+/// Скачать последнюю картинку или ролик; потерянный клик — повторить, а не рисовать заново.
+fn download_last_media(b: &mut Bidi, out: &Path) -> Res<String> {
+    let mut last = String::new();
+    for _ in 0..4 {
+        match try_download(b, out) {
+            Ok(done) => return Ok(done),
+            Err(e) => last = e,
+        }
+        b.eval("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")?;
+        settle();
+    }
+    Err(last)
+}
+
+/// Скачать картинку или ролик из последнего ответа: меню «More options» на самой картинке → Download.
+fn try_download(b: &mut Bidi, out: &Path) -> Res<String> {
     let mark = "(() => { document.querySelectorAll('[data-webctl-dl]').forEach(e => e.removeAttribute('data-webctl-dl')); \
-                const rs = document.querySelectorAll('model-response'); const r = rs[rs.length - 1]; if (!r) return null; \
-                const bs = [...r.querySelectorAll('button')].filter(e => /download/i.test((e.getAttribute('aria-label') || '') + ' ' + e.innerText)); \
-                const e = bs.pop(); if (!e) return null; e.setAttribute('data-webctl-dl', '1'); return true })()";
-    wait(b, mark, 30)?;
-    download(b, "[data-webctl-dl]", out)
+                const r = [...document.querySelectorAll('article')].pop(); if (!r) return null; \
+                const bs = [...r.querySelectorAll('[data-testid*=\"media-container\"] button, button')]; \
+                const label = e => e.getAttribute('aria-label') || ''; \
+                const e = bs.find(e => /^download/i.test(label(e))) || bs.find(e => label(e) === 'More options'); if (!e) return null; \
+                e.scrollIntoView({block: 'center'}); e.setAttribute('data-webctl-dl', '1'); \
+                return /^download/i.test(label(e)) ? 'button' : 'menu' })()";
+    let kind = wait(b, mark, 30)?;
+    settle();
+    if kind == "\"button\"" {
+        return download(b, "[data-webctl-dl]", out);
+    }
+    // Страница после ответа ещё прокручивается: клик может уйти мимо — повторяем.
+    let open = "[...document.querySelectorAll('[role=menuitem]')].some(e => /download/i.test(e.innerText)) || null";
+    for n in 0.. {
+        let tried = click(b, "[data-webctl-dl]").and_then(|()| wait(b, open, 4).map(|_| ()));
+        match tried {
+            Ok(()) => break,
+            Err(e) if n == 4 => return Err(e),
+            Err(_) => {
+                std::thread::sleep(Duration::from_secs(1));
+                wait(b, mark, 10)?;
+                settle();
+            }
+        }
+    }
+    settle();
+    download(b, "text:Download", out)
 }
 
 /// `gemini-edit <выход.png> <файл с текстом>` — правка в открытом чате (образцы уже в нём).
 pub fn edit(b: &mut Bidi, out: &str, prompt_file: &str) -> Res<String> {
     let text = read_prompt(prompt_file)?;
     send_and_wait(b, &text, 300)?;
-    download_last_image(b, Path::new(out))
+    download_last_media(b, Path::new(out))
+}
+
+/// `gemini-save <выход>` — забрать последнюю картинку или ролик открытого чата.
+pub fn save(b: &mut Bidi, out: &str) -> Res<String> {
+    download_last_media(b, Path::new(out))
 }
 
 fn read_prompt(file: &str) -> Res<String> {
@@ -75,7 +119,7 @@ fn new_request(b: &mut Bidi, tool: &str, refs: &[PathBuf], text: &str, secs: u64
         _ => "https://gemini.google.com/app?hl=en".to_string(),
     };
     b.cmd("browsingContext.navigate", json!({"context": b.tab, "url": url, "wait": "complete"}))?;
-    wait(b, "document.querySelector('.ql-editor')", 30)?;
+    wait(b, &format!("!!document.querySelector('{INPUT}') || null"), 30)?;
     // Всплывающие предложения (геолокация, «Animate your photos») перекрывают кнопки — отказываемся.
     std::thread::sleep(Duration::from_millis(1500));
     b.eval(
@@ -84,10 +128,12 @@ fn new_request(b: &mut Bidi, tool: &str, refs: &[PathBuf], text: &str, secs: u64
 
     // Инструмент неактивен — значит, исчерпан лимит.
     open_tools(b)?;
-    let state = b.eval(&format!(
-        "(() => {{ const e = [...document.querySelectorAll('gem-menu-item')].find(e => e.innerText.trim() === {}); \
-         return e ? (e.getAttribute('aria-disabled') === 'true' || !e.classList.contains('lm-enabled') ? 'off' : 'on') : 'none' }})()",
+    let item = format!(
+        "[...document.querySelectorAll('[role=menuitemcheckbox]')].find(e => e.innerText.trim().endsWith({}))",
         json!(tool)
+    );
+    let state = b.eval(&format!(
+        "(() => {{ const e = {item}; return e ? (e.getAttribute('aria-disabled') === 'true' ? 'off' : 'on') : 'none' }})()"
     ))?;
     match state.as_str() {
         "\"on\"" => {}
@@ -95,30 +141,11 @@ fn new_request(b: &mut Bidi, tool: &str, refs: &[PathBuf], text: &str, secs: u64
         _ => return Err(format!("в меню нет {tool} — Gemini поменял интерфейс")),
     }
     click(b, &format!("text:{tool}"))?;
+    wait(b, &format!("!!document.querySelector('button[aria-label=\"Deselect {tool}\"]') || null"), 10)?;
     settle();
-    // Лимит бывает и таким: пункт меню активен, но в режиме инструмента ввод отключён.
-    std::thread::sleep(Duration::from_millis(1200));
-    if b.eval("!!document.querySelector('button[aria-label=\"Upload & tools\"]')?.disabled")? == "true" {
-        return Err(format!("ЛИМИТ: {tool} — ввод отключён, ждём сброса"));
-    }
-    // Кнопка формата: до выбора — текст «Aspect ratio», после — подпись «Aspect ratio, 9:16».
-    let ratio = "[...document.querySelectorAll('button')].find(e => e.offsetParent && \
-                 ((e.getAttribute('aria-label') || '').startsWith('Aspect ratio') || e.innerText.trim().startsWith('Aspect ratio')))";
+    // Кнопки формата больше нет — формат просим словами.
     let want = std::env::var("GEMINI_RATIO").unwrap_or("9:16".into());
-    let is_set = format!("(({ratio})?.getAttribute('aria-label') || '').includes('{want}')");
-    wait(b, ratio, 15)?;
-    if b.eval(&is_set)? != "true" {
-        click(b, "text:Aspect ratio")?;
-        let item = "[...document.querySelectorAll('input-companion-item, gem-menu-item, [role=menuitem], [role=menuitemradio], [role=option]')]";
-        // У картинок пункт «9:16», у видео — «Portrait (9:16)».
-        wait(b, &format!("{item}.some(e => e.offsetParent && e.innerText.includes('{want}'))"), 10)?;
-        settle();
-        click(b, &format!("text:{want}"))?;
-        settle();
-        if b.eval(&is_set)? != "true" {
-            return Err(format!("не переключился формат {want}"));
-        }
-    }
+    let text = &format!("{text} Aspect ratio of the output: {want}.");
 
     // Образцы — перетаскиванием в поле ввода: поле выбора файла Gemini теперь создаёт только
     // по пункту «Files», и тот открывает системное окно.
@@ -131,18 +158,18 @@ fn new_request(b: &mut Bidi, tool: &str, refs: &[PathBuf], text: &str, secs: u64
 
 /// Отправить текст и дождаться нового ответа: картинка, ролик или отказ (лимит, нагрузка, правила).
 fn send_and_wait(b: &mut Bidi, text: &str, secs: u64) -> Res<()> {
-    let before: usize = b.eval("document.querySelectorAll('model-response').length")?.parse().unwrap_or(0);
-    click(b, ".ql-editor")?;
+    // Ответ готов, когда под ним появилась полоса с «Redo» и оценками.
+    let bars = "document.querySelectorAll('[data-testid=chat-response-action-bar]').length";
+    let before: usize = b.eval(bars)?.parse().unwrap_or(0);
+    click(b, INPUT)?;
     type_text(b, text)?;
     click(b, "button[aria-label=\"Send message\"]")?;
     let done = wait(
         b,
         &format!(
-            "(() => {{ const rs = document.querySelectorAll('model-response'); if (rs.length <= {before}) return null; \
-             const r = rs[rs.length - 1]; const v = r.querySelector('video'); if (v && v.src) return 'ok'; \
-             if ([...r.querySelectorAll('img')].some(i => i.naturalWidth > 300)) return 'ok'; \
-             const t = r.innerText.replace(/\\s+/g, ' ').trim(); \
-             return /sorry|try again|capacity|limit|unable|can.t|hard time|not able|something else|не могу|попробуйте/i.test(t) ? 'ОТКАЗ: ' + t.slice(0, 200) : null }})()"
+            "(() => {{ if ({bars} <= {before}) return null; const r = [...document.querySelectorAll('article')].pop(); \
+             if (r.querySelector('video, [data-testid=image-media-container]')) return 'ok'; \
+             return 'ОТКАЗ: ' + r.innerText.replace(/\\s+/g, ' ').trim().slice(-200) }})()"
         ),
         secs,
     )?;
@@ -153,21 +180,20 @@ fn send_and_wait(b: &mut Bidi, text: &str, secs: u64) -> Res<()> {
     Ok(())
 }
 
-/// Меню «Upload & tools»; сразу после загрузки страницы кнопка может ещё не отвечать — повторяем.
+/// Меню «+»; сразу после загрузки страницы кнопка может ещё не отвечать — повторяем.
 fn open_tools(b: &mut Bidi) -> Res<()> {
-    let open = "!!document.querySelector('gem-menu-item')";
-    // Сразу после загрузки страницы кнопка «+» какое-то время неактивна.
-    wait(b, "(() => { const e = document.querySelector('button[aria-label=\"Upload & tools\"]'); return e && !e.disabled && e.offsetParent ? true : null })()", 20)?;
+    let open = "!!document.querySelector('[role=menuitemcheckbox]') || null";
+    wait(b, &format!("(() => {{ const e = document.querySelector('{MENU}'); return e && !e.disabled && e.offsetParent ? true : null }})()"), 20)?;
     for _ in 0..4 {
         if b.eval(open)? != "true" {
-            click(b, "text:Upload & tools")?;
+            click(b, MENU)?;
         }
         if wait(b, open, 3).is_ok() {
             settle();
             return Ok(());
         }
     }
-    Err("не открылось меню Upload & tools".into())
+    Err("не открылось меню «+»".into())
 }
 
 /// Перетащить файл в поле ввода (dragenter → dragover → drop), как мышью из файлового менеджера.
@@ -180,7 +206,7 @@ fn drop_file(b: &mut Bidi, path: &Path) -> Res<()> {
     let js = "(data, name, mime) => { const bin = atob(data); const u = new Uint8Array(bin.length); \
               for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); \
               const dt = new DataTransfer(); dt.items.add(new File([u], name, {type: mime})); \
-              const ed = document.querySelector('.ql-editor'); const r = ed.getBoundingClientRect(); \
+              const ed = document.querySelector('[role=textbox][contenteditable]'); const r = ed.getBoundingClientRect(); \
               const o = {dataTransfer: dt, bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10}; \
               const el = document.elementFromPoint(o.clientX, o.clientY) || ed; \
               for (const t of ['dragenter', 'dragover', 'drop']) el.dispatchEvent(new DragEvent(t, o)); return true }";

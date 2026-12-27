@@ -94,7 +94,7 @@ fn play_clip(
     mut screen: ResMut<crate::battle_screen::BattleScreen>,
     mut models: Query<(&crate::battlefield::UnitModel, &mut crate::battlefield::ModelAnim)>,
 ) {
-    use crate::battlefield::Clip;
+    use crate::battlefield::{Act, Clip};
     // Настоящее умение: в свой ход герой сразу бьёт умением.
     if play.clip == "skillcast" {
         // Умение всегда готово: если ход достался герою внутри автобоя (очередь не пустела),
@@ -137,6 +137,10 @@ fn play_clip(
                 anim.flash = 1.0;
             }
             "victory" => anim.play(Clip::Victory, PLAY_EVERY),
+            "entry" => anim.play(Clip::Act(Act::Entry), 0.0),
+            "guard" => anim.play(Clip::Act(Act::Guard), 0.0),
+            "dodge" => anim.play(Clip::Act(Act::Dodge), 0.0),
+            "gesture" => anim.play(Clip::Act(Act::Gesture), 0.0),
             "attack" | "skill" | "ult" => {
                 let (big, skill) = (play.clip == "ult", play.clip == "skill");
                 let kind = match play.clip.as_str() {

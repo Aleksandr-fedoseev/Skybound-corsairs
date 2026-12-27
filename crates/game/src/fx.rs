@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
 
 use crate::battle_screen::{BattleScreen, Shown};
-use crate::battlefield::{Clip, ModelAnim, Shot, SkyDim, UnitModel, Z_FLOATING};
+use crate::battlefield::{Act, Clip, ModelAnim, Shot, SkyDim, UnitModel, Z_DIM, Z_FLOATING};
 use crate::view::{Fonts, UltBand, UltBandText};
 
 const DAMAGE: Color = Color::WHITE;
@@ -106,6 +106,11 @@ fn burst(
     .id()
 }
 
+/// Вспышка под бойцами, а не поверх них: волна по палубе, сияние за спиной.
+fn under_units(commands: &mut Commands, burst: Entity) {
+    commands.entity(burst).entry::<Burst>().and_modify(|mut b| b.from.z = Z_DIM + 0.5);
+}
+
 /// Эффект ждёт столько секунд невидимым (вспышка ствола — на кадре выстрела в клипе).
 #[derive(Component)]
 pub struct Wait(f32);
@@ -167,13 +172,19 @@ pub struct BandFx {
 #[derive(Resource, Default)]
 pub struct ScreenFx {
     shake: Option<(Timer, f32)>,
-    dim: Option<(Timer, f32)>,
+    /// Затемнение неба: срок, сила, до какой доли срока держится.
+    dim: Option<(Timer, f32, f32)>,
 }
 
 impl ScreenFx {
     /// Тряхнуть камеру: на столько секунд, на столько пикселей.
     pub fn shake(&mut self, seconds: f32, px: f32) {
         self.shake = Some((once(seconds), px));
+    }
+
+    /// Затемнить небо на всё действие: быстро темнеет, держится, в конце светлеет.
+    pub fn darken(&mut self, seconds: f32, alpha: f32) {
+        self.dim = Some((once(seconds), alpha, 0.8));
     }
 }
 
@@ -253,10 +264,28 @@ pub fn spawn_effects(
                     // Ульта — событие: полоса через экран, тряска, затемнение неба.
                     AbilityKind::Ultimate => {
                         if let Some((at, h)) = place(&models, *unit) {
-                            burst(&mut commands, &assets, "ult_burst", at + Vec2::Y * h * 0.5, h * 1.9, 0.0, false, 0.8, 0.5, 0.0);
+                            let glow = burst(&mut commands, &assets, "ult_burst", at + Vec2::Y * h * 0.5, h * 1.9, 0.0, false, 0.8, 0.5, 0.0);
+                            // Движение видно с первых кадров: сияние — за спиной.
+                            under_units(&mut commands, glow);
+                            // Удар ботинком — на кадре удара: волна по палубе и пыль из-под ноги.
+                            if screen.field.spells.get(&actor.def.id, *kind).is_some_and(|s| s.stomp) {
+                                let facing = models.iter().find(|(m, _)| m.id == *unit).map_or(1.0, |(m, _)| m.facing);
+                                let foot = at + Vec2::new(facing * h * 0.3, h * 0.03);
+                                let hit = screen.windup(*unit, *kind);
+                                for (image, dx, size, seconds, grow) in [
+                                    ("stomp", 0.0, 3.0, 0.8, 0.5),
+                                    ("smoke", -0.35, 0.45, 0.6, 0.6),
+                                    ("smoke", 0.35, 0.5, 0.65, 0.6),
+                                ] {
+                                    let puff = foot + Vec2::X * dx * h;
+                                    let puff = burst(&mut commands, &assets, image, puff, h * size, 0.0, false, seconds, grow, 0.0);
+                                    commands.entity(puff).insert((Wait(hit), Visibility::Hidden));
+                                    under_units(&mut commands, puff);
+                                }
+                            }
                         }
                         set_band(format!("{who} — «{name}»"), BANNER_ULT, look.banner_ult);
-                        screen_fx.dim = Some((once(look.dim_time), look.dim_alpha));
+                        screen_fx.dim = Some((once(look.dim_time), look.dim_alpha, 0.15));
                         screen_fx.shake =
                             Some((once(look.screen_shake_time), look.screen_shake_px));
                     }
@@ -346,12 +375,15 @@ pub fn spawn_effects(
                 {
                     // Снаряд покидает руку на кадре броска (release) и долетает к урону (windup).
                     let release = spell.and_then(|s| s.release).unwrap_or(0.0);
-                    let flight = (screen.windup(*unit, *kind) - release).max(0.1);
+                    // Два выстрела подряд: к урону долетает второй, первый — раньше на столько же.
+                    let second = spell.and_then(|s| s.second);
+                    let flight = (screen.windup(*unit, *kind) - release - second.unwrap_or(0.0)).max(0.1);
                     let [ahead, up] = spell.and_then(|s| s.hand).unwrap_or([0.28, 0.55]);
                     let hand = home + Vec2::new(facing * height * ahead, height * up);
                     let aim = target + Vec2::new(0.0, target_h * 0.5);
                     // У умения свой эффект (spells.rs) — общий снаряд не нужен.
                     let own_fx = spell.is_some_and(|s| s.fx.is_some());
+                    for release in [Some(release), second.map(|s| release + s)].into_iter().flatten() {
                     if !own_fx && shot == Shot::Bullet {
                         // Вспышка с дымом у ствола, по направлению выстрела.
                         let d = aim - hand;
@@ -377,8 +409,9 @@ pub fn spawn_effects(
                             },
                         );
                     }
+                    }
                     // Выстрел виден дольше рывка: клип спрайта не сжимается в мелькание.
-                    seconds = seconds.max(release + flight + 0.35);
+                    seconds = seconds.max(release + second.unwrap_or(0.0) + flight + 0.35);
                 }
                 if let Some((_, mut anim)) = models.iter_mut().find(|(m, _)| m.id == *unit) {
                     anim.play(
@@ -451,7 +484,7 @@ pub fn spawn_effects(
                 amount,
                 weakness,
                 crit,
-                ..
+                absorbed,
             } => {
                 let Some((at, height)) = place(&models, *target) else {
                     continue;
@@ -465,10 +498,17 @@ pub fn spawn_effects(
                 // Крюк не толкает, а дёргает цель к бросившему.
                 let dir = if screen.spell.as_ref().is_some_and(|s| s.hook) { -dir } else { dir };
                 if let Some((_, mut anim)) = models.iter_mut().find(|(m, _)| m.id == *target) {
-                    anim.play(
-                        Clip::Hit { dir },
-                        look.hit_time * if *crit || *weakness { 1.4 } else { 1.0 },
-                    );
+                    // Весь удар ушёл в щит — закрылся, а не отшатнулся.
+                    let hero = &screen.battle.unit(*target).def.id;
+                    let blocked = *absorbed > 0 && absorbed >= amount;
+                    if blocked && screen.field.animated.get(hero).is_some_and(|a| a.has(Act::Guard)) {
+                        anim.play(Clip::Act(Act::Guard), 0.0);
+                    } else {
+                        anim.play(
+                            Clip::Hit { dir },
+                            look.hit_time * if *crit || *weakness { 1.4 } else { 1.0 },
+                        );
+                    }
                     anim.flash = 1.0;
                 }
                 let color = match (source, weakness) {
@@ -518,6 +558,8 @@ pub fn spawn_effects(
                     }
                     Some(Some(Shot::Flask)) => {
                         burst(&mut commands, &assets, "splash", at + Vec2::Y * height * 0.3, height * 0.8, 0.0, false, 0.45, 0.25, 0.0);
+                        let mut seed = (*hits as u32).wrapping_mul(2_654_435_761) | 1;
+                        crate::healing::acid(&mut commands, &assets, at, height, &mut seed);
                     }
                     _ => {}
                 }
@@ -607,7 +649,7 @@ pub fn spawn_effects(
             }
             Event::Burned { unit, amount, .. } => {
                 if let Some((at, height)) = place(&models, *unit) {
-                    burst(&mut commands, &assets, "cannon", at + Vec2::Y * height * 0.4, height * 0.7, 0.0, false, 0.45, 0.3, 0.0);
+                    // Само пламя на бойце вспыхивает выше (grapeshot.rs).
                     float(&mut commands, head(at, height, 0.0), format!("-{amount}"), BURN, DAMAGE_SIZE * 0.85, look.float_time, look.float_px, look.pop_scale);
                 }
                 if let Some((_, mut anim)) = models.iter_mut().find(|(m, _)| m.id == *unit) {
@@ -635,6 +677,12 @@ pub fn spawn_effects(
                 }
             }
             Event::Dodged { unit } => {
+                let hero = &screen.battle.unit(*unit).def.id;
+                if screen.field.animated.get(hero).is_some_and(|a| a.has(Act::Dodge))
+                    && let Some((_, mut anim)) = models.iter_mut().find(|(m, _)| m.id == *unit)
+                {
+                    anim.play(Clip::Act(Act::Dodge), 0.0);
+                }
                 if let Some((at, height)) = place(&models, *unit) {
                     burst(&mut commands, &assets, "smoke", at + Vec2::Y * height * 0.5, height * 0.8, 0.0, false, 0.5, 0.3, 0.0);
                     float(&mut commands, head(at, height, 0.0), "уклон!".into(), SHIFT, DAMAGE_SIZE * 0.9, look.float_time, look.float_px, look.pop_scale);
@@ -708,14 +756,15 @@ pub struct HookTip;
 pub struct HookChain;
 
 /// Крюк: высота рисунка и толщина цепи (в ростах бойца), сколько держится и возвращается (с).
-const HOOK_SIZE: f32 = 0.32;
-const HOOK_CHAIN: f32 = 0.07;
+const HOOK_SIZE: f32 = 0.48;
+const HOOK_ASPECT: f32 = 340.0 / 900.0;
+const HOOK_CHAIN: f32 = 0.05;
 const HOOK_HOLD: f32 = 0.1;
 const HOOK_BACK: f32 = 0.3;
 
 fn spawn_hook(commands: &mut Commands, assets: &AssetServer, from: Vec2, to: Vec2, delay: f32, out: f32, height: f32) {
     let thick = height * HOOK_CHAIN;
-    let hook = Vec2::new(height * HOOK_SIZE * 1056.0 / 1544.0, height * HOOK_SIZE);
+    let hook = Vec2::new(height * HOOK_SIZE * HOOK_ASPECT, height * HOOK_SIZE);
     commands
         .spawn((
             HookThrow { delay, out, t: 0.0, from, to },
@@ -746,7 +795,7 @@ fn spawn_hook(commands: &mut Commands, assets: &AssetServer, from: Vec2, to: Vec
                     ..default()
                 },
                 // Кольцо крюка — у цепи, острие — к цели.
-                bevy::sprite::Anchor(Vec2::new(0.0, 0.42)),
+                bevy::sprite::Anchor(Vec2::new(0.0, 0.445)),
                 Transform::from_xyz(from.x, from.y, 0.01),
             ));
         });
@@ -867,7 +916,7 @@ fn spawn_shot(
                 },
                 Sprite {
                     image: assets.load("fx/vfx/flask.png"),
-                    custom_size: Some(Vec2::new(size, size * 111.0 / 135.0)),
+                    custom_size: Some(Vec2::new(size, size * 160.0 / 109.0)),
                     ..default()
                 },
                 Transform::from_xyz(from.x, from.y, Z_FLOATING - 1.0),
@@ -1079,7 +1128,7 @@ pub fn animate_screen(
         }
     }
     let mut alpha = 0.0;
-    if let Some((timer, strength)) = &mut fx.dim {
+    if let Some((timer, strength, hold)) = &mut fx.dim {
         timer.tick(dt);
         let t = timer.fraction();
         // Быстро темнеет, плавно светлеет.
@@ -1087,7 +1136,7 @@ pub fn animate_screen(
             * if t < 0.15 {
                 t / 0.15
             } else {
-                1.0 - (t - 0.15) / 0.85
+                1.0 - ((t - *hold) / (1.0 - *hold)).max(0.0)
             };
         if timer.is_finished() {
             fx.dim = None;

@@ -1,0 +1,17 @@
+{
+  "pellets": 9,
+  "strays": 22,
+  "flight": 0.14,
+  "sweep": 0.14,
+  "width": 0.13,
+  "cone_alpha": 0.8,
+  "cone_time": 0.42,
+  "shake_px": 10.0,
+  "shake_time": 0.3,
+  "ignite": 0.8,
+  "fire_size": 0.7,
+  "fire_burst": 0.9,
+  "fire_alpha": 0.72,
+  "embers": 4.0,
+  "fire_speed": 1.0
+}

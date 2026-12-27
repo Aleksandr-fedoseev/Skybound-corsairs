@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 PUPPET = ROOT / "art/2d/borg/puppet"
@@ -21,6 +21,8 @@ VIEW = (-1000, -640, 3400, 2560)
 K = 0.3
 SIZE = (round((VIEW[2] - VIEW[0]) * K), round((VIEW[3] - VIEW[1]) * K))
 FLOOR = 2290
+STOMP = 1.0  # удар ботинком в «Стальной воле»
+SQUAD = ((2960, -120), (2500, 0), (2060, 110))  # враги ульты: x, сдвиг по глубине
 ENEMY = 2700
 TITLES = {"idle": "Стойка", "attack": "Абордажный крюк", "skill": "Таран", "ult": "Стальная воля",
           "hit": "Попадание", "death": "Поражение", "victory": "Победа"}
@@ -103,11 +105,56 @@ def trail(canvas, track, i, near):
     canvas.alpha_composite(layer.filter(ImageFilter.GaussianBlur(2)))
 
 
+def wave(canvas, t):
+    """Удар в палубу: вспышка под ботинком, трещины и кольца волны по доскам."""
+    a = t - STOMP
+    if not 0 <= a < 0.75:
+        return
+    layer = Image.new("RGBA", canvas.size)
+    d = ImageDraw.Draw(layer)
+    cx, cy = at(1300, FLOOR - 40)
+    fade = 1 - a / 0.75
+    for k in range(9):  # трещины
+        ang = k * 0.7 + 0.2
+        n = min(1, a / 0.08) * (320 + 90 * (k % 3))
+        pts = [(cx + n * K * u * math.cos(ang + 0.25 * (j % 2)), cy + n * K * u * 0.28 * math.sin(ang + 0.25 * (j % 2))) for j, u in enumerate((0.1, 0.4, 0.7, 1))]
+        d.line(pts, fill=(38, 20, 16, int(230 * fade)), width=4)
+    for late, power in ((0, 1.0), (0.09, 0.6)):
+        b = a - late
+        if b > 0:
+            r = 6500 * b * K
+            d.ellipse([cx - r, cy - r * 0.10, cx + r, cy + r * 0.10], outline=(190, 236, 255, int(255 * power * fade)), width=max(2, round(16 * fade)))
+    glow = max(0, 1 - a / 0.18)
+    d.ellipse([cx - 130, cy - 26, cx + 130, cy + 26], fill=(236, 250, 255, int(230 * glow)))
+    canvas.alpha_composite(layer.filter(ImageFilter.GaussianBlur(1.6)))
+
+
+def foe(canvas, marine, fx, font, hit, x, deep):
+    """Враг ульты: стоит, волна подбрасывает, над ним — урон."""
+    air = 260 * math.sin(math.pi * min(hit / 0.42, 1)) if hit > 0 else 0
+    push = 150 * ramp(hit, (0, 0), (0.2, 1), (0.9, 0)) if hit > 0 else 0
+    hurt = 0 <= hit < 0.55
+    shadow(canvas, x + push, 260)
+    im = marine[1 if hurt else 0]
+    if 0 <= hit < 0.07:
+        im = ImageEnhance.Brightness(im).enhance(2.2)
+    put(canvas, im, x + push, FLOOR - 640 + deep - air, 1330, turn=-(9 + air * 0.05) * hurt)
+    if 0 <= hit < 0.24:
+        put(canvas, fx["impact"], x - 40, 1750 + deep, 620 + 1900 * hit, 1 - hit / 0.24, 30)
+    if 0 <= hit < 0.8:
+        px, py = at(x + push, 960 + deep - 420 * min(hit / 0.35, 1))
+        layer = Image.new("RGBA", canvas.size)
+        a = int(255 * min(1, (0.8 - hit) / 0.25))
+        ImageDraw.Draw(layer).text((px, py), "-52", font=font, anchor="mm", fill=(255, 226, 120, a), stroke_width=4, stroke_fill=(70, 20, 16, a))
+        canvas.alpha_composite(layer)
+
+
 def main():
-    fx = {n: Image.open(VFX / f"{n}.png").convert("RGBA") for n in ("impact", "smoke", "ult_burst", "chain_front", "chain_back")}
+    fx = {n: Image.open(VFX / f"{n}.png").convert("RGBA") for n in ("impact", "smoke", "ult_burst")}
     marine = Image.open(ROOT / "crates/game/assets/units/imperial_marine.png").convert("RGBA")
     marine = [marine.crop((0, 384 * r, 292, 384 * (r + 1))).transpose(Image.Transpose.FLIP_LEFT_RIGHT) for r in (0, 2)]
     bg = backdrop()
+    font = ImageFont.truetype(str(ROOT / "crates/game/assets/fonts/Rubik-ExtraBold.ttf"), 44)
     for clip in sys.argv[1:]:
         src = PUPPET / "render" / clip
         meta = json.loads((src / "meta.json").read_text())
@@ -127,10 +174,16 @@ def main():
             elif clip == "attack":
                 hit = t - 0.73
             elif clip == "ult":
-                hit = t - 0.60
+                hit = 9.0  # враги ульты — отдельно: волна доходит по очереди
             if 0 <= hit < 0.2 and clip in FIGHT:
                 shake = 26 * (1 - hit / 0.2) * math.cos(hit * 90)
-            if clip in FIGHT:
+            if clip == "ult":
+                wave(c, t)
+                for x, deep in SQUAD:
+                    foe(c, marine, fx, font, t - STOMP - (x - 1250) / 6500, x, deep)
+                if 0 <= t - STOMP < 0.25:
+                    shake = 34 * (1 - (t - STOMP) / 0.25) * math.cos((t - STOMP) * 90)
+            elif clip in FIGHT:
                 hurt = 0 <= hit < 0.45
                 push = {"skill": 420, "attack": -150, "ult": 90}[clip] * ramp(hit, (0, 0), (0.12, 1), (0.8, 0)) if hit > 0 else 0
                 shadow(c, ENEMY + push, 260)
@@ -140,13 +193,6 @@ def main():
                 fly = 420 * math.sin(math.pi * min(hit / 0.45, 1)) if clip == "skill" and hit > 0 else 0
                 put(c, m, ENEMY + push, FLOOR - 640 - fly, 1330, turn=-9 * hurt - fly * 0.06)
             shadow(c, 740 + run - (150 if clip == "death" and t > 0.9 else 0), 1150 if clip == "death" and t > 0.9 else 620)
-            rings = ramp(t, (1.2, 0), (1.36, 1), (1.99, 1)) if clip == "ult" else 0
-            if rings:
-                for y, turn in ((1130, 24), (1370, -24)):
-                    put(c, fx["chain_back"], 770, y - 110, 270 * (1.6 - 0.6 * rings), rings, turn)
-            if clip == "ult" and 1.36 <= t < 1.75:  # рёв: волна от Борга
-                a = (t - 1.36) / 0.39
-                put(c, fx["ult_burst"], 780, 1250, 900 + 2400 * a, 0.8 * (1 - a), 40 * a)
             glow = track[i]["glow"]
             if glow > 0.02:  # стальной отблеск вокруг силуэта
                 halo = Image.new("RGBA", borg.size, (120, 215, 255, 0))
@@ -159,19 +205,21 @@ def main():
                         ghost.putalpha(ghost.getchannel("A").point(lambda a, b=back: int(a * 0.30 / b)))
                         k0 = ramp(t - back / fps, (0.22, 0), (0.72, 1), (1.02, 1), (1.40, 0))
                         paste(c, ghost, *map(round, at(view[0] + 1080 * k0 * k0 * (3 - 2 * k0), view[1])))
-            if (clip == "attack" and t < 0.5) or track[i]["spin"]:
+            if (clip == "attack" and t < 0.5):
                 trail(c, track, i, track[i]["near"])
             paste(c, borg, *map(round, at(view[0] + run, view[1])))
-            if rings:
-                for y, turn in ((1130, 24), (1370, -24)):
-                    put(c, fx["chain_front"], 770, y + 110, 270 * (1.6 - 0.6 * rings), rings, turn)
             if clip == "skill":
                 for born, x in ((0.24, 300), (0.34, 420), (0.44, 700), (0.54, 1080), (0.64, 1450), (0.72, 1900), (0.74, 1500)):
                     a = t - born
                     if 0 <= a < 0.5:
                         put(c, fx["smoke"], x - 260 * a, FLOOR - 60 - 220 * a, 260 + 620 * a, 0.75 * (1 - a / 0.5))
-            if clip in FIGHT and 0 <= hit < 0.24:
+            if clip in ("attack", "skill") and 0 <= hit < 0.24:
                 put(c, fx["impact"], ENEMY - 150, 1450, 700 + 2200 * hit, 1 - hit / 0.24, 30)
+            if clip == "ult":
+                for side in (-0.5, 0.25, 0.8):
+                    a = t - STOMP
+                    if 0 <= a < 0.55:
+                        put(c, fx["smoke"], 1300 + side * (420 + 800 * a), FLOOR - 70 - 180 * a, 280 + 560 * a, 0.8 * (1 - a / 0.55))
             if clip == "death":  # грохот падения: пыль в обе стороны
                 for side in (-1, -0.45, 0.35, 0.9):
                     a = t - 0.97

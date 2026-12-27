@@ -3,7 +3,8 @@
 //! каждого врага и мимо, по доскам. Попадания — искры и вспышки, промахи — щепки и дымки; на
 //! каждую волну — вспышки у стволов, гильзы, лёгкая тряска. Урон показывается по событиям боя,
 //! эффект подстраивается под их время (замах и `hit_gap` — в data/spells.json, остальное —
-//! в data/lead_rain.json).
+//! в data/lead_rain.json). Последняя волна — двойной выстрел: клип подгоняется так, чтобы стволы
+//! ударили ровно к ней; небо темнеет на всё время шквала.
 
 use std::f32::consts::{FRAC_PI_2, PI};
 use std::sync::LazyLock;
@@ -39,8 +40,10 @@ struct Tune {
     tracer_width: f32,
     tracer_trail: f32,
     tracer_fade: f32,
-    /// Второй пистолет относительно первого (`hand` в spells.json), в ростах.
-    second_pistol: [f32; 2],
+    /// Где дуло (вперёд и вверх, в ростах) на каждом выстреле круга шквала и у обоих стволов в финале —
+    /// из meta.json клипа ульты.
+    beats: Vec<[f32; 2]>,
+    finale_guns: [[f32; 2]; 2],
     /// Сектор огня: ровная яркость и прибавка на каждую волну.
     fan_alpha: f32,
     fan_flash: f32,
@@ -48,9 +51,17 @@ struct Tune {
     shake_px: f32,
     shake_time: f32,
     /// Кадры стрельбы в клипе ульты (с от начала клипа): пока летят пули, клип крутится между
-    /// ними, потом Кая опускает пистолеты. Сколько сектор держится после последнего попадания.
+    /// ними. `finale` — кадр двойного выстрела, `beat` — пауза между выстрелами шквала.
     fire_loop: [f32; 2],
+    finale: f32,
+    beat: f32,
+    /// Последняя волна: во сколько раз крупнее вспышки и сильнее тряска, трассеров на цель.
+    finale_size: f32,
+    finale_tracers: usize,
+    /// Сколько сектор держится после последнего попадания.
     linger: f32,
+    /// Затемнение неба на время ульты.
+    dim_alpha: f32,
 }
 
 static TUNE: LazyLock<Tune> = LazyLock::new(|| {
@@ -66,8 +77,11 @@ pub struct LeadRain {
     actor: UnitId,
     /// Рост Каи (px): по нему размер трассеров.
     stature: f32,
-    /// До каких пор клип ульты крутит кадры стрельбы (вылет последней пули).
-    fire_until: f32,
+    /// Когда стреляет последняя волна: к этому мигу клип приходит на кадр `finale`.
+    finale_at: f32,
+    /// Длина ульты: на столько темнеет небо.
+    length: f32,
+    dark: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -75,11 +89,11 @@ enum Bit {
     Tracer { from: Vec2, to: Vec2, warm: bool },
     Muzzle { at: Vec2, facing: f32, size: f32 },
     /// Пуля в бойце: вспышка и искры веером назад к стрелку.
-    Hit { at: Vec2, size: f32, back: Vec2 },
+    Hit { at: Vec2, size: f32, back: Vec2, big: bool },
     /// Пуля в доски: щепки, дымок, искорка.
     Deck { at: Vec2, size: f32 },
-    /// Начало волны: тряска, вспышка сектора, отдача позы.
-    Wave,
+    /// Начало волны: тряска; последняя бьёт сильнее.
+    Wave { big: bool },
 }
 
 /// Трассер: голова летит от ствола к точке, хвост догоняет — полоса огня; у цели гаснет.
@@ -160,7 +174,7 @@ fn waves(hits: &[(UnitId, f32)]) -> Vec<Vec<(UnitId, f32)>> {
 
 /// Сектор: сетка от вершины (стволы) до дальней дуги; ярче у середины и ближе к стволам,
 /// края и даль тают (цвет вершин множится на цвет материала).
-fn fan_mesh(apex: Vec2, from_angle: f32, to_angle: f32, radius: f32) -> Mesh {
+pub(crate) fn fan_mesh(apex: Vec2, from_angle: f32, to_angle: f32, radius: f32) -> Mesh {
     const RINGS: usize = 9;
     const RAYS: usize = 16;
     let mut positions = Vec::new();
@@ -229,13 +243,9 @@ pub fn spawn_lead_rain(
         let Some(&(_, last)) = hits.last() else {
             continue;
         };
-        let [ahead, up] = spell.hand.unwrap_or([0.25, 0.77]);
-        let [dx, dy] = tune.second_pistol;
-        let guns = [
-            home + Vec2::new(facing * s * ahead, s * up),
-            home + Vec2::new(facing * s * (ahead + dx), s * (up + dy)),
-        ];
-        let apex = (guns[0] + guns[1]) * 0.5;
+        let gun = |[ahead, up]: [f32; 2]| home + Vec2::new(facing * s * ahead, s * up);
+        let finale_guns = tune.finale_guns.map(gun);
+        let apex = (finale_guns[0] + finale_guns[1]) * 0.5 - Vec2::X * facing * s * 0.1;
         let mut seed = (time.elapsed_secs() * 1000.0) as u32 | 1;
         let mut steps: Vec<(f32, Bit)> = Vec::new();
         // Куда летит пуля: от ствола к точке, долетает к `land`.
@@ -253,24 +263,42 @@ pub fn spawn_lead_rain(
         }
         let mut wave_times = Vec::new();
         let mut gun_i = 0usize;
-        for wave in waves(&hits) {
+        let all = waves(&hits);
+        let finale_at = all.last().map_or(windup, |w| w[0].1) - tune.flight;
+        // Шквал: стволы вспыхивают по очереди в такт кадрам клипа, двойной выстрел — в последней волне.
+        let first = tune.fire_loop[0];
+        // Дуло, которое стреляет в этот миг: пуля вылетает из того же ствола, что и вспышка.
+        let gun_at = |t: f32, i: usize| {
+            if t >= finale_at - 0.03 {
+                return finale_guns[i % 2];
+            }
+            gun(tune.beats[((t - first).max(0.0) / tune.beat) as usize % tune.beats.len()])
+        };
+        let mut beat = 0;
+        while first + beat as f32 * tune.beat < finale_at - (tune.finale - tune.fire_loop[1]) - 0.01 {
+            let at = gun(tune.beats[beat % tune.beats.len()]);
+            steps.push((first + beat as f32 * tune.beat, Bit::Muzzle { at, facing, size: s }));
+            beat += 1;
+        }
+        for gun in finale_guns {
+            steps.push((finale_at, Bit::Muzzle { at: gun, facing, size: s * tune.finale_size }));
+        }
+        for (i, wave) in all.iter().enumerate() {
+            let big = i + 1 == all.len();
             let start = wave[0].1;
             wave_times.push(start);
-            steps.push((start - tune.flight, Bit::Wave));
-            for gun in guns {
-                steps.push((start - tune.flight - 0.02, Bit::Muzzle { at: gun, facing, size: s }));
-            }
-            for &(target, at_time) in &wave {
+            steps.push((start - tune.flight, Bit::Wave { big }));
+            for &(target, at_time) in wave {
                 let Some((at, h, _)) = place(target) else {
                     continue;
                 };
-                for k in 0..tune.tracers_per_hit {
+                for k in 0..if big { tune.finale_tracers } else { tune.tracers_per_hit } {
                     let p = at + Vec2::new((next(&mut seed) - 0.5) * h * 0.5, h * (0.2 + 0.65 * next(&mut seed)));
-                    let land = at_time + (k as f32 - 1.0) * 0.035 + (next(&mut seed) - 0.5) * 0.02;
+                    let land = at_time + (k % 3) as f32 * 0.035 - 0.035 + (next(&mut seed) - 0.5) * 0.02;
                     gun_i += 1;
-                    let gun = guns[gun_i % 2];
+                    let gun = gun_at(land - tune.flight, gun_i);
                     shot(&mut steps, gun, p, land, k % 2 == 0);
-                    steps.push((land, Bit::Hit { at: p, size: h, back: (gun - p).normalize_or(-Vec2::X) }));
+                    steps.push((land, Bit::Hit { at: p, size: h, back: (gun - p).normalize_or(-Vec2::X), big: big && k == 0 }));
                 }
             }
             // Мимо: по доскам вокруг целей, вперемешку с попаданиями.
@@ -280,7 +308,7 @@ pub fn spawn_lead_rain(
                 let p = at + Vec2::new((next(&mut seed) - 0.5) * h * 1.3, (next(&mut seed) - 0.6) * h * 0.25);
                 let land = start + (end - start + 0.05) * next(&mut seed);
                 gun_i += 1;
-                shot(&mut steps, guns[gun_i % 2], p, land, true);
+                shot(&mut steps, gun_at(land - tune.flight, gun_i), p, land, true);
                 steps.push((land, Bit::Deck { at: p, size: h }));
             }
         }
@@ -292,7 +320,9 @@ pub fn spawn_lead_rain(
                 steps,
                 actor: *unit,
                 stature: s,
-                fire_until: last - tune.flight + 0.05,
+                finale_at,
+                length: last + tune.linger + 0.4,
+                dark: false,
             },
         ));
         // Сектор от стволов на всю вражескую палубу с запасом.
@@ -324,6 +354,17 @@ pub fn spawn_lead_rain(
             Transform::from_xyz(0.0, 0.0, Z_FAN),
         ));
     }
+}
+
+/// Трассер другого эффекта: летит `flight` секунд, хвост и угасание — как у ливня.
+pub(crate) fn streak(assets: &AssetServer, from: Vec2, to: Vec2, flight: f32, width: f32, color: Color) -> impl Bundle {
+    let dir = (to - from).normalize_or(Vec2::X);
+    (
+        SpellRoot,
+        Streak { age: 0.0, flight, trail: TUNE.tracer_trail, fade: TUNE.tracer_fade, width, from, to },
+        image(assets, "fx/vfx/tracer.png", Vec2::new(width, 1.0), color),
+        Transform::from_xyz(from.x, from.y, Z_SHOTS + 0.2).with_rotation(Quat::from_rotation_z(dir.y.atan2(dir.x) - FRAC_PI_2)),
+    )
 }
 
 /// Частица-картинка или цветной прямоугольник.
@@ -387,6 +428,10 @@ pub fn animate_lead_rain(
     for (entity, mut rain) in &mut rains {
         rain.age += dt;
         let age = rain.age;
+        if !rain.dark {
+            rain.dark = true;
+            screen_fx.darken(rain.length, tune.dim_alpha);
+        }
         let due: Vec<Bit> = rain.steps.iter().filter(|(t, _)| *t <= age).map(|(_, b)| *b).collect();
         rain.steps.retain(|(t, _)| *t > age);
         for bit in due {
@@ -422,7 +467,12 @@ pub fn animate_lead_rain(
                     commands.spawn(mote(Sprite::from_color(BRASS, Vec2::new(6.0, 3.0)), at, Z_SHOTS + 0.1, 0.55, vel, 900.0, 0.0, 18.0 * facing, false));
                     commands.spawn(mote(image(&assets, "fx/vfx/smoke.png", Vec2::splat(size * 0.22), SMOKE.with_alpha(0.45)), at + Vec2::X * facing * size * 0.12, Z_SHOTS, 0.6, Vec2::new(facing * 25.0, 30.0), 0.0, 1.2, 0.0, false));
                 }
-                Bit::Hit { at, size, back } => {
+                Bit::Hit { at, size, back, big } => {
+                    if big {
+                        // Двойной выстрел: разрыв на каждой цели.
+                        commands.spawn(mote(image(&assets, "fx/vfx/cannon.png", Vec2::splat(size * 1.05), Color::WHITE), at, Z_SHOTS + 0.38, 0.34, Vec2::Y * size * 0.15, 0.0, 0.5, 0.0, false));
+                        commands.spawn(mote(image(&assets, "fx/glow.png", Vec2::splat(size * 1.4), FIRE), at, Z_SHOTS + 0.36, 0.3, Vec2::ZERO, 0.0, 0.5, 0.0, false));
+                    }
                     commands.spawn(mote(image(&assets, "fx/glow.png", Vec2::splat(size * 0.42), GOLD), at, Z_SHOTS + 0.4, 0.16, Vec2::ZERO, 0.0, 0.7, 0.0, false));
                     commands.spawn(mote(image(&assets, "fx/glow.png", Vec2::splat(size * 0.16), Color::WHITE), at, Z_SHOTS + 0.45, 0.1, Vec2::ZERO, 0.0, 0.3, 0.0, false));
                     for _ in 0..3 {
@@ -443,21 +493,22 @@ pub fn animate_lead_rain(
                     let puff = size * (0.22 + 0.12 * next(&mut seed));
                     commands.spawn(mote(image(&assets, "fx/vfx/smoke.png", Vec2::splat(puff), SMOKE), at + Vec2::Y * puff * 0.2, Z_SHOTS, 0.7, Vec2::new(0.0, 35.0), 0.0, 1.0, 0.0, false));
                 }
-                Bit::Wave => {
-                    screen_fx.shake(tune.shake_time, tune.shake_px);
+                Bit::Wave { big } => {
+                    let k = if big { tune.finale_size } else { 1.0 };
+                    screen_fx.shake(tune.shake_time * k, tune.shake_px * k);
                 }
             }
         }
-        // Пока летят пули, клип ульты крутит кадры стрельбы из двух пистолетов.
+        // Клип ведёт расписание: шквал крутится по кругу, к последней волне — ровно на двойной выстрел.
         let [from, to] = tune.fire_loop;
-        if age < rain.fire_until
+        let raise = (rain.finale_at - (tune.finale - to)).max(from);
+        if (from..rain.finale_at + 0.2).contains(&age)
             && let Some((_, mut anim)) = anims.iter_mut().find(|(m, _)| m.id == rain.actor)
             && matches!(anim.clip, Clip::Attack { big: true, .. })
-            && anim.elapsed >= to
         {
-            anim.elapsed -= to - from;
+            anim.elapsed = if age < raise { from + (age - from) % (to - from) } else { to + age - raise };
         }
-        if rain.steps.is_empty() && age >= rain.fire_until {
+        if rain.steps.is_empty() && age >= rain.length {
             commands.entity(entity).despawn();
         }
     }

@@ -1079,17 +1079,21 @@ pub fn refresh_controls(
     }
 }
 
-/// Итог боя поверх экрана: при поражении герб серый.
+/// Итог боя поверх экрана: при поражении герб серый; после победы сперва видно победные позы.
 #[allow(clippy::type_complexity)]
 pub fn refresh_result(
+    time: Res<Time>,
+    mut since: Local<f32>,
     screen: Res<BattleScreen>,
     mut overlay: Query<&mut Visibility, With<ResultOverlay>>,
     mut result: Query<(&mut Text, &mut TextColor), With<ResultText>>,
     mut emblem: Query<&mut ImageNode, With<ResultEmblem>>,
 ) {
     let finished = screen.shown_outcome;
+    *since = if finished.is_some() { *since + time.delta_secs() * screen.speed as f32 } else { 0.0 };
+    let cheering = finished == Some(Outcome::Victory) && *since < screen.look.victory_pause;
     for mut vis in &mut overlay {
-        *vis = if finished.is_some() {
+        *vis = if finished.is_some() && !cheering {
             Visibility::Inherited
         } else {
             Visibility::Hidden

@@ -24,6 +24,7 @@
   "screen_shake_time": 0.35,
   "dim_alpha": 0.45,
   "dim_time": 0.9,
+  "victory_pause": 2.0,
   "float_px": 56.0,
   "float_time": 0.85,
   "pop_scale": 1.7,

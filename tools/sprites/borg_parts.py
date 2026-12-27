@@ -114,6 +114,29 @@ def link(face: bool) -> Image.Image:
     return im.resize((w * 2, h * 2), Image.Resampling.LANCZOS)
 
 
+def shell() -> Image.Image:
+    """Стальной щит ульты: яркая кромка, почти прозрачная середина, грани, блик слева сверху."""
+    w, h = 900, 1200
+    yy, xx = np.mgrid[0:h, 0:w]
+    u, v = (xx - w / 2) / (w * 0.47), (yy - h / 2) / (h * 0.47)
+    r = np.hypot(u, v)
+    rim = np.exp(-(((r - 0.93) / 0.055) ** 2)) + 0.45 * np.clip(r, 0, 1) ** 5 * (r < 0.96)
+    grid = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(grid)
+    a = 62  # шестигранник
+    for j in range(-1, int(h / (a * 1.5)) + 2):
+        for i in range(-1, int(w / (a * 1.732)) + 2):
+            cx, cy = (i + 0.5 * (j % 2)) * a * 1.732, j * a * 1.5
+            pts = [(cx + a * np.sin(k * np.pi / 3), cy + a * np.cos(k * np.pi / 3)) for k in range(7)]
+            d.line(pts, fill=255, width=4)
+    lines = np.asarray(grid.filter(ImageFilter.GaussianBlur(1.5))).astype(float) / 255 * (r < 0.95)
+    shine = np.exp(-(((r - 0.80) / 0.05) ** 2)) * np.clip(-(u + v) - 0.75, 0, 1) * 1.6
+    alpha = np.clip(0.85 * rim + lines * (0.10 + 0.40 * np.clip(r, 0, 1) ** 3) + shine + 0.05 * (r < 0.95), 0, 1)
+    white = np.clip(0.55 * rim + shine, 0, 1)[..., None]
+    col = np.array([92, 186, 238]) * (1 - white) + np.array([236, 250, 255]) * white
+    return Image.fromarray(np.dstack([col, alpha * 255]).clip(0, 255).astype(np.uint8), "RGBA")
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     body, torso, arms, hook = (key(load(n)) for n in ("body", "torso", "arms", "hook"))
@@ -152,8 +175,15 @@ def main() -> None:
     for name, area in (("blink", eyes), ("roar", face), ("grit", face)):
         if (SRC / f"{name}.png").exists():
             save(name, key(load(name)), poly(area, 7))
+    shell().save(OUT / "shell.png")
     link(True).save(OUT / "link_face.png")
     link(False).save(OUT / "link_edge.png")
+    for face, name in ((True, "face"), (False, "edge")):  # броня ульты — светлая сталь с голубым отливом
+        a = np.asarray(link(face)).astype(float).copy()
+        lum = a[..., :3].mean(-1, keepdims=True)
+        lit = np.clip((lum - 40) / 40, 0, 1)
+        a[..., :3] = a[..., :3] * (1 - lit) + np.clip(lum * 1.55 + 34, 0, 255) * np.array([0.86, 0.97, 1.06]) * lit
+        Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA").save(OUT / f"plate_{name}.png")
 
 
 if __name__ == "__main__":

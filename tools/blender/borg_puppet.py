@@ -21,6 +21,8 @@ W, H = 1512, 2688
 FPS = 24
 # Кадр шире рисунка: крюк и шарф не режутся краем.
 VIEW = (-260, 260, 1900, 2420)  # x0, y0, x1, y1
+# Для игры: крюк в полёте и купол рисует сам бой, падение компактнее.
+GAME = "--game" in sys.argv
 SCALE = float(os.environ.get("BORG_SCALE", 0.4))
 
 # Кость: начало, конец, родитель.
@@ -200,12 +202,12 @@ def skeleton():
     return rig
 
 
-def links(n):
+def links(n, size=1.0, kind="link"):
     """Звенья цепи: плашмя и ребром через одно."""
     out = []
-    mats = [material("link_face", os.path.join(PARTS, "link_face.png")), material("link_edge", os.path.join(PARTS, "link_edge.png"))]
+    mats = [material("link_face", os.path.join(PARTS, kind + "_face.png")), material("link_edge", os.path.join(PARTS, kind + "_edge.png"))]
     for i in range(n):
-        w, h = ((0.225, 0.385), (0.106, 0.385))[i % 2]
+        w, h = (np.array(((0.225, 0.385), (0.106, 0.385))[i % 2]) * size).tolist()
         mesh = bpy.data.meshes.new(f"link{i}")
         mesh.from_pydata([(-w, -h, 0), (w, -h, 0), (w, h, 0), (-w, h, 0)], [], [(0, 1, 2, 3)])
         uv = mesh.uv_layers.new()
@@ -217,6 +219,33 @@ def links(n):
         bpy.context.scene.collection.objects.link(o)
         out.append(o)
     return out
+
+
+# Витки брони: высота центра, полуширина, наклон (px рисунка, градусы), кость.
+ARMOR = [(1400, 350, -7, "spine"), (1240, 372, 9, "spine"), (1080, 368, -13, "chest"), (930, 350, 15, "chest")]
+ARMOR_LINK = 1.75
+
+
+def quad(name, path, w, h):
+    """Плоскость с картинкой; прозрачность — альфой цвета объекта (её можно анимировать)."""
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([(-w, -h, 0), (w, -h, 0), (w, h, 0), (-w, h, 0)], [], [(0, 1, 2, 3)])
+    uv = mesh.uv_layers.new()
+    for k, c in enumerate([(0, 0), (1, 0), (1, 1), (0, 1)]):
+        uv.data[k].uv = c
+    mat = material(name, path)
+    nt = mat.node_tree
+    tex = next(n for n in nt.nodes if n.type == "TEX_IMAGE")
+    mix = next(n for n in nt.nodes if n.type == "MIX_SHADER")
+    info, mul = nt.nodes.new("ShaderNodeObjectInfo"), nt.nodes.new("ShaderNodeMath")
+    mul.operation = "MULTIPLY"
+    nt.links.new(tex.outputs["Alpha"], mul.inputs[0])
+    nt.links.new(info.outputs["Alpha"], mul.inputs[1])
+    nt.links.new(mul.outputs[0], mix.inputs["Fac"])
+    mesh.materials.append(mat)
+    o = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(o)
+    return o
 
 
 def hang(a, b, length, sway=0.0, n=80, power=1.0):
@@ -448,7 +477,7 @@ def death(t, pose):
     x = {"face": ("grit", "blink") if t > 0.96 or t < 0.10 else "roar" if 0.56 < t else "grit",
          "foot_l": (K((0, 0), (0.24, 0), (0.42, 130), (0.58, 60), (0.66, 0), (0.98, -560, "in"), (1.4, -600)) + 120 * kick, K((0, 0), (0.24, 0), (0.33, 60), (0.42, 0), (0.60, 0), (0.98, -40)), 10 * down + 8 * kick),
          "foot_r": (K((0, 0), (0.06, 0), (0.20, -90), (0.6, -40), (0.95, 0)) + 60 * kick, K((0, 0), (0.06, 0), (0.13, 40), (0.20, 0)), 0),
-         "topple": (87 * fall, 760 * K((0.56, 0), (0.98, 1, "in"), (1.12, 1.08, "out")), 60 * K((0.92, 0), (0.98, 0), (1.07, 1, "out"), (1.18, 0, "in"))),
+         "topple": (87 * fall, (1090 if GAME else 760) * K((0.56, 0), (0.98, 1, "in"), (1.12, 1.08, "out")), 60 * K((0.92, 0), (0.98, 0), (1.07, 1, "out"), (1.18, 0, "in"))),
          "hook_rot": -20 * sway, "loop": K((0, 6.6), (0.5, 5.0), (0.7, 0)), "loop_sway": 0.8 * sway}
     if t >= 0.62:  # крюк: взлетел, перевернулся, упал плашмя, подпрыгнул
         height = 5.6 * 4 * (k := min(hand, 1.0)) * (1 - k) + 0.7 * K((1.12, 0), (1.18, 1, "out"), (1.24, 0, "in"))
@@ -457,32 +486,38 @@ def death(t, pose):
 
 
 def ult(t, pose):
-    """Стальная воля, 2.0 с: крюк ходит на цепи вокруг пояса, цепь ложится бронёй, рёв."""
+    """Стальная воля, 2.2 с: цепь обвивает Борга бронёй (0.15–0.70), встаёт щит, удар ботинком
+    в палубу на 1.00 — волна по всем врагам, рёв. Броня остаётся до конца."""
     K = lambda *p: keys(t, *p)
-    on = K((0, 0), (0.26, 1, "out"), (1.12, 1), (1.36, 0))
-    roar = K((1.26, 0), (1.42, 1, "out"), (1.74, 1), (1.98, 0))
-    # Слева → спереди → справа → за спиной; два оборота и обратно в руку.
-    turn = math.pi + 2 * math.pi * K((0.20, 0), (0.48, 0.45, "in"), (1.20, 2.0, "lin"))
-    side, front = math.cos(turn), -math.sin(turn)  # крюк справа; крюк перед Боргом
-    pose("root", move=(30 * side * on, K((0, -4), (0.2, -58, "out"), (1.18, -46), (1.36, -92, "in"), (1.72, -72), (1.98, -4)) + 8 * front * on))
-    pose("spine", rot=-4.5 * side * on + 3 * roar)
-    pose("chest", rot=-5.5 * side * on + 4 * roar, scale=(1 + 0.05 * roar, 1 + 0.03 * roar))
-    pose("belly", move=(-20 * front * on, 12 * roar), scale=(1 + 0.05 * roar,) * 2)
-    pose("head", rot=6 * side * on + 7 * roar)
-    # Рука ведёт крюк на уровне пояса и ниже плеча: назад → вперёд.
-    pose("shoulder_r", rot=(6 + 42 * side) * on - 34 * roar, move=((14 + 34 * side) * on, -10 * on))
-    pose("fore_r", rot=(8 + 14 * side + 12 * front) * on + 26 * roar)
-    pose("hand_r", rot=12 * front * on)
-    pose("pauldron", rot=8 * side * on - 8 * roar, move=((10 + 28 * side) * on, 8 * roar))
-    pose("shoulder_l", rot=(4 - 14 * side) * on + 24 * roar)
-    pose("fore_l", rot=(6 - 10 * side) * on + 20 * roar)
+    brace = K((0, 0), (0.18, 1, "out"), (0.66, 1), (0.80, 0))        # упёрся, сжался
+    snap = K((0.64, 0), (0.70, 1, "out"), (0.80, 0))                 # цепь затянулась
+    lift = K((0.72, 0), (0.88, 1, "out"), (0.93, 1), (1.00, 0, "in"))
+    slam = K((0.94, 0), (1.00, 1, "in"), (1.12, 0.9), (1.40, 0.45), (2.15, 0))
+    roar = K((1.04, 0), (1.18, 1, "out"), (1.72, 1), (2.10, 0))
+    shake = math.sin(2 * math.pi * 11 * t) * roar
+    pose("root", move=(-20 * brace - 95 * lift + 70 * slam, K((0, -4), (2.2, -4)) - 88 * brace + 26 * lift - 105 * slam))
+    pose("spine", rot=-3 * brace + 7 * lift - 6 * slam + 5 * roar)
+    pose("chest", rot=-5 * brace + 9 * lift - 8 * slam + 9 * roar,
+         scale=(1 - 0.03 * brace - 0.04 * snap + 0.06 * roar, 1 + 0.03 * roar))
+    jolt = K((1.00, 0), (1.05, 1, "out"), (1.17, -0.5), (1.30, 0.25), (1.45, 0))
+    pose("belly", move=(3 * shake, -26 * jolt), scale=(1 - 0.04 * snap + 0.05 * jolt, 1 - 0.05 * jolt))
+    pose("head", rot=-9 * brace + 4 * lift - 6 * slam + 14 * roar + 1.2 * shake, move=(0, -12 * brace))
+    # Кулаки прижаты, на рёве разведены в стороны.
+    pose("shoulder_r", rot=10 * brace - 30 * lift + 8 * slam - 30 * roar + 1.5 * shake, move=(24 * brace, 12 * lift - 8 * slam))
+    pose("fore_r", rot=26 * brace - 6 * lift + 26 * roar)
+    pose("hand_r", rot=8 * brace)
+    pose("pauldron", rot=-4 * brace - 12 * lift + 6 * slam - 6 * roar, move=(12 * brace, 18 * lift - 14 * slam + 10 * roar))
+    pose("shoulder_l", rot=-14 * brace + 26 * lift - 18 * slam + 26 * roar + 1.5 * shake)
+    pose("fore_l", rot=-10 * brace + 16 * lift + 22 * roar)
     pose("hand_l")
-    wave(t, pose, -10 * side * on - 14 * roar, 1 + 0.8 * on + 0.8 * roar, 1.5)
-    x = {"face": "grit" if 0.05 < t < 0.5 else "roar" if 0.5 <= t < 1.8 else None, "hook_rot": 0,
-         "loop": K((0, 6.6), (0.2, 0), (1.45, 0), (1.9, 6.6)), "glow": max(K((0, 0), (0.6, 0.35), (1.2, 0.5), (1.4, 0.5)), roar)}
-    if 0.20 <= t < 1.20:
-        x["orbit"] = (turn, K((0.20, 0), (0.46, 1, "out"), (1.04, 1), (1.20, 0)))
-    return x
+    wave(t, pose, K((0, 0), (0.9, 6), (1.04, -26, "out"), (1.7, -14), (2.2, 0)), 1 + 0.9 * roar + 0.4 * brace, 2.2 / 2.2)
+    return {"face": "grit" if 0.05 < t < 0.94 else "roar" if 0.94 <= t < 1.85 else None,
+            "foot_l": (70 * lift + 60 * slam, 330 * lift, 16 * lift), "bend": lift,
+            "foot_r": (-50 * K((0, 0), (0.12, 1, "out"), (1.8, 1), (2.15, 0)), 0, 0),
+            "hook_rot": -8 * brace, "loop": K((0, 6.6), (0.15, 4.5), (1.7, 4.5), (2.1, 6.6)), "loop_sway": 0.6 * jolt,
+            "armor": (K((0.12, 0), (0.66, 1, "lin")), K((0.12, 1.55), (0.60, 1.22), (0.70, 1, "in"))),
+            "shell": (K((0.64, 0), (0.74, 1, "out"), (1.0, 0.65), (1.08, 1), (2.2, 0.6)), K((0.64, 0.8), (0.74, 1.05, "out"), (0.86, 1), (1.02, 1), (1.09, 1.08), (1.25, 1))),
+            "glow": max(snap, K((0.66, 0), (0.80, 0.55), (1.0, 0.55), (1.08, 1), (2.2, 0.5)))}
 
 
 def victory(t, pose):
@@ -510,7 +545,7 @@ def victory(t, pose):
 # Клип: секунды, каждый N-й кадр из 24 к/с, движение, рамка (x0, y0, x1, y1).
 WIDE = (-1000, -640, 3400, 2420)
 CLIPS = {"idle": (3.0, 2, idle, VIEW), "attack": (1.6, 1, attack, WIDE), "skill": (1.6, 1, ram, (-500, 0, 2100, 2420)),
-         "ult": (2.0, 1, ult, WIDE),
+         "ult": (2.2, 1, ult, (-560, 0, 2200, 2560)),
          "hit": (1.0, 1, hurt, (-560, 100, 1900, 2420)), "death": (2.0, 1, death, (-1100, 0, 2500, 2560)), "victory": (2.0, 1, victory, VIEW)}
 
 
@@ -545,6 +580,9 @@ def build(clip):
     rig = skeleton()
     parts = {name: piece(name, z, bones, rig) for name, z, bones in PIECES}
     chain = links(76)
+    armored = clip == "ult"
+    plates = links(72, ARMOR_LINK, "plate") if armored else []
+    dome = quad("shell", os.path.join(PARTS, "shell.png"), 10.2, 11.9) if armored else None
     bones, rest = rig.pose.bones, {b.name: b.matrix_local.copy() for b in rig.data.bones}
     delta = lambda b: bones[b].matrix @ rest[b].inverted()  # куда кость унесла рисунок
     at = lambda b, p: rig.matrix_world @ delta(b) @ px(*p)
@@ -601,19 +639,6 @@ def build(clip):
             p = home.lerp(goal + back, x["fly"]) + Vector((0, x["arc"] / 100 * math.sin(math.pi * x["fly"]), 0))
             held = Matrix.Translation(p) @ Matrix.Rotation(math.radians(22 + x["spin"]), 4, "Z") @ Matrix.Translation(-ring0)
             z_hook = 1.2
-        elif "orbit" in x:  # крюк ходит вокруг Борга: спереди крупнее и ближе, сзади — за спиной
-            a, size = x["orbit"]
-            near = -math.sin(a)
-            c = px(790, 1330)
-            flung = c + Vector((7.4 * math.cos(a), 2.5 * math.sin(a), 0))
-            home = held @ ring0
-            p = home.lerp(flung, size)
-            # Цепь натянута наружу: крюк смотрит от Борга, у руки — как в кулаке.
-            out = math.degrees(math.atan2(2.5 * math.sin(a), 7.4 * math.cos(a))) + 21.5
-            rest_turn = math.degrees(held.to_euler().z)
-            face = rest_turn + ((out - rest_turn + 180) % 360 - 180) * size
-            held = Matrix.Translation(p) @ Matrix.Rotation(math.radians(face), 4, "Z") @ Matrix.Scale(1 + 0.16 * near * size, 4) @ Matrix.Translation(-ring0)
-            z_hook, z_chain = (1.2, 1.0) if near > -0.05 else (-0.2, -0.4)
         if x.get("behind"):
             z_hook = -0.2
         angle, slide, bounce = x.get("topple", (0, 0, 0))
@@ -624,7 +649,7 @@ def build(clip):
         held = world @ held
         if "toss" in x:
             k, height, roll = x["toss"]
-            start, land = held @ ring0, px(1500, 2262)
+            start, land = held @ ring0, px(*((900, 2400) if GAME else (1500, 2262)))
             p = start.lerp(land, k) + Vector((0, height, 0))
             now = math.degrees(held.to_euler().z)
             held = Matrix.Translation(p) @ Matrix.Rotation(math.radians(now + (21.5 - 360 - now) * roll), 4, "Z") @ Matrix.Translation(-ring0)
@@ -637,10 +662,8 @@ def build(clip):
                 p.keyframe_insert(path, frame=f)
 
         ring, palm = (held @ ring0).to_2d(), at("hand_l", (1275, 1200)).to_2d()
-        if "orbit" in x:
-            palm = at("hand_r", (340, 1580)).to_2d()
         reach = (ring - palm).length
-        slack = 1.02 if "fly" in x or "orbit" in x else 1.04
+        slack = 1.02 if "fly" in x else 1.04
         if "haul" in x:  # цепь идёт через правую руку, если та её держит, и дальше в левую
             grip = at("hand_r", (340, 1570)).to_2d()
             if x.get("hand") != "open":
@@ -659,8 +682,41 @@ def build(clip):
             o.location.z = z_chain + 0.001 * i + (0.08 if i % 2 else 0)
             for path in ("location", "rotation_euler", "hide_render", "hide_viewport"):
                 o.keyframe_insert(path, frame=f)
+        if armored:
+            grown, wide = x["armor"]
+            coils, step = [], LINK * ARMOR_LINK * 0.92
+            for y, rx, tilt, bone in ARMOR:  # виток: спереди поверх рубахи, сзади — за спиной
+                n_ring = round(2 * math.pi * math.sqrt((rx**2 + 95**2) / 2) / step / 2) * 2
+                coils += [(y, rx, tilt, bone, 2 * math.pi * k / n_ring) for k in range(n_ring)]
+            for i, o in enumerate(plates):
+                on = i < round(grown * len(coils))
+                if on:
+                    y, rx, tilt, bone, a = coils[i]
+                    a += math.pi + (wide - 1) * 5  # затягиваясь, цепь проворачивается
+                    spot = lambda a: at(bone, (782 + rx * wide * math.cos(a), y - math.tan(math.radians(tilt)) * rx * wide * math.cos(a) + 95 * wide * math.sin(a)))
+                    p, q = spot(a), spot(a + 0.05)
+                    o.location.x, o.location.y = p.x, p.y
+                    o.location.z = (0.42 if math.sin(a) > 0 else -0.15) + 0.0005 * i + (0.02 if i % 2 else 0)
+                    o.rotation_euler.z = math.atan2(q.y - p.y, q.x - p.x) - math.pi / 2
+                    # У края виток уходит за бок — звенья короче.
+                    o.scale.y = 0.55 + 0.45 * abs(math.sin(a))
+                o.hide_render = o.hide_viewport = not on
+                for path in ("location", "rotation_euler", "scale", "hide_render", "hide_viewport"):
+                    o.keyframe_insert(path, frame=f)
+            fade, size = x["shell"]
+            dome.location = at("root", (770, 1360)) + Vector((0, 0, 1.4))
+            dome.scale = (size, size, 1)
+            dome.color = (1, 1, 1, 0 if GAME else fade)
+            for path in ("location", "scale", "color"):
+                dome.keyframe_insert(path, frame=f)
         opened = x.get("hand") == "open" and parts["arm_r_open"]
         shown = {n: n == x["face"] or n in (x["face"] or ()) for n in ("blink", "roar", "grit")} | {"arm_r": not opened, "arm_r_open": bool(opened)}
+        flying = GAME and "fly" in x
+        for o in [parts["hook"]] + chain * flying:
+            if o is parts["hook"] or flying:
+                for path in ("hide_render", "hide_viewport"):
+                    setattr(o, path, flying)
+                    o.keyframe_insert(path, frame=f)
         for name, on in shown.items():
             if parts[name]:
                 for path in ("hide_render", "hide_viewport"):  # и в рендере, и в окне Blender
@@ -668,7 +724,7 @@ def build(clip):
                     parts[name].keyframe_insert(path, frame=f)
         blade = held @ px(760, 1840)
         track.append({"t": f / FPS, "blade": [blade.x * 100, H - blade.y * 100], "glow": x.get("glow", 0),
-                      "near": z_hook > 0, "fly": x.get("fly"), "spin": "orbit" in x})
+                      "near": z_hook > 0, "fly": x.get("fly"), "palm": [palm.x * 100, H - palm.y * 100], "ring": [ring.x * 100, H - ring.y * 100]})
     scene["track"] = json.dumps(track)
     return scene
 
@@ -684,12 +740,15 @@ def _engine(scene, name):
 def main():
     args = sys.argv[sys.argv.index("--") + 1:]
     clip = args[0]
+    if GAME:  # общая рамка у всех клипов, середина — тело
+        seconds, step, move, _ = CLIPS[clip]
+        CLIPS[clip] = (seconds, {"idle": 2, "ult": 2, "death": 2, "victory": 2}.get(clip, 1), move, (-590, 0, 2110, 2560))
     scene = build(clip)
     if "--save" in args:
         bpy.ops.file.pack_all()
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(PARTS, f"borg_{clip}.blend"))
         return
-    out = os.path.join(PARTS, "render", clip)
+    out = os.path.join(PARTS, "game" if GAME else "render", clip)
     os.makedirs(out, exist_ok=True)
     if "--frame" in args:
         f = int(args[args.index("--frame") + 1])

@@ -1,0 +1,20 @@
+{
+  "bandage_fly": 0.34,
+  "bandage_turns": 3.0,
+  "bandage_wrap": 0.5,
+  "bandage_hold": 0.35,
+  "bandage_fade": 0.35,
+  "bandage_width": 0.11,
+  "bandage_wave": 0.16,
+  "breeze_time": 1.7,
+  "breeze_spin": 1.15,
+  "breeze_streams": 9,
+  "breeze_arc": 2.6,
+  "breeze_width": 0.42,
+  "breeze_height": 1.15,
+  "leaves": 46,
+  "leaf_size": 0.17,
+  "shards": 14,
+  "acid_puffs": 7,
+  "acid_time": 1.0
+}

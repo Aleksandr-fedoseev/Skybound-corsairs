@@ -363,19 +363,19 @@
   "default": "diagonal",
   "hover": ["storm_ray", "cloud_jelly", "storm_leviathan", "deep_eel", "aeromancer",
     "storm_wisp", "thunder_eel", "cloud_wraith", "heart_spark"],
-  "ranged": { "kaya": "bullet", "lira": "bullet", "imperial_gunner": "bullet", "mei": "flask", "sora": "wind", "storm_ray": "spark", "aeromancer": "wind", "deep_eel": "spark", "scavenger": "bullet",
+  "ranged": { "kaya": "bullet", "lira": "bullet", "zara": "bullet", "imperial_gunner": "bullet", "mei": "flask", "sora": "wind", "storm_ray": "spark", "aeromancer": "wind", "deep_eel": "spark", "scavenger": "bullet",
     "clan_gunner": "bullet", "flagship_gunner": "bullet", "imperial_alchemist": "flask", "storm_wisp": "spark", "cloud_wraith": "wind", "heart_spark": "wind" },
   "unit_scale": { "storm_leviathan": 1.5, "archive_guardian": 1.4, "mother_of_depths": 1.25 },
   "layouts": {
     "scene": {
       "name": "Сцена 3/4",
-      "model_height": 62.0,
+      "model_height": 74.0,
       "ally_slots": [[-35.0, -20.0], [70.0, -85.0], [-130.0, -60.0], [-20.0, -125.0]],
       "ally_shapes": {
         "1": [[15.0, -50.0], [-150.0, -45.0], [-75.0, -92.0], [0.0, -139.0]],
         "3": [[-95.0, 5.0], [10.0, -55.0], [110.0, -115.0], [-75.0, -100.0]]
       },
-      "enemy_slots": [[92.0, 84.0], [182.0, 74.0], [30.0, 150.0], [125.0, 150.0], [220.0, 118.0]],
+      "enemy_slots": [[92.0, 84.0], [182.0, 74.0], [30.0, 150.0], [122.0, 150.0], [203.0, 122.0]],
       "decks": [],
       "depth": { "far_y": 150.0, "far": 0.92, "near_y": -125.0, "near": 1.0 }
     },

@@ -81,8 +81,14 @@ pub enum SpellFx {
     Beacon,
     /// Кая: «Свинцовый ливень» — шквал трассеров волнами по вражеской палубе (lead_rain.rs).
     LeadRain,
+    /// Кая: «Картечь» — веер раскалённой дроби от бедра, враги загораются волной (grapeshot.rs).
+    Grapeshot,
     /// Тэсс: шаг в тень — исчезает в дыму, бьёт из-за спины цели, возвращается (shadow_step.rs).
     ShadowStep,
+    /// Мэй: «Перевязка» — светящийся бинт летит к союзнику и обвивает его (healing.rs).
+    Bandage,
+    /// Мэй: «Целебный бриз» — колба лопается, зелёный вихрь с листьями обходит отряд (healing.rs).
+    Breeze,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -96,18 +102,31 @@ pub struct Spell {
     /// Откуда летит снаряд: вперёд и вверх, в ростах бойца.
     #[serde(default)]
     pub hand: Option<[f32; 2]>,
+    /// Второй выстрел обычной атаки (Кая): через сколько секунд после первого; вспышка и пуля свои,
+    /// урон приходит со второй пулей.
+    #[serde(default)]
+    pub second: Option<f32>,
     /// Боец действует на месте (рёв, аура): риг не бежит к цели, всё в кадрах клипа.
     #[serde(default)]
     pub stay: bool,
     /// Бросок крюка на цепи с места (Борг): крюк летит к цели, вонзается, цепь тянет обратно.
     #[serde(default)]
     pub hook: bool,
+    /// Удар ботинком в палубу к концу замаха: волна и трещины от ноги (ульта Борга).
+    #[serde(default)]
+    pub stomp: bool,
+    /// Пока держится щит, вокруг бойца стальной купол (ульта Борга).
+    #[serde(default)]
+    pub dome: bool,
     /// Замах до первого попадания (с); нет — как у прочих умений этого вида.
     #[serde(default)]
     pub windup: Option<f32>,
     /// Пауза между попаданиями по целям (с); нет — общая.
     #[serde(default)]
     pub hit_gap: Option<f32>,
+    /// Волны по всем врагам (ливень Каи): волна не короче стольких секунд, даже если цель одна.
+    #[serde(default)]
+    pub wave: Option<f32>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -473,7 +492,7 @@ fn buffed(queue: &std::collections::VecDeque<Event>) -> Vec<UnitId> {
 }
 
 /// Кого умение бойца прикрыло щитом, вылечило или подняло (`true` — поднятый павший).
-fn helped(queue: &std::collections::VecDeque<Event>, actor: UnitId) -> Vec<(UnitId, bool)> {
+pub(crate) fn helped(queue: &std::collections::VecDeque<Event>, actor: UnitId) -> Vec<(UnitId, bool)> {
     let mut out: Vec<(UnitId, bool)> = Vec::new();
     for event in queue {
         match *event {
@@ -753,9 +772,11 @@ pub fn spawn_spells(
             | SpellFx::BubbleWard
             | SpellFx::Beacon => {}
             // Ливень Каи запускает свой модуль lead_rain.rs.
-            SpellFx::LeadRain => {}
+            SpellFx::LeadRain | SpellFx::Grapeshot => {}
             // Шаг в тень Тэсс — свой модуль shadow_step.rs.
             SpellFx::ShadowStep => {}
+            // Лечение Мэй — свой модуль healing.rs.
+            SpellFx::Bandage | SpellFx::Breeze => {}
             SpellFx::Chord => {
                 let hit = first + Vec2::new(0.0, first_h * 0.55);
                 commands.spawn(blades(chord(hand, hit, first_h, stature, release, windup, &mut seed), &time));

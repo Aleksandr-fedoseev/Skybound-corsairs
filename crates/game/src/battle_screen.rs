@@ -144,6 +144,8 @@ pub struct Presentation {
     /// Затемнение неба на ульте.
     pub dim_alpha: f32,
     pub dim_time: f32,
+    /// Сколько победители радуются до окна итога (с).
+    pub victory_pause: f32,
     pub float_px: f32,
     pub float_time: f32,
     /// Во сколько раз цифра урона больше в момент появления.
@@ -679,7 +681,15 @@ pub fn play_events(
             match &event {
                 Event::AbilityUsed { unit, kind, .. } => {
                     let id = screen.battle.unit(*unit).def.id.clone();
-                    screen.spell = screen.field.spells.get(&id, *kind).cloned();
+                    let mut spell = screen.field.spells.get(&id, *kind).cloned();
+                    if let Some(s) = &mut spell
+                        && let Some(wave) = s.wave
+                    {
+                        let targets = count_targets(&screen.queue, *unit).max(1);
+                        let gap = s.hit_gap.unwrap_or(screen.look.hit_gap);
+                        s.hit_gap = Some(gap.max(wave / targets as f32));
+                    }
+                    screen.spell = spell;
                 }
                 Event::TurnStarted { .. } => screen.spell = None,
                 _ => {}
@@ -724,6 +734,21 @@ pub fn keyboard(keys: Res<ButtonInput<KeyCode>>, mut screen: ResMut<BattleScreen
     if keys.just_pressed(KeyCode::KeyR) {
         screen.restart();
     }
+}
+
+/// Сколько разных врагов заденет действие: смотрим вперёд по очереди до следующего действия.
+fn count_targets(queue: &VecDeque<Event>, actor: UnitId) -> usize {
+    let mut seen: Vec<UnitId> = Vec::new();
+    for event in queue {
+        match *event {
+            Event::AbilityUsed { .. } | Event::TurnStarted { .. } | Event::BattleEnded { .. } => break,
+            Event::Damage { source: Some(source), target, .. } if source == actor && !seen.contains(&target) => {
+                seen.push(target);
+            }
+            _ => {}
+        }
+    }
+    seen.len()
 }
 
 /// Первая цель действия: смотрим вперёд по очереди до следующего действия.

@@ -10,6 +10,7 @@
 //!   webctl gemini-video <боец> <клип> # ролик бойца из Gemini → art/2d/<боец>/video/<клип>.mp4
 //!   webctl gemini-image <выход.png> <текст.txt> [образцы…]   # картинка 9:16 в полном размере
 //!   webctl gemini-edit <выход.png> <текст.txt>                # правка последней картинки в том же чате
+//!   webctl gemini-save <выход>                                # забрать последнюю картинку открытого чата
 //!   webctl meshy-image <выход.png> <текст.txt> <формат> [образцы…] # картинка в Meshy (9 кредитов)
 //!
 //! <цель> — CSS-селектор или `text:Подпись` (последняя кнопка/ссылка с таким текстом или aria-label).
@@ -170,14 +171,29 @@ fn type_text(b: &mut Bidi, text: &str) -> Res<()> {
     b.actions(json!({"type": "key", "id": "kb", "actions": acts}))
 }
 
+/// Клик мышью. Страница могла прокрутиться или перерисовать элемент — ищем его заново и повторяем.
 fn click(b: &mut Bidi, target: &str) -> Res<()> {
+    let mut result = click_once(b, target);
+    for _ in 0..4 {
+        match &result {
+            Err(e) if e.contains("out of bounds") || e.contains("not displayed") || e.contains("stale") => {}
+            _ => break,
+        }
+        std::thread::sleep(Duration::from_millis(800));
+        result = click_once(b, target);
+    }
+    result.map_err(|e| format!("клик «{target}»: {e}"))
+}
+
+fn click_once(b: &mut Bidi, target: &str) -> Res<()> {
     let el = b.element(target)?;
     // Меню и шторки выезжают с анимацией: ждём, пока элемент встанет в видимой части окна.
     let mut last = Value::Null;
     for _ in 0..30 {
         let r = b.cmd(
             "script.callFunction",
-            json!({"functionDeclaration": "(e) => { const r = e.getBoundingClientRect(); \
+            json!({"functionDeclaration": "(e) => { let r = e.getBoundingClientRect(); \
+                     if (r.top < 0 || r.bottom > innerHeight) { e.scrollIntoView({block: 'center'}); r = e.getBoundingClientRect(); } \
                      return r.top >= 0 && r.bottom <= innerHeight ? Math.round(r.top) + ',' + Math.round(r.left) : 'out' }",
                    "arguments": [el.clone()], "target": {"context": b.tab}, "awaitPromise": false}),
         )?;
@@ -223,6 +239,8 @@ fn fetch(b: &mut Bidi, url: &str, out: &Path) -> Res<String> {
 }
 
 /// Нажать цель, которая скачивает файл, и переложить скачанное в `out`.
+const NOT_STARTED: &str = "загрузка не началась";
+
 fn download(b: &mut Bidi, target: &str, out: &Path) -> Res<String> {
     let dir = std::env::temp_dir().join(format!("webctl-dl-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -235,6 +253,10 @@ fn download(b: &mut Bidi, target: &str, out: &Path) -> Res<String> {
     let mut last = (PathBuf::new(), 0);
     while t0.elapsed().as_secs() < 300 {
         std::thread::sleep(Duration::from_secs(1));
+        // Клик иногда теряется: загрузка не началась — вызывающий нажмёт ещё раз.
+        if t0.elapsed().as_secs() > 25 && std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_none()) {
+            return Err(NOT_STARTED.into());
+        }
         let done = std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).find(|p| {
             p.extension().is_none_or(|x| x != "part") && !dir.join(format!("{}.part", p.display())).exists()
         });
@@ -288,6 +310,7 @@ fn run(args: &[String]) -> Res<String> {
         "gemini-video" => gemini::video(&mut b, arg(1)?, arg(2)?),
         "gemini-image" => gemini::image(&mut b, arg(1)?, arg(2)?, &args[3..]),
         "gemini-edit" => gemini::edit(&mut b, arg(1)?, arg(2)?),
+        "gemini-save" => gemini::save(&mut b, arg(1)?),
         "meshy-image" => meshy::image(&mut b, arg(1)?, arg(2)?, arg(3)?, &args[4..]),
         "download" => download(&mut b, arg(1)?, Path::new(arg(2)?)),
         "fetch" => fetch(&mut b, arg(1)?, Path::new(arg(2)?)),
