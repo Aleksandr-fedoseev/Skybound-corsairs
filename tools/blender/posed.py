@@ -30,7 +30,7 @@ def build(art, colors=None):
     for key, spec in poses.POSES.items():
         spec = dict(spec)
         at, scale, foot = spec.pop("at", poses.AT), spec.pop("scale", 1.0), spec["foot"]
-        blades, track, extra = spec.pop("blades", {}), spec.pop("track", None), spec.pop("extra", ())
+        blades, track, extra = spec.pop("blades", {}), spec.pop("track", None), spec.pop("extra", getattr(poses, "EXTRA", ()))
         spec["parts"] = {k: Part(v[0], v[1], areas[f"{key}/{k}"], *v[3:]) for k, v in spec["parts"].items()}
         body = drawn_body(**spec, at=at, scale=scale, still=poses.STILL, bend=(1, 1), track=track, extra=extra)
         move = lambda p: (at[0] + (p[0] - foot[0]) * scale, at[1] + (p[1] - foot[1]) * scale)

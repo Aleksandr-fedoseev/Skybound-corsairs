@@ -51,14 +51,14 @@
       "skill": { "windup": 1.0, "stay": true }
     },
     "yuna": {
-      "basic": { "fx": "chord", "windup": 0.85, "release": 0.42, "hand": [0.38, 0.55], "stay": true },
+      "basic": { "fx": "chord", "windup": 0.76, "release": 0.42, "hand": [0.38, 0.55], "stay": true },
       "skill": { "fx": "shanty", "windup": 1.3, "release": 0.3, "hand": [0.3, 0.5], "stay": true },
-      "ultimate": { "fx": "solo", "windup": 1.4, "release": 0.3, "hand": [0.3, 0.5], "stay": true }
+      "ultimate": { "fx": "solo", "windup": 1.5, "release": 0.6, "hand": [0.3, 0.5], "stay": true }
     },
     "iva": {
-      "basic": { "fx": "jelly_zap", "windup": 0.75, "release": 0.3, "hand": [0.48, 0.8], "stay": true },
-      "skill": { "fx": "bubble_ward", "windup": 1.0, "release": 0.3, "hand": [0.42, 0.95], "stay": true },
-      "ultimate": { "fx": "beacon", "windup": 1.3, "release": 0.3, "hand": [0.35, 0.7], "stay": true }
+      "basic": { "fx": "jelly_zap", "windup": 0.66, "release": 0.40, "hand": [0.34, 0.84], "stay": true },
+      "skill": { "fx": "bubble_ward", "windup": 0.9, "release": 0.42, "hand": [0.20, 0.96], "stay": true },
+      "ultimate": { "fx": "beacon", "windup": 1.2, "release": 0.60, "hand": [0.18, 0.96], "stay": true }
     },
     "drake": {
       "basic": { "windup": 0.63, "push": 1.4, "approach": { "dash": [0.08, 0.38], "back": [1.08, 1.38], "reach": 0.62 } },

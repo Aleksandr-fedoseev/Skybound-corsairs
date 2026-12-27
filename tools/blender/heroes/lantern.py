@@ -12,7 +12,7 @@ def soft(pose, rot):
     """Накидка, полы и коса: договаривают за телом."""
     pose("cape", rot=rot)
     pose("coat", rot=0.7 * rot)
-    pose("coat_f", rot=-0.5 * rot)
+    pose("coat_f", rot=-0.3 * rot)
     pose("braid", rot=1.1 * rot)
 
 
@@ -50,7 +50,7 @@ def attack(t, pose):
     fly = K((8 * F, 0), (0.42, 1, "out"), (0.60, 0.85), (0.95, 0))
     charge = K((0.02, 0), (0.26, 1), (0.36, 1), (0.42, 0))
     back = K((0, 0), (0.16, 1), (0.30, 1), (0.36, 0))
-    jelly(pose, t, (-560 * back + 150 * fly, 40 * back + 30 * fly), 1 + 0.16 * charge + 0.10 * fly, charge * math.sin(2 * math.pi * 14 * t), -22 * fly + 14 * back, 1 - 0.7 * max(charge, fly))
+    jelly(pose, t, (-960 * back + 280 * fly, -130 * back - 60 * fly), 1 + 0.16 * charge + 0.10 * fly, charge * math.sin(2 * math.pi * 14 * t), -22 * fly + 14 * back, 1 - 0.7 * max(charge, fly))
     if body == "wind":
         k = K((2 * F, 0), (6 * F, 1, "out"))
         pose("root", rot=2 * k, move=(-24 * k, 0))
@@ -77,7 +77,7 @@ def skill(t, pose):
     K = lambda *p: keys(t, *p)
     body = body_of(t, PLAN["skill"])
     up = K((0.10, 0), (0.42, 1, "out"), (1.0, 1), (1.35, 0))
-    jelly(pose, t, (-330 * up, 330 * up), 1 + 0.40 * up, 0.5 * up * math.sin(2 * math.pi * 5 * t), 360 * K((0.20, 0), (0.85, 1)), 1 - 0.5 * up)
+    jelly(pose, t, (-60 * up, 240 * up), 1 + 0.40 * up, 0.5 * up * math.sin(2 * math.pi * 5 * t), 360 * K((0.20, 0), (0.85, 1)), 1 - 0.5 * up)
     if body == "pray":
         k = K((0, 0), (0.10, 1, "out"))
         pose("chest", rot=-2 * k)
@@ -104,7 +104,7 @@ def ult(t, pose):
     body = body_of(t, PLAN["ult"])
     gather = K((0, 0), (0.30, 1), (0.44, 1), (0.52, 0))
     up = K((0.46, 0), (0.72, 1, "out"), (1.55, 1), (1.95, 0))
-    jelly(pose, t, (-420 * gather - 420 * up, -120 * gather + 470 * up), 1 - 0.35 * gather + 0.75 * up, up * math.sin(2 * math.pi * 6 * t), 0, 1 - 0.6 * max(gather, up))
+    jelly(pose, t, (-450 * gather - 100 * up, -330 * gather + 270 * up), 1 - 0.5 * gather + 0.60 * up, up * math.sin(2 * math.pi * 6 * t), 0, 1 - 0.6 * max(gather, up))
     if body == "pray":
         k = K((0, 0), (0.18, 1, "out"))
         tremble = 0.6 * math.sin(2 * math.pi * 11 * t) * K((0.2, 0), (0.44, 1))
@@ -148,7 +148,7 @@ def guard(t, pose):
     push = K((0.10, 0), (0.17, 1, "out"), (0.40, 0.8), (0.75, 0))
     front = K((0, 0), (0.09, 1, "out"), (0.45, 1), (0.72, 0))
     jolt = K((0.10, 0), (0.15, 1, "out"), (0.34, 0.1), (0.5, 0))
-    jelly(pose, t, (90 * front - 60 * jolt, -230 * front), 1 + 0.55 * front - 0.12 * jolt, 0, -10 * jolt, 1 - 0.8 * front)
+    jelly(pose, t, (-70 * front - 60 * jolt, -260 * front), 1 + 0.55 * front - 0.12 * jolt, 0, -10 * jolt, 1 - 0.8 * front)
     if body_of(t, PLAN["guard"]) == "guard":
         pose("chest", rot=4 * jolt)
         pose("head", rot=-3 * jolt)
@@ -165,7 +165,7 @@ def wounded(t, pose):
     pose("head", rot=-1.4 + 2.6 * b)
     soft(pose, 1.8 * wave(s, 1, 0.2))
     beat = wave(s, 4)
-    pose("jelly", rot=6 * wave(s, 2), move=(-60 + 26 * wave(s, 1), -420 + 22 * wave(s, 2) + 8 * beat), scale=(0.86 * (1 - 0.05 * beat), 0.86 * (1 + 0.05 * beat)))
+    pose("jelly", rot=6 * wave(s, 2), move=(130 + 26 * wave(s, 1), -330 + 22 * wave(s, 2) + 8 * beat), scale=(0.86 * (1 - 0.05 * beat), 0.86 * (1 + 0.05 * beat)))
     return {}
 
 
@@ -173,7 +173,7 @@ def death(t, pose):
     """Поражение, 2.0 с: качнулась, опустилась на колени, медуза гаснет и ложится к ней в ладони."""
     K = lambda *p: keys(t, *p)
     down = K((0.3, 0), (1.3, 1))
-    jelly(pose, t, (-150 * down, -560 * down), 1 - 0.30 * down, 0, 24 * down, 1 - 0.8 * down)
+    jelly(pose, t, (90 * down, -1440 * down), 1 - 0.30 * down, 0, 24 * down, 1 - 0.8 * down)
     if body_of(t, PLAN["death"]) == "guard":
         hurt = K((0, 0), (0.12, 1, "out"), (0.40, 0.6), (0.54, 0.9))
         sink = K((0.32, 0), (0.54, 1, "in"))
@@ -201,7 +201,7 @@ def victory(t, pose):
     soft(pose, 3.6 * wave(s, 1, 0.25) + 1.4 * wave(s, 2))
     beat = wave(s, 4)
     near = math.sin(a)  # полкруга перед ней, полкруга за спиной
-    pose("jelly", rot=-14 * math.cos(a), move=(-520 + 560 * math.cos(a), 60 - 150 * near + 10 * beat), scale=((1 + 0.12 * near) * (1 - 0.05 * beat), (1 + 0.12 * near) * (1 + 0.05 * beat)))
+    pose("jelly", rot=-14 * math.cos(a), move=(-540 + 600 * math.cos(a), -330 - 260 * near + 10 * beat), scale=((1 + 0.12 * near) * (1 - 0.05 * beat), (1 + 0.12 * near) * (1 + 0.05 * beat)))
     return {"z": {"jelly": 0.9 if near > 0 else -0.6}}
 
 
@@ -209,7 +209,7 @@ def entry(t, pose):
     """Выход, 1.3 с: плавно спустилась, держась за медузу-парашют, — ступила на палубу."""
     K = lambda *p: keys(t, *p)
     fall = K((0, 1), (0.62, 0, "s"))
-    jelly(pose, t, (-330 * K((0, 1), (0.6, 1), (1.0, 0)), 330 * K((0, 1), (0.6, 1), (1.0, 0)) + 230 * fall), 1 + 0.5 * K((0, 1), (0.6, 1), (1.0, 0)), 0, 0, 0.4)
+    jelly(pose, t, (-60 * K((0, 1), (0.6, 1), (1.0, 0)), 240 * K((0, 1), (0.6, 1), (1.0, 0)) + 230 * fall), 1 + 0.5 * K((0, 1), (0.6, 1), (1.0, 0)), 0, 0, 0.4)
     if body_of(t, PLAN["entry"]) == "raise":
         pose("root", rot=3 * wave(t, 0.9) * fall, move=(0, 230 * fall))
         soft(pose, 9 * fall + 4 * wave(t, 1.6) * fall)

@@ -1486,14 +1486,14 @@ fn bubble_ward(hand: Vec2, s: f32, release: f32, allies: &[(Vec2, f32, bool)], s
 /// поднятого павшего — столб шире и ярче.
 fn beacon(hand: Vec2, s: f32, release: f32, allies: &[(Vec2, f32, bool)], seed: &mut u32) -> Vec<(f32, Piece)> {
     let mut steps = vec![
-        (release, Piece::Flash),
         (release, Piece::Glow { at: hand, size: s * 2.0, color: BEACON }),
         (release, pulse("fx/glow.png", hand, Vec2::splat(s * 1.2), 1.2, 1.8, JELLY)),
         (release + 0.1, pulse("fx/fire_ring.png", hand, Vec2::splat(s * 0.5), 0.7, 2.5, BEACON)),
     ];
     for (j, (at, h, revived)) in allies.iter().enumerate() {
         let start = release + 0.3 + j as f32 * 0.1;
-        let (w, k) = if *revived { (2.2, 1.0) } else { (1.5, 0.95) };
+        // Свет полупрозрачный: за ним видно и Иву, и тех, кого лечит.
+        let (w, k) = if *revived { (2.0, 0.55) } else { (1.4, 0.34) };
         let beam_h = h * 4.5;
         steps.extend([
             (start, Piece::Pulse {

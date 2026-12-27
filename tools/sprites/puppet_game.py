@@ -19,7 +19,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "crates/game/assets"
 HEIGHT = {"ren": 1.6, "kaya": 1.6, "mei": 1.5, "zara": 1.5, "taras": 1.8, "yarosh": 1.75, "drake": 1.7, "tess": 1.55, "iva": 1.5, "yuna": 1.5, "lira": 1.62, "sora": 1.62}  # рост на поле
-HEAD = {"ren": 477, "kaya": 481, "mei": 125, "zara": 140, "taras": 490, "yarosh": 240, "drake": 128, "tess": 196}  # макушка на рисунке, y: оружие над головой — не рост
+HEAD = {"ren": 477, "kaya": 481, "mei": 125, "zara": 140, "taras": 490, "yarosh": 240, "drake": 128, "tess": 196, "iva": 78, "yuna": 138}  # макушка на рисунке, y: оружие над головой — не рост
 LEFT = {"mei"}         # нарисованы лицом влево
 SHEET = 4096           # шире и выше листа телефон может не загрузить
 TALL = 300             # рост героя в листе, px
