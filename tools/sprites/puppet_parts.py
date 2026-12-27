@@ -192,6 +192,13 @@ def medic():
             save(name, clear_glass(pose(name), GLASS[name]) if name in GLASS else pose(name))
 
 
+def smith():
+    """Тарас-кузнец: цельные рисунки поз и шар кистеня; звенья цепи — от Борга (tools/blender/puppet.py, Chain)."""
+    for f in sorted(SRC.glob("*.png")):
+        if f.stem != "final":
+            save(f.stem, pose(f.stem))
+
+
 def smooth(a, r):
     """Размытие массива (по картинке вчетверо меньше — быстро)."""
     im = Image.fromarray(a.astype(np.float32), "F")

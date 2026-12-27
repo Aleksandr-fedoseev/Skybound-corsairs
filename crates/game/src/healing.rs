@@ -27,7 +27,7 @@ const MINT: Color = Color::srgb(0.8, 1.0, 0.86);
 const ACID: Color = Color::srgb(0.62, 0.95, 0.25);
 const GLASS: Color = Color::srgba(0.85, 1.0, 0.95, 0.9);
 /// Насколько круги на палубе сплющены: смотрим сверху-сбоку.
-const FLAT: f32 = 0.32;
+pub(crate) const FLAT: f32 = 0.32;
 
 #[derive(Deserialize)]
 struct Tune {
@@ -65,7 +65,7 @@ fn next(seed: &mut u32) -> f32 {
     (*seed % 10_000) as f32 / 10_000.0
 }
 
-fn smooth(k: f32) -> f32 {
+pub(crate) fn smooth(k: f32) -> f32 {
     let k = k.clamp(0.0, 1.0);
     k * k * (3.0 - 2.0 * k)
 }
@@ -115,7 +115,7 @@ const CLOTH: [(f32, f32); 4] = [(-1.0, 0.0), (-0.72, 1.0), (0.72, 1.0), (1.0, 0.
 
 /// Лента: точки оси, ширина поперёк, цвет; рвётся там, где часть ушла за бойца.
 #[derive(Default)]
-struct Ribbon {
+pub(crate) struct Ribbon {
     positions: Vec<[f32; 3]>,
     colors: Vec<[f32; 4]>,
     /// Для ветра: номер струи и место вдоль неё, поперёк −1…1 (цвет считает шейдер).
@@ -142,7 +142,7 @@ impl Ribbon {
     }
 
     /// Кусок струи ветра: сечения с местом вдоль струи.
-    fn gust(&mut self, a: (Vec2, Vec2, f32), b: (Vec2, Vec2, f32)) {
+    pub(crate) fn gust(&mut self, a: (Vec2, Vec2, f32), b: (Vec2, Vec2, f32)) {
         let i = self.positions.len() as u32;
         for (at, side, along) in [a, b] {
             for k in [-1.0, 1.0] {
@@ -155,7 +155,7 @@ impl Ribbon {
         self.indices.extend_from_slice(&[i, i + 2, i + 1, i + 1, i + 2, i + 3]);
     }
 
-    fn mesh(mut self) -> Mesh {
+    pub(crate) fn mesh(mut self) -> Mesh {
         let count = self.positions.len();
         self.uvs.resize(count, [0.0; 2]);
         Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
@@ -168,13 +168,13 @@ impl Ribbon {
 }
 
 /// Пустая лента: пока нечего рисовать, у сетки один прозрачный лоскут.
-fn blank() -> Mesh {
+pub(crate) fn blank() -> Mesh {
     let mut r = Ribbon::default();
     r.quad((Vec2::ZERO, Vec2::ZERO, [0.0; 4]), (Vec2::ZERO, Vec2::ZERO, [0.0; 4]), &CLOTH);
     r.mesh()
 }
 
-fn or_blank(r: Ribbon) -> Mesh {
+pub(crate) fn or_blank(r: Ribbon) -> Mesh {
     if r.positions.is_empty() { blank() } else { r.mesh() }
 }
 
@@ -238,7 +238,7 @@ pub fn spawn_healing(
                 }
                 let center = (lo + hi) * 0.5;
                 let radius = ((hi.x - lo.x) * 0.5 + s * 0.55).max((hi.y - lo.y) * 0.5 / FLAT * 0.62).max(s);
-                let air = winds.add(WindMaterial::default());
+                let air = winds.add(WindMaterial::healing());
                 let mut stream = |z: f32| {
                     commands
                         .spawn((SpellRoot, Mesh2d(meshes.add(blank())), MeshMaterial2d(air.clone()), Transform::from_xyz(0.0, 0.0, z)))

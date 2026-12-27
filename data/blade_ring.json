@@ -1,0 +1,12 @@
+{
+  "streams": 8,
+  "spin": 4.4,
+  "arc": 3.4,
+  "radius": 0.92,
+  "width": 0.3,
+  "low": 0.34,
+  "high": 0.74,
+  "time": 0.46,
+  "fade": 0.22,
+  "alpha": 1.0
+}

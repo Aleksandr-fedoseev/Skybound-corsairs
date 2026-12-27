@@ -19,11 +19,12 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "crates/game/assets"
 HEIGHT = {"ren": 1.6, "kaya": 1.6, "mei": 1.5, "zara": 1.5, "taras": 1.8, "yarosh": 1.75}  # рост на поле
-HEAD = {"ren": 477, "kaya": 481, "mei": 125, "zara": 140, "taras": 207, "yarosh": 240}  # макушка на рисунке, y: оружие над головой — не рост
+HEAD = {"ren": 477, "kaya": 481, "mei": 125, "zara": 140, "taras": 490, "yarosh": 240}  # макушка на рисунке, y: оружие над головой — не рост
 LEFT = {"mei"}         # нарисованы лицом влево
+SHEET = 4096           # шире и выше листа телефон может не загрузить
 TALL = 300             # рост героя в листе, px
 CLIPS = ("idle", "attack", "skill", "ult", "hit", "death", "victory", "entry", "wounded", "guard", "dodge", "gesture")
-ART = {"kaya": "duelist", "mei": "medic"}  # облик под своим именем: папка рисунков и движений
+ART = {"kaya": "duelist", "mei": "medic", "taras": "smith"}  # облик под своим именем: папка рисунков и движений
 CALM = ("death", "entry", "gesture")  # длинные клипы кукол с разворотами — через кадр: лист вдвое легче
 
 
@@ -48,6 +49,10 @@ def pack(hero):
     half = max(axis - box[0], box[2] - axis) + 6
     k = TALL / (stand[3] - head)
     size = (round(2 * half * k), round((box[3] - box[1] + 12) * k))
+    # Длинный клип крупного бойца не влезает в лист по высоте — берём через кадр.
+    for c, f in files.items():
+        if -(-len(f) // min(8, SHEET // size[0])) * size[1] > SHEET:
+            files[c] = f[::2]
     for c in files:
         (out / c).mkdir(parents=True)
         for p in files[c]:
@@ -58,7 +63,7 @@ def pack(hero):
             m["fps"] /= 2
         (out / c / "meta.json").write_text(json.dumps({q: m[q] for q in ("packed", "pingpong", "fps", "seconds") if q in m}))
     subprocess.run([sys.executable, ROOT / "tools/meshy/pack_sheets.py", hero, "--frames", str(out.relative_to(ROOT)), "--pages",
-                    "--center", "--cols", "8", "--frame-h", str(size[1]), "--height", str(HEIGHT[hero])], check=True)
+                    "--center", "--cols", str(min(8, SHEET // size[0])), "--frame-h", str(size[1]), "--height", str(HEIGHT[hero])], check=True)
     shutil.rmtree(out)
     path = ROOT / "data/animated.json"
     data = json.loads(path.read_text())

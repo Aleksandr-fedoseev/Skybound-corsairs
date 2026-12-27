@@ -265,7 +265,8 @@ class Puppet:
         a = self.at(bone, ring)
         u = Vector((math.cos(math.radians(theta)), math.sin(math.radians(theta)), 0))
         p = a + u * length / 100
-        p.y = max(p.y, (H - floor) / 100 + 1.3 - 1.9 * u.y)  # радиус шара и расстояние от ушка до середины
+        radius, ear = getattr(self.hero, "BALL_SIZE", (1.3, 1.9))  # радиус шара и расстояние от ушка до середины
+        p.y = max(p.y, (H - floor) / 100 + radius - ear * u.y)
         deg = math.degrees(math.atan2((p - a).y, (p - a).x)) + 90
         m = Matrix.Translation(p) @ Matrix.Rotation(math.radians(deg), 4, "Z") @ Matrix.Translation(-px(*grip))
         self.bones[ball].matrix = self.world.inverted() @ m @ self.rest[ball]
@@ -305,7 +306,8 @@ class Chain:
             self.items.append(o)
 
     def lay(self, pup, f, z):
-        a, b = pup.at(*self.a).to_2d(), pup.at(*self.b).to_2d()
+        # Кольцо рукояти на каждом рисунке в своём месте: HANDLE разворота.
+        a, b = pup.at(*getattr(pup.hero, "HANDLE", self.a)).to_2d(), pup.at(*self.b).to_2d()
         path = hang(a, b, max(self.length / 100, (a - b).length * 1.005))
         d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
         spots = np.arange(self.step / 2, d[-1], self.step)
@@ -326,13 +328,15 @@ def spin_z(at, deg):
     return Matrix.Translation(p) @ Matrix.Rotation(math.radians(deg), 4, "Z") @ Matrix.Translation(-p)
 
 
-def ribbon(name, pairs, color, z, mask=None):
+def ribbon(name, pairs, color, z, mask=None, strands=None):
     """Шлейф: лента по следу (основание, остриё) от свежего к старому; гаснет к хвосту и к рукояти."""
     n = len(pairs)
     verts, cols, faces = [], [], []
+    rows = strands or ((0.0, 0.0), (0.45, 0.25), (0.9, 0.95), (1.0, 0.55))
+    m = len(rows)
     for i, (a, b) in enumerate(pairs):
         k = (1 - i / (n - 1)) ** 1.5
-        for f, al in ((0.0, 0.0), (0.45, 0.25), (0.9, 0.95), (1.0, 0.55)):
+        for f, al in rows:
             p = a.lerp(b, f)
             verts.append((p.x, p.y, 0))
             hot = 0.6 * k * al
@@ -340,9 +344,9 @@ def ribbon(name, pairs, color, z, mask=None):
     for i in range(n - 1):
         if mask and not mask[i]:
             continue
-        for j in range(3):
-            q = i * 4 + j
-            faces.append((q, q + 1, q + 5, q + 4))
+        for j in range(m - 1):
+            q = i * m + j
+            faces.append((q, q + 1, q + m + 1, q + m))
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(verts, [], faces)
     layer = mesh.color_attributes.new("col", "FLOAT_COLOR", "POINT")
@@ -423,8 +427,9 @@ def build(name, clip):
                 bone, base, tip, color = hero.TRAILS[tag]
                 trails[tag] = (color[:3] + (color[3] * strength,), bone, base, tip, [])
         if trails:
-            for k in range(TRAIL_STEPS):  # шлейф тянется и через смену разворота
-                back = max(0.0, t - k * TRAIL_DT)
+            steps, dt = getattr(hero, "TRAIL", (TRAIL_STEPS, TRAIL_DT))
+            for k in range(steps):  # шлейф тянется и через смену разворота
+                back = max(0.0, t - k * dt)
                 past = pups[body_at(plan, back)]
                 past.apply(move, back)
                 for tag, (_, bone, base, tip, path) in trails.items():
@@ -432,7 +437,7 @@ def build(name, clip):
                     path.append((past.at(bone, base), past.at(bone, tip)))
             x = pup.apply(move, t)
             for tag, (color, *_, path) in trails.items():
-                o = ribbon(f"trail_{tag}_{f}", path, color, 1.3)
+                o = ribbon(f"trail_{tag}_{f}", path, color, 1.3, None, getattr(hero, "STRANDS", None))
                 key_visible(o, False, f - step)
                 key_visible(o, True, f)
                 key_visible(o, False, f + step)

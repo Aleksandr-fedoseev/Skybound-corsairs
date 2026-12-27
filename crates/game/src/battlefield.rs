@@ -632,6 +632,10 @@ pub struct ModelAnim {
     pub grip: f32,
     /// Где стоит тот, кого боец держит или только что отпустил.
     pub grip_to: Option<Vec2>,
+    /// Разбег и отскок этой атаки (клип сам бежит и прыгает, риг только ведёт его).
+    pub approach: Option<crate::spells::Approach>,
+    /// Замер в момент удара: сколько ещё секунд клип стоит.
+    pub freeze: f32,
 }
 
 impl ModelAnim {
@@ -642,6 +646,7 @@ impl ModelAnim {
         self.clip = clip;
         self.timer = Timer::from_seconds(seconds.max(0.01), TimerMode::Once);
         self.elapsed = 0.0;
+        self.approach = None;
     }
 }
 
@@ -1096,6 +1101,8 @@ fn spawn_model(
             flash: 0.0,
             grip: 0.0,
             grip_to: None,
+            approach: None,
+            freeze: 0.0,
         },
         ModelParts { parts },
         // Ниже на экране — ближе к зрителю, значит выше по слою.
@@ -1193,8 +1200,15 @@ pub fn animate_models(
             let depth = anim.grip_to.map_or(model.slot.y, |to| to.y.min(model.slot.y) - 30.0);
             root.translation = spot.extend(Z_MODELS - depth / 100.0);
         }
-        anim.timer.tick(dt);
-        anim.elapsed += dt.as_secs_f32();
+        // Удар дошёл: оба замирают на миг, потом движение продолжается.
+        let step = if anim.freeze > 0.0 {
+            anim.freeze -= dt.as_secs_f32();
+            std::time::Duration::ZERO
+        } else {
+            dt
+        };
+        anim.timer.tick(step);
+        anim.elapsed += step.as_secs_f32();
         let t = anim.timer.fraction();
         let h = model.height;
         let phase = model.slot.x * 0.01;
@@ -1228,6 +1242,17 @@ pub fn animate_models(
 
         match anim.clip {
             Clip::Idle => {}
+            // Нарисованный подход: разбег, бой у цели, отскок домой — по секундам клипа.
+            Clip::Attack { to, .. } if anim.approach.is_some() => {
+                let a = anim.approach.unwrap_or_default();
+                let span = |[from, till]: [f32; 2]| ((anim.elapsed - from) / (till - from).max(0.01)).clamp(0.0, 1.0);
+                let spot = to - Vec2::X * model.facing * a.reach * model.body_h - model.home;
+                let run = span(a.dash);
+                let home = span(a.back);
+                // Разгон с места и торможение у цели; отскок быстрый вначале.
+                let there = run * run * (3.0 - 2.0 * run);
+                offset = spot * there * (1.0 - ease_out(home));
+            }
             Clip::Attack { to, big, .. } => {
                 let reach = if big {
                     look.ult_reach
@@ -1413,6 +1438,11 @@ pub fn animate_models(
                 let icons = screen.shown_status.get(model.id.0).is_some_and(|s| !s.is_empty());
                 let room = BARS_CEILING - if icons { STATUS_ROOM } else { 0.0 };
                 bars.translation.y = (room - root.translation.y - model.body_h).min(0.0);
+                // На разбеге полоски идут вместе с бойцом.
+                if anim.approach.is_some() && matches!(anim.clip, Clip::Attack { .. }) {
+                    bars.translation.x += offset.x;
+                    bars.translation.y += offset.y;
+                }
             }
             if let Ok(mut rig) = rigs.get_mut(child) {
                 rig.translation = Vec3::new(offset.x, offset.y, rig.translation.z);

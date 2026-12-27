@@ -1,7 +1,10 @@
 // Струя целебного ветра: по ленте бегут рваные пряди, края и концы прозрачные.
 struct Wind {
-    // время, непрозрачность, запас
+    // время, непрозрачность, резкость прядей (0 — ветер, 1 — сталь)
     a: vec4<f32>,
+    // цвет в тени и на свету
+    low: vec4<f32>,
+    high: vec4<f32>,
 };
 @group(2) @binding(0) var<uniform> wind: Wind;
 
@@ -41,8 +44,8 @@ fn fragment(in: In) -> @location(0) vec4<f32> {
     let edge = pow(max(1.0 - v * v, 0.0), 1.6) * smoothstep(1.0, 0.8, abs(in.uv.y));
     let body = sin(3.14159 * pow(q, 1.5));
     let strand = smoothstep(0.52, 0.86, thin) + 0.7 * smoothstep(0.62, 0.9, hair);
-    let mist = 0.34 * smoothstep(0.25, 0.8, soft);
+    let mist = mix(0.34, 0.2, wind.a.z) * smoothstep(0.25, 0.8, soft);
     let alpha = clamp((mist + strand) * edge * body, 0.0, 1.0) * wind.a.y;
-    let color = mix(vec3<f32>(0.08, 0.62, 0.30), vec3<f32>(0.72, 1.0, 0.78), clamp(strand * (0.35 + 0.65 * q), 0.0, 1.0));
+    let color = mix(wind.low.rgb, wind.high.rgb, clamp(strand * (0.35 + 0.65 * q) * (1.0 + wind.a.z), 0.0, 1.0));
     return vec4<f32>(color, alpha);
 }

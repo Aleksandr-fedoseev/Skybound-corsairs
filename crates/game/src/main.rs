@@ -10,6 +10,8 @@ mod battle_screen;
 mod battle_stats;
 mod battlefield;
 mod blade_fury;
+mod blade_ring;
+mod bolt;
 mod blockade;
 mod boss;
 mod calendar;
@@ -22,6 +24,7 @@ mod convoys;
 mod crew;
 mod deck_life;
 mod dev;
+mod drain;
 mod drift;
 mod enemy_info;
 mod events;
@@ -133,7 +136,7 @@ fn main() {
         primary_window: Some(window),
         ..default()
     }))
-    .add_plugins((dev::plugin, window_icon::plugin, fire::plugin, wind::plugin))
+    .add_plugins((dev::plugin, window_icon::plugin, fire::plugin, wind::plugin, bolt::plugin))
     .insert_state(match std::env::var(SCREEN_VAR).as_deref() {
         Ok("battle") => Screen::Battle,
         Ok("crew") | Ok("formation") => Screen::Crew,
@@ -209,7 +212,7 @@ fn main() {
             battle_screen::play_events,
             fx::spawn_effects,
             spells::spawn_spells,
-            (lead_rain::spawn_lead_rain, grapeshot::spawn_grapeshot, healing::spawn_healing),
+            (lead_rain::spawn_lead_rain, grapeshot::spawn_grapeshot, healing::spawn_healing, blade_ring::spawn_blade_ring, drain::spawn_drain),
             shadow_step::spawn_shadow_step,
             (
                 view::refresh_status,
@@ -242,7 +245,7 @@ fn main() {
                 spells::animate_whirls,
                 spells::animate_wind_walls,
                 spells::animate_flyers,
-                (lead_rain::animate_lead_rain, grapeshot::animate_grapeshot, grapeshot::animate_burning, healing::animate_healing),
+                (lead_rain::animate_lead_rain, grapeshot::animate_grapeshot, grapeshot::animate_burning, healing::animate_healing, blade_ring::animate_blade_ring, drain::animate_drain, bolt::animate_bolts),
                 shadow_step::animate_shadow_step.after(battlefield::animate_models),
                 fx::animate_band,
                 fx::animate_screen,

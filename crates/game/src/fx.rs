@@ -30,6 +30,8 @@ const DAMAGE_JITTER: [f32; 4] = [0.0, 22.0, -22.0, 11.0];
 /// Полоса ульты выезжает слева на столько пикселей.
 const BAND_SLIDE: f32 = 80.0;
 /// Склянка Мэй: размер рисунка, высота дуги (в ростах стрелка) и обороты за полёт.
+/// Замирание в момент ближнего удара (с).
+const HIT_STOP: f32 = 0.07;
 const FLASK_SIZE: f32 = 0.3;
 const FLASK_ARC: f32 = 0.45;
 const FLASK_SPIN: f32 = 1.25;
@@ -413,6 +415,20 @@ pub fn spawn_effects(
                     // Выстрел виден дольше рывка: клип спрайта не сжимается в мелькание.
                     seconds = seconds.max(release + second.unwrap_or(0.0) + flight + 0.35);
                 }
+                // Нарисованный подход: пыль на толчке, у цели при торможении и на приземлении дома.
+                let approach = spell.and_then(|s| s.approach);
+                if let Some(a) = approach
+                    && let Some((home, h, facing)) = models.iter().find(|(m, _)| m.id == *unit).map(|(m, _)| (m.home, m.body_h, m.facing))
+                {
+                    let spot = to - Vec2::X * facing * a.reach * h;
+                    for (at, wait, size) in [(home, a.dash[0], 0.42), (spot, a.dash[1], 0.36), (home, a.back[1] + HIT_STOP, 0.34)] {
+                        for side in [-0.5, 0.5] {
+                            let puff = burst(&mut commands, &assets, "mist", at + Vec2::new(side * h * 0.3, h * 0.06), h * size, side, false, 0.45, 0.7, h * 0.12);
+                            commands.entity(puff).insert((Wait(wait), Visibility::Hidden));
+                            under_units(&mut commands, puff);
+                        }
+                    }
+                }
                 if let Some((_, mut anim)) = models.iter_mut().find(|(m, _)| m.id == *unit) {
                     anim.play(
                         Clip::Attack {
@@ -422,6 +438,7 @@ pub fn spawn_effects(
                         },
                         seconds,
                     );
+                    anim.approach = approach;
                 }
             }
             Event::WindChanged { wind, by } => {
@@ -497,6 +514,25 @@ pub fn spawn_effects(
                 let dir = (at - from).normalize_or_zero();
                 // Крюк не толкает, а дёргает цель к бросившему.
                 let dir = if screen.spell.as_ref().is_some_and(|s| s.hook) { -dir } else { dir };
+                // Контакт: ближний боец и цель замирают на миг, крит — дольше.
+                let stop = if *crit { HIT_STOP * 1.6 } else { HIT_STOP };
+                let mut contact = false;
+                if let Some(s) = source
+                    && let Some((_, mut anim)) = models.iter_mut().find(|(m, _)| m.id == *s)
+                    && anim.approach.is_some()
+                {
+                    // Удар по нескольким: сам боец замирает только на последнем, иначе вращение спотыкается.
+                    let more = screen
+                        .queue
+                        .iter()
+                        .take_while(|e| !matches!(e, Event::AbilityUsed { .. } | Event::TurnStarted { .. }))
+                        .any(|e| matches!(e, Event::Damage { source: Some(by), .. } if by == s));
+                    if !more {
+                        anim.freeze = stop;
+                    }
+                    contact = true;
+                }
+                let dir = dir * screen.spell.as_ref().and_then(|s| s.push).unwrap_or(1.0);
                 if let Some((_, mut anim)) = models.iter_mut().find(|(m, _)| m.id == *target) {
                     // Весь удар ушёл в щит — закрылся, а не отшатнулся.
                     let hero = &screen.battle.unit(*target).def.id;
@@ -510,6 +546,9 @@ pub fn spawn_effects(
                         );
                     }
                     anim.flash = 1.0;
+                    if contact {
+                        anim.freeze = stop;
+                    }
                 }
                 let color = match (source, weakness) {
                     (None, _) => BROADSIDE,
@@ -544,7 +583,10 @@ pub fn spawn_effects(
                 }
                 let shot = source.and_then(|s| models.iter().find(|(m, _)| m.id == s)).map(|(m, _)| m.shot);
                 // Своё заклинание с места (ноты, медуза) — у него свой удар, сабельной дуги нет.
-                let own_cast = screen.spell.as_ref().is_some_and(|s| s.stay && s.fx.is_some());
+                // Укол, вращение и вальс — тоже без дуги: след дают сами эффекты.
+                let own_cast = screen.spell.as_ref().is_some_and(|s| {
+                    s.fx.is_some() && (s.stay || s.approach.is_some() || s.fx == Some(crate::spells::SpellFx::StormWaltz))
+                });
                 match shot {
                     Some(None) if !own_cast => {
                         let angle = dir.y.atan2(dir.x) - 0.6 + tilt * 0.4;

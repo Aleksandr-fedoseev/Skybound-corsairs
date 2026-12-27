@@ -16,12 +16,13 @@
     "wall_spin_hz": 1.2,
     "waltz_vanish": 0.3,
     "waltz_appear": 0.13,
-    "waltz_stay": 0.11,
+    "waltz_stay": 0.19,
     "waltz_back": 0.16,
-    "waltz_land": 0.35,
+    "waltz_land": 1.05,
     "waltz_reach": 0.42,
     "waltz_ghost": 0.4,
-    "waltz_frames": [0.2, 0.8],
+    "waltz_cuts": [[0.334, 0.58], [0.584, 0.83], [0.834, 1.08], [1.084, 1.33]],
+    "waltz_finale": 1.334,
     "fury_dash": 0.3,
     "fury_linger": 0.4,
     "fury_back": 0.3,
@@ -92,8 +93,8 @@
       "skill": { "fx": "shadow_step", "windup": 0.6 }
     },
     "ren": {
-      "basic": { "fx": "thrust", "windup": 0.38 },
-      "skill": { "fx": "whirl_slash", "windup": 0.5, "hit_gap": 0.14 },
+      "basic": { "fx": "thrust", "windup": 0.5, "approach": { "dash": [0.08, 0.34], "back": [0.8, 1.12], "reach": 0.85 } },
+      "skill": { "fx": "whirl_slash", "windup": 0.42, "hit_gap": 0.1, "approach": { "dash": [0.08, 0.3], "back": [1.04, 1.32], "reach": 0.6 } },
       "ultimate": { "fx": "storm_waltz", "windup": 0.55, "hit_gap": 0.34 }
     },
     "zara": {
@@ -102,9 +103,9 @@
       "ultimate": { "windup": 1.12, "release": 0.95, "hand": [0.54, 0.64], "stay": true }
     },
     "taras": {
-      "basic": { "windup": 0.62 },
-      "skill": { "windup": 0.62, "stay": true },
-      "ultimate": { "windup": 1.2, "stay": true, "stomp": true }
+      "basic": { "fx": "flail", "windup": 1.01, "push": 2.0, "approach": { "dash": [0.12, 0.42], "back": [1.37, 1.75], "reach": 0.7 } },
+      "skill": { "fx": "flail_drain", "windup": 0.86, "push": -1.6, "approach": { "dash": [0.12, 0.38], "back": [1.33, 1.71], "reach": 0.64 } },
+      "ultimate": { "fx": "shackles", "windup": 1.17, "hit_gap": 0.12, "stay": true, "stomp": true }
     }
   }
 }

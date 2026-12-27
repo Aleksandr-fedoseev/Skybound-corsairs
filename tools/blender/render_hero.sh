@@ -7,4 +7,5 @@ for c in "$@"; do m=art/2d/$h/puppet/frames/$c/meta.json
  while [ "$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)" -lt 1600 ]; do sleep 5; done
  s=$SECONDS; nice blender -b -P tools/blender/puppet.py -- $h $c 2>&1 | grep -E "Error|НЕТ|line [0-9]"
  echo "$h $c: $(ls art/2d/$h/puppet/frames/$c/*.png | wc -l) кадров, $((SECONDS-s)) с"; done
+nice python3 tools/sprites/smear.py $h
 nice python3 tools/sprites/puppet_show.py $h

@@ -39,7 +39,8 @@ pub struct Waltz {
     back: f32,
     end: f32,
     ghost: f32,
-    frames: [f32; 2],
+    cuts: Vec<[f32; 2]>,
+    finale: f32,
     /// Где был в прошлом кадре и как выглядел (смещение, отражение, кадр, лист):
     /// уходя, оставляет там послеобраз.
     was: Spot,
@@ -57,7 +58,8 @@ impl Waltz {
             back,
             end: back + tune.waltz_land,
             ghost: tune.waltz_ghost,
-            frames: tune.waltz_frames,
+            cuts: tune.waltz_cuts.clone(),
+            finale: tune.waltz_finale,
             was: Spot::Gather,
             look: None,
         }
@@ -142,27 +144,23 @@ pub fn animate_waltz(
             continue;
         }
         let art = &book.art;
-        let pose = |big: bool, skill: bool| {
-            art.clip_name(Clip::Attack {
-                to: Vec2::ZERO,
-                big,
-                skill,
-            })
-            .to_string()
-        };
+        let ult = art.clip_name(Clip::Attack { to: Vec2::ZERO, big: true, skill: false }).to_string();
+        // Секунда клипа ульты → доля клипа.
+        let long = art.clips.get(&ult).and_then(|c| c.seconds).unwrap_or(1.0).max(0.01);
+        let at = |second: f32| (second / long).clamp(0.0, 0.999);
         let (offset, name, k, crouch) = match spot {
             Spot::Gather => {
                 let k = waltz.age / waltz.vanish.max(0.01);
-                (Vec2::ZERO, pose(true, false), k, k)
+                (Vec2::ZERO, ult, at(waltz.age), k)
             }
-            Spot::Home => (Vec2::ZERO, pose(true, false), 1.0, 0.0),
+            Spot::Home => (Vec2::ZERO, ult, at(waltz.finale + waltz.age - waltz.back), 0.0),
             Spot::At(i) => {
                 let (offset, hit) = waltz.stops[i];
-                // Удар и круговой взмах по очереди.
+                // У каждого врага — свой удар.
                 let start = hit - waltz.appear;
                 let k = ((waltz.age - start) / (waltz.appear + waltz.stay).max(0.01)).clamp(0.0, 1.0);
-                let [from, to] = waltz.frames;
-                (offset, pose(false, i % 2 == 1), from + (to - from) * k, 0.0)
+                let [from, to] = waltz.cuts[i % waltz.cuts.len()];
+                (offset, ult, at(from + (to - from) * k), 0.0)
             }
             Spot::Gone => {
                 *visibility = Visibility::Hidden;

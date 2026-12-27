@@ -13,11 +13,10 @@ use std::collections::HashMap;
 use std::f32::consts::TAU;
 
 use battle_core::{AbilityKind, Event, UnitId};
-use bevy::asset::RenderAssetUsages;
-use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use serde::Deserialize;
 
+use crate::bolt::{BoltMaterial, LiveBolt, strip};
 use crate::battle_screen::{BattleScreen, Shown};
 use crate::battlefield::{Rig, UnitModel, Z_FLOATING};
 
@@ -89,6 +88,12 @@ pub enum SpellFx {
     Bandage,
     /// Мэй: «Целебный бриз» — колба лопается, зелёный вихрь с листьями обходит отряд (healing.rs).
     Breeze,
+    /// Тарас: грозовой шар — разряды от удара.
+    Flail,
+    /// Тарас: «Вытянуть силы» — цепь держит врага, на каждом рывке к Тарасу бегут молнии и сгустки сил.
+    FlailDrain,
+    /// Тарас: «Грозовые оковы» — от пролома в палубе к каждому врагу бьют молнии-цепи.
+    Shackles,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -124,9 +129,24 @@ pub struct Spell {
     /// Пауза между попаданиями по целям (с); нет — общая.
     #[serde(default)]
     pub hit_gap: Option<f32>,
+    /// Ближний бой: разбег к цели и отскок по кадрам клипа; нет — общий рывок рига.
+    #[serde(default)]
+    pub approach: Option<Approach>,
+    /// Во сколько раз сильнее обычного отбрасывает цель (тяжёлое оружие).
+    #[serde(default)]
+    pub push: Option<f32>,
     /// Волны по всем врагам (ливень Каи): волна не короче стольких секунд, даже если цель одна.
     #[serde(default)]
     pub wave: Option<f32>,
+}
+
+/// Подход к цели и возврат: секунды от начала клипа, когда боец в нём бежит и отскакивает.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+pub struct Approach {
+    pub dash: [f32; 2],
+    pub back: [f32; 2],
+    /// Где встаёт: расстояние до цели в ростах бойца (длина руки с оружием).
+    pub reach: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -161,7 +181,9 @@ pub struct Tuning {
     pub waltz_land: f32,
     pub waltz_reach: f32,
     pub waltz_ghost: f32,
-    pub waltz_frames: [f32; 2],
+    /// Куски клипа ульты (с от его начала): по удару на врага, по кругу; с какой секунды — финал дома.
+    pub waltz_cuts: Vec<[f32; 2]>,
+    pub waltz_finale: f32,
     /// Мельница: бросок к врагам (с), сколько крутится после последнего удара и возвращается
     /// (с); сколько раз в секунду разворачивается, оборотов диска в секунду, проходов клипа
     /// умения в секунду; размер диска в ростах бойца.
@@ -283,13 +305,6 @@ pub struct Raindrop {
     phase: f32,
     top: f32,
     bottom: f32,
-}
-
-#[derive(Component)]
-pub struct Bolt {
-    timer: Timer,
-    /// Цвет в начале: дальше молния мерцает и гаснет.
-    color: Color,
 }
 
 /// Вспышка: свечение в месте удара молнии или белый проблеск на весь экран.
@@ -524,30 +539,6 @@ fn next(seed: &mut u32) -> f32 {
     (*seed % 10_000) as f32 / 10_000.0
 }
 
-/// Ломаные молнии (ствол и ответвления) лентой заданной ширины.
-fn bolt_mesh(lines: &[Vec<Vec2>], width: f32) -> Mesh {
-    let mut positions = Vec::new();
-    let mut indices = Vec::new();
-    for pair in lines.iter().flat_map(|l| l.windows(2)) {
-        let (a, b) = (pair[0], pair[1]);
-        let n = (b - a).perp().normalize_or_zero() * width * 0.5;
-        let i = positions.len() as u32;
-        for p in [a - n, a + n, b - n, b + n] {
-            positions.push([p.x, p.y, 0.0]);
-        }
-        indices.extend_from_slice(&[i, i + 1, i + 2, i + 1, i + 3, i + 2]);
-    }
-    let count = positions.len();
-    Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, 1.0]; count])
-    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.0, 0.0]; count])
-    .with_inserted_indices(Indices::U32(indices))
-}
-
 /// Молния от точки к точке: зигзаг и два коротких ответвления.
 fn zigzag(from: Vec2, to: Vec2, steps: usize, jitter: f32, seed: &mut u32) -> Vec<Vec<Vec2>> {
     let mut points = vec![from];
@@ -576,7 +567,7 @@ fn zigzag(from: Vec2, to: Vec2, steps: usize, jitter: f32, seed: &mut u32) -> Ve
 fn spawn_bolt(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<ColorMaterial>,
+    materials: &mut Assets<BoltMaterial>,
     lines: &[Vec<Vec2>],
     width: f32,
     seconds: f32,
@@ -589,23 +580,31 @@ fn spawn_bolt(
 fn spawn_bolt_colored(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<ColorMaterial>,
+    materials: &mut Assets<BoltMaterial>,
     lines: &[Vec<Vec2>],
     width: f32,
     seconds: f32,
     glow_color: Color,
     core_color: Color,
 ) {
-    for (glow, w, color) in [(true, 22.0, glow_color), (false, 5.5, core_color)] {
+    // Каждая линия — полоса, где нить рисует шейдер (bolt.rs); ответвления тоньше ствола.
+    for (i, line) in lines.iter().enumerate() {
+        let (Some(&from), Some(&to)) = (line.first(), line.last()) else {
+            continue;
+        };
+        let long = (to - from).length().max(1.0);
+        let half = (long * 0.2).clamp(12.0, 46.0) * width.sqrt() * if i == 0 { 1.0 } else { 0.7 };
+        let material = BoltMaterial {
+            a: Vec4::new(0.0, (from.x * 0.137 + to.y * 0.211 + i as f32 * 3.1).rem_euclid(97.0), long / half, 0.0),
+            glow: glow_color.to_linear(),
+            core: core_color.to_linear(),
+        };
         commands.spawn((
             SpellRoot,
-            Bolt {
-                timer: once(seconds),
-                color,
-            },
-            Mesh2d(meshes.add(bolt_mesh(lines, w * width))),
-            MeshMaterial2d(materials.add(color)),
-            Transform::from_xyz(0.0, 0.0, Z_BOLT + if glow { 0.0 } else { 0.1 }),
+            LiveBolt { timer: once(seconds) },
+            Mesh2d(meshes.add(strip(from, to, half))),
+            MeshMaterial2d(materials.add(material)),
+            Transform::from_xyz(0.0, 0.0, Z_BOLT + 0.01 * i as f32),
         ));
     }
 }
@@ -931,10 +930,62 @@ pub fn spawn_spells(
                         }
                     });
             }
+            SpellFx::Flail => {
+                let hit = first + Vec2::new(0.0, first_h * 0.3);
+                commands.spawn(blades(
+                    vec![
+                        (windup - 0.02, Piece::Glow { at: hit, size: first_h * 1.5, color: GLOW_BLUE }),
+                        (windup, Piece::Arcs { at: hit, radius: first_h * 0.55 }),
+                        (windup + 0.09, Piece::Arcs { at: first + Vec2::new(0.0, first_h * 0.08), radius: first_h * 0.7 }),
+                        (windup + 0.2, Piece::Arcs { at: hit, radius: first_h * 0.35 }),
+                    ],
+                    &time,
+                ));
+            }
+            // Поток силы по цепи — drain.rs; здесь только разряд, когда цепь обвила врага.
+            SpellFx::FlailDrain => {
+                let hit = first + Vec2::new(0.0, first_h * 0.5);
+                commands.spawn(blades(vec![(windup - 0.17, Piece::Arcs { at: hit, radius: first_h * 0.5 })], &time));
+            }
+            SpellFx::Shackles => {
+                // Пролом — там, где в клипе лёг шар; гроза копится над головой, потом бьёт по палубе.
+                let above = home + Vec2::new(0.0, height * 1.35);
+                let hole = home + Vec2::new(facing * height * 0.46, height * 0.12);
+                let mut steps = vec![
+                    (windup * 0.45, Piece::Arcs { at: above, radius: height * 0.35 }),
+                    (windup * 0.7, Piece::Arcs { at: above, radius: height * 0.5 }),
+                    (windup - 0.14, Piece::SkyBolt { to: above, width: 1.0 }),
+                    (windup - 0.02, Piece::Glow { at: hole, size: height * 1.8, color: GLOW_BLUE }),
+                    (windup - 0.02, Piece::Flash),
+                    (windup, Piece::Arcs { at: hole, radius: height * 0.8 }),
+                ];
+                for &(target, at_time) in &hit_times(&screen, *unit, windup) {
+                    let Some((at, h, _)) = place(target) else {
+                        continue;
+                    };
+                    let feet = at + Vec2::new(0.0, h * 0.06);
+                    let body = at + Vec2::new(0.0, h * 0.5);
+                    // Цепь бежит по палубе, обвивает и ещё раз дёргает.
+                    steps.extend([
+                        (at_time - 0.04, Piece::Zap { from: hole, to: feet, width: 0.9, glow: BOLT_GLOW, core: BOLT_CORE }),
+                        (at_time, Piece::Zap { from: feet, to: body + Vec2::new(0.0, h * 0.35), width: 0.7, glow: BOLT_GLOW, core: BOLT_CORE }),
+                        (at_time, Piece::Glow { at: body, size: h * 1.4, color: GLOW_BLUE }),
+                        (at_time + 0.05, Piece::Arcs { at: body, radius: h * 0.5 }),
+                        (at_time + 0.24, Piece::Zap { from: hole, to: body, width: 0.5, glow: BOLT_GLOW, core: BOLT_CORE }),
+                        (at_time + 0.3, Piece::Arcs { at: feet, radius: h * 0.4 }),
+                    ]);
+                }
+                commands.spawn(blades(steps, &time));
+            }
             SpellFx::Thrust => {
                 // Укол: веретено света вдоль выпада, остриё — в цели.
-                let hit = first + Vec2::new(0.0, first_h * 0.5);
-                let dir = (hit - (home + Vec2::new(0.0, height * 0.5))).normalize_or(Vec2::X);
+                // Добежал сам — клинок горизонтален, на высоте вытянутой руки; иначе — от дома к цели.
+                let (hit, dir) = if spell.approach.is_some() {
+                    (first + Vec2::new(0.0, height * 0.59), Vec2::X * facing)
+                } else {
+                    let hit = first + Vec2::new(0.0, first_h * 0.5);
+                    (hit, (hit - (home + Vec2::new(0.0, height * 0.5))).normalize_or(Vec2::X))
+                };
                 let size = Vec2::new(height * 1.3, height * 0.32);
                 commands.spawn(blades(
                     vec![
@@ -1007,7 +1058,10 @@ pub fn spawn_spells(
                     .animated
                     .get(&actor.def.id)
                     .map_or(height, |art| (art.top - art.foot) * art.height * height);
-                if let Some(rig) = rig_of(*unit) {
+                // Со своим разбегом кольца рисует blade_ring.rs.
+                if spell.approach.is_some() {
+                    steps.clear();
+                } else if let Some(rig) = rig_of(*unit) {
                     steps.push((
                         clip * 0.06,
                         Piece::Whirl {
@@ -1452,7 +1506,7 @@ pub fn animate_blades(
     mut slashes: Query<(Entity, &mut SlashFx, &mut Transform, &mut Sprite)>,
     assets: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
+    mut materials: ResMut<Assets<BoltMaterial>>,
     mut screen_fx: ResMut<crate::fx::ScreenFx>,
 ) {
     let dt = crate::fx::fx_delta(&time, &screen).as_secs_f32();
@@ -1790,10 +1844,8 @@ pub fn animate_spells(
             Without<Puff>,
             Without<Tornado>,
             Without<Leaf>,
-            Without<Bolt>,
         ),
     >,
-    mut bolts: Query<(Entity, &mut Bolt, &MeshMaterial2d<ColorMaterial>), Without<Spark>>,
     mut sparks: Query<
         (Entity, &mut Spark, &mut Transform, &mut Sprite),
         (
@@ -1808,7 +1860,7 @@ pub fn animate_spells(
     >,
     assets: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
+    mut materials: ResMut<Assets<BoltMaterial>>,
 ) {
     let dt = crate::fx::fx_delta(&time, &screen).as_secs_f32();
     let now = time.elapsed_secs();
@@ -1936,16 +1988,7 @@ pub fn animate_spells(
                 );
                 line.push(p);
             }
-            commands.spawn((
-                SpellRoot,
-                Bolt {
-                    timer: once(tune.bolt_time * 0.7),
-                    color: BOLT_GLOW,
-                },
-                Mesh2d(meshes.add(bolt_mesh(&[line], 9.0))),
-                MeshMaterial2d(materials.add(BOLT_GLOW)),
-                Transform::from_xyz(0.0, 0.0, Z_BOLT),
-            ));
+            spawn_bolt(&mut commands, &mut meshes, &mut materials, &[line], 0.4, tune.bolt_time * 0.7);
         }
         for strike in storm.strikes.iter_mut() {
             if strike.2 || age < strike.1 {
@@ -1983,23 +2026,6 @@ pub fn animate_spells(
         }
     }
 
-    for (entity, mut bolt, material) in &mut bolts {
-        bolt.timer.tick(std::time::Duration::from_secs_f32(dt));
-        let t = bolt.timer.fraction();
-        // Молния мерцает и гаснет.
-        let flicker = if ((t * 14.0) as u32).is_multiple_of(2) {
-            1.0
-        } else {
-            0.55
-        };
-        let base = bolt.color;
-        if let Some(mut m) = materials.get_mut(&material.0) {
-            m.color = base.with_alpha(base.alpha() * (1.0 - t) * flicker);
-        }
-        if bolt.timer.is_finished() {
-            commands.entity(entity).despawn();
-        }
-    }
     for (entity, mut spark, mut transform, mut sprite) in &mut sparks {
         spark.timer.tick(std::time::Duration::from_secs_f32(dt));
         let t = spark.timer.fraction();

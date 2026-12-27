@@ -1,0 +1,14 @@
+{
+  "from": 0.7,
+  "till": 1.24,
+  "fade": 0.1,
+  "tugs": [0.85, 1.05, 1.22],
+  "strands": 7,
+  "twist": 1.35,
+  "swing": 0.2,
+  "width": 0.3,
+  "speed": 1.0,
+  "ring": 0.52,
+  "motes": 70.0,
+  "dark": 0.42
+}

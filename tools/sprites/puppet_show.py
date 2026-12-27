@@ -13,8 +13,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
-NAMES = {"ren": "Рэн", "kaya": "Кая", "mei": "Мэй", "zara": "Зара", "taras": "Тарас", "yarosh": "Ярош", "duelist": "Кая: дуэлянтка", "medic": "Мэй: боевой костюм"}
-WAS = {"duelist": "kaya", "medic": "mei"}  # с кем сравнивать: новый облик — под своим именем
+NAMES = {"ren": "Рэн", "kaya": "Кая", "mei": "Мэй", "zara": "Зара", "taras": "Тарас", "yarosh": "Ярош", "duelist": "Кая: дуэлянтка", "medic": "Мэй: боевой костюм", "smith": "Тарас: грозовой кузнец"}
+WAS = {"duelist": "kaya", "medic": "mei", "smith": "taras"}  # с кем сравнивать: новый облик — под своим именем
 CLIPS = {"idle": "Стойка", "attack": "Удар", "skill": "Умение", "ult": "Ульта", "hit": "Попадание",
          "death": "Поражение", "victory": "Победа"}
 EXTRA = {"entry": "Выход в бой", "wounded": "Раненая стойка", "guard": "Блок", "dodge": "Уклонение", "gesture": "Жест в стойке"}
