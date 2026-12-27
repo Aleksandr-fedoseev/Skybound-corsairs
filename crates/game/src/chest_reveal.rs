@@ -99,8 +99,14 @@ impl ChestReveal {
         mut items: Vec<Item>,
         mut bonus: Vec<(&'static str, u32)>,
     ) {
-        // Лучшее — под конец: эпическое/легендарное вылетает последним!
-        items.sort_by_key(|i| i.rarity);
+        // Сначала самые крутые (Легендарные → Эпические → Редкие → Обычные), с комплектом первыми,
+        // чтобы в «+N на Складе» попадали только самые слабые предметы.
+        items.sort_by(|a, b| {
+            b.rarity
+                .cmp(&a.rarity)
+                .then_with(|| b.set.is_some().cmp(&a.set.is_some()))
+                .then_with(|| b.level.cmp(&a.level))
+        });
         bonus.retain(|(_, n)| *n > 0);
         let n = items.len().min(SHOWN);
         let more = items.len().saturating_sub(n);
@@ -137,7 +143,7 @@ impl ChestReveal {
             .filter(|(_, n)| *n > 0)
             .map(|(k, n)| RevealCardKind::Resource(k, n))
             .collect();
-        cards_data.sort_by_key(RevealCardKind::rarity);
+        cards_data.sort_by_key(|c| std::cmp::Reverse(c.rarity()));
         *self = Self {
             kind: Some(kind),
             custom_title: Some(title.into()),
@@ -1551,5 +1557,47 @@ fn animate_land_bursts(
         if k >= 1.0 {
             commands.entity(e).despawn();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mk(id: u32, rarity: usize, set: Option<&str>) -> Item {
+        Item {
+            id,
+            slot: 0,
+            rarity,
+            level: 0,
+            extras: Vec::new(),
+            set: set.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn best_items_shown_first_and_worst_collapsed_into_more() {
+        let mut items = Vec::new();
+        for i in 0..16 {
+            items.push(mk(i, 0, None));
+        }
+        items.push(mk(100, 1, None));
+        items.push(mk(101, 2, None));
+        items.push(mk(102, 2, Some("storm")));
+        items.push(mk(103, 3, Some("aether")));
+
+        let mut reveal = ChestReveal::default();
+        reveal.start(Chest::Event, 5, items, Vec::new());
+
+        assert_eq!(reveal.cards_data.len(), SHOWN);
+        // Сначала Легендарный, затем Эпический с комплектом, Эпический, Редкий, потом Обычные.
+        assert_eq!(reveal.cards_data[0].rarity(), 3);
+        assert_eq!(reveal.cards_data[1].rarity(), 2);
+        assert!(matches!(&reveal.cards_data[1], RevealCardKind::Gear(it) if it.set.is_some()));
+        assert_eq!(reveal.cards_data[2].rarity(), 2);
+        assert_eq!(reveal.cards_data[3].rarity(), 1);
+        assert_eq!(reveal.cards_data[4].rarity(), 0);
+        // В последней ячейке свёрнуты оставшиеся 6 обычных предметов (+6 на Складе).
+        assert!(matches!(reveal.cards_data[SHOWN - 1], RevealCardKind::More(6)));
     }
 }
