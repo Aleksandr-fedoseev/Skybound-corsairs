@@ -251,22 +251,31 @@ pub fn section(
                     } else {
                         Color::srgba(0.94, 0.46, 0.36, 0.80)
                     };
-                    row.spawn((
+                    let tier = if done {
+                        style::CardTier::Legendary
+                    } else if hard_locked {
+                        style::CardTier::Common
+                    } else {
+                        style::CardTier::Epic
+                    };
+                    let mut tile_cmd = row.spawn((
                         Node {
                             flex_grow: 1.0,
                             flex_basis: px(0),
-                            padding: UiRect::axes(px(6), px(7)),
+                            height: px(162),
+                            padding: UiRect::new(px(6), px(6), px(12), px(8)),
                             flex_direction: FlexDirection::Column,
+                            justify_content: JustifyContent::SpaceBetween,
                             align_items: AlignItems::Center,
-                            row_gap: px(5),
-                            border: UiRect::all(px(1.5)),
-                            border_radius: BorderRadius::all(px(10)),
                             ..default()
                         },
-                        BackgroundColor(style::GLASS_SUB),
-                        BorderColor::all(border),
-                    ))
-                    .with_children(|tile| {
+                        ImageNode {
+                            image: assets.load(tier.file()),
+                            image_mode: NodeImageMode::Stretch,
+                            ..default()
+                        },
+                    ));
+                    tile_cmd.with_children(|tile| {
                         tile.spawn(Node {
                             width: px(64),
                             height: px(64),
@@ -373,30 +382,32 @@ pub fn section(
                         roster.team.len()
                     };
                     let can_go = !raid_locked && !done && reserve_count > 0;
-                    let border = if done {
-                        Color::srgba(0.44, 0.88, 0.56, 0.7)
-                    } else if leg == 1 {
-                        GOLD
-                    } else {
-                        style::GLASS_BORDER_SOFT
-                    };
 
-                    row.spawn((
+                    let tier = if done || leg == 1 {
+                        style::CardTier::Legendary
+                    } else if raid_locked {
+                        style::CardTier::Common
+                    } else {
+                        style::CardTier::Rare
+                    };
+                    let mut tile_cmd = row.spawn((
                         Node {
                             flex_grow: 1.0,
                             flex_basis: px(0),
-                            padding: UiRect::axes(px(8), px(8)),
+                            height: px(166),
+                            padding: UiRect::new(px(8), px(8), px(12), px(8)),
                             flex_direction: FlexDirection::Column,
+                            justify_content: JustifyContent::SpaceBetween,
                             align_items: AlignItems::Center,
-                            row_gap: px(6),
-                            border: UiRect::all(px(1.5)),
-                            border_radius: BorderRadius::all(px(10)),
                             ..default()
                         },
-                        BackgroundColor(style::GLASS_SUB),
-                        BorderColor::all(border),
-                    ))
-                    .with_children(|tile| {
+                        ImageNode {
+                            image: assets.load(tier.file()),
+                            image_mode: NodeImageMode::Stretch,
+                            ..default()
+                        },
+                    ));
+                    tile_cmd.with_children(|tile| {
                         // Два портрета флагманов: Корабль A + Корабль B
                         tile.spawn(Node {
                             column_gap: px(6),

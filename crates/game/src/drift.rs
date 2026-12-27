@@ -371,11 +371,13 @@ pub fn section(
         .with_children(|stage| {
             stage.spawn((
                 Node {
-                    width: px(220),
-                    height: px(236),
+                    width: px(240),
+                    height: px(256),
                     ..default()
                 },
                 ImageNode::new(assets.load("ui/island_drift.png")),
+                style::UiFloat::new(0.0, 6.0),
+                Pickable::IGNORE,
             ));
             if drift.runs_cleared > 0 {
                 style::pill(

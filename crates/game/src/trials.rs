@@ -213,12 +213,14 @@ pub fn section(
     .with_children(|hero| {
         hero.spawn((
             Node {
-                width: px(92),
-                height: px(112),
+                width: px(96),
+                height: px(118),
                 flex_shrink: 0.0,
                 ..default()
             },
             ImageNode::new(assets.load("ui/island_trials.png")),
+            style::UiFloat::new(0.2, 4.0),
+            Pickable::IGNORE,
         ));
         hero.spawn(Node {
             flex_direction: FlexDirection::Column,

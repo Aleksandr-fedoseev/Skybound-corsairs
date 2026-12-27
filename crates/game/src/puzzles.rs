@@ -164,34 +164,35 @@ pub fn section(
         .with_children(|row| {
             for p in pair {
                 let solved = puzzles.solved.contains(&p.id);
-                let border = if solved {
-                    Color::srgba(0.44, 0.88, 0.56, 0.72)
+                let tier = if solved {
+                    style::CardTier::Legendary
                 } else {
-                    style::GLASS_BORDER
+                    style::CardTier::Rare
                 };
-                row.spawn((
+                let mut tile = row.spawn((
                     Node {
                         flex_grow: 1.0,
                         flex_basis: px(0),
-                        padding: UiRect::axes(px(10), px(10)),
+                        height: px(208),
+                        padding: UiRect::new(px(10), px(10), px(14), px(10)),
                         flex_direction: FlexDirection::Column,
+                        justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::Center,
-                        row_gap: px(7),
-                        border: UiRect::all(px(1.5)),
-                        border_radius: BorderRadius::all(px(12)),
                         ..default()
                     },
-                    BackgroundColor(style::GLASS_BG),
-                    BorderColor::all(border),
-                    BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.44), px(0), px(3), px(0), px(10)),
-                ))
-                .with_children(|card| {
+                    ImageNode {
+                        image: assets.load(tier.file()),
+                        image_mode: NodeImageMode::Stretch,
+                        ..default()
+                    },
+                ));
+                tile.with_children(|card| {
                     // Крупный портрет главного врага задачи
                     if let Some((eid, _)) = p.enemies.first() {
                         card.spawn((
                             Node {
-                                width: px(64),
-                                height: px(64),
+                                width: px(72),
+                                height: px(72),
                                 border: UiRect::all(px(2)),
                                 border_radius: BorderRadius::all(px(14)),
                                 overflow: Overflow::clip(),
@@ -203,6 +204,7 @@ pub fn section(
                             } else {
                                 Color::srgba(0.94, 0.42, 0.42, 0.85)
                             }),
+                            Pickable::IGNORE,
                         ))
                         .with_child((
                             Node {
@@ -211,6 +213,7 @@ pub fn section(
                                 ..default()
                             },
                             ImageNode::new(assets.load(format!("ui/unit_{eid}.png"))),
+                            Pickable::IGNORE,
                         ));
                     }
 
@@ -223,6 +226,11 @@ pub fn section(
                             Color::WHITE
                         }),
                         TextLayout::justify(Justify::Center),
+                        TextShadow {
+                            offset: Vec2::new(0.0, 1.5),
+                            color: Color::srgba(0.0, 0.0, 0.0, 0.85),
+                        },
+                        Pickable::IGNORE,
                     ));
 
                     // Медальоны отряда игрока
@@ -233,7 +241,7 @@ pub fn section(
                     })
                     .with_children(|allies| {
                         for (hid, _) in &p.allies {
-                            allies.spawn(style::medallion(assets, hid, 28.0, false));
+                            allies.spawn(style::medallion(assets, hid, 30.0, false));
                         }
                     });
 
@@ -243,7 +251,7 @@ pub fn section(
                         fonts,
                         if solved { "Повтор" } else { "В бой" },
                         if solved { Look::Dark } else { Look::Go },
-                        34.0,
+                        32.0,
                         13.0,
                     );
                     pressable(&mut btn);
@@ -251,6 +259,7 @@ pub fn section(
                         commands.run_system_cached_with(start_puzzle, pid.clone());
                     });
                 });
+                style::hover_lift(&mut tile);
             }
         });
     }

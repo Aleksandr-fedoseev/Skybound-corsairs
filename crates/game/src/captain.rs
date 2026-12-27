@@ -34,6 +34,7 @@ pub struct CaptainData {
 pub struct CaptainPerk {
     pub rank: u32,
     pub title: String,
+    #[allow(dead_code)]
     pub desc: String,
     #[serde(default)]
     pub supply_cap: u32,
@@ -601,104 +602,206 @@ pub fn panel(
 
                 match tab {
                     CaptainTab::Rank => {
-                        // Карточка текущего звания + шкала опыта
-                        style::glass_card(p).with_children(|card| {
-                            card.spawn(Node {
-                                column_gap: px(10),
-                                align_items: AlignItems::Center,
+                        // 1. ВЕРХНИЙ СПЛЕШ-БАННЕР КАПИТАНСКОГО МОСТИКА (540×176)
+                        let frac = xp as f32 / need.max(1) as f32;
+                        let label = if rank >= data.max_rank {
+                            "MAX".to_string()
+                        } else {
+                            format!("{xp} / {need}")
+                        };
+                        p.spawn((
+                            Node {
+                                width: percent(100),
+                                height: px(176),
+                                flex_shrink: 0.0,
+                                border: UiRect::all(px(1.5)),
+                                border_radius: BorderRadius::all(px(12)),
+                                overflow: Overflow::clip(),
                                 ..default()
-                            })
-                            .with_children(|r| {
-                                r.spawn(style::icon(assets, "captain", 46.0));
-                                r.spawn(Node {
-                                    flex_direction: FlexDirection::Column,
-                                    row_gap: px(4),
+                            },
+                            ImageNode {
+                                image: assets.load("ui/banner_captain.jpg"),
+                                image_mode: NodeImageMode::Stretch,
+                                ..default()
+                            },
+                            BorderColor::all(GOLD.with_alpha(0.75)),
+                        ))
+                        .with_children(|hero| {
+                            // Звание в левом верхнем углу
+                            hero.spawn((
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    top: px(8),
+                                    left: px(10),
+                                    padding: UiRect::axes(px(9), px(3)),
+                                    border_radius: BorderRadius::all(px(8)),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.05, 0.06, 0.12, 0.80)),
+                                Pickable::IGNORE,
+                            ))
+                            .with_child(style::heading(fonts, data.title(rank), 13.0, GOLD));
+
+                            // Нижняя виньетка: крупный ранг + шкала опыта + кнопка Забрать
+                            hero.spawn((
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: px(0),
+                                    right: px(0),
+                                    bottom: px(0),
+                                    padding: UiRect::axes(px(12), px(9)),
+                                    column_gap: px(10),
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.04, 0.06, 0.12, 0.82)),
+                            ))
+                            .with_children(|bar| {
+                                bar.spawn((
+                                    Node {
+                                        width: px(54),
+                                        height: px(40),
+                                        flex_shrink: 0.0,
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        border: UiRect::all(px(1.5)),
+                                        border_radius: BorderRadius::all(px(10)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(0.28, 0.20, 0.06, 0.94)),
+                                    BorderColor::all(GOLD),
+                                ))
+                                .with_child(style::heading(fonts, format!("Р.{rank}"), 16.0, GOLD));
+
+                                bar.spawn(Node {
                                     flex_grow: 1.0,
+                                    flex_shrink: 1.0,
+                                    flex_direction: FlexDirection::Column,
                                     ..default()
                                 })
-                                .with_children(|col| {
-                                    col.spawn(style::heading(
-                                        fonts,
-                                        format!("Ранг {rank} · {}", data.title(rank)),
-                                        15.5,
-                                        GOLD,
-                                    ));
-                                    let frac = xp as f32 / need.max(1) as f32;
-                                    let label = if rank >= data.max_rank {
-                                        "Максимальный ранг!".to_string()
-                                    } else {
-                                        format!("Опыт: {xp} / {need}")
-                                    };
+                                .with_children(|m| {
                                     style::glass_meter(
-                                        col,
+                                        m,
                                         fonts,
                                         frac,
                                         label,
                                         Color::srgb(0.24, 0.66, 0.90),
-                                        21.0,
+                                        20.0,
                                     );
                                 });
-                            });
 
-                            if !rank_ready.is_empty() {
-                                let mut btn = style::action_button(
-                                    card,
-                                    fonts,
-                                    format!("Забрать награды за ранги ({})", rank_ready.len()),
-                                    Look::Go,
-                                    38.0,
-                                    13.5,
-                                );
-                                pressable(&mut btn);
-                                btn.observe(|_: On<PointerClick>, mut commands: Commands| {
-                                    commands.run_system_cached(claim_all_ranks);
-                                });
-                            }
+                                if !rank_ready.is_empty() {
+                                    let mut btn = style::action_button(
+                                        bar,
+                                        fonts,
+                                        format!("Забрать ({})", rank_ready.len()),
+                                        Look::Go,
+                                        36.0,
+                                        12.5,
+                                    );
+                                    pressable(&mut btn);
+                                    btn.observe(|_: On<PointerClick>, mut commands: Commands| {
+                                        commands.run_system_cached(claim_all_ranks);
+                                    });
+                                }
+                            });
                         });
 
-                        // 2-колоночная сетка компактных плиток-перков (меньше текста, больше визуала!)
-                        style::scroll_area(p, 8.0).with_children(|list| {
-                            for pair in data.perks.chunks(2) {
+                        // 2. 3-КОЛОНОЧНАЯ ГАЧА-СЕТКА ПЕРКОВ РАНГА (ИКОНКА + КРУПНАЯ ЦИФРА, 0 ВОДЫ!)
+                        style::scroll_area(p, 9.0).with_children(|list| {
+                            for trio in data.perks.chunks(3) {
                                 list.spawn(Node {
-                                    column_gap: px(8),
+                                    column_gap: px(9),
                                     ..default()
                                 })
                                 .with_children(|row| {
-                                    for perk in pair {
+                                    for perk in trio {
                                         let open = rank >= perk.rank;
+                                        let (ico, stat_short, tier) = if perk.team_stat_pct > 0.0 {
+                                            (
+                                                "captain",
+                                                format!("+{}% стат", (perk.team_stat_pct * 100.0).round() as u32),
+                                                style::CardTier::Legendary,
+                                            )
+                                        } else if perk.broadside_pct > 0.0 {
+                                            (
+                                                "tuning_cannon_fire",
+                                                format!("+{}% залп", (perk.broadside_pct * 100.0).round() as u32),
+                                                if perk.rank >= 20 {
+                                                    style::CardTier::Legendary
+                                                } else {
+                                                    style::CardTier::Epic
+                                                },
+                                            )
+                                        } else if perk.enhance_discount > 0.0 {
+                                            (
+                                                "gear_weapon",
+                                                format!("−{}% цена", (perk.enhance_discount * 100.0).round() as u32),
+                                                style::CardTier::Epic,
+                                            )
+                                        } else if perk.journals_pct > 0.0 {
+                                            (
+                                                "journals",
+                                                format!("+{}%", (perk.journals_pct * 100.0).round() as u32),
+                                                style::CardTier::Rare,
+                                            )
+                                        } else if perk.silver_pct > 0.0 {
+                                            (
+                                                "silver",
+                                                format!("+{}%", (perk.silver_pct * 100.0).round() as u32),
+                                                style::CardTier::Rare,
+                                            )
+                                        } else {
+                                            (
+                                                "supplies",
+                                                format!("+{}", perk.supply_cap),
+                                                style::CardTier::Rare,
+                                            )
+                                        };
+
                                         row.spawn((
                                             Node {
                                                 flex_grow: 1.0,
                                                 flex_basis: px(0),
-                                                padding: UiRect::axes(px(9), px(8)),
+                                                height: px(142),
+                                                padding: UiRect::new(px(7), px(7), px(8), px(8)),
                                                 flex_direction: FlexDirection::Column,
-                                                row_gap: px(4),
-                                                border: UiRect::all(px(if open { 1.5 } else { 1.0 })),
-                                                border_radius: BorderRadius::all(px(11)),
+                                                justify_content: JustifyContent::SpaceBetween,
+                                                align_items: AlignItems::Center,
                                                 ..default()
                                             },
-                                            BackgroundColor(if open {
-                                                Color::srgba(0.10, 0.25, 0.22, 0.88)
-                                            } else {
-                                                style::GLASS_SUB
-                                            }),
-                                            BorderColor::all(if open {
-                                                Color::srgba(0.32, 0.84, 0.58, 0.82)
-                                            } else {
-                                                style::GLASS_BORDER_SOFT
-                                            }),
+                                            ImageNode {
+                                                image: assets.load(tier.file()),
+                                                image_mode: NodeImageMode::Stretch,
+                                                color: if open {
+                                                    Color::WHITE
+                                                } else {
+                                                    Color::srgba(0.70, 0.72, 0.80, 0.82)
+                                                },
+                                                ..default()
+                                            },
                                         ))
-                                        .with_children(|tile| {
-                                            tile.spawn(Node {
+                                        .with_children(|card| {
+                                            card.spawn(Node {
+                                                width: percent(100),
                                                 justify_content: JustifyContent::SpaceBetween,
                                                 align_items: AlignItems::Center,
                                                 ..default()
                                             })
                                             .with_children(|top| {
-                                                top.spawn(style::heading(
+                                                top.spawn((
+                                                    Node {
+                                                        padding: UiRect::axes(px(5), px(1)),
+                                                        border_radius: BorderRadius::all(px(5)),
+                                                        ..default()
+                                                    },
+                                                    BackgroundColor(Color::srgba(0.03, 0.05, 0.10, 0.75)),
+                                                    Pickable::IGNORE,
+                                                ))
+                                                .with_child(style::heading(
                                                     fonts,
                                                     format!("Р.{}", perk.rank),
-                                                    13.0,
+                                                    11.0,
                                                     if open {
                                                         Color::srgb(0.46, 0.94, 0.62)
                                                     } else {
@@ -709,28 +812,35 @@ pub fn panel(
                                                     top.spawn(style::heading(
                                                         fonts,
                                                         "ОК",
-                                                        11.5,
+                                                        10.5,
                                                         Color::srgb(0.46, 0.94, 0.62),
                                                     ));
                                                 }
                                             });
-                                            tile.spawn(style::heading(
-                                                fonts,
-                                                &perk.title,
-                                                12.5,
-                                                if open { Color::WHITE } else { PARCHMENT },
-                                            ));
-                                            tile.spawn(text(
-                                                fonts,
-                                                &perk.desc,
-                                                false,
-                                                10.5,
-                                                if open {
-                                                    Color::srgb(0.64, 0.96, 0.74)
+
+                                            card.spawn(style::icon(assets, ico, 58.0));
+
+                                            card.spawn((
+                                                Text::new(stat_short),
+                                                fonts.display(14.0),
+                                                TextColor(if open {
+                                                    Color::srgb(0.56, 0.96, 0.70)
                                                 } else {
-                                                    style::TEXT_DIM
+                                                    Color::WHITE
+                                                }),
+                                                TextShadow {
+                                                    offset: Vec2::new(0.0, 1.5),
+                                                    color: Color::srgba(0.0, 0.0, 0.0, 0.85),
                                                 },
+                                                Pickable::IGNORE,
                                             ));
+                                        });
+                                    }
+                                    for _ in trio.len()..3 {
+                                        row.spawn(Node {
+                                            flex_grow: 1.0,
+                                            flex_basis: px(0),
+                                            ..default()
                                         });
                                     }
                                 });

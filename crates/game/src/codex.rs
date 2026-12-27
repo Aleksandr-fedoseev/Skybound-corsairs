@@ -245,26 +245,29 @@ fn elem_key(e: battle_core::Element) -> &'static str {
                         for hero in trio {
                             let has_trial = data.bios.contains_key(&hero.id);
                             let done = codex.trials_done.contains(&hero.id);
-                            row.spawn((
+                            let tier = if done {
+                                style::CardTier::Legendary
+                            } else {
+                                style::CardTier::Rare
+                            };
+                            let mut tile = row.spawn((
                                 Node {
                                     flex_grow: 1.0,
                                     flex_basis: px(0),
-                                    padding: UiRect::axes(px(6), px(8)),
+                                    height: px(162),
+                                    padding: UiRect::new(px(6), px(6), px(12), px(8)),
                                     flex_direction: FlexDirection::Column,
+                                    justify_content: JustifyContent::SpaceBetween,
                                     align_items: AlignItems::Center,
-                                    row_gap: px(5),
-                                    border: UiRect::all(px(1.5)),
-                                    border_radius: BorderRadius::all(px(11)),
                                     ..default()
                                 },
-                                BackgroundColor(style::GLASS_SUB),
-                                BorderColor::all(if done {
-                                    Color::srgba(0.44, 0.88, 0.56, 0.65)
-                                } else {
-                                    style::GLASS_BORDER
-                                }),
-                            ))
-                            .with_children(|card| {
+                                ImageNode {
+                                    image: assets.load(tier.file()),
+                                    image_mode: NodeImageMode::Stretch,
+                                    ..default()
+                                },
+                            ));
+                            tile.with_children(|card| {
                                 card.spawn(Node {
                                     width: px(66),
                                     height: px(66),
@@ -377,16 +380,18 @@ fn elem_key(e: battle_core::Element) -> &'static str {
                                         Node {
                                             flex_grow: 1.0,
                                             flex_basis: px(0),
-                                            padding: UiRect::axes(px(6), px(7)),
+                                            height: px(136),
+                                            padding: UiRect::new(px(6), px(6), px(12), px(8)),
                                             flex_direction: FlexDirection::Column,
+                                            justify_content: JustifyContent::SpaceBetween,
                                             align_items: AlignItems::Center,
-                                            row_gap: px(4),
-                                            border: UiRect::all(px(1)),
-                                            border_radius: BorderRadius::all(px(10)),
                                             ..default()
                                         },
-                                        BackgroundColor(style::GLASS_SUB),
-                                        BorderColor::all(style::GLASS_BORDER_SOFT),
+                                        ImageNode {
+                                            image: assets.load(style::CardTier::Epic.file()),
+                                            image_mode: NodeImageMode::Stretch,
+                                            ..default()
+                                        },
                                     ))
                                     .with_children(|card| {
                                         card.spawn((

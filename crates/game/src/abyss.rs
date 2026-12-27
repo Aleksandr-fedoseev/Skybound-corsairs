@@ -328,6 +328,23 @@ fn build(commands: &mut Commands, view: &View) {
             },
         ))
         .with_children(|root| {
+            // Уникальный ночной штормовой фон для «Штормового дрейфа»!
+            if view.page.0 == Some(Page::Drift) {
+                root.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        width: percent(100),
+                        height: percent(100),
+                        ..default()
+                    },
+                    ImageNode {
+                        image: assets.load("ui/bg_drift_storm.jpg"),
+                        image_mode: NodeImageMode::Stretch,
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+            }
             style::top_bar(
                 root,
                 assets,
