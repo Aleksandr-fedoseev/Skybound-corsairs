@@ -12,7 +12,7 @@ def sway(pose, rot):
     """Волосы, фалды и кушак."""
     pose("hair", rot=rot)
     pose("coat", rot=0.8 * rot)
-    pose("coat_f", rot=-0.5 * rot)
+    pose("coat_f", rot=-0.18 * rot)
 
 
 def beat(t, bpm=132):
