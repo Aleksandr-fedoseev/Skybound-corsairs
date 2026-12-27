@@ -63,7 +63,7 @@ pub struct ShadowStep {
 }
 
 /// Клуб дыма тени на слое `z`: тёмные клубы расходятся, в середине — фиолетовая вспышка.
-fn puff(commands: &mut Commands, assets: &AssetServer, at: Vec2, z: f32, h: f32, seed: &mut u32) {
+pub(crate) fn puff(commands: &mut Commands, assets: &AssetServer, at: Vec2, z: f32, h: f32, seed: &mut u32) {
     let tune = &*TUNE;
     let size = h * tune.smoke;
     commands.spawn(mote(image(assets, "fx/glow.png", Vec2::splat(size * 0.9), DUSK), at, z - 0.1, 0.3, Vec2::ZERO, 0.0, 0.5, 0.0, false));

@@ -29,6 +29,7 @@ const LEAVES: usize = 9;
 const WALL_ASPECT: f32 = 0.78;
 const LEAF: Color = Color::srgb(0.55, 0.9, 0.45);
 const RAIN: Color = Color::srgba(0.78, 0.86, 1.0, 0.55);
+const DUSK_GLOW: Color = Color::srgba(0.62, 0.34, 1.0, 0.6);
 const BOLT_GLOW: Color = Color::srgba(0.55, 0.75, 1.0, 0.5);
 const BOLT_CORE: Color = Color::srgb(0.95, 0.97, 1.0);
 const GLOW_BLUE: Color = Color::srgb(0.8, 0.9, 1.0);
@@ -57,6 +58,8 @@ pub enum SpellFx {
     /// Рэн: грозовой вальс — исчезает, возникает у каждого врага к его удару, режет и
     /// возвращается (сам боец — `waltz.rs`, молнии и разрезы — здесь).
     StormWaltz,
+    /// Тэсс: «Тысяча теней» — в дыму возникает у каждого врага со своим ударом (waltz.rs).
+    ThousandShadows,
     /// Ярош: мельница — бросается в середину врагов и неистово крутится с мечом, режет каждого
     /// по очереди и возвращается (сам боец, диск и пыль — `blade_fury.rs`, разрезы — здесь).
     BladeFury,
@@ -167,6 +170,15 @@ pub struct Tuning {
     pub slash_time: f32,
     pub sky_y: f32,
     /// Стена ветра: высота купола в ростах бойца, сколько живёт (с), оборотов вихря в секунду.
+    /// Тысяча теней: как вальс (уход, появление до удара, сколько стоит после, приземление, окна ударов и финал
+    /// в секундах клипа), расстояние до цели в её ростах.
+    pub shade_vanish: f32,
+    pub shade_appear: f32,
+    pub shade_stay: f32,
+    pub shade_land: f32,
+    pub shade_reach: f32,
+    pub shade_cuts: Vec<[f32; 2]>,
+    pub shade_finale: f32,
     pub wall_height: f32,
     pub wall_time: f32,
     pub wall_spin_hz: f32,
@@ -1187,6 +1199,35 @@ pub fn spawn_spells(
                         stature,
                         tune,
                     ));
+                }
+            }
+            SpellFx::ThousandShadows => {
+                // Уходит в дым и возникает у каждой цели к её удару; разрезы — лиловые, наискось по очереди.
+                let stops = hit_times(&screen, *unit, windup);
+                let Some(&(_, last_t)) = stops.last() else {
+                    continue;
+                };
+                let mut steps = Vec::new();
+                let mut spots = Vec::new();
+                for (i, &(target, at_time)) in stops.iter().enumerate() {
+                    let Some((at, h, _)) = place(target) else {
+                        continue;
+                    };
+                    let hit = at + Vec2::new(0.0, h * 0.5);
+                    let w = h * if at_time == last_t { 1.9 } else { 1.5 };
+                    let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+                    steps.push((
+                        at_time - 0.03,
+                        Piece::Slash { at: hit, angle: 0.7 * side * facing, size: Vec2::new(w, w * 200.0 / 512.0), thrust: false, flip: facing < 0.0 },
+                    ));
+                    steps.push((at_time, Piece::Glow { at: hit, size: h * 1.4, color: DUSK_GLOW }));
+                    // Через раз — из-за спины: тени со всех сторон.
+                    let from = if i % 2 == 0 { -1.0 } else { 1.0 };
+                    spots.push((at + Vec2::new(from * facing * h * tune.shade_reach, 0.0) - home, at_time));
+                }
+                commands.spawn(blades(steps, &time));
+                if let Some(model) = model_of(*unit) {
+                    commands.entity(model).insert(crate::waltz::Waltz::shadows(spots, last_t + tune.shade_stay + 0.12, tune));
                 }
             }
             SpellFx::StormWaltz => {

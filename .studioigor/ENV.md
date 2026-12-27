@@ -26,7 +26,7 @@ VERIFIED: yes
 - Инструменты MCP появятся в новой сессии ассистента.
 
 ## Commands
-RUN: cargo run -p game
+RUN: cargo run
 RETUNE: cargo run -p game-data --example retune --release -- <старый темп> 150 > out.txt; строку RESULT в файл; python3 tools/apply_retune.py <файл>  (после смены DAMAGE_SCALE: уровни врагов под прежние пороги)
 ABYSS: cargo run -p game-data --example abyss --release -- 300 80  (таблица `levels` для data/abyss.json — после правок врагов или героев)
 BALANCE: cargo run -p game-data --example curve --release  (порог уровня и рекомендуемая мощь для этапов, конвоев, Бездны; `-- 60 ruins` — спуск в Руины с переносом здоровья, `-- 40 blockade` — оборона Блокады с усилениями, `-- 480 arena` — шансы против соперников Арены)

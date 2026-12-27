@@ -614,7 +614,7 @@ pub fn spawn_effects(
                 // Своё заклинание с места (ноты, медуза) — у него свой удар, сабельной дуги нет.
                 // Укол, вращение и вальс — тоже без дуги: след дают сами эффекты.
                 let own_cast = screen.spell.as_ref().is_some_and(|s| {
-                    s.fx.is_some() && (s.stay || s.approach.is_some() || s.fx == Some(crate::spells::SpellFx::StormWaltz))
+                    s.fx.is_some() && (s.stay || s.approach.is_some() || matches!(s.fx, Some(crate::spells::SpellFx::StormWaltz | crate::spells::SpellFx::ThousandShadows)))
                 });
                 match shot {
                     Some(None) if !own_cast => {

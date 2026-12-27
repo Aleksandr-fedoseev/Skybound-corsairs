@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Рисунки поз героев для кукол Blender: подсказки и очередь Gemini.
+
+  python3 tools/sprites/hero_poses.py tess iva …   # art/2d/<облик>/puppet_src/prompt_*.txt и строки очереди в art/2d/poses.tsv
+  tools/sprites/hero_poses.sh                      # рисует очередь по порядку, готовое пропускает
+
+Сначала рисуется final (герой на пурпурном фоне по нынешнему облику), остальные позы — по нему.
+Поза с двойкой на конце — точечная правка рисунка без двойки.
+"""
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SIDE = "The hero faces and acts toward the RIGHT side of the picture, where the enemies are. "
+STYLE = "the same clean anime line art, rich colors, soft cel shading, the same adult body proportions and scale in the frame. "
+END = (" Two hands with five fingers each. Fully and modestly clothed. A vertical cut-out sprite: one character only, full body from head to boots, nothing cropped, wide margins, absolutely no scenery. "
+       "Plain flat solid magenta background (#FF00FF) also visible in every gap. No floor, no shadow, no magic effects, no sparks, no motion lines, no glow outside the outlines, no text.")
+
+HEROES = {
+    "tess": dict(art="shade", ref="art/2d/tess/design.png",
+        who="adult slim rogue woman, short messy dark purple hair with one white streak, purple eyes, a deep plum hooded cape with a scarf, a black leather corset vest with buckles, dark grey trousers, laced leather boots, fingerless gloves, a coil of rope with a small hook on the belt, and one curved dagger in EACH hand held in a reverse grip (blades point down from the fists)",
+        poses={
+            "stand": "A low ready stance: knees bent, the weight on the back leg, both daggers held low and apart from the body, the blades clearly visible against the background, a cold sly look.",
+            "run": "A very low fast sprint: the body leans far forward, long stretched stride, both arms swept back behind her with the daggers trailing, the cape streams back.",
+            "cut1": "The first slash: a deep lunge onto the front leg, the front arm has cut across from left to right and is fully stretched forward to the right with the dagger, the other arm is pulled back, the cape swings.",
+            "cut2": "The second backhand slash: the body twisted, the other arm has cut upward and is stretched forward and up to the right with the dagger, the first arm is folded in front of the chest.",
+            "cast": "She calls the shadows: a low crouch, both daggers crossed in front of her face, the eyes gleam over the blades, the cape wraps around her.",
+            "drop": "She falls on the enemy from above: in the air, both knees drawn up, both daggers raised high above her head with the blades pointing down to the right, the cape spreads upward behind her like wings.",
+            "stab": "The end of a stab from above: landed in a deep crouch leaning to the right, both daggers driven down and forward to the right in front of her, the cape still falls behind.",
+            "spin": "A whirling slash: seen in the middle of a spin on one leg, both arms stretched wide to both sides with the daggers, the cape spreads around her in a circle.",
+            "back": "A light hop backward away from the enemy, still facing right: both feet just off the ground, the body leans back, one dagger in front of her, the other arm behind for balance.",
+            "guard": "A defence: she leans back and catches a blow on both crossed daggers in front of her chest, the teeth clenched, the cape thrown back.",
+            "kneel": "Badly wounded: down on one knee, one hand on the ground still holding the dagger, the other hand pressed to her side, the head hangs, breathing hard.",
+            "win": "Victory: she stands relaxed with her weight on one hip, one dagger spinning on her finger at shoulder height, the other hand on her hip, a sly half-smile."}),
+    "iva": dict(art="lantern", ref="art/2d/iva/design.png",
+        who="adult young woman healer, long silver hair in a braid with a glowing blue hairpin, violet eyes, a teal hooded capelet over a teal coat with a white blouse, a long teal and violet pleated skirt that reaches below the knees, plain opaque dark leggings with NO bare skin on the legs, dark teal ankle boots, a belt with small glowing blue vials. There is NO jellyfish in this picture",
+        poses={
+            "stand": "A gentle calm stance: feet together, one hand raised open at shoulder height on the right side as if something floats above it, the other hand relaxed at her side, a kind smile.",
+            "send": "She sends a spark forward: a step to the right, one arm fully stretched forward to the right with an open palm, the other arm back, the capelet and the braid swing, a focused look.",
+            "wind": "The moment before: she leans back to the left, both hands together near her left shoulder as if holding a ball of light, looking right.",
+            "raise": "She raises a protective charm: both arms lifted up in front of her with open palms to the sky, the chin up, standing on her toes, the braid and the coat float up.",
+            "pray": "Gathering strength: eyes closed, both hands clasped at the chest, the head bowed, the hair floats softly.",
+            "call": "She calls a fallen friend back to life: arms spread wide open, the head thrown back, eyes shining, the hair, the capelet and the coat fly up around her.",
+            "guard": "She shields herself: leaning back, both forearms raised crossed in front of the face, one eye closed.",
+            "kneel": "Exhausted: sitting down on her knees, one hand on the ground, the other hand at the chest, the head lowered, a tired pained look.",
+            "win": "Victory: she laughs happily, both hands together at the cheek, one foot kicked up behind, the braid swings."},
+        extra={"jelly": "ONE cute small jellyfish creature, translucent pale blue and violet glowing dome with a smiling face with two black eyes, seven short curly tentacles hanging down, seen from the front, clean anime line art, soft cel shading, big in the frame, centered. Plain flat solid magenta background (#FF00FF), also between the tentacles. No text, no shadow, no lightning, no other objects."}),
+    "yuna": dict(art="bard", ref="art/2d/yuna/design.png",
+        who="adult cheerful pirate bard woman, wavy orange hair with a red headband with a bow, golden eyes, a red captain coat with gold epaulettes, a white blouse closed to the neck, an orange sash, loose dark brown trousers tucked into long brown boots with buckles, NO bare skin on the legs, a small wooden guitar on a strap",
+        poses={
+            "stand": "She plays while standing: the guitar held in front of the hips, the neck of the guitar points up to the right, one hand on the strings, the other on the frets, one foot taps, a merry smile, looking right.",
+            "wind": "The wind-up for a mighty chord: the strumming arm swung high up above the head, the guitar neck points forward to the right, the body leans back, an excited open smile.",
+            "strum": "The mighty chord: a wide stance leaning forward, the strumming arm has swept down past the strings, the guitar neck thrust forward to the right, the hair and the coat fly back, she shouts happily.",
+            "sing": "She sings a sea shanty to the whole crew: the head up, the mouth open, one arm raised high with a fist, the other hand holds the guitar by the neck at her side, one foot stepping up.",
+            "jump": "A joyful high jump with the guitar: both feet off the ground, one knee bent, the guitar raised, the hair and the coat fly up.",
+            "solo": "A wild solo: she slides on both knees, the back arched, the guitar neck points steeply up to the right, both hands on the guitar, eyes closed, the hair flies.",
+            "guard": "She shields herself with the back of the guitar held in front of the chest and the face with both hands, leaning back, one eye closed.",
+            "kneel": "Exhausted: down on one knee, leaning on the guitar that stands upright on the ground, the head lowered, breathing hard.",
+            "win": "Victory: a playful bow with one leg crossed behind, one arm spread wide to the side, the guitar on the back with its neck visible over the shoulder, a wink."}),
+    "lira": dict(art="navigator", ref="art/2d/ui_battle/portraits/ref_lira.png",
+        who="adult elegant ship navigator woman, long lavender hair in one thick braid over the shoulder, violet eyes, a dark navy tricorn hat with a white feather and a gold badge, a navy double-breasted coat closed to the neck with a white cravat, a long grey cape, a crimson sash with a leather belt, dark navy trousers, tall brown boots",
+        poses={
+            "stand": "A composed stance: one hand holds a golden astrolabe at shoulder height on the right side, the other hand on the hip, a clever calm look to the right, the cape hangs to the left.",
+            "aim": "She aims a brass flare pistol: the arm with the pistol fully stretched forward to the right at shoulder height, the other hand behind the back, one eye narrowed, an upright duelist pose. NO astrolabe in this picture.",
+            "recoil": "The pistol has just fired: the arm with the brass flare pistol is thrown up by the recoil, the body leans back, the cape swings. NO astrolabe in this picture.",
+            "sweep": "She sweeps a veil of fog over the enemies: a wide turn of the whole body, one arm swings the edge of the long grey cape in a big arc forward to the right, the other arm back, the braid flies. NO astrolabe and NO pistol.",
+            "read": "She reads the winds: the golden astrolabe held high above the head in one hand, looking up at it, the other hand spread to the side, the cape lifts.",
+            "order": "The command to attack: a bold step onto the front foot, one arm points sharply forward to the right with a stretched finger, the other hand holds the astrolabe at the chest, she shouts an order, the cape flies back.",
+            "guard": "She shields herself: turned sideways, the edge of the long cape pulled up in front of her face and chest with one arm, a wary look over it.",
+            "kneel": "Wounded: down on one knee, one hand on the ground, the other hand holds the hat, the head lowered.",
+            "win": "Victory: she tips the tricorn hat with two fingers with a refined smile, the other hand on the hip, the cape swings gently."}),
+    "sora": dict(art="shaman", ref="art/2d/ui_battle/portraits/ref_sora.png",
+        who="adult serene wind shaman woman, very long flowing mint green hair with small white feathers near the ears, green eyes, a layered white and jade ceremonial robe closed at the neck with long wide sleeves, a long jade skirt down to the ankles with gold trim, floating pale ribbons, sandals, a tall wooden staff with a round golden ring top with feathers",
+        poses={
+            "stand": "A serene stance: the tall staff held upright in the hand on the left side, the other hand raised open at chest height to the right, a soft calm look, the hair and ribbons drift to the left.",
+            "wind": "The wind-up: the staff swung back behind her to the left with both hands, the body turned, the long sleeves and the hair sweep back, looking right.",
+            "gust": "She throws a gust of wind: a step to the right, the staff thrust forward to the right with one arm fully stretched, the ring top points at the enemy, the sleeves and the hair stream forward.",
+            "wall": "She raises a wall of wind: the staff held horizontally high above the head with both hands, the chin up, the sleeves slide down, the hair and the ribbons rise.",
+            "storm": "She calls the storm: floating a little above the ground, toes pointing down, the staff raised to the sky in one hand, the other arm spread wide, the head thrown back, the hair, ribbons and robe swirl upward around her.",
+            "guard": "She shields herself: the staff held upright in front of her with both hands, leaning back, the eyes half closed, the hair blown back.",
+            "kneel": "Exhausted: down on one knee, holding on to the upright staff with both hands, the head lowered, the hair falls over the shoulders.",
+            "win": "Victory: a graceful half turn, the staff resting on the shoulder, the other hand at the chest, eyes closed, a gentle smile, the ribbons float."}),
+}
+
+
+def main(names):
+    lines = []
+    for name in names:
+        h = HEROES[name]
+        src = f"art/2d/{h['art']}/puppet_src"
+        folder = ROOT / src
+        folder.mkdir(parents=True, exist_ok=True)
+        man = f"The same person and design: {h['who']}; " + STYLE
+        stand = h["poses"]["stand"]
+        texts = {"final": ("Redraw the character from the attached picture as a clean cut-out sprite. " + man + SIDE + stand + END, h["ref"])}
+        for pose, what in h["poses"].items():
+            ref = f"{src}/{pose[:-1]}.png" if pose.endswith("2") and pose[:-1] in h["poses"] and what.startswith("Change") else f"{src}/final.png"
+            start = "Edit the attached picture. " if what.startswith("Change") else "Draw one frame of a hand-drawn animation: the character from the attached picture in a completely NEW pose, different from the attached picture. "
+            texts[pose] = (start + man + SIDE + "An expressive pose with a clear silhouette. " + what + END, ref)
+        for pose, what in h.get("extra", {}).items():
+            texts[pose] = (what, h["ref"])
+        for pose, (text, ref) in texts.items():
+            if pose == "stand":
+                continue  # стойка — сам final
+            (folder / f"prompt_{pose}.txt").write_text(text)
+            lines.append(f"{src}/{pose}.png\t{src}/prompt_{pose}.txt\t9:16\t{ref}")
+    (ROOT / "art/2d/poses.tsv").write_text("\n".join(lines) + "\n")
+    print(len(lines), "рисунков в очереди")
+
+
+main(sys.argv[1:] or list(HEROES))

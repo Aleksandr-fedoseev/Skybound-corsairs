@@ -13,8 +13,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
-NAMES = {"ren": "Рэн", "kaya": "Кая", "mei": "Мэй", "zara": "Зара", "taras": "Тарас", "yarosh": "Ярош", "duelist": "Кая: дуэлянтка", "medic": "Мэй: боевой костюм", "smith": "Тарас: грозовой кузнец", "knight": "Дрейк: эфирный рыцарь"}
-WAS = {"duelist": "kaya", "medic": "mei", "smith": "taras", "knight": "drake"}  # с кем сравнивать: новый облик — под своим именем
+NAMES = {"ren": "Рэн", "kaya": "Кая", "mei": "Мэй", "zara": "Зара", "taras": "Тарас", "yarosh": "Ярош", "duelist": "Кая: дуэлянтка", "medic": "Мэй: боевой костюм", "smith": "Тарас: грозовой кузнец", "knight": "Дрейк: эфирный рыцарь", "shade": "Тэсс: крышная тень", "lantern": "Ива", "bard": "Юна", "navigator": "Лира", "shaman": "Сора"}
+WAS = {"duelist": "kaya", "medic": "mei", "smith": "taras", "knight": "drake", "shade": "tess", "lantern": "iva", "bard": "yuna", "navigator": "lira", "shaman": "sora"}  # с кем сравнивать: новый облик — под своим именем
 CLIPS = {"idle": "Стойка", "attack": "Удар", "skill": "Умение", "ult": "Ульта", "hit": "Попадание",
          "death": "Поражение", "victory": "Победа"}
 EXTRA = {"entry": "Выход в бой", "wounded": "Раненая стойка", "guard": "Блок", "dodge": "Уклонение", "gesture": "Жест в стойке"}

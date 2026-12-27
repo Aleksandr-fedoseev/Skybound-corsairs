@@ -14,6 +14,7 @@
     "wall_height": 1.35,
     "wall_time": 1.6,
     "wall_spin_hz": 1.2,
+    "shade_vanish": 0.3, "shade_appear": 0.12, "shade_stay": 0.17, "shade_land": 0.34, "shade_reach": 0.5, "shade_cuts": [[0.335, 0.535], [0.543, 0.743], [0.752, 0.95], [0.96, 1.2]], "shade_finale": 1.21,
     "waltz_vanish": 0.3,
     "waltz_appear": 0.13,
     "waltz_stay": 0.19,
@@ -90,7 +91,9 @@
       "ultimate": { "fx": "blade_fury", "windup": 0.85, "hit_gap": 0.11 }
     },
     "tess": {
-      "skill": { "fx": "shadow_step", "windup": 0.6 }
+      "basic": { "windup": 0.46, "approach": { "dash": [0.06, 0.27], "back": [0.71, 1.0], "reach": 0.6 } },
+      "skill": { "fx": "shadow_step", "windup": 0.6 },
+      "ultimate": { "fx": "thousand_shadows", "windup": 0.62, "hit_gap": 0.28 }
     },
     "ren": {
       "basic": { "fx": "thrust", "windup": 0.5, "approach": { "dash": [0.08, 0.34], "back": [0.8, 1.12], "reach": 0.85 } },

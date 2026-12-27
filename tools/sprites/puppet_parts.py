@@ -209,15 +209,28 @@ def knight():
     face = poly([(620, 230), (720, 330), (940, 330), (930, 420), (890, 478), (800, 478), (700, 420), (650, 330)], 4)[..., None]
     body, calm = (np.asarray(Image.open(OUT / f"{n}.png")).astype(float) for n in ("roar", "stand"))
     save("calm", body * (1 - face) + calm * face)
-    areas()
+    areas("knight")
 
 
-def areas():
-    """Области гибких мест (knight_poses.py) там, где за контуром пусто, расходятся наружу: иначе кончик клинка
+def posed(hero):
+    """Герой из цельных поз (tools/blender/posed.py): новые рисунки без фона и области гибких мест."""
+    for f in sorted(SRC.glob("*.png")):
+        part = OUT / f.name
+        if not (part.exists() and part.stat().st_mtime > f.stat().st_mtime):
+            save(f.stem, pose(f.stem))
+    areas(hero)
+
+
+def areas(hero):
+    """Области гибких мест (<облик>_poses.py) там, где за контуром пусто, расходятся наружу: иначе кончик клинка
     и край плаща попадали в мягкую кромку и отставали от своей кости. Итог — puppet/areas.json."""
     import json
     sys.path.insert(0, str(ROOT / "tools/blender"))
-    from knight_poses import POSES
+    import importlib
+    try:
+        POSES = importlib.import_module(f"{hero}_poses").POSES
+    except ModuleNotFoundError:
+        return print("разметки ещё нет:", f"{hero}_poses.py")
     out = {}
     for key, spec in POSES.items():
         alpha = np.asarray(Image.open(OUT / f"{spec['name']}.png").getchannel("A"))
@@ -394,4 +407,4 @@ if __name__ == "__main__":
     hero = sys.argv[1]
     SRC, OUT = ROOT / "art/2d" / hero / "puppet_src", ROOT / "art/2d" / hero / "puppet"
     OUT.mkdir(parents=True, exist_ok=True)
-    globals()[hero]()
+    globals()[hero]() if hero in globals() else posed(hero)
