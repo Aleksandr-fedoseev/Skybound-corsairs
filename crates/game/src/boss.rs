@@ -234,198 +234,188 @@ pub fn card(
         .map(|e| e.name.clone())
         .unwrap_or_else(|| w.boss.clone());
 
-    // 1. Витрина босса недели: атмосферный остров/портрет босса, стихия, таймер и урон %.
-    style::glass_card_styled(
-        col,
-        Color::srgba(0.60, 0.72, 0.92, 0.78),
-        Color::srgba(0.10, 0.16, 0.34, 0.55),
-    )
-    .with_children(|card| {
-        // Иллюстрация: парящий остров грозы + кликабельный медальон актуального босса.
-        card.spawn((
+    // 1. Витрина босса недели: парящий остров грозы прямо в штормовом небе + кликабельный портрет!
+    col.spawn(Node {
+        height: px(244),
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        ..default()
+    })
+    .with_children(|stage| {
+        // Парящий остров-арена босса недели прямо над штормовым фоном (без чёрной коробки!).
+        stage.spawn((
             Node {
-                height: px(214),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(10)),
+                position_type: PositionType::Absolute,
+                width: px(236),
+                height: px(236),
+                top: px(-12),
+                ..default()
+            },
+            ImageNode::new(assets.load("ui/island_boss.png")),
+            style::UiFloat::new(0.0, 5.5),
+            Pickable::IGNORE,
+        ));
+
+        // Медальон текущего босса (в правом верхнем углу, кликабельный для инспекции).
+        let boss_id = w.boss.clone();
+        let mut portrait = stage.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(6),
+                right: px(8),
+                width: px(66),
+                height: px(66),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::MAX,
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.04, 0.08, 0.16, 0.90)),
-            BorderColor::all(style::GLASS_BORDER_SOFT),
-        ))
-        .with_children(|stage| {
-            // Фоновый остров-арена босса недели.
-            stage.spawn((
+            BorderColor::all(style::GLASS_GOLD),
+            ImageNode::new(assets.load(format!("ui/unit_{boss_id}.png"))),
+        ));
+        portrait.with_children(|p| {
+            p.spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    width: px(228),
-                    height: px(228),
-                    top: px(-8),
+                    right: px(2),
+                    bottom: px(2),
+                    width: px(20),
+                    height: px(20),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::MAX,
                     ..default()
                 },
-                ImageNode {
-                    image: assets.load("ui/island_boss.png"),
-                    color: Color::srgba(1.0, 1.0, 1.0, 0.92),
-                    ..default()
-                },
+                BackgroundColor(Color::srgb(0.14, 0.10, 0.07)),
+                BorderColor::all(style::GLASS_BORDER),
                 Pickable::IGNORE,
+            ))
+            .with_child(style::heading(
+                fonts,
+                "i",
+                12.0,
+                Color::srgb(1.0, 0.93, 0.78),
             ));
+        });
+        pressable(&mut portrait);
+        style::hover_lift(&mut portrait);
+        portrait.observe(
+            move |_: On<PointerClick>,
+                  mut commands: Commands,
+                  assets: Res<AssetServer>,
+                  fonts: Res<Fonts>,
+                  screen: Res<crate::battle_screen::BattleScreen>| {
+                if let Some(enemy) = screen.data.enemy(&boss_id) {
+                    crate::enemy_info::open(
+                        &mut commands,
+                        &assets,
+                        &fonts,
+                        enemy,
+                        Screen::Activities,
+                    );
+                }
+            },
+        );
 
-            // Медальон текущего босса (в правом верхнем углу витрины, кликабельный для инспекции).
-            let boss_id = w.boss.clone();
-            let mut portrait = stage.spawn((
+        // Нижняя тёмная плашка с именем босса, стихией, таймером и процентом урона.
+        stage
+            .spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    top: px(10),
-                    right: px(10),
-                    width: px(64),
-                    height: px(64),
+                    left: px(0),
+                    right: px(0),
+                    bottom: px(0),
+                    padding: UiRect::axes(px(12), px(8)),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    column_gap: px(10),
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::all(px(12)),
                     ..default()
                 },
-                ImageNode::new(assets.load(format!("ui/unit_{boss_id}.png"))),
-            ));
-            portrait.with_children(|p| {
-                p.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        right: px(-3),
-                        bottom: px(-3),
-                        width: px(20),
-                        height: px(20),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        border: UiRect::all(px(1.5)),
-                        border_radius: BorderRadius::MAX,
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgb(0.14, 0.10, 0.07)),
-                    BorderColor::all(style::GLASS_BORDER),
-                    Pickable::IGNORE,
-                ))
-                .with_child(style::heading(
-                    fonts,
-                    "i",
-                    12.0,
-                    Color::srgb(1.0, 0.93, 0.78),
-                ));
-            });
-            pressable(&mut portrait);
-            portrait.observe(
-                move |_: On<PointerClick>,
-                      mut commands: Commands,
-                      assets: Res<AssetServer>,
-                      fonts: Res<Fonts>,
-                      screen: Res<crate::battle_screen::BattleScreen>| {
-                    if let Some(enemy) = screen.data.enemy(&boss_id) {
-                        crate::enemy_info::open(
-                            &mut commands,
-                            &assets,
-                            &fonts,
-                            enemy,
-                            Screen::Activities,
-                        );
-                    }
-                },
-            );
-
-            // Нижняя тёмная лента с именем босса, стихией, таймером и процентом урона.
-            stage
-                .spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: px(0),
-                        right: px(0),
-                        bottom: px(0),
-                        padding: UiRect::axes(px(12), px(8)),
-                        justify_content: JustifyContent::SpaceBetween,
-                        align_items: AlignItems::Center,
-                        column_gap: px(10),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgba(0.04, 0.07, 0.14, 0.84)),
-                ))
-                .with_children(|bar| {
-                    bar.spawn(Node {
-                        column_gap: px(8),
-                        align_items: AlignItems::Center,
-                        flex_shrink: 1.0,
-                        ..default()
-                    })
-                    .with_children(|left_col| {
-                        if let Some(elem) = w.wind {
-                            let elem_key = match elem {
-                                Element::Powder => "powder",
-                                Element::Wind => "wind",
-                                Element::Lightning => "lightning",
-                                Element::Mist => "mist",
-                                Element::Steel => "steel",
-                            };
-                            left_col.spawn((
-                                Node {
-                                    width: px(34),
-                                    height: px(34),
-                                    flex_shrink: 0.0,
-                                    ..default()
-                                },
-                                ImageNode::new(assets.load(format!("ui/element_{elem_key}.png"))),
-                                Pickable::IGNORE,
-                            ));
-                        }
-                        left_col
-                            .spawn(Node {
-                                flex_direction: FlexDirection::Column,
-                                align_items: AlignItems::FlexStart,
-                                row_gap: px(3),
-                                flex_shrink: 1.0,
+                BackgroundColor(Color::srgba(0.04, 0.07, 0.14, 0.86)),
+                BorderColor::all(Color::srgba(0.56, 0.72, 0.96, 0.65)),
+            ))
+            .with_children(|bar| {
+                bar.spawn(Node {
+                    column_gap: px(8),
+                    align_items: AlignItems::Center,
+                    flex_shrink: 1.0,
+                    ..default()
+                })
+                .with_children(|left_col| {
+                    if let Some(elem) = w.wind {
+                        let elem_key = match elem {
+                            Element::Powder => "powder",
+                            Element::Wind => "wind",
+                            Element::Lightning => "lightning",
+                            Element::Mist => "mist",
+                            Element::Steel => "steel",
+                        };
+                        left_col.spawn((
+                            Node {
+                                width: px(34),
+                                height: px(34),
+                                flex_shrink: 0.0,
                                 ..default()
-                            })
-                            .with_children(|meta| {
-                                meta.spawn(style::heading(fonts, boss_name, 16.5, Color::WHITE));
-                                style::tag(
-                                    meta,
-                                    fonts,
-                                    crate::events::days_left(week_left()),
-                                    Color::srgba(0.45, 0.15, 0.15, 0.80),
-                                    Color::srgba(0.86, 0.36, 0.32, 0.72),
-                                    Color::srgb(1.0, 0.86, 0.82),
-                                );
-                            });
-                    });
-
-                    bar.spawn(Node {
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::FlexEnd,
-                        flex_shrink: 0.0,
-                        ..default()
-                    })
-                    .with_children(|dmg| {
-                        dmg.spawn(style::heading(
-                            fonts,
-                            format!("{pct}%"),
-                            24.0,
-                            style::GLASS_GOLD,
+                            },
+                            ImageNode::new(assets.load(format!("ui/element_{elem_key}.png"))),
+                            Pickable::IGNORE,
                         ));
-                        dmg.spawn(text(
-                            fonts,
-                            format!(
-                                "{} / {}",
-                                style::compact(damage as u32),
-                                style::compact(hp as u32)
-                            ),
-                            true,
-                            11.5,
-                            style::TEXT_DIM,
-                        ));
-                    });
+                    }
+                    left_col
+                        .spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::FlexStart,
+                            row_gap: px(3),
+                            flex_shrink: 1.0,
+                            ..default()
+                        })
+                        .with_children(|meta| {
+                            meta.spawn(style::heading(fonts, boss_name, 16.5, Color::WHITE));
+                            style::tag(
+                                meta,
+                                fonts,
+                                crate::events::days_left(week_left()),
+                                Color::srgba(0.45, 0.15, 0.15, 0.80),
+                                Color::srgba(0.86, 0.36, 0.32, 0.72),
+                                Color::srgb(1.0, 0.86, 0.82),
+                            );
+                        });
                 });
-        });
 
-        if !w.adds.is_empty() {
-            crate::map::enemies_row(card, assets, fonts, &w.adds, None, PARCHMENT);
-        }
+                bar.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::FlexEnd,
+                    flex_shrink: 0.0,
+                    ..default()
+                })
+                .with_children(|dmg| {
+                    dmg.spawn(style::heading(
+                        fonts,
+                        format!("{pct}%"),
+                        24.0,
+                        style::GLASS_GOLD,
+                    ));
+                    dmg.spawn(text(
+                        fonts,
+                        format!(
+                            "{} / {}",
+                            style::compact(damage as u32),
+                            style::compact(hp as u32)
+                        ),
+                        true,
+                        11.5,
+                        style::TEXT_DIM,
+                    ));
+                });
+            });
     });
+
+    if !w.adds.is_empty() {
+        crate::map::enemies_row(col, assets, fonts, &w.adds, None, PARCHMENT);
+    }
 
     // 2. Шкала 5 ступеней урона со всеми наградами сразу.
     style::glass_card(col).with_children(|card| {
@@ -443,7 +433,7 @@ pub fn card(
             24.0,
         );
 
-        // 5 ячеек ступеней: забранные — зелёная галочка, следующая — золотая рамка, впереди — приглушены.
+        // 5 рисованных гача-карточек вех урона!
         card.spawn(Node {
             column_gap: px(6),
             align_items: AlignItems::Stretch,
@@ -453,36 +443,43 @@ pub fn card(
             for (i, m) in data.milestones.iter().enumerate() {
                 let done = i < reached;
                 let next = i == reached;
-                let (bg, border) = if next {
-                    (
-                        Color::srgba(0.24, 0.18, 0.06, 0.82),
-                        style::GLASS_GOLD,
-                    )
-                } else if done {
-                    (
-                        Color::srgba(0.08, 0.22, 0.14, 0.72),
-                        Color::srgba(0.32, 0.74, 0.44, 0.65),
-                    )
+                let tier = if next || i >= 4 {
+                    style::CardTier::Legendary
+                } else if i >= 2 {
+                    style::CardTier::Epic
                 } else {
-                    (style::GLASS_SUB, style::GLASS_BORDER_SOFT)
+                    style::CardTier::Rare
                 };
-                row.spawn((
+                let mut cell_cmd = row.spawn((
                     Node {
                         flex_grow: 1.0,
                         flex_basis: px(0),
+                        height: px(108),
                         padding: UiRect::axes(px(4), px(7)),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::SpaceBetween,
                         row_gap: px(4),
-                        border: UiRect::all(px(if next { 2.0 } else { 1.0 })),
-                        border_radius: BorderRadius::all(px(9)),
+                        border: UiRect::all(px(if next { 2.0 } else { 0.0 })),
+                        border_radius: BorderRadius::all(px(10)),
                         ..default()
                     },
-                    BackgroundColor(bg),
-                    BorderColor::all(border),
-                ))
-                .with_children(|cell| {
+                    ImageNode {
+                        image: assets.load(tier.file()),
+                        image_mode: NodeImageMode::Stretch,
+                        color: if done {
+                            Color::srgba(0.55, 0.58, 0.62, 0.72)
+                        } else {
+                            Color::WHITE
+                        },
+                        ..default()
+                    },
+                    BorderColor::all(if next { style::GLASS_GOLD } else { Color::NONE }),
+                ));
+                if next {
+                    cell_cmd.insert(style::UiGlowPulse::new(0.2));
+                }
+                cell_cmd.with_children(|cell| {
                     let share_pct = (m.share * 100.0).round() as u32;
                     cell.spawn(style::heading(
                         fonts,

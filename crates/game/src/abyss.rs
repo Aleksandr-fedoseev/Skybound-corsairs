@@ -328,8 +328,8 @@ fn build(commands: &mut Commands, view: &View) {
             },
         ))
         .with_children(|root| {
-            // Уникальный ночной штормовой фон для «Штормового дрейфа»!
-            if view.page.0 == Some(Page::Drift) {
+            // Уникальный ночной штормовой фон для «Штормового дрейфа» и «Босса недели»!
+            if matches!(view.page.0, Some(Page::Drift | Page::Boss)) {
                 root.spawn((
                     Node {
                         position_type: PositionType::Absolute,
@@ -1163,6 +1163,24 @@ fn abyss_card(
     let ids: Vec<String> = data.enemies(floor).into_iter().map(|(id, _)| id).collect();
     let is_boss = data.is_boss(floor);
     let rule = weekly.chip(Mode::Abyss);
+
+    // 0. Парящая башня Бездны поверх облаков
+    col.spawn(Node {
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        margin: UiRect::bottom(px(-4)),
+        ..default()
+    })
+    .with_child((
+        Node {
+            width: px(124),
+            height: px(138),
+            ..default()
+        },
+        ImageNode::new(assets.load("ui/island_abyss.png")),
+        style::UiFloat::new(0.5, 4.5),
+        Pickable::IGNORE,
+    ));
 
     // 1. Карточка текущего этажа в витражном стиле с бирюзовым/босс-акцентом.
     let (card_border, card_shadow) = if is_boss {

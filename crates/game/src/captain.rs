@@ -61,6 +61,7 @@ pub struct RankRewardCfg {
 #[derive(Clone, Deserialize)]
 pub struct AchievementDef {
     pub id: String,
+    #[allow(dead_code)]
     pub cat: String,
     pub name: String,
     #[allow(dead_code)]

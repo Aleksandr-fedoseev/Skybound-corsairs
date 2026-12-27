@@ -11,7 +11,7 @@ use crate::abyss::ActivitiesDirty;
 use crate::audio::Sfx;
 use crate::battle_screen::BattleScreen;
 use crate::crew::Roster;
-use crate::menu::{PARCHMENT, Spoils, Toast, pressable, text};
+use crate::menu::{PARCHMENT, Spoils, Toast, pressable};
 use crate::save::now;
 use crate::ship::{Ship, ShipData, clock};
 use crate::style::{self, Look, Skin};
@@ -161,79 +161,68 @@ pub fn section(
         .filter(|h| roster.owns(&h.id) && !roster.team.contains(&h.id) && !exps.is_away(&h.id))
         .count();
 
-    // 1. Компактная шапка причала: шлюпки + свободные герои резерва.
-    style::glass_card(col).with_children(|card| {
-        card.spawn(Node {
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            column_gap: px(10),
+    // 1. Визуальная шапка с парящим островом Экспедиций + шлюпки и резерв
+    col.spawn(Node {
+        column_gap: px(10),
+        align_items: AlignItems::Center,
+        ..default()
+    })
+    .with_children(|hdr| {
+        hdr.spawn((
+            Node {
+                width: px(112),
+                height: px(100),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            ImageNode::new(assets.load("ui/island_expeditions.png")),
+            style::UiFloat::new(0.4, 4.0),
+            Pickable::IGNORE,
+        ));
+        hdr.spawn(Node {
+            flex_grow: 1.0,
+            flex_direction: FlexDirection::Column,
             ..default()
         })
-        .with_children(|row| {
-            row.spawn(Node {
-                column_gap: px(10),
-                align_items: AlignItems::Center,
-                ..default()
-            })
-            .with_children(|left| {
-                left.spawn((
-                    Node {
-                        width: px(42),
-                        height: px(42),
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                    ImageNode::new(assets.load("ui/act_expeditions.png")),
-                    Pickable::IGNORE,
-                ));
-                left.spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(1),
+        .with_children(|box_| {
+            style::glass_card(box_).with_children(|card| {
+                card.spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    column_gap: px(8),
                     ..default()
                 })
-                .with_children(|c| {
-                    c.spawn(style::heading(
+                .with_children(|row| {
+                    row.spawn(style::heading(
                         fonts,
                         format!("Шлюпки {free} / {boats}"),
-                        17.0,
+                        16.5,
                         style::GLASS_GOLD,
                     ));
-                    c.spawn(text(
+                    let (bg, border, fg) = if free_heroes > 0 {
+                        (
+                            Color::srgba(0.14, 0.36, 0.22, 0.85),
+                            Color::srgba(0.36, 0.82, 0.48, 0.75),
+                            Color::srgb(0.78, 1.0, 0.84),
+                        )
+                    } else {
+                        (style::GLASS_SUB, style::GLASS_BORDER_SOFT, style::TEXT_DIM)
+                    };
+                    style::tag(
+                        row,
                         fonts,
-                        if free > 0 {
-                            "Причал готов к отправке"
-                        } else {
-                            "Все шлюпки в пути"
-                        },
-                        false,
-                        12.0,
-                        style::TEXT_DIM,
-                    ));
+                        format!("Резерв: {free_heroes}"),
+                        bg,
+                        border,
+                        fg,
+                    );
                 });
             });
-
-            let (bg, border, fg) = if free_heroes > 0 {
-                (
-                    Color::srgba(0.14, 0.36, 0.22, 0.85),
-                    Color::srgba(0.36, 0.82, 0.48, 0.75),
-                    Color::srgb(0.78, 1.0, 0.84),
-                )
-            } else {
-                (style::GLASS_SUB, style::GLASS_BORDER_SOFT, style::TEXT_DIM)
-            };
-            style::tag(
-                row,
-                fonts,
-                format!("Резерв: {free_heroes}"),
-                bg,
-                border,
-                fg,
-            );
         });
     });
 
-    // 2. Витражные карточки заданий с подсветкой готовности и живой шкалой прогресса.
-    for m in &data.missions {
+    // 2. Витражные карточки заданий с рисованной гача-иконкой главной добычи!
+    for (idx, m) in data.missions.iter().enumerate() {
         let running = exps.running.iter().find(|r| r.mission == m.id);
         let back = running.is_some_and(|r| now >= r.ends_at);
         let (card_border, card_shadow) = if back {
@@ -245,20 +234,47 @@ pub fn section(
         };
 
         style::glass_card_styled(col, card_border, card_shadow).with_children(|card| {
-            // Заголовок задания + тег состояния/параметров.
+            // Заголовок задания + рисованная гача-иконка добычи + тег состояния.
+            let tier = match idx {
+                0 => style::CardTier::Rare,
+                1 => style::CardTier::Epic,
+                _ => style::CardTier::Legendary,
+            };
+            let main_ico = m
+                .reward
+                .items()
+                .last()
+                .map_or("chest_expedition", |(k, _)| *k);
             card.spawn(Node {
                 justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
-                column_gap: px(8),
+                column_gap: px(10),
                 ..default()
             })
             .with_children(|hdr| {
                 hdr.spawn((
                     Node {
+                        width: px(46),
+                        height: px(52),
+                        flex_shrink: 0.0,
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    ImageNode {
+                        image: assets.load(tier.file()),
+                        image_mode: NodeImageMode::Stretch,
+                        ..default()
+                    },
+                ))
+                .with_child(style::icon(assets, main_ico, 34.0));
+                hdr.spawn((
+                    Node {
+                        flex_grow: 1.0,
                         flex_shrink: 1.0,
                         ..default()
                     },
-                    style::heading(fonts, m.name.clone(), 15.5, Color::WHITE),
+                    style::heading(fonts, m.name.clone(), 15.0, Color::WHITE),
                 ));
                 if back {
                     style::tag(

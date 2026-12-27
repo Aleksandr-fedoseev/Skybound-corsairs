@@ -441,12 +441,28 @@ pub fn section(
     }
 
     if cleared < data.unlock_cleared {
+        col.spawn(Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            margin: UiRect::top(px(16)),
+            ..default()
+        })
+        .with_child((
+            Node {
+                width: px(244),
+                height: px(222),
+                ..default()
+            },
+            ImageNode::new(assets.load("ui/island_arena.png")),
+            style::UiFloat::new(0.3, 5.5),
+            Pickable::IGNORE,
+        ));
         style::locked_card(
             col,
             assets,
             fonts,
             "Арена закрыта",
-            "Откроется после победы над боссом главы 1",
+            "Босс главы 1",
         );
         return;
     }

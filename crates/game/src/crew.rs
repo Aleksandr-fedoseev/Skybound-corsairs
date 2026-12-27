@@ -3237,29 +3237,32 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                 ),
             ))
             .with_children(|row| {
-                // Иконка слота в рамке цвета редкости (пустой слот — блёклый).
+                // Иконка слота в рисованной гача-рамке редкости (пустой слот — блёклый).
+                let slot_tier = item.as_ref().map_or(style::CardTier::Common, |i| match i.4 {
+                    0 => style::CardTier::Common,
+                    1 => style::CardTier::Rare,
+                    2 => style::CardTier::Epic,
+                    _ => style::CardTier::Legendary,
+                });
                 row.spawn((
                     Node {
-                        width: px(44),
-                        height: px(44),
+                        width: px(46),
+                        height: px(54),
                         flex_shrink: 0.0,
-                        border: UiRect::all(px(1.5)),
-                        border_radius: BorderRadius::all(px(8)),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
                         ..default()
                     },
-                    BackgroundColor(
-                        item.as_ref()
-                            .map_or(Color::srgba(0.0, 0.0, 0.0, 0.30), |i| {
-                                crate::storage::rarity_color(i.4).with_alpha(0.28)
-                            }),
-                    ),
-                    BorderColor::all(
-                        item.as_ref().map_or(style::GLASS_BORDER_SOFT, |i| {
-                            crate::storage::rarity_color(i.4)
-                        }),
-                    ),
+                    ImageNode {
+                        image: assets.load(slot_tier.file()),
+                        image_mode: NodeImageMode::Stretch,
+                        color: if item.is_some() {
+                            Color::WHITE
+                        } else {
+                            Color::srgba(0.55, 0.58, 0.66, 0.65)
+                        },
+                        ..default()
+                    },
                 ))
                 .with_child((
                     Node {
@@ -3361,27 +3364,30 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                 ..default()
             })
             .with_children(|row| {
+                let relic_tier = if info.relic.is_some() {
+                    style::CardTier::Legendary
+                } else {
+                    style::CardTier::Epic
+                };
                 row.spawn((
                     Node {
-                        width: px(44),
-                        height: px(44),
+                        width: px(46),
+                        height: px(54),
                         flex_shrink: 0.0,
-                        border: UiRect::all(px(1.5)),
-                        border_radius: BorderRadius::all(px(8)),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
                         ..default()
                     },
-                    BackgroundColor(if info.relic.is_some() {
-                        Color::srgba(0.36, 0.18, 0.52, 0.65)
-                    } else {
-                        Color::srgba(0.0, 0.0, 0.0, 0.30)
-                    }),
-                    BorderColor::all(if info.relic.is_some() {
-                        GOLD
-                    } else {
-                        Color::srgba(0.76, 0.46, 0.94, 0.65)
-                    }),
+                    ImageNode {
+                        image: assets.load(relic_tier.file()),
+                        image_mode: NodeImageMode::Stretch,
+                        color: if info.relic.is_some() {
+                            Color::WHITE
+                        } else {
+                            Color::srgba(0.68, 0.62, 0.78, 0.75)
+                        },
+                        ..default()
+                    },
                 ))
                 .with_child((
                     Node {
