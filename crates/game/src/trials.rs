@@ -347,7 +347,20 @@ pub fn section(
                     })
                     .with_children(|line| {
                         for id in &squad {
-                            style::medallion_level(line, assets, fonts, id, 32.0, roster.level(id));
+                            let lvl_txt = format!("Ур.{}", roster.level(id));
+                            style::hero_portrait_card(
+                                line,
+                                assets,
+                                fonts,
+                                id,
+                                46.0,
+                                56.0,
+                                style::CardTier::Rare,
+                                accent,
+                                Some(&lvl_txt),
+                                None,
+                                false,
+                            );
                         }
                         // Уникальная реликвия 10-го этажа этой башни
                         line.spawn((

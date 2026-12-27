@@ -854,48 +854,23 @@ fn fair_card(
             .with_children(|grid| {
                 for (id, name) in owned {
                     let trade = (offer.id.clone(), Some(id.clone()));
-                    let mut pick = grid.spawn((
-                        Node {
-                            width: px(86),
-                            height: px(108),
-                            padding: UiRect::new(px(4), px(4), px(10), px(7)),
-                            flex_direction: FlexDirection::Column,
-                            justify_content: JustifyContent::SpaceBetween,
-                            align_items: AlignItems::Center,
-                            border: UiRect::all(px(1.5)),
-                            border_radius: BorderRadius::all(px(11)),
-                            ..default()
-                        },
-                        ImageNode {
-                            image: assets.load(if can {
-                                style::CardTier::Legendary.file()
-                            } else {
-                                style::CardTier::Common.file()
-                            }),
-                            image_mode: NodeImageMode::Stretch,
-                            color: if can {
-                                Color::WHITE
-                            } else {
-                                Color::srgba(0.6, 0.6, 0.65, 0.72)
-                            },
-                            ..default()
-                        },
-                        BorderColor::all(if can {
-                            style::GLASS_GOLD
+                    let mut pick = style::hero_portrait_card(
+                        grid,
+                        assets,
+                        fonts,
+                        id,
+                        92.0,
+                        114.0,
+                        if can {
+                            style::CardTier::Legendary
                         } else {
-                            style::GLASS_BORDER_SOFT
-                        }),
-                    ));
-                    pick.with_children(|item| {
-                        item.spawn(style::medallion(assets, id, 54.0, !can));
-                        item.spawn(text(
-                            fonts,
-                            name.clone(),
-                            true,
-                            11.5,
-                            if can { Color::WHITE } else { style::TEXT_DIM },
-                        ));
-                    });
+                            style::CardTier::Common
+                        },
+                        style::GLASS_GOLD,
+                        Some(name.as_str()),
+                        None,
+                        !can,
+                    );
                     if can {
                         pressable(&mut pick);
                         style::hover_lift(&mut pick);

@@ -191,8 +191,8 @@ pub fn section(
                     if let Some((eid, _)) = p.enemies.first() {
                         card.spawn((
                             Node {
-                                width: px(72),
-                                height: px(72),
+                                width: px(82),
+                                height: px(82),
                                 border: UiRect::all(px(2)),
                                 border_radius: BorderRadius::all(px(14)),
                                 overflow: Overflow::clip(),
@@ -233,15 +233,27 @@ pub fn section(
                         Pickable::IGNORE,
                     ));
 
-                    // Медальоны отряда игрока
+                    // Портретные карточки отряда игрока
                     card.spawn(Node {
-                        column_gap: px(4),
+                        column_gap: px(5),
                         justify_content: JustifyContent::Center,
                         ..default()
                     })
                     .with_children(|allies| {
                         for (hid, _) in &p.allies {
-                            allies.spawn(style::medallion(assets, hid, 30.0, false));
+                            style::hero_portrait_card(
+                                allies,
+                                assets,
+                                fonts,
+                                hid,
+                                42.0,
+                                52.0,
+                                style::CardTier::Rare,
+                                style::GLASS_BORDER,
+                                None,
+                                None,
+                                false,
+                            );
                         }
                     });
 

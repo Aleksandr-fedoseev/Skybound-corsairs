@@ -321,7 +321,19 @@ pub fn section(
                 })
                 .with_children(|row| {
                     for h in &r.heroes {
-                        row.spawn(style::medallion(assets, h, 38.0, false));
+                        style::hero_portrait_card(
+                            row,
+                            assets,
+                            fonts,
+                            h,
+                            48.0,
+                            58.0,
+                            style::CardTier::Rare,
+                            style::GLASS_CYAN,
+                            None,
+                            None,
+                            false,
+                        );
                     }
                     if !back {
                         let total = (m.hours * 3600.0).max(1.0);

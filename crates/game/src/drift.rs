@@ -526,12 +526,24 @@ pub fn section(
                 BorderColor::all(Color::srgba(0.46, 0.92, 0.62, 0.75)),
             ))
             .with_children(|g| {
-                g.spawn(style::medallion(assets, guest, 28.0, false));
+                style::hero_portrait_card(
+                    g,
+                    assets,
+                    fonts,
+                    guest,
+                    40.0,
+                    48.0,
+                    style::CardTier::Rare,
+                    Color::srgb(0.46, 0.92, 0.62),
+                    None,
+                    None,
+                    false,
+                );
                 g.spawn(text(
                     fonts,
                     format!("Гость: {name}"),
                     true,
-                    11.5,
+                    12.5,
                     Color::srgb(0.56, 0.94, 0.66),
                 ));
             });

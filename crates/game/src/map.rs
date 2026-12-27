@@ -1403,7 +1403,7 @@ const TITLE: Color = Color::srgb(1.0, 0.93, 0.78);
 const READY_BG: Color = Color::srgb(0.18, 0.42, 0.22);
 const WEAK_BG: Color = Color::srgb(0.55, 0.16, 0.12);
 
-/// Враги витражными чипами с числом (тап открывает карточку врага), рядом — плашка ветра боя.
+/// Враги крупными боевыми портретными карточками с числом (тап открывает карточку врага), рядом — ветер боя.
 pub(crate) fn enemies_row(
     parent: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -1419,43 +1419,86 @@ pub(crate) fn enemies_row(
             None => groups.push((id.as_str(), 1)),
         }
     }
+    let _ = color;
     parent
         .spawn(Node {
             column_gap: px(7),
             align_items: AlignItems::Center,
             flex_wrap: FlexWrap::Wrap,
-            row_gap: px(5),
+            row_gap: px(6),
             ..default()
         })
         .with_children(|row| {
             for (id, n) in groups {
-                // Витражный чип врага: портрет + число, тап — подробности пассивки и умений.
+                // Крупная карточка врага 64×74 с багровой рамкой, ореолом и бейджем «×N».
                 let mut group = row.spawn((
                     Node {
-                        padding: UiRect::new(px(3), px(8), px(3), px(3)),
+                        width: px(64),
+                        height: px(74),
+                        justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
-                        column_gap: px(5),
-                        border: UiRect::all(px(1)),
-                        border_radius: BorderRadius::all(px(10)),
+                        border: UiRect::all(px(1.5)),
+                        border_radius: BorderRadius::all(px(11)),
+                        overflow: Overflow::clip(),
                         ..default()
                     },
-                    BackgroundColor(crate::style::GLASS_SUB),
-                    BorderColor::all(Color::srgba(0.80, 0.36, 0.32, 0.55)),
+                    BackgroundColor(Color::srgba(0.14, 0.05, 0.08, 0.94)),
+                    BorderColor::all(Color::srgba(0.92, 0.36, 0.32, 0.82)),
+                    BoxShadow::new(
+                        Color::srgba(0.86, 0.22, 0.20, 0.32),
+                        px(0),
+                        px(2),
+                        px(1),
+                        px(8),
+                    ),
                 ));
                 group.with_children(|g| {
                     g.spawn((
                         Node {
-                            width: px(38),
-                            height: px(38),
-                            flex_shrink: 0.0,
+                            position_type: PositionType::Absolute,
+                            width: px(62),
+                            height: px(62),
+                            ..default()
+                        },
+                        ImageNode::new(assets.load("fx/glow.png"))
+                            .with_color(Color::srgba(0.96, 0.34, 0.26, 0.42)),
+                        Pickable::IGNORE,
+                    ));
+                    g.spawn((
+                        Node {
+                            width: px(56),
+                            height: px(56),
+                            margin: UiRect::bottom(px(8)),
                             ..default()
                         },
                         ImageNode::new(assets.load(format!("ui/unit_{id}.png"))),
                         Pickable::IGNORE,
                     ));
-                    g.spawn(crate::style::heading(fonts, format!("×{n}"), 15.0, color));
+                    g.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: px(0),
+                            right: px(0),
+                            bottom: px(0),
+                            padding: UiRect::vertical(px(1)),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            border: UiRect::top(px(1)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.05, 0.03, 0.06, 0.90)),
+                        BorderColor::all(Color::srgba(0.92, 0.38, 0.32, 0.50)),
+                        Pickable::IGNORE,
+                    ))
+                    .with_child(crate::style::heading(
+                        fonts,
+                        format!("×{n}"),
+                        12.5,
+                        Color::WHITE,
+                    ));
                 });
                 pressable(&mut group);
+                crate::style::hover_lift(&mut group);
                 let id = id.to_string();
                 group.observe(
                     move |mut ev: On<PointerClick>,

@@ -688,7 +688,8 @@ pub fn cost_capsule(
         });
 }
 
-/// Медальон героя с компактным кружком уровня в правом нижнем углу (без лишних строк под ним).
+/// Медальон героя с компактным кружком уровня в правом нижнем углу (резервный хелпер).
+#[allow(dead_code)]
 pub fn medallion_level(
     parent: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -861,6 +862,158 @@ pub fn tag(
             Pickable::IGNORE,
         ))
         .with_child(heading(fonts, label, 12.5, fg));
+}
+
+/// Вертикальная портретная гача-карточка героя (поясной аниме-арт `ui/full_<id>.png`,
+/// рисованная подложка, ореол, опциональная стихия и нижняя подпись).
+#[allow(clippy::too_many_arguments)]
+pub fn hero_portrait_card<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    id: &str,
+    width: f32,
+    height: f32,
+    tier: CardTier,
+    accent: Color,
+    bottom_label: Option<&str>,
+    element: Option<&str>,
+    dim: bool,
+) -> EntityCommands<'a> {
+    let mut card = parent.spawn((
+        Node {
+            width: px(width),
+            height: px(height),
+            flex_shrink: 0.0,
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px((width * 0.12).clamp(7.0, 12.0))),
+            overflow: Overflow::clip(),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.05, 0.08, 0.15, 0.96)),
+        BorderColor::all(if dim {
+            GLASS_BORDER_SOFT
+        } else {
+            accent.with_alpha(0.82)
+        }),
+    ));
+    card.with_children(|c| {
+        c.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                ..default()
+            },
+            ImageNode {
+                image: assets.load(tier.file()),
+                color: if dim {
+                    Color::srgba(0.45, 0.48, 0.54, 0.75)
+                } else {
+                    Color::srgba(0.90, 0.94, 1.0, 0.94)
+                },
+                image_mode: NodeImageMode::Stretch,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
+        if !dim {
+            let glow_sz = height * 0.95;
+            c.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(-4),
+                    right: px(-4),
+                    top: px(-4),
+                    height: px(glow_sz),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_child((
+                Node {
+                    width: px(glow_sz),
+                    height: px(glow_sz),
+                    ..default()
+                },
+                ImageNode::new(assets.load("fx/glow.png")).with_color(accent.with_alpha(0.38)),
+                Pickable::IGNORE,
+            ));
+        }
+        // Поясной портрет героя в родных пропорциях.
+        c.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                right: px(0),
+                top: px(2),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::FlexStart,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Node {
+                height: px(height * 1.90),
+                width: Val::Auto,
+                ..default()
+            },
+            ImageNode::new(assets.load(format!("ui/full_{id}.png"))).with_color(if dim {
+                Color::srgba(0.42, 0.44, 0.50, 0.82)
+            } else {
+                Color::WHITE
+            }),
+            Pickable::IGNORE,
+        ));
+        if let Some(el) = element {
+            let esz = (width * 0.24).clamp(13.0, 20.0);
+            c.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(3),
+                    left: px(3),
+                    width: px(esz),
+                    height: px(esz),
+                    ..default()
+                },
+                ImageNode::new(assets.load(format!("ui/element_{el}.png"))),
+                Pickable::IGNORE,
+            ));
+        }
+        if let Some(label) = bottom_label {
+            let fsz = (width * 0.145).clamp(9.5, 12.5);
+            c.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    right: px(0),
+                    bottom: px(0),
+                    padding: UiRect::vertical(px(2)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::top(px(1)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.03, 0.05, 0.11, 0.88)),
+                BorderColor::all(if dim {
+                    GLASS_BORDER_SOFT
+                } else {
+                    accent.with_alpha(0.45)
+                }),
+                Pickable::IGNORE,
+            ))
+            .with_child(heading(
+                fonts,
+                label,
+                fsz,
+                if dim { TEXT_DIM } else { GLASS_GOLD },
+            ));
+        }
+    });
+    card
 }
 
 /// Чистая сатиновая кнопка действия (без лишних внутренних бордеров поверх 9-slice).
