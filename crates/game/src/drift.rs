@@ -509,55 +509,33 @@ pub fn section(
             12.0,
         );
 
-        card.spawn(Node {
-            column_gap: px(8),
-            align_items: AlignItems::Center,
-            flex_wrap: FlexWrap::Wrap,
-            ..default()
-        })
-        .with_children(|team_row| {
-            for (hid, hp) in &run.ally_hp {
-                team_row
-                    .spawn(Node {
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        row_gap: px(2),
-                        ..default()
-                    })
-                    .with_children(|slot| {
-                        slot.spawn(style::medallion(assets, hid, 42.0, *hp <= 0.0));
-                        let pct = (*hp * 100.0).round() as u32;
-                        let col_hp = if *hp > 0.55 {
-                            Color::srgb(0.46, 0.92, 0.58)
-                        } else if *hp > 0.0 {
-                            Color::srgb(0.96, 0.78, 0.34)
-                        } else {
-                            Color::srgb(0.92, 0.36, 0.38)
-                        };
-                        slot.spawn(text(fonts, format!("{pct}%"), true, 10.5, col_hp));
-                    });
-            }
-            if let Some(guest) = &run.guest {
-                let name = game.hero(guest).map_or(guest.as_str(), |h| h.name.as_str());
-                team_row
-                    .spawn((
-                        Node {
-                            padding: UiRect::axes(px(7), px(4)),
-                            column_gap: px(5),
-                            align_items: AlignItems::Center,
-                            border: UiRect::all(px(1)),
-                            border_radius: BorderRadius::all(px(10)),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgba(0.14, 0.30, 0.20, 0.85)),
-                        BorderColor::all(Color::srgba(0.46, 0.92, 0.62, 0.75)),
-                    ))
-                    .with_children(|g| {
-                        g.spawn(style::medallion(assets, guest, 30.0, false));
-                        g.spawn(text(fonts, name, true, 11.5, Color::srgb(0.56, 0.94, 0.66)));
-                    });
-            }
-        });
+        crate::ruins::team_hp(card, assets, fonts, &run.ally_hp);
+        if let Some(guest) = &run.guest {
+            let name = game.hero(guest).map_or(guest.as_str(), |h| h.name.as_str());
+            card.spawn((
+                Node {
+                    padding: UiRect::axes(px(9), px(4)),
+                    column_gap: px(6),
+                    align_items: AlignItems::Center,
+                    align_self: AlignSelf::FlexStart,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(10)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.14, 0.30, 0.20, 0.85)),
+                BorderColor::all(Color::srgba(0.46, 0.92, 0.62, 0.75)),
+            ))
+            .with_children(|g| {
+                g.spawn(style::medallion(assets, guest, 28.0, false));
+                g.spawn(text(
+                    fonts,
+                    format!("Гость: {name}"),
+                    true,
+                    11.5,
+                    Color::srgb(0.56, 0.94, 0.66),
+                ));
+            });
+        }
 
         if !run.boons.is_empty() {
             let names: Vec<&str> = run

@@ -279,7 +279,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Ruins>();
 }
 
-/// Строка героев с полосками здоровья; павшие — тусклые (компактная, для шапок Руин и Блокады).
+/// Карточки отряда с полноростовыми портретами, рамками и живыми полосами HP (Honkai-стиль).
 pub fn team_hp(
     parent: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -288,60 +288,235 @@ pub fn team_hp(
 ) {
     parent
         .spawn(Node {
-            column_gap: px(12),
+            width: percent(100),
+            column_gap: px(8),
             justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
+            align_items: AlignItems::Stretch,
             ..default()
         })
         .with_children(|row| {
-            for (id, f) in hp {
-                row.spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: px(3),
-                    ..default()
-                })
-                .with_children(|c| {
-                    c.spawn(style::medallion(assets, id, 48.0, *f <= 0.0));
-                    c.spawn((
+            for (id, raw_hp) in hp {
+                let f = raw_hp.clamp(0.0, 1.0);
+                let alive = f > 0.0;
+                let (card_tier, border_col, glow_col, bar_col, text_col) = if !alive {
+                    (
+                        style::CardTier::Common,
+                        Color::srgba(0.64, 0.24, 0.26, 0.78),
+                        Color::NONE,
+                        Color::srgb(0.68, 0.24, 0.26),
+                        style::COST_RED,
+                    )
+                } else if f > 0.55 {
+                    (
+                        style::CardTier::Rare,
+                        style::GLASS_BORDER,
+                        Color::srgba(0.28, 0.84, 0.72, 0.42),
+                        Color::srgb(0.26, 0.86, 0.52),
+                        Color::WHITE,
+                    )
+                } else if f > 0.25 {
+                    (
+                        style::CardTier::Legendary,
+                        Color::srgb(0.95, 0.68, 0.24),
+                        Color::srgba(0.96, 0.68, 0.22, 0.48),
+                        Color::srgb(0.96, 0.68, 0.20),
+                        style::GLASS_GOLD,
+                    )
+                } else {
+                    (
+                        style::CardTier::Epic,
+                        Color::srgb(0.95, 0.36, 0.34),
+                        Color::srgba(0.95, 0.30, 0.28, 0.52),
+                        Color::srgb(0.94, 0.30, 0.28),
+                        style::COST_RED,
+                    )
+                };
+
+                row.spawn((
+                    Node {
+                        flex_grow: 1.0,
+                        flex_basis: px(0),
+                        max_width: px(114),
+                        height: px(116),
+                        border: UiRect::all(px(1.5)),
+                        border_radius: BorderRadius::all(px(11)),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.05, 0.08, 0.15, 0.96)),
+                    BorderColor::all(border_col),
+                    BoxShadow::new(
+                        if alive {
+                            border_col.with_alpha(0.28)
+                        } else {
+                            Color::srgba(0.0, 0.0, 0.0, 0.45)
+                        },
+                        px(0),
+                        px(3),
+                        px(1),
+                        px(8),
+                    ),
+                ))
+                .with_children(|card| {
+                    // 1. Рисованная гача-подложка карточки.
+                    card.spawn((
                         Node {
-                            width: px(50),
-                            height: px(6),
-                            border_radius: BorderRadius::all(px(3)),
-                            overflow: Overflow::clip(),
+                            position_type: PositionType::Absolute,
+                            width: percent(100),
+                            height: percent(100),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.85)),
+                        ImageNode {
+                            image: assets.load(card_tier.file()),
+                            color: if alive {
+                                Color::srgba(0.88, 0.92, 1.0, 0.92)
+                            } else {
+                                Color::srgba(0.32, 0.32, 0.38, 0.85)
+                            },
+                            image_mode: NodeImageMode::Stretch,
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ));
+
+                    // 2. Мягкое свечение позади героя.
+                    if alive {
+                        card.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: px(-6),
+                                right: px(-6),
+                                top: px(-6),
+                                height: px(112),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ))
+                        .with_child((
+                            Node {
+                                width: px(112),
+                                height: px(112),
+                                ..default()
+                            },
+                            ImageNode::new(assets.load("fx/glow.png")).with_color(glow_col),
+                            Pickable::IGNORE,
+                        ));
+                    }
+
+                    // 3. Поясной аниме-портрет героя из `ui/full_<id>.png` без искажения пропорций.
+                    card.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: px(0),
+                            right: px(0),
+                            top: px(3),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::FlexStart,
+                            ..default()
+                        },
+                        Pickable::IGNORE,
                     ))
                     .with_child((
                         Node {
-                            width: percent(f.clamp(0.0, 1.0) * 100.0),
-                            height: percent(100),
-                            border_radius: BorderRadius::all(px(3)),
+                            height: px(214),
+                            width: Val::Auto,
                             ..default()
                         },
-                        BackgroundColor(if *f > 0.5 {
-                            Color::srgb(0.32, 0.82, 0.42)
-                        } else {
-                            Color::srgb(0.92, 0.54, 0.20)
-                        }),
+                        ImageNode::new(assets.load(format!("ui/full_{id}.png"))).with_color(
+                            if alive {
+                                Color::WHITE
+                            } else {
+                                Color::srgba(0.34, 0.34, 0.40, 0.82)
+                            },
+                        ),
+                        Pickable::IGNORE,
                     ));
-                    let label = if *f > 0.0 {
-                        format!("{}%", (f * 100.0).round())
-                    } else {
-                        "пал".to_string()
-                    };
-                    c.spawn(text(
-                        fonts,
-                        label,
-                        true,
-                        11.0,
-                        if *f > 0.0 {
-                            PARCHMENT
-                        } else {
-                            style::COST_RED
+
+                    // 4. Тёмная нижняя плашка статуса + глянцевая полоса HP.
+                    card.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: px(0),
+                            right: px(0),
+                            bottom: px(0),
+                            padding: UiRect::new(px(6), px(6), px(4), px(5)),
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            row_gap: px(3),
+                            border: UiRect::top(px(1)),
+                            ..default()
                         },
-                    ));
+                        BackgroundColor(Color::srgba(0.03, 0.05, 0.11, 0.88)),
+                        BorderColor::all(border_col.with_alpha(0.45)),
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|hud| {
+                        // Строка HP: иконка сердца + процент (или «ПАЛ»).
+                        hud.spawn(Node {
+                            column_gap: px(3),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|lbl| {
+                            if alive {
+                                lbl.spawn((
+                                    Node {
+                                        width: px(12),
+                                        height: px(12),
+                                        ..default()
+                                    },
+                                    ImageNode::new(assets.load("ui/stat_hp.png")),
+                                ));
+                            }
+                            let label = if alive {
+                                format!("{}%", (f * 100.0).round() as u32)
+                            } else {
+                                "ПАЛ".to_string()
+                            };
+                            lbl.spawn(style::heading(fonts, label, 11.5, text_col));
+                        });
+
+                        // Глянцевая полоса здоровья с верхней бликовой полоской.
+                        hud.spawn((
+                            Node {
+                                width: percent(100),
+                                height: px(7),
+                                border: UiRect::all(px(1)),
+                                border_radius: BorderRadius::all(px(4)),
+                                overflow: Overflow::clip(),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.02, 0.03, 0.07, 0.95)),
+                            BorderColor::all(Color::srgba(0.70, 0.78, 0.92, 0.25)),
+                        ))
+                        .with_child((
+                            Node {
+                                width: percent(f * 100.0),
+                                height: percent(100),
+                                border_radius: BorderRadius::all(px(3)),
+                                flex_direction: FlexDirection::Column,
+                                ..default()
+                            },
+                            BackgroundColor(bar_col),
+                        ))
+                        .with_children(|track| {
+                            if alive {
+                                track.spawn((
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        left: px(0),
+                                        top: px(0),
+                                        width: percent(f * 100.0),
+                                        height: px(2),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.35)),
+                                ));
+                            }
+                        });
+                    });
                 });
             }
         });
