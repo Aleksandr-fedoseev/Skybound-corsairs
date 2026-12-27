@@ -13,7 +13,7 @@ use crate::codex::{Codex, CodexData, CodexTab};
 use crate::contracts::Deed;
 use crate::crew::Roster;
 use crate::gear::{Gear, LEGENDARY};
-use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, Progress, RED_DOT, pressable, text};
+use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, Progress, RED_DOT, pressable};
 use crate::pass::{CorsairPass, PassData};
 use crate::relics::{RelicData, Relics};
 use crate::ship::Ship;
@@ -63,6 +63,7 @@ pub struct AchievementDef {
     pub id: String,
     pub cat: String,
     pub name: String,
+    #[allow(dead_code)]
     pub desc: String,
     pub metric: String,
     pub need: u32,
@@ -848,20 +849,44 @@ pub fn panel(
                         });
                     }
                     CaptainTab::Achievements => {
-                        if !ach_ready.is_empty() {
-                            let mut btn = style::action_button(
-                                p,
-                                fonts,
-                                format!("Забрать все готовые ({})", ach_ready.len()),
-                                Look::Go,
-                                38.0,
-                                13.5,
-                            );
-                            pressable(&mut btn);
-                            btn.observe(|_: On<PointerClick>, mut commands: Commands| {
-                                commands.run_system_cached(claim_all_achievements);
+                        let done_count = captain.claimed_achievements.len();
+                        let total_count = data.achievements.len().max(1);
+                        p.spawn(Node {
+                            column_gap: px(8),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|top| {
+                            top.spawn(Node {
+                                flex_grow: 1.0,
+                                flex_direction: FlexDirection::Column,
+                                ..default()
+                            })
+                            .with_children(|m| {
+                                style::glass_meter(
+                                    m,
+                                    fonts,
+                                    done_count as f32 / total_count as f32,
+                                    format!("{done_count} / {}", data.achievements.len()),
+                                    GOLD,
+                                    24.0,
+                                );
                             });
-                        }
+                            if !ach_ready.is_empty() {
+                                let mut btn = style::action_button(
+                                    top,
+                                    fonts,
+                                    format!("Забрать ({})", ach_ready.len()),
+                                    Look::Go,
+                                    34.0,
+                                    12.5,
+                                );
+                                pressable(&mut btn);
+                                btn.observe(|_: On<PointerClick>, mut commands: Commands| {
+                                    commands.run_system_cached(claim_all_achievements);
+                                });
+                            }
+                        });
 
                         let mut sorted: Vec<&AchievementDef> = data.achievements.iter().collect();
                         sorted.sort_by_key(|a| {
@@ -876,7 +901,7 @@ pub fn panel(
                             }
                         });
 
-                        // Все 24 достижения в прокручиваемой области!
+                        // Компактные визуальные карточки достижений с иконкой категории (без лишних описаний!)
                         style::scroll_area(p, 8.0).with_children(|list| {
                             for a in sorted {
                                 let claimed = captain.claimed_achievements.contains(&a.id);
@@ -886,82 +911,106 @@ pub fn panel(
                                 if a.letters > 0 {
                                     reward_items.push(("letters", a.letters));
                                 }
+                                let (cat_ico, cat_tier) = match a.metric.as_str() {
+                                    "stages_cleared" => ("drift", style::CardTier::Rare),
+                                    "total_stars" => ("pass", style::CardTier::Legendary),
+                                    "abyss_best" => ("abyss_shards", style::CardTier::Epic),
+                                    "battles_won" => ("trials", style::CardTier::Rare),
+                                    "heroes_owned" => ("captain", style::CardTier::Epic),
+                                    "max_hero_stars" => ("figureheads", style::CardTier::Legendary),
+                                    "ships_owned" => ("tuning_sail_gold", style::CardTier::Legendary),
+                                    "legendary_gear" => ("gear_weapon", style::CardTier::Legendary),
+                                    "max_gear_level" => ("tuning_cannon_fire", style::CardTier::Epic),
+                                    "arena_wins" => ("arena_medals", style::CardTier::Epic),
+                                    "boss_fights" => ("storm_cores", style::CardTier::Legendary),
+                                    "contracts_done" => ("codex", style::CardTier::Rare),
+                                    "shop_buys" => ("market", style::CardTier::Common),
+                                    _ => ("details", style::CardTier::Rare),
+                                };
 
                                 list.spawn((
                                     Node {
-                                        padding: UiRect::axes(px(11), px(9)),
-                                        flex_direction: FlexDirection::Column,
-                                        row_gap: px(6),
-                                        border: UiRect::all(px(1.5)),
-                                        border_radius: BorderRadius::all(px(11)),
+                                        padding: UiRect::axes(px(10), px(8)),
+                                        column_gap: px(10),
+                                        align_items: AlignItems::Center,
+                                        border: UiRect::all(px(if ready { 1.5 } else { 1.0 })),
+                                        border_radius: BorderRadius::all(px(12)),
                                         ..default()
                                     },
-                                    BackgroundColor(style::GLASS_SUB),
+                                    BackgroundColor(if ready {
+                                        Color::srgba(0.24, 0.18, 0.06, 0.88)
+                                    } else {
+                                        style::GLASS_SUB
+                                    }),
                                     BorderColor::all(if ready {
                                         GOLD
                                     } else {
                                         style::GLASS_BORDER_SOFT
                                     }),
                                 ))
-                                .with_children(|card| {
-                                    card.spawn(Node {
-                                        justify_content: JustifyContent::SpaceBetween,
-                                        align_items: AlignItems::Center,
-                                        column_gap: px(8),
+                                .with_children(|row| {
+                                    // Иконка категории в рисованной мини-рамке редкости
+                                    row.spawn((
+                                        Node {
+                                            width: px(46),
+                                            height: px(52),
+                                            flex_shrink: 0.0,
+                                            justify_content: JustifyContent::Center,
+                                            align_items: AlignItems::Center,
+                                            ..default()
+                                        },
+                                        ImageNode {
+                                            image: assets.load(cat_tier.file()),
+                                            image_mode: NodeImageMode::Stretch,
+                                            color: if claimed {
+                                                Color::srgba(0.55, 0.55, 0.62, 0.72)
+                                            } else {
+                                                Color::WHITE
+                                            },
+                                            ..default()
+                                        },
+                                    ))
+                                    .with_child(style::icon(assets, cat_ico, 32.0));
+
+                                    // Центр: только название + чистая шкала прогресса
+                                    row.spawn(Node {
+                                        flex_grow: 1.0,
+                                        flex_shrink: 1.0,
+                                        flex_direction: FlexDirection::Column,
+                                        row_gap: px(5),
                                         ..default()
                                     })
-                                    .with_children(|top| {
-                                        top.spawn(Node {
-                                            flex_direction: FlexDirection::Column,
-                                            row_gap: px(2),
-                                            flex_shrink: 1.0,
-                                            ..default()
-                                        })
-                                        .with_children(|col| {
-                                            col.spawn(style::heading(
-                                                fonts,
-                                                &a.name,
-                                                14.0,
-                                                if claimed { style::TEXT_DIM } else { Color::WHITE },
-                                            ));
-                                            col.spawn(text(fonts, &a.desc, false, 11.5, style::TEXT_DIM));
-                                        });
-                                        style::tag(
-                                            top,
+                                    .with_children(|mid| {
+                                        mid.spawn(style::heading(
                                             fonts,
-                                            &a.cat,
-                                            Color::srgba(0.12, 0.18, 0.30, 0.85),
-                                            style::GLASS_BORDER_SOFT,
-                                            PARCHMENT,
+                                            &a.name,
+                                            13.5,
+                                            if claimed { style::TEXT_DIM } else { Color::WHITE },
+                                        ));
+                                        style::glass_meter(
+                                            mid,
+                                            fonts,
+                                            have as f32 / a.need.max(1) as f32,
+                                            format!("{have} / {}", a.need),
+                                            if ready || claimed {
+                                                Color::srgb(0.28, 0.78, 0.46)
+                                            } else {
+                                                Color::srgb(0.26, 0.56, 0.84)
+                                            },
+                                            17.0,
                                         );
                                     });
 
-                                    card.spawn(Node {
-                                        column_gap: px(8),
-                                        align_items: AlignItems::Center,
+                                    // Справа: награда + кнопка Забрать / ОК
+                                    row.spawn(Node {
+                                        flex_direction: FlexDirection::Column,
+                                        align_items: AlignItems::FlexEnd,
+                                        row_gap: px(4),
+                                        flex_shrink: 0.0,
                                         ..default()
                                     })
                                     .with_children(|bot| {
-                                        bot.spawn(Node {
-                                            flex_grow: 1.0,
-                                            flex_direction: FlexDirection::Column,
-                                            ..default()
-                                        })
-                                        .with_children(|m| {
-                                            style::glass_meter(
-                                                m,
-                                                fonts,
-                                                have as f32 / a.need.max(1) as f32,
-                                                format!("{have} / {}", a.need),
-                                                if ready || claimed {
-                                                    Color::srgb(0.28, 0.78, 0.46)
-                                                } else {
-                                                    Color::srgb(0.26, 0.56, 0.84)
-                                                },
-                                                18.0,
-                                            );
-                                        });
-                                        style::cost_capsule(bot, assets, fonts, &reward_items, 11.5, GOLD);
+                                        style::cost_capsule(bot, assets, fonts, &reward_items, 11.0, GOLD);
                                         if ready {
                                             let id = a.id.clone();
                                             let mut btn = style::action_button(

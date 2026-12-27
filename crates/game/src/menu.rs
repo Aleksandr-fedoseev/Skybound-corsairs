@@ -1537,31 +1537,31 @@ fn room_tag(at: [f32; 2]) -> impl Bundle {
     )
 }
 
-/// Подсказка поверх всего экрана.
+/// Компактная ненавязчивая капсула-уведомление у верхнего края экрана (только для предупреждений).
 pub(crate) fn spawn_toast(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
     root.spawn((
         ToastNode,
         Node {
             position_type: PositionType::Absolute,
-            top: px(250),
-            left: px(50),
-            right: px(50),
-            padding: UiRect::axes(px(18), px(12)),
-            column_gap: px(12),
+            top: px(56),
+            left: px(68),
+            right: px(68),
+            padding: UiRect::axes(px(14), px(7)),
+            column_gap: px(8),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(18)),
             ..default()
         },
-        BackgroundColor(Color::srgba(0.13, 0.09, 0.06, 0.96)),
-        BorderColor::all(BRASS),
+        BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.90)),
+        BorderColor::all(crate::style::GLASS_BORDER),
         BoxShadow::new(
-            Color::srgba(0.0, 0.0, 0.0, 0.55),
+            Color::srgba(0.0, 0.0, 0.0, 0.42),
             px(0),
-            px(4),
+            px(3),
             px(0),
-            px(10),
+            px(8),
         ),
         Visibility::Hidden,
         GlobalZIndex(20),
@@ -1571,8 +1571,8 @@ pub(crate) fn spawn_toast(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
         t.spawn((
             ToastIcon,
             Node {
-                width: px(40),
-                height: px(40),
+                width: px(24),
+                height: px(24),
                 flex_shrink: 0.0,
                 display: Display::None,
                 ..default()
@@ -1580,7 +1580,7 @@ pub(crate) fn spawn_toast(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
             ImageNode::default(),
         ));
         t.spawn((
-            crate::style::heading(fonts, "", 17.0, PARCHMENT),
+            crate::style::heading(fonts, "", 12.5, PARCHMENT),
             TextLayout::justify(Justify::Center),
         ));
     });

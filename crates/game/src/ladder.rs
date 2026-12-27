@@ -164,6 +164,7 @@ pub fn panel(
                     ..default()
                 },
                 Skin(Look::Tile),
+                style::UiPopIn::modal(),
             ))
             .with_children(|p| {
                 // Шапка: заголовок, справка и кнопка закрытия.

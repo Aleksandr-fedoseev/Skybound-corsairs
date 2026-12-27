@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::audio::Sfx;
 use crate::save::today;
 use crate::events::Bundle;
-use crate::menu::{GOLD, MUTED, MenuRebuild, PARCHMENT, Profile, Progress, pressable};
+use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, Progress, pressable};
 use crate::style::{self, Look, Skin};
 use crate::view::Fonts;
 
@@ -103,6 +103,7 @@ pub fn panel(
                     ..default()
                 },
                 Skin(Look::Tile),
+                style::UiPopIn::modal(),
             ))
             .with_children(|p| {
                 p.spawn(style::heading(
@@ -163,34 +164,41 @@ fn day_cell(
     now: usize,
 ) {
     let (taken, today, last) = (i < now, i == now, i + 1 == DAYS);
-    let (bg, border) = if today {
-        (Color::srgba(0.36, 0.25, 0.06, 0.82), style::GLASS_GOLD)
-    } else if taken {
-        (
-            Color::srgba(0.08, 0.20, 0.14, 0.70),
-            Color::srgba(0.32, 0.72, 0.44, 0.55),
-        )
-    } else if last {
-        (Color::srgba(0.14, 0.16, 0.28, 0.85), style::GLASS_BORDER)
+    let tier = if today || last {
+        style::CardTier::Legendary
+    } else if i >= 4 {
+        style::CardTier::Epic
     } else {
-        (style::GLASS_SUB, style::GLASS_BORDER_SOFT)
+        style::CardTier::Rare
     };
-    grid.spawn((
+    let mut card = grid.spawn((
         Node {
-            width: px(if last { 216 } else { 104 }),
-            height: px(116),
-            padding: UiRect::vertical(px(7)),
+            width: px(if last { 220 } else { 106 }),
+            height: px(128),
+            padding: UiRect::new(px(6), px(6), px(8), px(8)),
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
-            border: UiRect::all(px(if today { 2.0 } else { 1.0 })),
-            border_radius: BorderRadius::all(px(11)),
+            border: UiRect::all(px(if today { 2.0 } else { 0.0 })),
+            border_radius: BorderRadius::all(px(12)),
             ..default()
         },
-        BackgroundColor(bg),
-        BorderColor::all(border),
-    ))
-    .with_children(|c| {
+        ImageNode {
+            image: assets.load(tier.file()),
+            image_mode: NodeImageMode::Stretch,
+            color: if taken {
+                Color::srgba(0.55, 0.58, 0.62, 0.72)
+            } else {
+                Color::WHITE
+            },
+            ..default()
+        },
+        BorderColor::all(if today { GOLD } else { Color::NONE }),
+    ));
+    if today {
+        card.insert(style::UiGlowPulse::new(0.0));
+    }
+    card.with_children(|c| {
         if taken {
             c.spawn((
                 Node {
@@ -214,8 +222,8 @@ fn day_cell(
                 } else {
                     format!("День {}", i + 1)
                 },
-                13.0,
-                if today { GOLD } else { MUTED },
+                12.5,
+                if today { GOLD } else { PARCHMENT },
             ));
         }
         c.spawn(Node {
@@ -230,18 +238,25 @@ fn day_cell(
                     ..default()
                 })
                 .with_children(|item| {
-                    let size = if last { 50.0 } else { 40.0 };
-                    item.spawn(style::icon(assets, kind, size))
-                        .insert(ImageNode {
+                    let size = if last { 54.0 } else { 46.0 };
+                    item.spawn((
+                        Node {
+                            width: px(size),
+                            height: px(size),
+                            ..default()
+                        },
+                        ImageNode {
                             image: assets.load(format!("ui/icon_{kind}.png")),
                             color: Color::WHITE.with_alpha(if taken { 0.35 } else { 1.0 }),
                             ..default()
-                        });
+                        },
+                        Pickable::IGNORE,
+                    ));
                     item.spawn(style::heading(
                         fonts,
-                        n.to_string(),
-                        15.0,
-                        if taken { style::TEXT_DIM } else { PARCHMENT },
+                        format!("×{n}"),
+                        14.0,
+                        if taken { style::TEXT_DIM } else { Color::WHITE },
                     ));
                 });
             }

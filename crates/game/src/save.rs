@@ -19,7 +19,7 @@ use crate::crew::Roster;
 use crate::events::WeekEvents;
 use crate::expeditions::Expeditions;
 use crate::gear::Gear;
-use crate::menu::{Profile, Progress, Toast};
+use crate::menu::{Profile, Progress};
 use crate::ruins::Ruins;
 use crate::ship::{Ship, ShipData};
 use crate::tavern::TavernState;
@@ -202,7 +202,7 @@ pub fn apply(app: &mut App, mut save: SaveData) {
         save.roster.forget_removed(&game);
     }
     let away = now().saturating_sub(save.saved_at);
-    let report = offline(&mut save, &data, &ConvoyData::bundled(), away);
+    let _report = offline(&mut save, &data, &ConvoyData::bundled(), away);
     app.insert_resource(save.profile)
         .insert_resource(save.progress)
         .insert_resource(save.roster)
@@ -229,9 +229,6 @@ pub fn apply(app: &mut App, mut save: SaveData) {
         .insert_resource(save.puzzles)
         .insert_resource(save.fleet)
         .insert_resource(save.deck_life);
-    if !report.is_empty() {
-        app.world_mut().resource_mut::<Toast>().show_long(&report);
-    }
 }
 
 pub fn plugin(app: &mut App) {

@@ -175,6 +175,7 @@ pub fn panel(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                     ..default()
                 },
                 Skin(Look::Tile),
+                style::UiPopIn::modal(),
             ))
             .with_children(|p| {
                 p.spawn(Node {
@@ -323,7 +324,7 @@ fn chests_tab(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts,
     chest_details(p, assets, fonts, v.chests, pick, have);
 }
 
-/// Клетка сундука: иконка и компактный счётчик; выбранная — в золотом свечении.
+/// Клетка сундука на рисованной гача-карточке; выбранная — в золотом свечении.
 fn chest_cell(
     grid: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -332,45 +333,38 @@ fn chest_cell(
     n: u32,
     picked: bool,
 ) {
+    let tier = if picked {
+        style::CardTier::Legendary
+    } else {
+        match kind {
+            Chest::Event | Chest::Abyss | Chest::Ruins => style::CardTier::Epic,
+            _ => style::CardTier::Rare,
+        }
+    };
     let mut cell = grid.spawn((
         Node {
-            width: px(106),
-            height: px(106),
+            width: px(108),
+            height: px(124),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            border: UiRect::all(px(if picked { 2.0 } else { 1.0 })),
+            border: UiRect::all(px(if picked { 2.0 } else { 0.0 })),
             border_radius: BorderRadius::all(px(12)),
             ..default()
         },
-        BackgroundColor(if picked {
-            Color::srgba(0.30, 0.22, 0.07, 0.82)
-        } else {
-            style::GLASS_SUB
-        }),
-        BorderColor::all(if picked {
-            style::GLASS_GOLD
-        } else {
-            style::GLASS_BORDER_SOFT
-        }),
-        BoxShadow::new(
-            if picked {
-                Color::srgba(0.96, 0.76, 0.24, 0.34)
-            } else {
-                Color::NONE
-            },
-            px(0),
-            px(0),
-            px(0),
-            px(10),
-        ),
+        ImageNode {
+            image: assets.load(tier.file()),
+            image_mode: NodeImageMode::Stretch,
+            ..default()
+        },
+        BorderColor::all(if picked { style::GLASS_GOLD } else { Color::NONE }),
     ));
     cell.with_children(|c| {
-        c.spawn(style::icon(assets, kind.icon(), 84.0));
+        c.spawn(style::icon(assets, kind.icon(), 82.0));
         c.spawn((
             Node {
                 position_type: PositionType::Absolute,
-                bottom: px(4),
-                right: px(5),
+                bottom: px(5),
+                right: px(6),
                 padding: UiRect::axes(px(6), px(1)),
                 border: UiRect::all(px(1)),
                 border_radius: BorderRadius::all(px(7)),
@@ -384,9 +378,10 @@ fn chest_cell(
             }),
             Pickable::IGNORE,
         ))
-        .with_child(style::heading(fonts, format!("×{n}"), 14.0, Color::WHITE));
+        .with_child(style::heading(fonts, format!("×{n}"), 13.5, Color::WHITE));
     });
     pressable(&mut cell);
+    style::hover_lift(&mut cell);
     cell.observe(
         move |_: On<PointerClick>,
               mut pick: ResMut<StoragePick>,
@@ -594,7 +589,7 @@ pub fn main_stat(gear_data: &GearData, item: &Item) -> (&'static str, u32) {
     }
 }
 
-/// Карточка предмета: витраж с цветной лентой редкости, иконкой слота, усилением и владельцем.
+/// Карточка предмета на рисованной гача-подложке редкости с иконкой слота, усилением и владельцем.
 fn item_card(
     row: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -604,59 +599,40 @@ fn item_card(
 ) {
     let wearer = v.gear.wearer(item.id).map(str::to_string);
     let line = describe(v, item, wearer.as_deref());
-    let rc = rarity_color(item.rarity);
+    let tier = match item.rarity {
+        0 => style::CardTier::Common,
+        1 => style::CardTier::Rare,
+        2 => style::CardTier::Epic,
+        _ => style::CardTier::Legendary,
+    };
     let mut card = row.spawn((
         Node {
-            width: px(86),
-            height: px(88),
-            border: UiRect::all(px(1.5)),
-            border_radius: BorderRadius::all(px(11)),
+            width: px(88),
+            height: px(104),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             overflow: Overflow::clip(),
             ..default()
         },
-        BackgroundColor(style::GLASS_SUB),
-        BorderColor::all(rc),
+        ImageNode {
+            image: assets.load(tier.file()),
+            image_mode: NodeImageMode::Stretch,
+            ..default()
+        },
     ));
     card.with_children(|c| {
-        // Верхняя цветная полоса редкости.
-        c.spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                top: px(0),
-                left: px(0),
-                right: px(0),
-                height: px(4),
-                ..default()
-            },
-            BackgroundColor(rc),
-            Pickable::IGNORE,
-        ));
-        // Мягкое фоновое свечение редкости за иконкой.
-        c.spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                width: px(56),
-                height: px(56),
-                border_radius: BorderRadius::MAX,
-                ..default()
-            },
-            BackgroundColor(rc.with_alpha(0.18)),
-            Pickable::IGNORE,
-        ));
         c.spawn(style::icon(
             assets,
             SLOT_ICONS[item.slot.min(SLOT_ICONS.len() - 1)],
-            54.0,
+            56.0,
         ));
         // Основная характеристика в компактной нижней плашке.
         let main = main_stat(v.gear_data, item);
         c.spawn((
             Node {
                 position_type: PositionType::Absolute,
-                bottom: px(3),
-                left: px(4),
+                bottom: px(5),
+                left: px(6),
                 padding: UiRect::axes(px(4), px(1)),
                 column_gap: px(2),
                 align_items: AlignItems::Center,

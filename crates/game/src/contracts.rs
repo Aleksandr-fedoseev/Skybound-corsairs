@@ -338,6 +338,7 @@ pub fn board(
                     ..default()
                 },
                 Skin(Look::Tile),
+                style::UiPopIn::modal(),
             ))
             .with_children(|p| {
                 p.spawn(Node {
