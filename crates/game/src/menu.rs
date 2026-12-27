@@ -678,7 +678,7 @@ fn build(commands: &mut Commands, view: &MenuView) {
                     &view.wave2.1,
                     &view.wave2.2,
                     &view.wave2.3,
-                    view.wave2.4.0,
+                    (view.wave2.4.0, view.wave2.4.1),
                     &view.wave2.5,
                     &view.wave2.6,
                     &view.roster,

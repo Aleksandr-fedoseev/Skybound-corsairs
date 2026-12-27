@@ -91,10 +91,170 @@ pub struct Skin(pub Look);
 #[derive(Component)]
 pub struct ModalScroll;
 
+/// Плавный выезд и масштаб при открытии окна или секции (Honkai-подобный UI-отклик).
+#[derive(Component)]
+pub struct UiPopIn {
+    elapsed: f32,
+    duration: f32,
+    slide_y: f32,
+}
+
+impl UiPopIn {
+    pub fn modal() -> (Self, UiTransform) {
+        (
+            Self {
+                elapsed: 0.0,
+                duration: 0.20,
+                slide_y: 16.0,
+            },
+            UiTransform {
+                translation: Val2::px(0.0, 16.0),
+                scale: Vec2::splat(0.96),
+                ..default()
+            },
+        )
+    }
+}
+
+/// Невесомое парение главного артефакта/реликвии в сцене предпросмотра.
+#[derive(Component)]
+pub struct UiFloat {
+    phase: f32,
+    amp: f32,
+    speed: f32,
+}
+
+impl UiFloat {
+    pub fn new(phase: f32, amp: f32) -> (Self, UiTransform) {
+        (
+            Self {
+                phase,
+                amp,
+                speed: 2.0,
+            },
+            UiTransform::default(),
+        )
+    }
+}
+
+/// Мягкое дыхание золотого/фиолетового свечения на легендарных слотах и Реликвиях.
+#[derive(Component)]
+pub struct UiGlowPulse {
+    phase: f32,
+    min_alpha: f32,
+    max_alpha: f32,
+}
+
+impl UiGlowPulse {
+    pub fn new(phase: f32) -> Self {
+        Self {
+            phase,
+            min_alpha: 0.55,
+            max_alpha: 1.0,
+        }
+    }
+}
+
+/// Редкость рисованной гача-карточки (подложки `ui/gacha_card_*.png`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardTier {
+    Common,
+    Rare,
+    Epic,
+    Legendary,
+}
+
+impl CardTier {
+    pub fn file(self) -> &'static str {
+        match self {
+            CardTier::Common => "ui/gacha_card_common.png",
+            CardTier::Rare => "ui/gacha_card_rare.png",
+            CardTier::Epic => "ui/gacha_card_epic.png",
+            CardTier::Legendary => "ui/gacha_card_legendary.png",
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn glow(self) -> Color {
+        match self {
+            CardTier::Common => Color::srgba(0.68, 0.76, 0.88, 0.55),
+            CardTier::Rare => Color::srgba(0.36, 0.78, 0.98, 0.78),
+            CardTier::Epic => Color::srgba(0.80, 0.48, 0.98, 0.88),
+            CardTier::Legendary => Color::srgba(0.98, 0.78, 0.28, 0.96),
+        }
+    }
+}
+
+/// Полнотекстурная рисованная подложка гача-карточки с градиентом и свечением редкости.
+#[allow(dead_code)]
+pub fn gacha_card_bg(assets: &AssetServer, tier: CardTier) -> ImageNode {
+    ImageNode::new(assets.load(tier.file()))
+}
+
+/// Мягкий подъём и увеличение карточки при наведении курсора.
+pub fn hover_lift(entity: &mut EntityCommands) {
+    entity
+        .insert(UiTransform::default())
+        .observe(
+            |ev: On<PointerOver>, mut q: Query<&mut UiTransform>| {
+                if let Ok(mut t) = q.get_mut(ev.event_target()) {
+                    t.scale = Vec2::splat(1.035);
+                    t.translation = Val2::px(0.0, -3.0);
+                }
+            },
+        )
+        .observe(
+            |ev: On<PointerOut>, mut q: Query<&mut UiTransform>| {
+                if let Ok(mut t) = q.get_mut(ev.event_target()) {
+                    t.scale = Vec2::ONE;
+                    t.translation = Val2::ZERO;
+                }
+            },
+        );
+}
+
 pub fn plugin(app: &mut App) {
     // После Update: узлы, собранные за кадр, получают картинку до отрисовки.
-    app.add_systems(Update, modal_wheel_scroll)
-        .add_systems(PostUpdate, apply_skins);
+    app.add_systems(
+        Update,
+        (modal_wheel_scroll, animate_pop_in, animate_float, animate_glow_pulse),
+    )
+    .add_systems(PostUpdate, apply_skins);
+}
+
+fn animate_pop_in(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut q: Query<(Entity, &mut UiPopIn, &mut UiTransform)>,
+) {
+    let dt = time.delta_secs();
+    for (e, mut anim, mut tr) in &mut q {
+        anim.elapsed += dt;
+        let t = (anim.elapsed / anim.duration).clamp(0.0, 1.0);
+        let ease = 1.0 - (1.0 - t).powi(3);
+        tr.scale = Vec2::splat(0.96 + 0.04 * ease);
+        tr.translation = Val2::px(0.0, anim.slide_y * (1.0 - ease));
+        if t >= 1.0 {
+            commands.entity(e).remove::<UiPopIn>();
+        }
+    }
+}
+
+fn animate_float(time: Res<Time>, mut q: Query<(&UiFloat, &mut UiTransform)>) {
+    let t = time.elapsed_secs();
+    for (fl, mut tr) in &mut q {
+        let dy = (t * fl.speed + fl.phase).sin() * fl.amp;
+        tr.translation = Val2::px(0.0, dy);
+    }
+}
+
+fn animate_glow_pulse(time: Res<Time>, mut q: Query<(&UiGlowPulse, &mut ImageNode)>) {
+    let t = time.elapsed_secs();
+    for (p, mut img) in &mut q {
+        let k = 0.5 + 0.5 * (t * 2.6 + p.phase).sin();
+        let a = p.min_alpha + (p.max_alpha - p.min_alpha) * k;
+        img.color = img.color.with_alpha(a);
+    }
 }
 
 fn modal_wheel_scroll(

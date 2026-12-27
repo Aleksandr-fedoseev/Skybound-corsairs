@@ -448,7 +448,7 @@ pub fn panel(
     pass: &CorsairPass,
     codex_data: &CodexData,
     codex: &Codex,
-    codex_tab: CodexTab,
+    codex_sub: (CodexTab, usize),
     relic_data: &RelicData,
     relics: &Relics,
     roster: &Roster,
@@ -489,6 +489,7 @@ pub fn panel(
                     ..default()
                 },
                 Skin(Look::Tile),
+                style::UiPopIn::modal(),
             ))
             .with_children(|p| {
                 // Шапка
@@ -891,7 +892,8 @@ pub fn panel(
                             p,
                             assets,
                             fonts,
-                            codex_tab,
+                            codex_sub.0,
+                            codex_sub.1,
                             codex_data,
                             codex,
                             roster,

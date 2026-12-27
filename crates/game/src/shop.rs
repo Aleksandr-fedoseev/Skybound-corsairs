@@ -13,10 +13,9 @@ use crate::audio::Sfx;
 use crate::contracts::Deed;
 use crate::crew::{CrewData, Roster};
 use crate::gear::{Gear, GearData};
-use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, Toast, pressable, text};
+use crate::menu::{GOLD, MenuRebuild, PARCHMENT, Profile, Toast, pressable};
 use crate::save::{now, today};
-use crate::storage::rarity_color;
-use crate::style::{self, Look, Skin};
+use crate::style::{self, CardTier, Look, Skin, UiPopIn};
 use crate::view::Fonts;
 
 #[derive(Resource, Deserialize)]
@@ -58,39 +57,45 @@ pub struct OfferReward {
 }
 
 impl OfferReward {
-    /// Основная иконка и цвет рамки для карточки витрины.
-    pub fn visual(&self) -> (&'static str, Color) {
+    /// Иконка, крупная подпись количества (`×5`) и тир рисованной гача-карточки.
+    pub fn card_spec(&self) -> (&'static str, String, CardTier) {
         if let Some(r) = self.gear_rarity {
-            return ("gear_weapon", rarity_color(r));
+            let (tag, tier) = match r {
+                3 => ("Лег.", CardTier::Legendary),
+                2 => ("Эпик", CardTier::Epic),
+                1 => ("Редк.", CardTier::Rare),
+                _ => ("Сет", CardTier::Common),
+            };
+            return ("gear_weapon", tag.to_string(), tier);
         }
         if self.letters > 0 {
-            return ("letters", Color::srgb(0.95, 0.72, 0.28));
-        }
-        if self.figureheads > 0 {
-            return ("figureheads", Color::srgb(0.76, 0.44, 0.92));
-        }
-        if self.storm_cores > 0 {
-            return ("storm_cores", Color::srgb(0.32, 0.78, 0.96));
+            return ("letters", format!("×{}", self.letters), CardTier::Legendary);
         }
         if self.doubloons > 0 {
-            return ("doubloons", GOLD);
+            return ("doubloons", format!("×{}", self.doubloons), CardTier::Legendary);
+        }
+        if self.figureheads > 0 {
+            return ("figureheads", format!("×{}", self.figureheads), CardTier::Epic);
+        }
+        if self.storm_cores > 0 {
+            return ("storm_cores", format!("×{}", self.storm_cores), CardTier::Epic);
         }
         if self.charts > 0 {
-            return ("charts", Color::srgb(0.38, 0.80, 0.60));
-        }
-        if self.details > 0 {
-            return ("details", Color::srgb(0.72, 0.76, 0.84));
+            return ("charts", format!("×{}", self.charts), CardTier::Rare);
         }
         if self.supplies > 0 {
-            return ("supplies", Color::srgb(0.90, 0.56, 0.28));
+            return ("supplies", format!("×{}", self.supplies), CardTier::Rare);
         }
         if self.journals > 0 {
-            return ("journals", Color::srgb(0.45, 0.72, 0.94));
+            return ("journals", format!("×{}", self.journals), CardTier::Rare);
+        }
+        if self.details > 0 {
+            return ("details", format!("×{}", self.details), CardTier::Common);
         }
         if self.planks > 0 {
-            return ("planks", Color::srgb(0.76, 0.56, 0.34));
+            return ("planks", format!("×{}", self.planks), CardTier::Common);
         }
-        ("silver", Color::srgb(0.76, 0.82, 0.90))
+        ("silver", format!("×{}", self.silver), CardTier::Common)
     }
 }
 
@@ -332,7 +337,7 @@ pub fn button(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fon
     );
 }
 
-/// Витражная панель Рынка с 2-колоночной витриной карточек и прокруткой.
+/// Полноэкранный Рынок в стиле Honkai: живая сцена лавки контрабандиста + 3-колоночная витрина рисованных карточек.
 #[allow(clippy::too_many_arguments)]
 pub fn panel(
     root: &mut ChildSpawnerCommands,
@@ -354,47 +359,55 @@ pub fn panel(
             position_type: PositionType::Absolute,
             width: percent(100),
             height: percent(100),
-            padding: UiRect::new(px(12), px(12), px(64), px(88)),
             flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Stretch,
             ..default()
         },
-        BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.62)),
+        BackgroundColor(Color::srgb(0.05, 0.06, 0.11)),
         GlobalZIndex(12),
+        UiPopIn::modal(),
     ))
-    .with_children(|shade| {
-        shade
+    .with_children(|screen| {
+        // 1. ВЕРХНЯЯ ЖИВАЯ СЦЕНА «ЛАВКА КОНТРАБАНДИСТА» (540×304, 16:9)
+        screen
             .spawn((
                 Node {
-                    flex_grow: 1.0,
-                    min_height: px(0),
-                    padding: UiRect::axes(px(14), px(14)),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(10),
+                    width: percent(100),
+                    height: px(304),
+                    flex_shrink: 0.0,
+                    overflow: Overflow::clip(),
                     ..default()
                 },
-                Skin(Look::Tile),
+                ImageNode::new(assets.load("ui/bg_shop_hero.jpg")),
             ))
-            .with_children(|p| {
-                // Шапка
-                p.spawn(Node {
+            .with_children(|hero| {
+                // Мягкое затемнение по нижнему краю для плавного перехода в витрину
+                hero.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(0),
+                        right: px(0),
+                        bottom: px(0),
+                        height: px(84),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.04, 0.05, 0.09, 0.72)),
+                    Pickable::IGNORE,
+                ));
+
+                // Верхняя панель поверх сцены: Назад + Баланс валюты + Спецкнопка
+                hero.spawn(Node {
+                    position_type: PositionType::Absolute,
+                    top: px(12),
+                    left: px(12),
+                    right: px(12),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
                     ..default()
                 })
-                .with_children(|hdr| {
-                    hdr.spawn(Node {
-                        column_gap: px(8),
-                        align_items: AlignItems::Center,
-                        ..default()
-                    })
-                    .with_children(|t| {
-                        t.spawn(style::icon(assets, "market", 28.0));
-                        t.spawn(style::heading(fonts, "Рынок корсаров", 19.5, style::GLASS_GOLD));
-                    });
-                    let mut close = style::action_button(hdr, fonts, "×", Look::Dark, 34.0, 19.0);
-                    pressable(&mut close);
-                    close.observe(
+                .with_children(|top| {
+                    let mut back = style::action_button(top, fonts, "« Назад", Look::Dark, 38.0, 14.0);
+                    pressable(&mut back);
+                    back.observe(
                         |_: On<PointerClick>,
                          mut open: ResMut<ShopOpen>,
                          mut rebuild: ResMut<MenuRebuild>| {
@@ -402,39 +415,124 @@ pub fn panel(
                             rebuild.0 = true;
                         },
                     );
+
+                    top.spawn(Node {
+                        column_gap: px(8),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|right| {
+                        // Капсула актуальных валют
+                        let currencies: Vec<(&str, u32)> = match tab {
+                            ShopTab::Market => vec![("silver", profile.silver), ("doubloons", profile.doubloons)],
+                            ShopTab::Arena => vec![("arena_medals", profile.arena_medals)],
+                            ShopTab::Abyss => vec![("abyss_shards", profile.abyss_shards)],
+                            ShopTab::Tokens => vec![("corsair_tokens", profile.corsair_tokens)],
+                        };
+                        right
+                            .spawn((
+                                Node {
+                                    height: px(36),
+                                    padding: UiRect::horizontal(px(10)),
+                                    align_items: AlignItems::Center,
+                                    border: UiRect::all(px(1.5)),
+                                    border_radius: BorderRadius::all(px(18)),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.05, 0.07, 0.13, 0.86)),
+                                BorderColor::all(style::GLASS_BORDER),
+                            ))
+                            .with_children(|pill| {
+                                style::cost_capsule(pill, assets, fonts, &currencies, 13.0, GOLD);
+                            });
+
+                        // Кнопка обновления (Чёрный) или обмена копий (Жетоны)
+                        if tab == ShopTab::Market {
+                            let can = profile.silver >= data.market_refresh_silver;
+                            let mut btn = right.spawn((
+                                Node {
+                                    height: px(36),
+                                    padding: UiRect::horizontal(px(9)),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                Skin(if can { Look::Go } else { Look::Off }),
+                            ));
+                            btn.with_children(|c| {
+                                style::cost_capsule(
+                                    c,
+                                    assets,
+                                    fonts,
+                                    &[("silver", data.market_refresh_silver)],
+                                    11.5,
+                                    if can { Color::WHITE } else { style::COST_RED },
+                                );
+                            });
+                            if can {
+                                pressable(&mut btn);
+                                btn.observe(|_: On<PointerClick>, mut commands: Commands| {
+                                    commands.run_system_cached(refresh_market);
+                                });
+                            }
+                        } else if tab == ShopTab::Tokens {
+                            let spare = spare_max_copies(roster, crew);
+                            let mut btn = style::action_button(
+                                right,
+                                fonts,
+                                if spare > 0 { format!("+{spare}") } else { "6 зв." .to_string() },
+                                if spare > 0 { Look::Go } else { Look::Off },
+                                36.0,
+                                12.5,
+                            );
+                            if spare > 0 {
+                                pressable(&mut btn);
+                                btn.observe(|_: On<PointerClick>, mut commands: Commands| {
+                                    commands.run_system_cached(exchange_copies);
+                                });
+                            }
+                        }
+                    });
                 });
 
-                // Вкладки 4 магазинов
-                p.spawn(Node {
-                    column_gap: px(5),
-                    align_items: AlignItems::Center,
+                // Вкладки 4 лавок по нижнему краю сцены
+                hero.spawn(Node {
+                    position_type: PositionType::Absolute,
+                    left: px(12),
+                    right: px(12),
+                    bottom: px(10),
+                    column_gap: px(6),
                     ..default()
                 })
                 .with_children(|row| {
-                    for (t, label) in [
-                        (ShopTab::Market, "Чёрный"),
-                        (ShopTab::Arena, "Арена"),
-                        (ShopTab::Abyss, "Бездна"),
-                        (ShopTab::Tokens, "Жетоны"),
+                    for (t, ico, label) in [
+                        (ShopTab::Market, "market", "Рынок"),
+                        (ShopTab::Arena, "arena_medals", "Арена"),
+                        (ShopTab::Abyss, "abyss_shards", "Бездна"),
+                        (ShopTab::Tokens, "corsair_tokens", "Корсар"),
                     ] {
                         let active = t == tab;
                         let mut b = row.spawn((
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: px(0),
-                                height: px(38),
+                                height: px(40),
+                                column_gap: px(5),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 ..default()
                             },
                             Skin(if active { Look::TabOn } else { Look::TabOff }),
                         ));
-                        b.with_child(style::heading(
-                            fonts,
-                            label,
-                            13.5,
-                            if active { Color::WHITE } else { PARCHMENT },
-                        ));
+                        b.with_children(|c| {
+                            c.spawn(style::icon(assets, ico, 20.0));
+                            c.spawn(style::heading(
+                                fonts,
+                                label,
+                                13.0,
+                                if active { Color::WHITE } else { PARCHMENT },
+                            ));
+                        });
                         pressable(&mut b);
                         b.observe(
                             move |_: On<PointerClick>,
@@ -446,274 +544,164 @@ pub fn panel(
                         );
                     }
                 });
+            });
 
-                // Панель баланса текущей валюты + спецдействие
-                p.spawn((
-                    Node {
-                        padding: UiRect::axes(px(12), px(8)),
-                        justify_content: JustifyContent::SpaceBetween,
-                        align_items: AlignItems::Center,
-                        border: UiRect::all(px(1)),
-                        border_radius: BorderRadius::all(px(10)),
-                        ..default()
-                    },
-                    BackgroundColor(style::GLASS_SUB),
-                    BorderColor::all(style::GLASS_BORDER_SOFT),
-                ))
-                .with_children(|bar| match tab {
-                    ShopTab::Market => {
-                        bar.spawn(text(
-                            fonts,
-                            "Скидки дня · сброс в 00:00 UTC",
-                            false,
-                            12.0,
-                            style::TEXT_DIM,
-                        ));
-                        let can = profile.silver >= data.market_refresh_silver;
-                        let mut btn = bar.spawn((
-                            Node {
-                                height: px(34),
-                                padding: UiRect::horizontal(px(10)),
-                                column_gap: px(6),
-                                justify_content: JustifyContent::Center,
-                                align_items: AlignItems::Center,
-                                ..default()
-                            },
-                            Skin(if can { Look::Dark } else { Look::Off }),
-                        ));
-                        btn.with_children(|c| {
-                            c.spawn(style::heading(fonts, "Обновить", 12.0, PARCHMENT));
-                            style::cost_capsule(
-                                c,
-                                assets,
-                                fonts,
-                                &[("silver", data.market_refresh_silver)],
-                                11.5,
-                                if can { Color::WHITE } else { style::COST_RED },
-                            );
-                        });
-                        if can {
-                            pressable(&mut btn);
-                            btn.observe(|_: On<PointerClick>, mut commands: Commands| {
-                                commands.run_system_cached(refresh_market);
-                            });
-                        }
-                    }
-                    ShopTab::Arena => {
-                        bar.spawn(Node {
-                            column_gap: px(7),
-                            align_items: AlignItems::Center,
-                            ..default()
-                        })
-                        .with_children(|r| {
-                            r.spawn(style::icon(assets, "arena_medals", 26.0));
-                            r.spawn(style::heading(
-                                fonts,
-                                format!("Медали Арены: {}", profile.arena_medals),
-                                14.5,
-                                GOLD,
-                            ));
-                        });
-                        style::tag(
-                            bar,
-                            fonts,
-                            "За бои Арены",
-                            Color::srgba(0.35, 0.14, 0.14, 0.65),
-                            Color::srgba(0.84, 0.36, 0.32, 0.55),
-                            PARCHMENT,
-                        );
-                    }
-                    ShopTab::Abyss => {
-                        bar.spawn(Node {
-                            column_gap: px(7),
-                            align_items: AlignItems::Center,
-                            ..default()
-                        })
-                        .with_children(|r| {
-                            r.spawn(style::icon(assets, "abyss_shards", 26.0));
-                            r.spawn(style::heading(
-                                fonts,
-                                format!("Осколки Бездны: {}", profile.abyss_shards),
-                                14.5,
-                                Color::srgb(0.42, 0.88, 0.98),
-                            ));
-                        });
-                        style::tag(
-                            bar,
-                            fonts,
-                            "За этажи Бездны",
-                            Color::srgba(0.10, 0.28, 0.38, 0.65),
-                            Color::srgba(0.36, 0.78, 0.94, 0.55),
-                            PARCHMENT,
-                        );
-                    }
-                    ShopTab::Tokens => {
-                        bar.spawn(Node {
-                            column_gap: px(7),
-                            align_items: AlignItems::Center,
-                            ..default()
-                        })
-                        .with_children(|r| {
-                            r.spawn(style::icon(assets, "corsair_tokens", 26.0));
-                            r.spawn(style::heading(
-                                fonts,
-                                format!("Жетоны: {}", profile.corsair_tokens),
-                                14.5,
-                                Color::srgb(0.88, 0.66, 1.0),
-                            ));
-                        });
-                        let spare = spare_max_copies(roster, crew);
-                        let mut btn = style::action_button(
-                            bar,
-                            fonts,
-                            if spare > 0 {
-                                format!("Обменять {spare} коп.")
-                            } else {
-                                "Нет копий 6 зв.".to_string()
-                            },
-                            if spare > 0 { Look::Go } else { Look::Off },
-                            32.0,
-                            12.0,
-                        );
-                        if spare > 0 {
-                            pressable(&mut btn);
-                            btn.observe(|_: On<PointerClick>, mut commands: Commands| {
-                                commands.run_system_cached(exchange_copies);
-                            });
-                        }
-                    }
-                });
-
-                // Прокручиваемая 2-колоночная витрина карточек
-                style::scroll_area(p, 10.0).with_children(|scroll| {
-                    scroll
-                        .spawn(Node {
-                            flex_wrap: FlexWrap::Wrap,
+        // 2. НИЖНЯЯ ЗОНА: ЧИСТАЯ 3-КОЛОНОЧНАЯ ГАЧА-ВИТРИНА РИСОВАННЫХ КАРТОЧЕК (НОЛЬ ТЕКСТОВЫХ СТЕН!)
+        screen
+            .spawn(Node {
+                flex_grow: 1.0,
+                min_height: px(0),
+                padding: UiRect::new(px(12), px(12), px(12), px(14)),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            })
+            .with_children(|body| {
+                style::scroll_area(body, 10.0).with_children(|list| {
+                    for trio in offers.chunks(3) {
+                        list.spawn(Node {
                             column_gap: px(10),
-                            row_gap: px(10),
-                            justify_content: JustifyContent::SpaceBetween,
                             ..default()
                         })
-                        .with_children(|grid| {
-                            for offer in offers {
+                        .with_children(|row| {
+                            for offer in trio {
                                 let bought = view.bought(tab, &offer.id);
                                 let left = offer.limit.saturating_sub(bought);
                                 let have = currency_have(profile, &offer.currency);
                                 let can = left > 0 && have >= offer.price;
-                                let (icon_id, accent) = offer.reward.visual();
+                                let (icon_id, qty_label, tier) = offer.reward.card_spec();
 
-                                grid.spawn((
+                                let mut card = row.spawn((
                                     Node {
-                                        width: percent(48.5),
-                                        padding: UiRect::axes(px(10), px(10)),
+                                        flex_grow: 1.0,
+                                        flex_basis: px(0),
+                                        height: px(198),
+                                        padding: UiRect::new(px(8), px(8), px(10), px(8)),
                                         flex_direction: FlexDirection::Column,
+                                        justify_content: JustifyContent::SpaceBetween,
                                         align_items: AlignItems::Center,
-                                        row_gap: px(8),
-                                        border: UiRect::all(px(1.5)),
-                                        border_radius: BorderRadius::all(px(12)),
                                         ..default()
                                     },
-                                    BackgroundColor(style::GLASS_SUB),
-                                    BorderColor::all(if left > 0 {
-                                        accent.with_alpha(0.62)
-                                    } else {
-                                        style::GLASS_BORDER_SOFT
-                                    }),
-                                ))
-                                .with_children(|card| {
-                                    // Бейдж остатка в правом верхнем углу
-                                    card.spawn((
+                                    ImageNode {
+                                        image: assets.load(tier.file()),
+                                        image_mode: NodeImageMode::Stretch,
+                                        color: if left == 0 {
+                                            Color::srgba(0.45, 0.45, 0.50, 0.72)
+                                        } else {
+                                            Color::WHITE
+                                        },
+                                        ..default()
+                                    },
+                                ));
+
+                                card.with_children(|c| {
+                                    // Верхняя строка: только компактный счётчик остатка
+                                    c.spawn(Node {
+                                        width: percent(100),
+                                        justify_content: JustifyContent::FlexEnd,
+                                        ..default()
+                                    })
+                                    .with_child((
                                         Node {
-                                            position_type: PositionType::Absolute,
-                                            top: px(6),
-                                            right: px(6),
                                             padding: UiRect::axes(px(6), px(1)),
                                             border_radius: BorderRadius::all(px(6)),
                                             ..default()
                                         },
-                                        BackgroundColor(Color::srgba(0.03, 0.05, 0.10, 0.78)),
+                                        BackgroundColor(Color::srgba(0.03, 0.05, 0.10, 0.72)),
                                         Pickable::IGNORE,
                                     ))
-                                    .with_child(style::heading(
-                                        fonts,
-                                        format!("{left}/{}", offer.limit),
-                                        11.0,
-                                        if left > 0 { PARCHMENT } else { style::COST_RED },
-                                    ));
+                                    .with_children(|pill| {
+                                        pill.spawn(style::heading(
+                                            fonts,
+                                            format!("{left}/{}", offer.limit),
+                                            10.5,
+                                            if left > 0 { PARCHMENT } else { style::COST_RED },
+                                        ));
+                                    });
 
-                                    // Иконка товара в подсвеченной рамке
-                                    card.spawn((
-                                        Node {
-                                            width: px(58),
-                                            height: px(58),
-                                            justify_content: JustifyContent::Center,
-                                            align_items: AlignItems::Center,
-                                            border: UiRect::all(px(1.5)),
-                                            border_radius: BorderRadius::all(px(12)),
-                                            ..default()
-                                        },
-                                        BackgroundColor(accent.with_alpha(0.18)),
-                                        BorderColor::all(accent.with_alpha(0.70)),
-                                    ))
-                                    .with_child(style::icon(assets, icon_id, 46.0));
+                                    // Центр: ОГРОМНАЯ сочная иконка + крупное количество `×5`
+                                    c.spawn(Node {
+                                        flex_direction: FlexDirection::Column,
+                                        align_items: AlignItems::Center,
+                                        row_gap: px(2),
+                                        ..default()
+                                    })
+                                    .with_children(|mid| {
+                                        mid.spawn((
+                                            Node {
+                                                width: px(76),
+                                                height: px(76),
+                                                ..default()
+                                            },
+                                            ImageNode {
+                                                image: assets.load(format!("ui/icon_{icon_id}.png")),
+                                                color: if left == 0 {
+                                                    Color::srgba(0.5, 0.5, 0.55, 0.65)
+                                                } else {
+                                                    Color::WHITE
+                                                },
+                                                ..default()
+                                            },
+                                            Pickable::IGNORE,
+                                        ));
+                                        mid.spawn((
+                                            Text::new(qty_label),
+                                            fonts.display(17.0),
+                                            TextColor(if left > 0 { Color::WHITE } else { style::TEXT_DIM }),
+                                            TextShadow {
+                                                offset: Vec2::new(0.0, 2.0),
+                                                color: Color::srgba(0.0, 0.0, 0.0, 0.85),
+                                            },
+                                            Pickable::IGNORE,
+                                        ));
+                                    });
 
-                                    // Название товара (по центру)
-                                    card.spawn((
-                                        Text::new(&offer.name),
-                                        fonts.text(true, 12.5),
-                                        TextColor(if left > 0 { Color::WHITE } else { style::TEXT_DIM }),
-                                        TextLayout::justify(Justify::Center),
-                                        Pickable::IGNORE,
-                                    ));
-
-                                    // Кнопка покупки с капсулой цены
-                                    let mut btn = card.spawn((
-                                        Node {
-                                            width: percent(100),
-                                            height: px(36),
-                                            justify_content: JustifyContent::Center,
-                                            align_items: AlignItems::Center,
-                                            ..default()
-                                        },
-                                        Skin(if can { Look::Go } else { Look::Off }),
-                                    ));
-                                    btn.with_children(|c| {
+                                    // Нижняя тёмная полоса карточки: чистая цена с иконкой валюты
+                                    c.spawn(Node {
+                                        width: percent(100),
+                                        height: px(28),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    })
+                                    .with_children(|bot| {
                                         if left == 0 {
-                                            c.spawn(style::heading(
-                                                fonts,
-                                                "Распродано",
-                                                12.0,
-                                                style::TEXT_DIM,
-                                            ));
+                                            bot.spawn(style::heading(fonts, "ПРОДАНО", 11.5, style::TEXT_DIM));
                                         } else {
-                                            let price_color = if have >= offer.price {
-                                                Color::WHITE
+                                            let price_col = if have >= offer.price {
+                                                GOLD
                                             } else {
                                                 style::COST_RED
                                             };
                                             style::cost_capsule(
-                                                c,
+                                                bot,
                                                 assets,
                                                 fonts,
                                                 &[(offer.currency.as_str(), offer.price)],
                                                 12.5,
-                                                price_color,
+                                                price_col,
                                             );
                                         }
                                     });
-                                    if can {
-                                        let id = offer.id.clone();
-                                        pressable(&mut btn);
-                                        btn.observe(
-                                            move |_: On<PointerClick>, mut commands: Commands| {
-                                                commands
-                                                    .run_system_cached_with(do_buy, (tab, id.clone()));
-                                            },
-                                        );
-                                    }
+                                });
+
+                                if can {
+                                    let id = offer.id.clone();
+                                    pressable(&mut card);
+                                    style::hover_lift(&mut card);
+                                    card.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                                        commands.run_system_cached_with(do_buy, (tab, id.clone()));
+                                    });
+                                }
+                            }
+                            for _ in trio.len()..3 {
+                                row.spawn(Node {
+                                    flex_grow: 1.0,
+                                    flex_basis: px(0),
+                                    ..default()
                                 });
                             }
                         });
+                    }
                 });
             });
     });
