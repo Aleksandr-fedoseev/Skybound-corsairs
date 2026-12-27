@@ -359,7 +359,24 @@ fn chest_cell(
         BorderColor::all(if picked { style::GLASS_GOLD } else { Color::NONE }),
     ));
     cell.with_children(|c| {
-        c.spawn(style::icon(assets, kind.icon(), 82.0));
+        if picked {
+            c.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: px(96),
+                    height: px(96),
+                    ..default()
+                },
+                ImageNode::new(assets.load("fx/glow.png"))
+                    .with_color(style::GLASS_GOLD.with_alpha(0.55)),
+                style::UiGlowPulse::new(0.4),
+                Pickable::IGNORE,
+            ));
+        }
+        let mut icon = c.spawn(style::icon(assets, kind.icon(), 82.0));
+        if picked {
+            icon.insert(style::UiFloat::new(0.0, 2.8));
+        }
         c.spawn((
             Node {
                 position_type: PositionType::Absolute,
@@ -542,6 +559,7 @@ fn open_button(
     ));
     b.with_child(style::heading(fonts, label, 17.0, Color::WHITE));
     pressable(&mut b);
+    style::hover_lift(&mut b);
     b.observe(move |_: On<PointerClick>, mut commands: Commands| {
         commands.run_system_cached_with(open_chests, (kind, count));
     });

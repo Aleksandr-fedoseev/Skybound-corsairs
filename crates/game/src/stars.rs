@@ -598,6 +598,7 @@ fn open_chest(
                 ..default()
             },
             Skin(Look::Tile),
+            style::UiPopIn::modal(),
         ));
         panel.observe(|mut ev: On<PointerClick>| ev.propagate(false));
         panel.with_children(|p| {
@@ -652,20 +653,25 @@ fn open_chest(
             ));
             go.with_child(style::heading(fonts, "Открыть", 20.0, Color::WHITE));
             pressable(&mut go);
+            style::hover_lift(&mut go);
             go.observe(
                 move |_: On<PointerClick>,
                       mut commands: Commands,
                       mut progress: ResMut<Progress>,
                       mut profile: ResMut<Profile>,
                       mut dirty: ResMut<crate::map::MapDirty>,
-                      mut sfx: MessageWriter<crate::audio::Sfx>,
+                      mut reveal: ResMut<crate::chest_reveal::ChestReveal>,
                       all: Query<Entity, With<ChestOverlay>>| {
                     if progress.star_chests.contains(&key) {
                         return;
                     }
                     progress.star_chests.push(key.clone());
                     chest.reward.put(&mut profile);
-                    sfx.write(crate::audio::Sfx("done"));
+                    reveal.start_rewards(
+                        crate::chests::Chest::Voyage,
+                        format!("Сундук главы · {} зв.", chest.stars),
+                        chest.reward.items(),
+                    );
                     dirty.0 = true;
                     for o in &all {
                         commands.entity(o).despawn();
