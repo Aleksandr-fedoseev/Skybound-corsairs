@@ -4,6 +4,7 @@
 //! Игрок вмешивается ультами: кнопки героев внизу. Модели пока — силуэты-заглушки.
 
 mod abyss;
+mod aether_wall;
 mod arena;
 mod audio;
 mod battle_screen;
@@ -15,6 +16,7 @@ mod bolt;
 mod blockade;
 mod boss;
 mod calendar;
+mod callout;
 mod captain;
 mod chest_reveal;
 mod chests;
@@ -136,7 +138,7 @@ fn main() {
         primary_window: Some(window),
         ..default()
     }))
-    .add_plugins((dev::plugin, window_icon::plugin, fire::plugin, wind::plugin, bolt::plugin))
+    .add_plugins((dev::plugin, window_icon::plugin, fire::plugin, wind::plugin, bolt::plugin, aether_wall::plugin, callout::plugin))
     .insert_state(match std::env::var(SCREEN_VAR).as_deref() {
         Ok("battle") => Screen::Battle,
         Ok("crew") | Ok("formation") => Screen::Crew,
@@ -195,12 +197,11 @@ fn main() {
         team,
         rules,
     ))
-    .init_resource::<fx::BandFx>()
     .init_resource::<fx::ScreenFx>()
     .add_systems(Startup, view::setup)
     .add_systems(
         OnEnter(Screen::Battle),
-        (battle_screen::enter, view::drop_curtain),
+        (battle_screen::enter, view::drop_curtain, callout::preload.after(battle_screen::enter)),
     )
     .add_systems(OnExit(Screen::Battle), battle_screen::leave)
     .add_systems(
@@ -212,7 +213,7 @@ fn main() {
             battle_screen::play_events,
             fx::spawn_effects,
             spells::spawn_spells,
-            (lead_rain::spawn_lead_rain, grapeshot::spawn_grapeshot, healing::spawn_healing, blade_ring::spawn_blade_ring, drain::spawn_drain),
+            (lead_rain::spawn_lead_rain, grapeshot::spawn_grapeshot, healing::spawn_healing, blade_ring::spawn_blade_ring, drain::spawn_drain, aether_wall::spawn_aether_wall),
             shadow_step::spawn_shadow_step,
             (
                 view::refresh_status,
@@ -236,7 +237,7 @@ fn main() {
                 scenery::animate_scenery,
                 scenery::spawn_birds,
                 softbody::animate_soft_bodies,
-                fx::animate_floating,
+                (fx::animate_floating, fx::animate_float_icons),
                 fx::animate_projectiles,
                 fx::animate_hooks,
                 fx::animate_bursts,
@@ -245,9 +246,9 @@ fn main() {
                 spells::animate_whirls,
                 spells::animate_wind_walls,
                 spells::animate_flyers,
-                (lead_rain::animate_lead_rain, grapeshot::animate_grapeshot, grapeshot::animate_burning, healing::animate_healing, blade_ring::animate_blade_ring, drain::animate_drain, bolt::animate_bolts),
+                (lead_rain::animate_lead_rain, grapeshot::animate_grapeshot, grapeshot::animate_burning, healing::animate_healing, blade_ring::animate_blade_ring, drain::animate_drain, aether_wall::animate_aether_wall, bolt::animate_bolts),
                 shadow_step::animate_shadow_step.after(battlefield::animate_models),
-                fx::animate_band,
+                (callout::show_callouts, callout::animate_callouts).chain(),
                 fx::animate_screen,
             ),
         )

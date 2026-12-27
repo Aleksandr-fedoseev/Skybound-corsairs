@@ -10,25 +10,26 @@ use bevy::sprite::Text2dShadow;
 
 use crate::battle_screen::{BattleScreen, Shown};
 use crate::battlefield::{Act, Clip, ModelAnim, Shot, SkyDim, UnitModel, Z_DIM, Z_FLOATING};
-use crate::view::{Fonts, UltBand, UltBandText};
+use crate::callout::{Callout, Callouts};
+use crate::view::Fonts;
 
-const DAMAGE: Color = Color::WHITE;
+/// Урон по врагу и по своим.
+const DAMAGE: Color = Color::srgb(1.0, 0.93, 0.74);
+const DAMAGE_OURS: Color = Color::srgb(1.0, 0.50, 0.42);
 const WEAKNESS: Color = Color::srgb(1.0, 0.85, 0.30);
 const BROADSIDE: Color = Color::srgb(1.0, 0.55, 0.20);
 const HEAL: Color = Color::srgb(0.45, 1.0, 0.55);
 /// Щит — серая сталь, как на полоске здоровья.
 const SHIELD_TEXT: Color = Color::srgb(0.80, 0.83, 0.88);
-const SHIFT: Color = Color::srgb(0.70, 0.85, 1.0);
-const STATUS: Color = Color::srgb(1.0, 0.78, 0.55);
 const BURN: Color = Color::srgb(1.0, 0.55, 0.2);
 const POISON: Color = Color::srgb(0.6, 0.95, 0.3);
-const BANNER_ULT: Color = Color::srgb(1.0, 0.85, 0.35);
+/// «Уклон!» и прочие редкие слова.
+const SHIFT: Color = Color::srgb(0.70, 0.85, 1.0);
+/// Имя умения врага — тёплое, чтобы не путать со своими.
+const FOE_LABEL: Color = Color::srgb(1.0, 0.68, 0.52);
 const SKILL_LABEL: Color = Color::srgb(0.80, 0.93, 1.0);
-const BAND: Color = Color::srgba(0.03, 0.05, 0.12, 0.7);
 /// Цифры подряд по одной цели разъезжаются в стороны, чтобы не слипаться.
 const DAMAGE_JITTER: [f32; 4] = [0.0, 22.0, -22.0, 11.0];
-/// Полоса ульты выезжает слева на столько пикселей.
-const BAND_SLIDE: f32 = 80.0;
 /// Склянка Мэй: размер рисунка, высота дуги (в ростах стрелка) и обороты за полёт.
 /// Замирание в момент ближнего удара (с).
 const HIT_STOP: f32 = 0.07;
@@ -164,10 +165,10 @@ pub struct Flash {
     color: Color,
 }
 
-#[derive(Resource, Default)]
-pub struct BandFx {
-    timer: Option<Timer>,
-    color: Color,
+#[derive(Component)]
+pub struct FloatIcon {
+    timer: Timer,
+    from: Vec3,
 }
 
 /// Тряска камеры и затемнение неба — для ульт и залпа.
@@ -204,8 +205,7 @@ pub fn spawn_effects(
     mut models: Query<(&UnitModel, &mut ModelAnim)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
-    mut band: Query<&mut Text, With<UltBandText>>,
-    mut band_fx: ResMut<BandFx>,
+    mut calls: ResMut<Callouts>,
     mut screen_fx: ResMut<ScreenFx>,
     mut hits: Local<usize>,
     assets: Res<AssetServer>,
@@ -235,8 +235,9 @@ pub fn spawn_effects(
                 pop,
                 color,
             },
+            // Цифры — плотным Rubik, слова — капителью.
+            if label.contains(|c: char| c.is_ascii_digit()) { fonts.text(true, size) } else { fonts.fancy(size * 1.2) },
             Text2d::new(label),
-            fonts.text(true, size),
             TextColor(color),
             Text2dShadow {
                 offset: Vec2::new(2.0, -2.0),
@@ -248,12 +249,18 @@ pub fn spawn_effects(
     };
     let head =
         |at: Vec2, height: f32, dx: f32| Vec3::new(at.x + dx, at.y + height * 0.95, Z_FLOATING);
-    let mut set_band = |label: String, color: Color, seconds: f32| {
-        for mut text in &mut band {
-            text.0 = label.clone();
-        }
-        band_fx.timer = Some(once(seconds));
-        band_fx.color = color;
+    // Врезка события: значок, крупное слово и строка помельче.
+    let notice = |calls: &mut Callouts, icon: Option<String>, title: String, sub: String, color: Color, seconds: f32| {
+        calls.band(Callout { art: None, icon, title, sub, color, seconds });
+    };
+    // Значок состояния выскакивает над бойцом вместо слова.
+    let pop = |commands: &mut Commands, at: Vec2, height: f32, image: &str, slot: f32| {
+        let from = Vec3::new(at.x + slot * 36.0, at.y + height * 0.72, Z_FLOATING + 0.5);
+        commands.spawn((
+            FloatIcon { timer: once(look.float_time * 1.1), from },
+            Sprite { image: assets.load(image.to_string()), custom_size: Some(Vec2::splat(46.0)), ..default() },
+            Transform::from_translation(from).with_scale(Vec3::ZERO),
+        ));
     };
 
     for Shown { event, focus } in shown.read() {
@@ -286,26 +293,36 @@ pub fn spawn_effects(
                                 }
                             }
                         }
-                        set_band(format!("{who} — «{name}»"), BANNER_ULT, look.banner_ult);
+                        let hero = screen.data.hero(&actor.def.id).is_some();
+                        let id = &actor.def.id;
+                        calls.band(Callout {
+                            art: hero.then(|| format!("ui/battle/portraits/{id}.jpg")),
+                            icon: (!hero).then(|| format!("ui/unit_{id}.png")),
+                            title: name.clone(),
+                            sub: who.clone(),
+                            color: crate::view::element_glow(actor.def.element),
+                            seconds: look.banner_ult,
+                        });
                         screen_fx.dim = Some((once(look.dim_time), look.dim_alpha, 0.15));
                         screen_fx.shake =
                             Some((once(look.screen_shake_time), look.screen_shake_px));
                     }
-                    // Умение — название над головой бойца; обычная атака — без надписи.
+                    // Умение — плашка со значком слева под очередью ходов; обычная атака — без слов.
                     AbilityKind::Skill => {
-                        if let Some((at, height)) = place(&models, *unit) {
-                            let from = Vec3::new(at.x, at.y + height + 34.0, Z_FLOATING);
-                            float(
-                                &mut commands,
-                                from,
-                                format!("«{name}»"),
-                                SKILL_LABEL,
-                                17.0,
-                                look.banner_skill,
-                                16.0,
-                                1.0,
-                            );
-                        }
+                        let id = &actor.def.id;
+                        let ally = actor.side == Side::Ally;
+                        calls.plate(Callout {
+                            art: None,
+                            icon: Some(if screen.data.hero(id).is_some() {
+                                format!("ui/battle/skills/{id}_1.jpg")
+                            } else {
+                                format!("ui/unit_{id}.png")
+                            }),
+                            title: name.clone(),
+                            sub: String::new(),
+                            color: if ally { SKILL_LABEL } else { FOE_LABEL },
+                            seconds: look.banner_skill,
+                        });
                     }
                     AbilityKind::Basic => {}
                 }
@@ -442,27 +459,33 @@ pub fn spawn_effects(
                 }
             }
             Event::WindChanged { wind, by } => {
-                let element = crate::crew::element_label(*wind).to_uppercase();
-                let label = match by {
-                    Some(id) => format!(
-                        "{} РАЗВОРАЧИВАЕТ ВЕТЕР: {element}",
-                        screen.battle.unit(*id).def.name.to_uppercase()
-                    ),
-                    None => format!("ВЕТЕР МЕНЯЕТСЯ: {element}"),
-                };
-                set_band(label, crate::view::element_color(*wind), look.banner_ult);
+                // Кто развернул ветер — видно по нему самому; здесь — какой теперь ветер.
+                let _ = by;
+                notice(
+                    &mut calls,
+                    Some(crate::view::crystal(*wind)),
+                    crate::crew::element_label(*wind).to_string(),
+                    "ветер меняется".into(),
+                    crate::view::element_glow(*wind),
+                    look.banner_ult,
+                );
             }
             Event::Charging { name, .. } => {
-                set_band(
-                    format!("ЗАМАХ: «{}»\nСОРВИТЕ УЛЬТАМИ!", name.to_uppercase()),
+                notice(
+                    &mut calls,
+                    None,
+                    name.clone(),
+                    "сорвите замах ультами!".into(),
                     Color::srgb(1.0, 0.35, 0.25),
                     look.banner_ult * 1.5,
                 );
             }
             Event::ChargeBroken { unit } => {
-                let name = &screen.battle.unit(*unit).def.name;
-                set_band(
-                    format!("{} — ЗАМАХ СОРВАН!", name.to_uppercase()),
+                notice(
+                    &mut calls,
+                    None,
+                    "Замах сорван!".into(),
+                    screen.battle.unit(*unit).def.name.clone(),
                     crate::menu::GOLD,
                     look.banner_ult,
                 );
@@ -472,8 +495,11 @@ pub fn spawn_effects(
                 let unit = screen.battle.unit(*unit);
                 // Врага в хватке игроку спасать не надо.
                 if unit.side == Side::Ally {
-                    set_band(
-                        format!("{} В ХВАТКЕ!\nУЛЬТА ВЫРВЕТ", unit.def.name.to_uppercase()),
+                    notice(
+                        &mut calls,
+                        Some("ui/battle/status/grabbed.png".into()),
+                        format!("{} в хватке!", unit.def.name),
+                        "ульта вырвет".into(),
                         Color::srgb(0.35, 0.9, 0.85),
                         look.banner_ult * 1.5,
                     );
@@ -482,17 +508,17 @@ pub fn spawn_effects(
             }
             Event::Struggled { unit } => {
                 if let Some((at, height)) = place(&models, *unit) {
-                    float(&mut commands, head(at, height, 0.0), "ход пропущен".into(), STATUS, 16.0, look.float_time, look.float_px * 0.5, 1.0);
+                    pop(&mut commands, at, height, "ui/battle/status/skip.png", 0.0);
                 }
             }
             Event::Freed { unit, .. } => {
                 if let Some((at, height)) = place(&models, *unit) {
                     burst(&mut commands, &assets, "smoke", at + Vec2::Y * height * 0.5, height * 0.9, 0.0, false, 0.5, 0.3, 0.0);
-                    float(&mut commands, head(at, height, 0.0), "на свободе!".into(), HEAL, DAMAGE_SIZE * 0.8, look.float_time, look.float_px, look.pop_scale);
+                    pop(&mut commands, at, height, "ui/battle/status/freed.png", 0.0);
                 }
             }
             Event::BroadsideFired => {
-                set_band("ЗАЛП КОРАБЛЯ!".into(), BROADSIDE, look.banner_ult);
+                notice(&mut calls, None, "Залп корабля!".into(), String::new(), BROADSIDE, look.banner_ult);
                 screen_fx.shake = Some((once(look.screen_shake_time), look.screen_shake_px * 1.3));
             }
             Event::Damage {
@@ -553,6 +579,7 @@ pub fn spawn_effects(
                 let color = match (source, weakness) {
                     (None, _) => BROADSIDE,
                     (_, true) => WEAKNESS,
+                    _ if screen.battle.unit(*target).side == Side::Ally => DAMAGE_OURS,
                     _ => DAMAGE,
                 };
                 let size = if *crit {
@@ -622,7 +649,7 @@ pub fn spawn_effects(
                     float(
                         &mut commands,
                         head(at, height, 0.0),
-                        format!("щит {amount}"),
+                        format!("+{amount}"),
                         SHIELD_TEXT,
                         DAMAGE_SIZE * 0.85,
                         look.float_time,
@@ -664,29 +691,17 @@ pub fn spawn_effects(
                 }
             }
             Event::Advanced { unit, .. } | Event::Delayed { unit, .. } => {
-                let label = if matches!(event, Event::Advanced { .. }) {
-                    "ускорен"
-                } else {
-                    "отброшен"
-                };
+                let icon = if matches!(event, Event::Advanced { .. }) { "haste" } else { "slow" };
                 if let Some((at, height)) = place(&models, *unit) {
-                    let from = head(at, height * 0.7, 0.0);
-                    float(
-                        &mut commands,
-                        from,
-                        label.into(),
-                        SHIFT,
-                        16.0,
-                        look.float_time,
-                        look.float_px * 0.5,
-                        1.0,
-                    );
+                    pop(&mut commands, at, height, &format!("ui/battle/status/{icon}.png"), 0.0);
                 }
             }
-            // Статус лёг — короткая подпись его цветом; горение — оранжевая цифра.
+            // Статус лёг — его значок; горение — оранжевая цифра.
             Event::StatusApplied { unit, status, .. } => {
                 if let Some((at, height)) = place(&models, *unit) {
-                    float(&mut commands, head(at, height * 0.8, 0.0), crate::status_icons::label(*status).into(), STATUS, 16.0, look.float_time, look.float_px * 0.5, 1.0);
+                    // Второй и третий статус того же удара — рядом, а не поверх первого.
+                    let n = screen.shown_status.get(unit.0).map_or(0, |s| s.len());
+                    pop(&mut commands, at, height, crate::status_icons::icon(*status), [0.0, 1.0, -1.0][n.saturating_sub(1) % 3]);
                 }
             }
             Event::Burned { unit, amount, .. } => {
@@ -706,9 +721,9 @@ pub fn spawn_effects(
                     anim.flash = 1.0;
                 }
             }
-            Event::Revived { unit, by, .. } => {
-                let (who, up) = (&screen.battle.unit(*by).def.name, &screen.battle.unit(*unit).def.name);
-                set_band(format!("{} — «ВТОРОЕ ДЫХАНИЕ!»\n{} СНОВА В СТРОЮ", who.to_uppercase(), up.to_uppercase()), HEAL, look.banner_ult);
+            Event::Revived { unit, .. } => {
+                let up = &screen.battle.unit(*unit).def.name;
+                notice(&mut calls, None, "Второе дыхание!".into(), format!("{up} снова в строю"), HEAL, look.banner_ult);
                 if let Some((at, h)) = place(&models, *unit) {
                     burst(&mut commands, &assets, "heal", at + Vec2::Y * h * 0.45, h * 1.3, 0.0, false, 1.0, 0.2, h * 0.35);
                 }
@@ -733,12 +748,12 @@ pub fn spawn_effects(
             Event::Warded { unit } => {
                 if let Some((at, height)) = place(&models, *unit) {
                     burst(&mut commands, &assets, "impact", at + Vec2::Y * height * 0.55, height * 0.7, 0.0, false, 0.4, 0.2, 0.0);
-                    float(&mut commands, head(at, height, 0.0), "барьер!".into(), SHIFT, DAMAGE_SIZE * 0.9, look.float_time, look.float_px, look.pop_scale);
+                    pop(&mut commands, at, height, "ui/battle/status/ward.png", 0.0);
                 }
             }
-            Event::Saved { unit, by } => {
-                let (who, saved) = (&screen.battle.unit(*by).def.name, &screen.battle.unit(*unit).def.name);
-                set_band(format!("{} — «НЕ СЕГОДНЯ!»\n{} ОСТАЁТСЯ В СТРОЮ", who.to_uppercase(), saved.to_uppercase()), HEAL, look.banner_ult);
+            Event::Saved { unit, .. } => {
+                let saved = &screen.battle.unit(*unit).def.name;
+                notice(&mut calls, None, "Не сегодня!".into(), format!("{saved} остаётся в строю"), HEAL, look.banner_ult);
                 if let Some((at, h)) = place(&models, *unit) {
                     burst(&mut commands, &assets, "heal", at + Vec2::Y * h * 0.45, h * 1.3, 0.0, false, 1.0, 0.2, h * 0.35);
                 }
@@ -1107,44 +1122,24 @@ pub fn animate_floating(
     }
 }
 
-/// Полоса ульты: выезжает слева, держится и гаснет.
-pub fn animate_band(
+/// Значок состояния: выскакивает крупнее своего размера, садится, всплывает и тает.
+pub fn animate_float_icons(
+    mut commands: Commands,
     time: Res<Time>,
     screen: Res<BattleScreen>,
-    mut fx: ResMut<BandFx>,
-    mut band: Query<(&mut BackgroundColor, &mut UiTransform), With<UltBand>>,
-    mut text: Query<(&mut TextColor, &mut TextShadow), With<UltBandText>>,
+    mut icons: Query<(Entity, &mut FloatIcon, &mut Transform, &mut Sprite)>,
 ) {
     let dt = fx_delta(&time, &screen);
-    let color = fx.color;
-    let (alpha, slide) = match &mut fx.timer {
-        Some(timer) => {
-            timer.tick(dt);
-            let t = timer.fraction();
-            let alpha = if t < 0.75 {
-                1.0
-            } else {
-                1.0 - (t - 0.75) / 0.25
-            };
-            let slide = if t < 0.12 { 1.0 - t / 0.12 } else { 0.0 };
-            (alpha, slide)
+    for (entity, mut icon, mut tf, mut sprite) in &mut icons {
+        icon.timer.tick(dt);
+        let t = icon.timer.fraction();
+        let k = (t / 0.22).min(1.0);
+        tf.scale = Vec3::splat(k * (1.0 + 1.1 * (1.0 - k)));
+        tf.translation = icon.from + Vec3::Y * 34.0 * (1.0 - (1.0 - t).powi(2));
+        sprite.color.set_alpha(((1.0 - t) / 0.3).min(1.0));
+        if icon.timer.is_finished() {
+            commands.entity(entity).despawn();
         }
-        None => (0.0, 0.0),
-    };
-    // Бой окончен — полоса не спорит с панелью итога.
-    let alpha = if screen.shown_outcome.is_some() {
-        0.0
-    } else {
-        alpha
-    };
-    for (mut bg, mut transform) in &mut band {
-        bg.0 = BAND.with_alpha(BAND.alpha() * alpha);
-        transform.translation = Val2::px(-BAND_SLIDE * slide, 0.0);
-    }
-    // Тень гаснет вместе с текстом, иначе после полосы на экране остаётся тёмная надпись.
-    for (mut text, mut shadow) in &mut text {
-        text.0 = color.with_alpha(alpha);
-        shadow.color = shadow.color.with_alpha(0.7 * alpha);
     }
 }
 

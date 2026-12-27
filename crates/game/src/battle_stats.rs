@@ -22,10 +22,10 @@ const COLUMNS: [Column; 3] = [
         Color::srgb(0.88, 0.33, 0.24),
         |s| s.dealt,
     ),
-    ("ui/status_regen.png", Color::srgb(0.35, 0.78, 0.43), |s| {
+    ("ui/battle/status/regen.png", Color::srgb(0.35, 0.78, 0.43), |s| {
         s.healed
     }),
-    ("ui/status_fortify.png", Color::srgb(0.35, 0.59, 0.9), |s| {
+    ("ui/battle/status/fortify.png", Color::srgb(0.35, 0.59, 0.9), |s| {
         s.taken
     }),
 ];

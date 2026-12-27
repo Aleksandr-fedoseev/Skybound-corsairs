@@ -175,12 +175,14 @@ pub fn animate_drain(
                 }
             }
         }
+        // Вспышки и искры гаснут вместе с потоком: дальше Тарас отходит, и свет висел бы в пустоте.
+        let left = (tune.till + tune.fade - t).max(0.08);
         // Искры силы бегут по жгуту, у врага их срывает со всего тела.
         d.debt += dt * tune.motes * fade * (0.6 + pull);
         while d.debt >= 1.0 {
             d.debt -= 1.0;
             let at = source + Vec2::new((next() - 0.5) * foe_h * 0.55, (next() - 0.5) * foe_h * 0.8);
-            let life_time = 0.26 + 0.2 * next();
+            let life_time = (0.26 + 0.2 * next()).min(left);
             let v = (chest + Vec2::new(next() - 0.5, next() - 0.5) * h * 0.2 - at) / life_time;
             let color = if next() < 0.65 { LIFE } else { STORM };
             commands.spawn(mote(image(&assets, "fx/glow.png", Vec2::splat(h * (0.06 + 0.10 * next())), color), at, Z + 0.3, life_time, v, 0.0, -0.4, 0.0, false));
@@ -189,7 +191,7 @@ pub fn animate_drain(
             d.tug += 1;
             screen_fx.shake(0.16, 5.0);
             for (at, size, color) in [(source, foe_h * 1.25, LIFE), (chest, h * 1.05, STORM), (chest, h * 0.5, Color::WHITE)] {
-                commands.spawn(mote(image(&assets, "fx/glow.png", Vec2::splat(size), color.with_alpha(0.75)), at, Z + 0.2, 0.3, Vec2::ZERO, 0.0, 0.35, 0.0, false));
+                commands.spawn(mote(image(&assets, "fx/glow.png", Vec2::splat(size), color.with_alpha(0.75)), at, Z + 0.2, left.min(0.3), Vec2::ZERO, 0.0, 0.35, 0.0, false));
             }
         }
     }

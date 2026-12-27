@@ -492,7 +492,7 @@ fn hit_times(screen: &BattleScreen, actor: UnitId, windup: f32) -> Vec<(UnitId, 
 }
 
 /// Кому досталось усиление умения: статусы сразу после него.
-fn buffed(queue: &std::collections::VecDeque<Event>) -> Vec<UnitId> {
+pub(crate) fn buffed(queue: &std::collections::VecDeque<Event>) -> Vec<UnitId> {
     let mut out = Vec::new();
     for event in queue {
         match *event {
@@ -671,12 +671,9 @@ pub fn spawn_spells(
         };
         let windup = screen.windup(*unit, *kind);
         let gap = spell.hit_gap.unwrap_or(screen.look.hit_gap);
-        if matches!(fx, SpellFx::WindWall | SpellFx::AetherWall) {
-            let image = assets.load(if fx == SpellFx::AetherWall {
-                "fx/aether_wall.png"
-            } else {
-                "fx/wind_wall.png"
-            });
+        // Эфир Дрейка — свой модуль aether_wall.rs.
+        if fx == SpellFx::WindWall {
+            let image = assets.load("fx/wind_wall.png");
             for (i, ally) in buffed(&screen.queue).into_iter().enumerate() {
                 let Some((at, h, _)) = place(ally) else {
                     continue;

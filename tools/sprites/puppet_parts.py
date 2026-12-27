@@ -199,6 +199,44 @@ def smith():
             save(f.stem, pose(f.stem))
 
 
+def knight():
+    """Дрейк-рыцарь: цельные рисунки поз; готовые части новее рисунка не пересобираем."""
+    for f in sorted(SRC.glob("*.png")):
+        part = OUT / f.name
+        if f.stem != "final" and not (part.exists() and part.stat().st_mtime > f.stat().st_mtime):
+            save(f.stem, pose(f.stem))
+    # Стойка: тело с мечом остриём вверх (roar), лицо спокойное (stand) — рисунки совпадают точка в точку.
+    face = poly([(620, 230), (720, 330), (940, 330), (930, 420), (890, 478), (800, 478), (700, 420), (650, 330)], 4)[..., None]
+    body, calm = (np.asarray(Image.open(OUT / f"{n}.png")).astype(float) for n in ("roar", "stand"))
+    save("calm", body * (1 - face) + calm * face)
+    areas()
+
+
+def areas():
+    """Области гибких мест (knight_poses.py) там, где за контуром пусто, расходятся наружу: иначе кончик клинка
+    и край плаща попадали в мягкую кромку и отставали от своей кости. Итог — puppet/areas.json."""
+    import json
+    sys.path.insert(0, str(ROOT / "tools/blender"))
+    from knight_poses import POSES
+    out = {}
+    for key, spec in POSES.items():
+        alpha = np.asarray(Image.open(OUT / f"{spec['name']}.png").getchannel("A"))
+        empty = lambda p: not (0 <= p[0] < SIZE[0] and 0 <= p[1] < SIZE[1]) or alpha[int(p[1]), int(p[0])] < 20
+        for part, (_, _, area, *_) in spec["parts"].items():
+            a = np.array(area, float)
+            b = np.roll(a, -1, 0)
+            sign = np.sign(np.sum(a[:, 0] * b[:, 1] - b[:, 0] * a[:, 1]))
+            pts = []
+            for p, q in zip(a, b):
+                n = max(1, int(np.hypot(*(q - p)) // 35))
+                normal = np.array([q[1] - p[1], p[0] - q[0]]) / max(np.hypot(*(q - p)), 1) * sign
+                for i in range(n):
+                    v = p + (q - p) * i / n
+                    pts.append(v + normal * 46 if empty(v) or empty(v + normal * 24) else v)
+            out[f"{key}/{part}"] = [[round(x), round(y)] for x, y in pts]
+    (OUT / "areas.json").write_text(json.dumps(out))
+
+
 def smooth(a, r):
     """Размытие массива (по картинке вчетверо меньше — быстро)."""
     im = Image.fromarray(a.astype(np.float32), "F")

@@ -321,19 +321,11 @@ impl BattleScreen {
         &self.data.stages[self.stage].name
     }
 
-    /// Заголовок боя над полем.
+    /// Заголовок боя над полем; стихию ветра показывает кристалл рядом.
     pub fn title(&self) -> String {
         match &self.custom {
             Some(fight) => fight.title.clone(),
-            None => match self.shown_wind {
-                Some(wind) => format!(
-                    "{} · {} · ветер боя: {}",
-                    self.stage_id(),
-                    self.stage_name(),
-                    crate::crew::element_label(wind)
-                ),
-                None => format!("{} · {}", self.stage_id(), self.stage_name()),
-            },
+            None => self.stage_name().to_string(),
         }
     }
 
@@ -815,7 +807,7 @@ pub fn leave(
     for mut transform in &mut camera {
         transform.translation = Vec3::ZERO;
     }
-    commands.insert_resource(crate::fx::BandFx::default());
+    commands.insert_resource(crate::callout::Callouts::default());
     commands.insert_resource(crate::fx::ScreenFx::default());
 }
 

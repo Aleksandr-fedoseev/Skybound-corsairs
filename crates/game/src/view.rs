@@ -12,7 +12,6 @@ use crate::battle_screen::BattleScreen;
 use crate::battlefield;
 
 const SKY: Color = Color::srgb(0.53, 0.75, 0.92);
-const PANEL: Color = Color::srgba(0.05, 0.10, 0.20, 0.80);
 const HP_ALLY: Color = Color::srgb(0.38, 0.85, 0.45);
 const HP_ENEMY: Color = Color::srgb(0.92, 0.32, 0.30);
 const ENERGY: Color = Color::srgb(0.35, 0.65, 1.0);
@@ -21,29 +20,19 @@ const SKILL: Color = Color::srgb(0.55, 0.85, 1.0);
 /// «Небесный эфир»: детали из tools/sprites/aether_ui.py. Окна под заливку — доли картинки
 /// (x0, x1, y0, y1), сторона — высота/ширина картинки.
 const AETHER: &str = "ui/battle/aether";
-const HP_WINDOW: [f32; 4] = [0.164, 0.836, 0.53, 0.87];
-const GAUGE_WINDOW: [f32; 4] = [0.188, 0.834, 0.35, 0.80];
-const ENERGY_WINDOW: [f32; 4] = [0.125, 0.875, 0.42, 0.85];
-const HP_BAR_H: f32 = 54.0;
-const ORB_W: f32 = 104.0;
-const ORB_ASPECT: f32 = 280.0 / 420.0;
-const GAUGE_W: f32 = 330.0;
-const GAUGE_ASPECT: f32 = 108.0 / 512.0;
-const ENERGY_ASPECT: f32 = 109.0 / 512.0;
-const BUTTON_W: f32 = 84.0;
-const BUTTON_ASPECT: f32 = 179.0 / 254.0;
-/// Карточка героя: ширина рамки, насколько соседние заходят крыльями друг на друга.
-const CARD_W: f32 = 128.0;
-const CARD_OVERLAP: f32 = 30.0;
-const FRAME_ASPECT: f32 = 403.0 / 512.0;
-/// Просвет рамки под портрет: центр (доли ширины и высоты рамки).
-const HOLE: (f32, f32) = (0.498, 0.548);
-/// Поперечник портрета и ширина кристалла — доли ширины рамки. От портрета (192 px) берём
-/// середину без его золотого кольца редкости.
-const PORTRAIT: f32 = 0.565;
-const PORTRAIT_SRC: f32 = 192.0;
-const PORTRAIT_CROP: f32 = 17.0;
-const CRYSTAL: f32 = 0.3;
+const HP_WINDOW: [f32; 4] = [0.085, 0.915, 0.28, 0.72];
+const GAUGE_WINDOW: [f32; 4] = [0.085, 0.915, 0.29, 0.71];
+const HP_BAR_H: f32 = 45.0;
+const ORB_W: f32 = 78.0;
+const GAUGE_W: f32 = 366.0;
+const GAUGE_ASPECT: f32 = 0.175;
+const BUTTON_W: f32 = 58.0;
+/// Карточка героя: ширина и высота/ширина рамы, просвет под портрет (x0, x1, y0, y1) и трубка энергии в раме.
+const CARD_W: f32 = 108.0;
+const CARD_ASPECT: f32 = 857.0 / 612.0;
+const CARD_WINDOW: [f32; 4] = [0.06, 0.94, 0.06, 0.955];
+const CARD_ENERGY: [f32; 4] = [0.281, 0.719, 0.926, 0.966];
+const CRYSTAL: f32 = 30.0;
 const CRYSTAL_ASPECT: f32 = 251.0 / 222.0;
 const BAR_BACK: Color = Color::srgba(0.04, 0.10, 0.20, 0.75);
 const AETHER_FILL: Color = Color::srgb(0.45, 0.88, 1.0);
@@ -58,7 +47,8 @@ const EMBLEM_OVERLAP: f32 = 0.22;
 const BRIGHT: Color = Color::srgb(1.0, 0.93, 0.78);
 const TURN_CHIPS: usize = 8;
 const CHIP: f32 = 50.0;
-const SKILL_BADGE: f32 = 32.0;
+/// Значок умения в углу карточки.
+const SKILL_BADGE: f32 = 46.0;
 /// Готовая ульта: портрет пульсирует.
 const READY_PULSE: f32 = 0.06;
 
@@ -69,6 +59,17 @@ pub fn element_color(element: Element) -> Color {
         Element::Powder => Color::srgb(1.0, 0.60, 0.28),
         Element::Steel => Color::srgb(0.62, 0.68, 0.75),
         Element::Mist => Color::srgb(0.80, 0.88, 0.98),
+    }
+}
+
+/// Насыщенный цвет стихии для врезок и свечения — как у её кристалла.
+pub fn element_glow(element: Element) -> Color {
+    match element {
+        Element::Wind => Color::srgb(0.20, 0.95, 0.52),
+        Element::Lightning => Color::srgb(0.66, 0.40, 1.0),
+        Element::Powder => Color::srgb(1.0, 0.42, 0.14),
+        Element::Steel => Color::srgb(1.0, 0.76, 0.30),
+        Element::Mist => Color::srgb(0.22, 0.66, 1.0),
     }
 }
 
@@ -83,9 +84,20 @@ pub struct Fonts {
     pub display: Handle<Font>,
     /// Rubik SemiBold: имена, подписи и числа на пергаменте.
     pub serif: Handle<Font>,
+    /// Alegreya SC Black Italic: капитель для имён умений.
+    pub fancy: Handle<Font>,
 }
 
 impl Fonts {
+    /// Имена умений и громкие слова боя.
+    pub fn fancy(&self, size: f32) -> TextFont {
+        TextFont {
+            font: self.fancy.clone().into(),
+            font_size: FontSize::Px(size),
+            ..default()
+        }
+    }
+
     pub fn display(&self, size: f32) -> TextFont {
         TextFont {
             font: self.display.clone().into(),
@@ -121,6 +133,10 @@ fn shadow() -> TextShadow {
 #[derive(Component)]
 pub struct ScreenRoot;
 
+/// Кристалл текущего ветра у названия этапа.
+#[derive(Component)]
+pub struct WindCrystal;
+
 #[derive(Component, Clone, Copy)]
 pub struct SquadFill(pub Side);
 
@@ -132,13 +148,6 @@ pub struct TurnBadge;
 
 #[derive(Component, Clone, Copy)]
 pub struct TurnChip(pub usize);
-
-/// Полоса через экран для ульт и залпа.
-#[derive(Component)]
-pub struct UltBand;
-
-#[derive(Component)]
-pub struct UltBandText;
 
 /// Портрет героя внизу: тап — ульта, даже вне его хода.
 #[derive(Component, Clone, Copy)]
@@ -156,7 +165,7 @@ pub struct UltFrame(pub UnitId);
 pub struct UltPortrait(pub UnitId);
 
 #[derive(Component, Clone, Copy)]
-pub struct UltLabel(pub UnitId);
+pub struct UltGlow(pub UnitId);
 
 /// Значок на портрете: через сколько ходов спецатака.
 #[derive(Component, Clone, Copy)]
@@ -197,7 +206,24 @@ pub struct ResultGains;
 #[derive(Component)]
 pub struct BattleTitle;
 
-pub fn refresh_title(screen: Res<BattleScreen>, mut titles: Query<&mut Text, With<BattleTitle>>) {
+pub fn refresh_title(
+    screen: Res<BattleScreen>,
+    assets: Res<AssetServer>,
+    mut titles: Query<&mut Text, With<BattleTitle>>,
+    mut crystals: Query<&mut ImageNode, With<WindCrystal>>,
+) {
+    for mut image in &mut crystals {
+        match screen.shown_wind.filter(|_| screen.custom.is_none()) {
+            Some(wind) => {
+                let picture = assets.load(crystal(wind));
+                if image.image != picture {
+                    image.image = picture;
+                }
+                image.color = Color::WHITE;
+            }
+            None => image.color = Color::NONE,
+        }
+    }
     let title = screen.title();
     for mut text in &mut titles {
         if text.0 != title {
@@ -219,6 +245,7 @@ impl FromWorld for Fonts {
             bold: assets.load("fonts/Rubik-SemiBold.ttf"),
             display: assets.load("fonts/Rubik-ExtraBold.ttf"),
             serif: assets.load("fonts/Rubik-SemiBold.ttf"),
+            fancy: assets.load("fonts/AlegreyaSC-BlackItalic.ttf"),
         }
     }
 }
@@ -307,40 +334,19 @@ fn spawn_hud(
             })
             .with_children(|top| {
                 spawn_squads(top, assets, fonts);
-                top.spawn((
-                    BattleTitle,
-                    crate::style::heading(fonts, screen.title(), 20.0, BRIGHT),
-                ));
+                top.spawn(Node { align_items: AlignItems::Center, column_gap: px(8), ..default() }).with_children(|line| {
+                    // Кристалл — стихия ветра в этом бою.
+                    line.spawn((
+                        WindCrystal,
+                        Node { height: px(30), ..default() },
+                        ImageNode { color: Color::NONE, ..default() },
+                    ));
+                    line.spawn((BattleTitle, Text::new(screen.title()), fonts.fancy(21.0), TextColor(BRIGHT), shadow()));
+                });
                 spawn_turn_order(top);
             });
             spawn_bottom(root, assets, &heroes, screen, fonts);
         });
-
-    // Полоса ульты через весь экран (видна только во время ульты и залпа).
-    commands
-        .spawn((
-            ScreenRoot,
-            UltBand,
-            Node {
-                position_type: PositionType::Absolute,
-                width: percent(100),
-                top: percent(40),
-                padding: UiRect::axes(px(12), px(10)),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-            UiTransform::default(),
-            Pickable::IGNORE,
-        ))
-        .with_child((
-            UltBandText,
-            Text::new(""),
-            fonts.display(36.0),
-            TextColor(Color::NONE),
-            TextLayout::justify(Justify::Center),
-            shadow(),
-        ));
 
     // Итог боя поверх всего экрана.
     commands
@@ -532,7 +538,20 @@ fn framed_bar(
             BackgroundColor(BAR_BACK),
             Pickable::IGNORE,
         ))
-        .with_child(fill);
+        .with_children(|w| {
+            w.spawn(fill);
+            // Стекло поверх заливки: свет сверху, тень снизу.
+            w.spawn((
+                Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
+                BackgroundGradient::from(LinearGradient::to_bottom(vec![
+                    ColorStop::percent(Color::srgba(1.0, 1.0, 1.0, 0.50), 0.0),
+                    ColorStop::percent(Color::srgba(1.0, 1.0, 1.0, 0.06), 45.0),
+                    ColorStop::percent(Color::srgba(0.0, 0.02, 0.10, 0.10), 50.0),
+                    ColorStop::percent(Color::srgba(0.0, 0.02, 0.10, 0.50), 100.0),
+                ])),
+                Pickable::IGNORE,
+            ));
+        });
         b.spawn((
             Node {
                 position_type: PositionType::Absolute,
@@ -540,14 +559,14 @@ fn framed_bar(
                 height: percent(100),
                 ..default()
             },
-            ImageNode::new(assets.load(format!("{AETHER}/{image}"))),
+            ImageNode::new(assets.load(format!("ui/battle/{image}"))),
             Pickable::IGNORE,
         ));
         top(b);
     });
 }
 
-fn crystal(element: Element) -> String {
+pub(crate) fn crystal(element: Element) -> String {
     let name = match element {
         Element::Wind => "wind",
         Element::Lightning => "lightning",
@@ -607,25 +626,21 @@ fn spawn_squads(top: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fo
         row.spawn((
             Node {
                 width: px(ORB_W),
-                height: px(ORB_W * ORB_ASPECT),
-                margin: UiRect::horizontal(px(-ORB_W * 0.12)),
+                height: px(ORB_W),
+                margin: UiRect::horizontal(px(-ORB_W * 0.10)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..default()
             },
-            ImageNode::new(assets.load(format!("{AETHER}/orb.png"))),
+            ImageNode::new(assets.load("ui/battle/button.png")),
             ZIndex(1),
         ))
         .with_child((
-            // Тёмная цифра со светлым ореолом: белая на голубом кристалле терялась.
             TurnBadge,
             Text::new(""),
-            fonts.display(28.0),
-            TextColor(Color::srgb(0.04, 0.16, 0.34)),
-            TextShadow {
-                offset: Vec2::ZERO,
-                color: Color::srgba(1.0, 1.0, 1.0, 0.9),
-            },
+            fonts.display(27.0),
+            TextColor(BRIGHT),
+            shadow(),
         ));
         bar(row, Side::Enemy, HP_ENEMY);
     });
@@ -701,8 +716,8 @@ fn spawn_bottom(
                         b.spawn((window_node(GAUGE_WINDOW), Pickable::IGNORE)).with_child((
                             BroadsideLabel,
                             Text::new(""),
-                            fonts.display(17.0),
-                            TextColor(Color::WHITE),
+                            fonts.fancy(22.0),
+                            TextColor(BRIGHT),
                             shadow(),
                         ));
                     },
@@ -714,7 +729,8 @@ fn spawn_bottom(
             .spawn(Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::FlexEnd,
-                padding: UiRect::left(px(CARD_OVERLAP / 2.0)),
+                padding: UiRect::horizontal(px(6)),
+                column_gap: px(4),
                 ..default()
             })
             .with_children(|row| {
@@ -735,12 +751,12 @@ fn spawn_bottom(
                             kind,
                             Node {
                                 width: px(BUTTON_W),
-                                height: px(BUTTON_W * BUTTON_ASPECT),
+                                height: px(BUTTON_W),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 ..default()
                             },
-                            ImageNode::new(assets.load(format!("{AETHER}/button.png"))),
+                            ImageNode::new(assets.load("ui/battle/button.png")),
                         ))
                         .with_child((
                             Text::new(""),
@@ -768,141 +784,88 @@ fn spawn_bottom(
     });
 }
 
-/// Карточка героя: портрет в крылатой рамке, кристалл стихии сверху, энергия ульты под рамкой.
-fn spawn_ult_button(
-    row: &mut ChildSpawnerCommands,
-    assets: &AssetServer,
-    id: UnitId,
-    screen: &BattleScreen,
-    fonts: &Fonts,
-) {
+/// Карточка героя: портрет в золотой раме, энергия — в трубке рамы, в углу — значок умения.
+fn spawn_ult_button(row: &mut ChildSpawnerCommands, assets: &AssetServer, id: UnitId, screen: &BattleScreen, fonts: &Fonts) {
     let unit = screen.battle.unit(id);
-    let frame_h = CARD_W * FRAME_ASPECT;
-    let d = CARD_W * PORTRAIT;
-    let gem = CARD_W * CRYSTAL;
+    let hero = &unit.def.id;
+    let full = || Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() };
     row.spawn((
         UltButton(id),
-        Node {
-            width: px(CARD_W),
-            margin: UiRect::horizontal(px(-CARD_OVERLAP / 2.0)),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            ..default()
-        },
+        Node { width: px(CARD_W), height: px(CARD_W * CARD_ASPECT), margin: UiRect::vertical(px(8)), ..default() },
         UiTransform::default(),
     ))
-    .with_children(|b| {
-        b.spawn(Node {
-            width: px(CARD_W),
-            height: px(frame_h),
-            ..default()
-        })
-        .with_children(|f| {
-            // Портрет — круг из середины медальона, чуть шире просвета: край уходит под рамку.
-            f.spawn((
-                UltPortrait(id),
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(CARD_W * HOLE.0 - d / 2.0),
-                    top: px(frame_h * HOLE.1 - d / 2.0),
-                    width: px(d),
-                    height: px(d),
-                    border_radius: BorderRadius::all(px(d / 2.0)),
-                    ..default()
-                },
-                ImageNode {
-                    rect: Some(Rect::new(
-                        PORTRAIT_CROP,
-                        PORTRAIT_CROP,
-                        PORTRAIT_SRC - PORTRAIT_CROP,
-                        PORTRAIT_SRC - PORTRAIT_CROP,
-                    )),
-                    ..ImageNode::new(assets.load(format!("ui/hero_{}.png", unit.def.id)))
-                },
-                Pickable::IGNORE,
-            ));
-            f.spawn((
-                UltFrame(id),
-                Node {
-                    position_type: PositionType::Absolute,
-                    width: percent(100),
-                    height: percent(100),
-                    ..default()
-                },
-                ImageNode::new(assets.load(format!("{AETHER}/frame.png"))),
-                Pickable::IGNORE,
-            ));
-            // Кристалл стихии поверх голубого гнезда рамки.
-            f.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px((CARD_W - gem) / 2.0),
-                    top: px(-gem * 0.42),
-                    width: px(gem),
-                    height: px(gem * CRYSTAL_ASPECT),
-                    ..default()
-                },
-                ImageNode::new(assets.load(crystal(unit.def.element))),
-                Pickable::IGNORE,
-            ));
-            // Через сколько ходов спецатака; «!» — готова.
-            f.spawn((
-                SkillBadge(id),
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: px(frame_h * 0.2),
-                    right: px(CARD_W * 0.13),
-                    width: px(SKILL_BADGE),
-                    height: px(SKILL_BADGE),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    border: UiRect::all(px(2)),
-                    border_radius: BorderRadius::all(px(SKILL_BADGE / 2.0)),
-                    ..default()
-                },
-                BackgroundColor(PANEL),
-                BorderColor::all(SKILL),
-                Pickable::IGNORE,
-            ))
-            .with_child((Text::new(""), fonts.display(16.0), TextColor(Color::WHITE)));
-        });
-        let bar_w = CARD_W * 0.78;
-        framed_bar(
-            b,
-            assets,
-            "energy_bar.png",
+    .with_children(|f| {
+        // Сияние за рамой, когда ульта готова.
+        f.spawn((
+            UltGlow(id),
             Node {
-                width: px(bar_w),
-                height: px(bar_w * ENERGY_ASPECT),
-                margin: UiRect::top(px(-4)),
+                position_type: PositionType::Absolute,
+                left: px(-CARD_W * 0.22),
+                right: px(-CARD_W * 0.22),
+                top: px(-CARD_W * 0.24),
+                bottom: px(-CARD_W * 0.24),
                 ..default()
             },
-            ENERGY_WINDOW,
-            (
-                UltFill(id),
-                Node {
-                    width: percent(0),
-                    height: percent(100),
-                    ..default()
-                },
-                BackgroundColor(ENERGY),
-            ),
-            |_| {},
-        );
-        b.spawn((
-            UltLabel(id),
-            Text::new(""),
-            fonts.display(16.0),
-            TextColor(Color::WHITE),
-            shadow(),
+            ImageNode { color: Color::NONE, ..ImageNode::new(assets.load("fx/glow.png")) },
             Pickable::IGNORE,
         ));
+        f.spawn((
+            UltPortrait(id),
+            window_node(CARD_WINDOW),
+            ImageNode::new(assets.load(format!("ui/battle/portraits/{hero}.jpg"))),
+            Pickable::IGNORE,
+        ));
+        f.spawn((
+            Node { overflow: Overflow::clip(), justify_content: JustifyContent::FlexStart, align_items: AlignItems::Stretch, ..window_node(CARD_ENERGY) },
+            BackgroundColor(BAR_BACK),
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            UltFill(id),
+            Node { width: percent(0), height: percent(100), ..default() },
+            BackgroundColor(ENERGY),
+            Pickable::IGNORE,
+        ));
+        f.spawn((UltFrame(id), full(), ImageNode::new(assets.load("ui/battle/card.png")), Pickable::IGNORE));
+        // Кристалл стихии — в гнезде рамы сверху.
+        f.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px((CARD_W - CRYSTAL) / 2.0),
+                top: px(-CRYSTAL * 0.5),
+                width: px(CRYSTAL),
+                height: px(CRYSTAL * CRYSTAL_ASPECT),
+                ..default()
+            },
+            ImageNode::new(assets.load(crystal(unit.def.element))),
+            Pickable::IGNORE,
+        ));
+        // Умение: картинка в кольце; пока перезаряжается — тёмная, поверх число ходов.
+        f.spawn((
+            SkillBadge(id),
+            Node {
+                position_type: PositionType::Absolute,
+                right: px(-3),
+                bottom: px(CARD_W * CARD_ASPECT * 0.12),
+                width: px(SKILL_BADGE),
+                height: px(SKILL_BADGE),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border: UiRect::all(px(3)),
+                border_radius: BorderRadius::all(px(SKILL_BADGE / 2.0)),
+                ..default()
+            },
+            ImageNode::new(assets.load(format!("ui/battle/skills/{hero}_1.jpg"))),
+            gold_rim(true),
+            Outline::new(px(1.5), px(0), Color::srgb(0.07, 0.05, 0.08)),
+            BoxShadow::new(Color::NONE, px(0), px(0), px(2), px(9)),
+            Pickable::IGNORE,
+        ))
+        .with_child((Text::new(""), fonts.display(22.0), TextColor(Color::WHITE), shadow()));
     })
-    .observe(
-        move |_: On<PointerClick>, mut screen: ResMut<BattleScreen>| {
-            screen.try_ultimate(id);
-        },
-    );
+    .observe(move |_: On<PointerClick>, mut screen: ResMut<BattleScreen>| {
+        screen.try_ultimate(id);
+    });
 }
 
 pub fn press(screen: &mut BattleScreen, kind: ButtonKind) {
@@ -955,7 +918,7 @@ pub fn refresh_status(
         text.0 = battle.turn().to_string();
     }
     for mut text in &mut texts.p2() {
-        text.0 = format!("Залп {}%", battle.broadside() * 100 / BROADSIDE_MAX);
+        text.0 = "Залп".into();
     }
     for (mut node, mut color) in &mut broadside {
         node.width = percent(100.0 * battle.broadside() as f32 / BROADSIDE_MAX as f32);
@@ -976,7 +939,7 @@ pub fn refresh_ult_buttons(
     mut frames: Query<(&UltFrame, &mut ImageNode), Without<UltPortrait>>,
     mut portraits: Query<(&UltPortrait, &mut ImageNode), Without<UltFrame>>,
     mut fills: Query<(&UltFill, &mut Node, &mut BackgroundColor)>,
-    mut labels: Query<(&UltLabel, &mut Text, &mut TextColor)>,
+    mut glows: Query<(&UltGlow, &mut ImageNode), (Without<UltPortrait>, Without<UltFrame>)>,
 ) {
     let battle = &screen.battle;
     let pulse = 0.5 + 0.5 * (time.elapsed_secs() * 7.0).sin();
@@ -1012,21 +975,10 @@ pub fn refresh_ult_buttons(
     for (UltFill(id), mut node, mut bg) in &mut fills {
         let unit = battle.unit(*id);
         node.width = percent(100.0 * unit.energy as f32 / ENERGY_MAX as f32);
-        bg.0 = if unit.ultimate_ready() {
-            READY_GOLD
-        } else {
-            ENERGY
-        };
+        bg.0 = if unit.ultimate_ready() { READY_GOLD } else { ENERGY };
     }
-    for (UltLabel(id), mut text, mut color) in &mut labels {
-        let unit = battle.unit(*id);
-        (text.0, color.0) = if screen.shown_hp[id.0] == 0 {
-            ("выбыл".into(), Color::srgb(0.75, 0.75, 0.8))
-        } else if unit.ultimate_ready() {
-            ("УЛЬТА!".into(), ACCENT)
-        } else {
-            (unit.def.name.clone(), Color::WHITE)
-        };
+    for (UltGlow(id), mut image) in &mut glows {
+        image.color = if ready(*id) { READY_GOLD.with_alpha(0.55 + 0.4 * pulse) } else { Color::NONE };
     }
 }
 
@@ -1042,9 +994,9 @@ pub fn refresh_controls(
     for (kind, children, mut image) in &mut buttons {
         let (label, on) = button_label(&screen, *kind);
         let handle = assets.load(if on {
-            format!("{AETHER}/button_on.png")
+            "ui/battle/button_on.png"
         } else {
-            format!("{AETHER}/button.png")
+            "ui/battle/button.png"
         });
         if image.image != handle {
             image.image = handle;
@@ -1131,32 +1083,29 @@ pub fn refresh_result(
     }
 }
 
-/// Значки спецатак на портретах: сколько ходов осталось, «!» — готова.
+/// Золотой ободок: свет сверху, бронза снизу; погасший — тусклый.
+fn gold_rim(bright: bool) -> BorderGradient {
+    let k = if bright { 1.0 } else { 0.5 };
+    let stop = |r: f32, g: f32, b: f32, at: f32| ColorStop::percent(Color::srgb(r * k, g * k, b * k), at);
+    BorderGradient::from(LinearGradient::to_bottom(vec![stop(1.0, 0.93, 0.70, 0.0), stop(0.86, 0.62, 0.28, 45.0), stop(0.48, 0.30, 0.14, 75.0), stop(0.82, 0.60, 0.30, 100.0)]))
+}
+
+/// Значки умений на карточках: готово — яркий и светится, нет — тёмный с числом ходов.
 pub fn refresh_skill_badges(
     screen: Res<BattleScreen>,
-    mut badges: Query<(
-        &SkillBadge,
-        &Children,
-        &mut BackgroundColor,
-        &mut Visibility,
-    )>,
+    mut badges: Query<(&SkillBadge, &Children, &mut ImageNode, &mut BorderGradient, &mut BoxShadow, &mut Visibility)>,
     mut texts: Query<&mut Text>,
 ) {
-    for (SkillBadge(id), children, mut bg, mut vis) in &mut badges {
+    for (SkillBadge(id), children, mut image, mut border, mut glow, mut vis) in &mut badges {
         let unit = screen.battle.unit(*id);
         let alive = screen.shown_hp[id.0] > 0;
-        *vis = if alive && unit.def.skill.is_some() {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-        bg.0 = if unit.skill_ready() { SKILL } else { PANEL };
+        *vis = if alive && unit.def.skill.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+        let ready = unit.skill_ready();
+        image.color = if ready { Color::WHITE } else { Color::srgb(0.34, 0.38, 0.50) };
+        *border = gold_rim(ready);
+        *glow = BoxShadow::new(if ready { SKILL.with_alpha(0.9) } else { Color::NONE }, px(0), px(0), px(2), px(9));
         if let Some(mut text) = children.first().and_then(|&c| texts.get_mut(c).ok()) {
-            text.0 = if unit.skill_ready() {
-                "!".into()
-            } else {
-                unit.skill_cooldown.to_string()
-            };
+            text.0 = if ready || unit.skill_cooldown == 0 { String::new() } else { unit.skill_cooldown.to_string() };
         }
     }
 }

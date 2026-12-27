@@ -48,6 +48,14 @@ pub fn plugin(app: &mut App) {
             elapsed: 0.0,
             frame: 0,
         })
+        // Ровный шаг и без ожидания экрана: окно не на виду почти не получает кадров, и ролик рвался.
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f32(1.0 / RECORD_FPS)))
+        .insert_resource(bevy::winit::WinitSettings::continuous())
+        .add_systems(Startup, |mut windows: Query<&mut Window>| {
+            for mut window in &mut windows {
+                window.present_mode = bevy::window::PresentMode::AutoNoVsync;
+            }
+        })
         .add_systems(Update, record);
     } else if let Ok(path) = std::env::var(SCREENSHOT_VAR) {
         let at = std::env::var("SKYBOUND_SHOT_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(SHOT_AFTER_SECONDS);
@@ -204,7 +212,7 @@ fn record(
     mut exit: MessageWriter<AppExit>,
 ) {
     rec.elapsed += time.delta_secs();
-    let due = ((rec.elapsed - rec.from) * RECORD_FPS) as i64;
+    let due = ((rec.elapsed - rec.from) * RECORD_FPS).round() as i64;
     if due >= rec.frame as i64 && rec.elapsed <= rec.from + rec.seconds {
         let path = format!("{}/{:04}.png", rec.dir, rec.frame);
         rec.frame += 1;

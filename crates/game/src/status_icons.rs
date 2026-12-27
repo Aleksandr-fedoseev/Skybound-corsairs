@@ -24,36 +24,18 @@ pub struct StatusSlot {
 
 pub fn icon(kind: StatusKind) -> &'static str {
     match kind {
-        StatusKind::Burn => "ui/status_burn.png",
-        StatusKind::Blind => "ui/status_blind.png",
-        StatusKind::Mark => "ui/status_mark.png",
-        StatusKind::Knocked => "ui/status_knocked.png",
-        StatusKind::Regen => "ui/status_regen.png",
-        StatusKind::Empower => "ui/status_empower.png",
-        StatusKind::Fortify => "ui/status_fortify.png",
-        StatusKind::Poison => "ui/status_poison.png",
-        StatusKind::Sunder => "ui/status_sunder.png",
-        StatusKind::Taunt => "ui/status_taunt.png",
-        StatusKind::Ward => "ui/status_ward.png",
-        StatusKind::Grabbed => "ui/status_grabbed.png",
-    }
-}
-
-/// Подпись над головой, когда статус лёг на бойца.
-pub fn label(kind: StatusKind) -> &'static str {
-    match kind {
-        StatusKind::Burn => "горит",
-        StatusKind::Blind => "ослеплён",
-        StatusKind::Mark => "метка",
-        StatusKind::Knocked => "сбит с ног",
-        StatusKind::Regen => "регенерация",
-        StatusKind::Empower => "усиление",
-        StatusKind::Fortify => "защита",
-        StatusKind::Poison => "яд",
-        StatusKind::Sunder => "броня пробита",
-        StatusKind::Taunt => "провокация",
-        StatusKind::Ward => "эфирный барьер",
-        StatusKind::Grabbed => "в хватке",
+        StatusKind::Burn => "ui/battle/status/burn.png",
+        StatusKind::Blind => "ui/battle/status/blind.png",
+        StatusKind::Mark => "ui/battle/status/mark.png",
+        StatusKind::Knocked => "ui/battle/status/knocked.png",
+        StatusKind::Regen => "ui/battle/status/regen.png",
+        StatusKind::Empower => "ui/battle/status/empower.png",
+        StatusKind::Fortify => "ui/battle/status/fortify.png",
+        StatusKind::Poison => "ui/battle/status/poison.png",
+        StatusKind::Sunder => "ui/battle/status/sunder.png",
+        StatusKind::Taunt => "ui/battle/status/taunt.png",
+        StatusKind::Ward => "ui/battle/status/ward.png",
+        StatusKind::Grabbed => "ui/battle/status/grabbed.png",
     }
 }
 

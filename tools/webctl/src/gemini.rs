@@ -16,7 +16,7 @@ const PROMPTS: &str = "tools/sprites/video_prompts.json";
 
 /// Поле ввода и меню «+» на странице Gemini (разметка с декабря 2026).
 const INPUT: &str = "[role=textbox][contenteditable]";
-const MENU: &str = "button[aria-label^=\"Open input menu\"]";
+const MENU: &str = "button[aria-label^=\"Upload & tools\"], button[aria-label^=\"Open input menu\"]";
 
 pub fn video(b: &mut Bidi, unit: &str, clip: &str) -> Res<String> {
     let dir = Path::new("art/2d").join(unit).join("video");
@@ -41,7 +41,9 @@ pub fn video(b: &mut Bidi, unit: &str, clip: &str) -> Res<String> {
 pub fn image(b: &mut Bidi, out: &str, prompt_file: &str, refs: &[String]) -> Res<String> {
     let text = read_prompt(prompt_file)?;
     let refs: Vec<PathBuf> = refs.iter().map(PathBuf::from).collect();
-    new_request(b, "Create images", &refs, &text, 300)?;
+    // GEMINI_WAIT=5 — только отправить: посмотреть страницу руками, картинку забрать через gemini-save.
+    let secs = std::env::var("GEMINI_WAIT").ok().and_then(|v| v.parse().ok()).unwrap_or(300);
+    new_request(b, "Create image", &refs, &text, secs)?;
     download_last_media(b, Path::new(out))
 }
 
@@ -62,7 +64,7 @@ fn download_last_media(b: &mut Bidi, out: &Path) -> Res<String> {
 /// Скачать картинку или ролик из последнего ответа: меню «More options» на самой картинке → Download.
 fn try_download(b: &mut Bidi, out: &Path) -> Res<String> {
     let mark = "(() => { document.querySelectorAll('[data-webctl-dl]').forEach(e => e.removeAttribute('data-webctl-dl')); \
-                const r = [...document.querySelectorAll('article')].pop(); if (!r) return null; \
+                const r = [...document.querySelectorAll('model-response, article')].pop(); if (!r) return null; \
                 const bs = [...r.querySelectorAll('[data-testid*=\"media-container\"] button, button')]; \
                 const label = e => e.getAttribute('aria-label') || ''; \
                 const e = bs.find(e => /^download/i.test(label(e))) || bs.find(e => label(e) === 'More options'); if (!e) return null; \
@@ -129,19 +131,25 @@ fn new_request(b: &mut Bidi, tool: &str, refs: &[PathBuf], text: &str, secs: u64
     // Инструмент неактивен — значит, исчерпан лимит.
     open_tools(b)?;
     let item = format!(
-        "[...document.querySelectorAll('[role=menuitemcheckbox]')].find(e => e.innerText.trim().endsWith({}))",
+        "[...document.querySelectorAll('[role=menuitemcheckbox]')].find(e => e.innerText.trim().replace(/s$/, '').endsWith({}))",
         json!(tool)
     );
     let state = b.eval(&format!(
-        "(() => {{ const e = {item}; return e ? (e.getAttribute('aria-disabled') === 'true' ? 'off' : 'on') : 'none' }})()"
+        "(() => {{ const e = {item}; if (e) e.setAttribute('data-webctl-tool', '1'); return e ? (e.getAttribute('aria-disabled') === 'true' ? 'off' : 'on') : 'none' }})()"
     ))?;
     match state.as_str() {
         "\"on\"" => {}
         "\"off\"" => return Err(format!("ЛИМИТ: {tool} неактивна, ждём сброса")),
         _ => return Err(format!("в меню нет {tool} — Gemini поменял интерфейс")),
     }
-    click(b, &format!("text:{tool}"))?;
-    wait(b, &format!("!!document.querySelector('button[aria-label=\"Deselect {tool}\"]') || null"), 10)?;
+    click(b, "[data-webctl-tool]")?;
+    // Выбранный инструмент виден кнопкой с крестиком: подпись — в тексте («close Images»), раньше — в aria-label.
+    wait(
+        b,
+        "[...document.querySelectorAll('button')].some(e => e.offsetParent && (/^close\\s/.test(e.innerText.trim()) \
+         || (e.getAttribute('aria-label') || '').startsWith('Deselect'))) || null",
+        10,
+    )?;
     settle();
     // Кнопки формата больше нет — формат просим словами.
     let want = std::env::var("GEMINI_RATIO").unwrap_or("9:16".into());
@@ -158,8 +166,8 @@ fn new_request(b: &mut Bidi, tool: &str, refs: &[PathBuf], text: &str, secs: u64
 
 /// Отправить текст и дождаться нового ответа: картинка, ролик или отказ (лимит, нагрузка, правила).
 fn send_and_wait(b: &mut Bidi, text: &str, secs: u64) -> Res<()> {
-    // Ответ готов, когда под ним появилась полоса с «Redo» и оценками.
-    let bars = "document.querySelectorAll('[data-testid=chat-response-action-bar]').length";
+    // Ответ готов, когда под ним появились кнопки оценки.
+    let bars = "document.querySelectorAll('[data-test-id=thumb-up-button], [data-testid=chat-response-action-bar]').length";
     let before: usize = b.eval(bars)?.parse().unwrap_or(0);
     click(b, INPUT)?;
     type_text(b, text)?;
@@ -167,8 +175,8 @@ fn send_and_wait(b: &mut Bidi, text: &str, secs: u64) -> Res<()> {
     let done = wait(
         b,
         &format!(
-            "(() => {{ if ({bars} <= {before}) return null; const r = [...document.querySelectorAll('article')].pop(); \
-             if (r.querySelector('video, [data-testid=image-media-container]')) return 'ok'; \
+            "(() => {{ if ({bars} <= {before}) return null; const r = [...document.querySelectorAll('model-response, article')].pop(); \
+             if (r.querySelector('video, img.image, [data-testid=image-media-container]')) return 'ok'; \
              return 'ОТКАЗ: ' + r.innerText.replace(/\\s+/g, ' ').trim().slice(-200) }})()"
         ),
         secs,
