@@ -339,10 +339,32 @@ fn theme_of(tier: &SummonTier) -> TierTheme {
 }
 
 #[derive(Resource, Default)]
-struct TavernDirty(bool);
+struct TavernDirty {
+    dirty: bool,
+    entrance: bool,
+}
 
 #[derive(Component)]
 struct TavernRoot;
+
+/// Лёгкое «дыхание» и въезд фигуры героя на карточке Таверны.
+#[derive(Component)]
+struct TavernHeroBreath {
+    elapsed: f32,
+    delay: f32,
+    phase: f32,
+}
+
+/// Тёплые золотые искры-фонарики, плывущие в воздухе Таверны.
+#[derive(Component)]
+struct TavernMote {
+    base_x: f32,
+    base_y: f32,
+    speed: f32,
+    sway: f32,
+    phase: f32,
+    alpha: f32,
+}
 
 #[derive(Component)]
 struct OddsOverlay;
@@ -368,12 +390,47 @@ pub fn plugin(app: &mut App) {
         .init_resource::<TavernState>()
         .init_resource::<TavernDirty>()
         .add_systems(OnEnter(Screen::Tavern), spawn_tavern)
-        .add_systems(Update, rebuild_tavern.run_if(in_state(Screen::Tavern)));
+        .add_systems(
+            Update,
+            (rebuild_tavern, animate_tavern_scene).run_if(in_state(Screen::Tavern)),
+        );
 }
 
-/// Вход в Таверну — экран собирает `rebuild_tavern`.
+/// Вход в Таверну — экран собирает `rebuild_tavern` с плавным каскадом открытия.
 fn spawn_tavern(mut dirty: ResMut<TavernDirty>) {
-    dirty.0 = true;
+    dirty.dirty = true;
+    dirty.entrance = true;
+}
+
+fn animate_tavern_scene(
+    time: Res<Time>,
+    mut heroes: Query<(&mut TavernHeroBreath, &mut UiTransform)>,
+    mut motes: Query<(&TavernMote, &mut Node, &mut ImageNode)>,
+) {
+    let dt = time.delta_secs();
+    let t = time.elapsed_secs();
+    for (mut breath, mut tr) in &mut heroes {
+        breath.elapsed += dt;
+        let intro = ((breath.elapsed - breath.delay) / 0.42).clamp(0.0, 1.0);
+        let ease = 1.0 - (1.0 - intro).powi(3);
+        let slide_x = -24.0 * (1.0 - ease);
+        let bob = (t * 1.85 + breath.phase).sin() * 2.6 * ease;
+        let scale = 0.94 + 0.06 * ease + (t * 1.85 + breath.phase).cos() * 0.012 * ease;
+        tr.translation = Val2::px(slide_x, bob);
+        tr.scale = Vec2::splat(scale);
+    }
+    for (m, mut node, mut img) in &mut motes {
+        let cycle = (m.base_y - t * m.speed).rem_euclid(760.0);
+        let y = 110.0 + cycle;
+        let x = m.base_x + (t * 1.15 + m.phase).sin() * m.sway;
+        // Плавное появление снизу и затухание сверху.
+        let fade_bottom = ((760.0 - cycle) / 90.0).clamp(0.0, 1.0);
+        let fade_top = (cycle / 110.0).clamp(0.0, 1.0);
+        let twinkle = 0.65 + 0.35 * (t * 3.1 + m.phase * 2.0).sin();
+        node.left = px(x);
+        node.top = px(y);
+        img.color = img.color.with_alpha(m.alpha * fade_bottom * fade_top * twinkle);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -390,10 +447,12 @@ fn rebuild_tavern(
     profile: Res<Profile>,
     team: (Res<Roster>, Res<crate::battle_screen::BattleScreen>),
 ) {
-    if !dirty.0 {
+    if !dirty.dirty {
         return;
     }
-    dirty.0 = false;
+    let entrance = dirty.entrance;
+    dirty.dirty = false;
+    dirty.entrance = false;
     for root in &roots {
         commands.entity(root).despawn();
     }
@@ -419,6 +478,7 @@ fn rebuild_tavern(
         featured.as_deref().zip(featured_name.as_deref()),
         ship.free_hires(&ship_data),
         &profile,
+        entrance,
     );
 }
 
@@ -432,6 +492,7 @@ fn build(
     featured: Option<(&str, &str)>,
     free_per_day: u32,
     profile: &Profile,
+    entrance: bool,
 ) {
     let free_left = state.free_left(free_per_day);
     commands
@@ -445,6 +506,37 @@ fn build(
             },
         ))
         .with_children(|root| {
+            // Тёплые живые огни-искры в воздухе Таверны.
+            for i in 0..12 {
+                let f = i as f32;
+                let size = 14.0 + (i % 4) as f32 * 7.0;
+                let color = if i % 3 == 0 {
+                    style::GLASS_CYAN
+                } else {
+                    GOLD
+                };
+                root.spawn((
+                    TavernMote {
+                        base_x: 24.0 + ((i * 73) % 492) as f32,
+                        base_y: ((i * 119) % 760) as f32,
+                        speed: 18.0 + (i % 5) as f32 * 7.0,
+                        sway: 10.0 + (i % 3) as f32 * 8.0,
+                        phase: f * 0.9,
+                        alpha: 0.38 + (i % 3) as f32 * 0.14,
+                    },
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(24.0 + ((i * 73) % 492) as f32),
+                        top: px(110.0 + ((i * 119) % 760) as f32),
+                        width: px(size),
+                        height: px(size),
+                        ..default()
+                    },
+                    ImageNode::new(assets.load("fx/glow.png")).with_color(color.with_alpha(0.4)),
+                    Pickable::IGNORE,
+                ));
+            }
+
             style::top_bar(
                 root,
                 assets,
@@ -459,7 +551,7 @@ fn build(
             crate::help::corner(root, fonts, "tavern", 58.0, 12.0);
 
             // Аккуратная стеклянная полоса «Герой недели ×3» и «Вишлист» с чистым отступом от заголовка.
-            root.spawn((
+            let mut strip_ent = root.spawn((
                 Node {
                     position_type: PositionType::Absolute,
                     top: px(106),
@@ -475,8 +567,11 @@ fn build(
                 },
                 BackgroundColor(style::GLASS_BG),
                 BorderColor::all(style::GLASS_BORDER),
-            ))
-            .with_children(|strip| {
+            ));
+            if entrance {
+                strip_ent.insert(style::UiPopIn::staggered(0.0, 0.0, -14.0, 0.96, 0.24));
+            }
+            strip_ent.with_children(|strip| {
                 strip
                     .spawn(Node {
                         column_gap: px(8),
@@ -508,7 +603,7 @@ fn build(
                 });
             });
 
-            // Три горизонтальные карточки уровней призыва с чистыми зазорами над нижним меню.
+            // Три горизонтальные карточки уровней призыва с каскадным открытием.
             let tops = [154.0_f32, 392.0, 632.0];
             let heights = [224.0_f32, 226.0, 226.0];
             for (i, tier) in cfg.tiers.iter().enumerate() {
@@ -525,6 +620,8 @@ fn build(
                     profile,
                     top,
                     height,
+                    i,
+                    entrance,
                 );
             }
 
@@ -546,18 +643,24 @@ fn tier_card(
     profile: &Profile,
     top: f32,
     height: f32,
+    index: usize,
+    entrance: bool,
 ) {
     let theme = theme_of(tier);
+    let delay = 0.04 + index as f32 * 0.085;
     // Внешний контейнер без обрезки сверху, чтобы фигура героя слегка выступала над рамкой.
-    root.spawn(Node {
+    let mut outer = root.spawn(Node {
         position_type: PositionType::Absolute,
         top: px(top),
         left: px(12),
         right: px(12),
         height: px(height),
         ..default()
-    })
-    .with_children(|card| {
+    });
+    if entrance {
+        outer.insert(style::UiPopIn::staggered(delay, 30.0, 12.0, 0.94, 0.34));
+    }
+    outer.with_children(|card| {
         // Рамка и фон карточки.
         card.spawn((
             Node {
@@ -598,9 +701,30 @@ fn tier_card(
                 BackgroundColor(Color::srgba(0.04, 0.06, 0.11, 0.28)),
                 Pickable::IGNORE,
             ));
+            // Живой мерцающий ореол за главным акцентом на Корсарском и Капитанском баннерах.
+            if tier.hero.is_some() {
+                let aura_color = if tier.id == "captain" {
+                    style::GLASS_CYAN.with_alpha(0.32)
+                } else {
+                    GOLD.with_alpha(0.28)
+                };
+                bg.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(-24),
+                        top: px(-24),
+                        width: px(260),
+                        height: px(260),
+                        ..default()
+                    },
+                    ImageNode::new(assets.load("fx/glow.png")).with_color(aura_color),
+                    style::UiGlowPulse::new(index as f32 * 1.4),
+                    Pickable::IGNORE,
+                ));
+            }
         });
 
-        // Герой слева (если задан): аккуратно выглядывает над рамкой, не залезая на верхнюю карточку.
+        // Герой слева (если задан): плавно въезжает и живо «дышит» в кадре.
         if let Some(hero_id) = &tier.hero {
             let (pop_top, box_left, box_w, img_left, img_w, img_h) = match hero_id.as_str() {
                 "zara" => (-10.0, 2.0, 212.0, -4.0, 212.0, 414.0),
@@ -621,6 +745,11 @@ fn tier_card(
             ))
             .with_children(|clip| {
                 clip.spawn((
+                    TavernHeroBreath {
+                        elapsed: if entrance { 0.0 } else { 1.0 },
+                        delay: delay + 0.08,
+                        phase: index as f32 * 1.7,
+                    },
                     Node {
                         position_type: PositionType::Absolute,
                         left: px(img_left),
@@ -630,6 +759,7 @@ fn tier_card(
                         ..default()
                     },
                     ImageNode::new(assets.load(format!("ui/full_{hero_id}.png"))),
+                    UiTransform::default(),
                     Pickable::IGNORE,
                 ));
             });
@@ -688,6 +818,7 @@ fn sailor_layout(
                     ..default()
                 },
                 ImageNode::new(assets.load(&tier.emblem)),
+                style::UiFloat::new(0.4, 3.0),
                 Pickable::IGNORE,
             ));
             left.spawn(style::heading(
@@ -801,6 +932,7 @@ fn hero_tier_layout(
                     ..default()
                 },
                 ImageNode::new(assets.load(&tier.emblem)),
+                style::UiFloat::new(if tier.id == "captain" { 2.1 } else { 1.1 }, 2.2),
                 Pickable::IGNORE,
             ));
             hdr.spawn(Node {
@@ -989,6 +1121,7 @@ fn compact_hire_button(
     });
     if look != Look::Off {
         pressable(&mut button);
+        style::hover_lift(&mut button);
     }
     button.observe(move |_: On<PointerClick>, mut commands: Commands| {
         commands.run_system_cached_with(hire_heroes, action.clone());
@@ -1038,6 +1171,7 @@ fn open_odds(
                 ..default()
             },
             Skin(Look::Tile),
+            style::UiPopIn::modal(),
             BoxShadow::new(
                 Color::srgba(0.0, 0.0, 0.0, 0.65),
                 px(0),
@@ -1349,8 +1483,8 @@ fn hire_heroes(
     if tier.can_find_new_hero() {
         state.set_since_new(&tier_id, since_new);
     }
-    reveal.start(tier.title.clone(), list);
-    dirty.0 = true;
+    reveal.start_with_tier(&tier.id, tier.title.clone(), list);
+    dirty.dirty = true;
 }
 
 /// Окно выбора Вишлиста (до 3 героев с шансом ×2.5).
@@ -1392,6 +1526,7 @@ fn show_wishlist(
                         ..default()
                     },
                     Skin(Look::Tile),
+                    style::UiPopIn::modal(),
                 ))
                 .with_children(|p| {
                     p.spawn(Node {
@@ -1416,7 +1551,7 @@ fn show_wishlist(
                                 for o in &overlays {
                                     commands.entity(o).despawn();
                                 }
-                                dirty.0 = true;
+                                dirty.dirty = true;
                             },
                         );
                     });

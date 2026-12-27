@@ -95,21 +95,58 @@ pub struct ModalScroll;
 #[derive(Component)]
 pub struct UiPopIn {
     elapsed: f32,
+    delay: f32,
     duration: f32,
+    slide_x: f32,
     slide_y: f32,
+    from_scale: f32,
+    overshoot: f32,
 }
 
 impl UiPopIn {
     pub fn modal() -> (Self, UiTransform) {
+        Self::staggered(0.0, 0.0, 16.0, 0.96, 0.20)
+    }
+
+    pub fn staggered(
+        delay: f32,
+        slide_x: f32,
+        slide_y: f32,
+        from_scale: f32,
+        duration: f32,
+    ) -> (Self, UiTransform) {
         (
             Self {
                 elapsed: 0.0,
-                duration: 0.20,
-                slide_y: 16.0,
+                delay,
+                duration: duration.max(0.05),
+                slide_x,
+                slide_y,
+                from_scale,
+                overshoot: 0.0,
             },
             UiTransform {
-                translation: Val2::px(0.0, 16.0),
-                scale: Vec2::splat(0.96),
+                translation: Val2::px(slide_x, slide_y),
+                scale: Vec2::splat(from_scale),
+                ..default()
+            },
+        )
+    }
+
+    pub fn card(delay: f32) -> (Self, UiTransform) {
+        (
+            Self {
+                elapsed: 0.0,
+                delay,
+                duration: 0.32,
+                slide_x: 0.0,
+                slide_y: 22.0,
+                from_scale: 0.84,
+                overshoot: 0.045,
+            },
+            UiTransform {
+                translation: Val2::px(0.0, 22.0),
+                scale: Vec2::splat(0.84),
                 ..default()
             },
         )
@@ -188,7 +225,11 @@ impl CardTier {
 /// Полнотекстурная рисованная подложка гача-карточки с градиентом и свечением редкости.
 #[allow(dead_code)]
 pub fn gacha_card_bg(assets: &AssetServer, tier: CardTier) -> ImageNode {
-    ImageNode::new(assets.load(tier.file()))
+    ImageNode {
+        image: assets.load(tier.file()),
+        image_mode: NodeImageMode::Stretch,
+        ..default()
+    }
 }
 
 /// Мягкий подъём и увеличение карточки при наведении курсора.
@@ -230,11 +271,24 @@ fn animate_pop_in(
     let dt = time.delta_secs();
     for (e, mut anim, mut tr) in &mut q {
         anim.elapsed += dt;
-        let t = (anim.elapsed / anim.duration).clamp(0.0, 1.0);
+        if anim.elapsed < anim.delay {
+            tr.scale = Vec2::splat(anim.from_scale);
+            tr.translation = Val2::px(anim.slide_x, anim.slide_y);
+            continue;
+        }
+        let t = ((anim.elapsed - anim.delay) / anim.duration).clamp(0.0, 1.0);
         let ease = 1.0 - (1.0 - t).powi(3);
-        tr.scale = Vec2::splat(0.96 + 0.04 * ease);
-        tr.translation = Val2::px(0.0, anim.slide_y * (1.0 - ease));
+        let bounce = if anim.overshoot > 0.0 {
+            (t * std::f32::consts::PI).sin() * anim.overshoot * (1.0 - t * 0.35)
+        } else {
+            0.0
+        };
+        let scale = anim.from_scale + (1.0 - anim.from_scale) * ease + bounce;
+        tr.scale = Vec2::splat(scale);
+        tr.translation = Val2::px(anim.slide_x * (1.0 - ease), anim.slide_y * (1.0 - ease));
         if t >= 1.0 {
+            tr.scale = Vec2::ONE;
+            tr.translation = Val2::ZERO;
             commands.entity(e).remove::<UiPopIn>();
         }
     }
