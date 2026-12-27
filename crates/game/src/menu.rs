@@ -122,6 +122,15 @@ pub struct Profile {
     /// Неоткрытые сундуки по видам (`chests.rs`).
     #[serde(default)]
     pub chests: std::collections::BTreeMap<crate::chests::Chest, u32>,
+    /// Медали Арены (тратятся в Магазине Арены).
+    #[serde(default)]
+    pub arena_medals: u32,
+    /// Осколки Бездны (тратятся в Магазине Бездны).
+    #[serde(default)]
+    pub abyss_shards: u32,
+    /// Жетоны корсара (за лишние копии 6★ героев).
+    #[serde(default)]
+    pub corsair_tokens: u32,
 }
 
 /// Старые сохранения без припасов получают стартовый запас.
@@ -148,6 +157,9 @@ impl Profile {
             best_power: 0,
             letters: 0,
             chests: Default::default(),
+            arena_medals: 0,
+            abyss_shards: 0,
+            corsair_tokens: 0,
         }
     }
 }
@@ -268,9 +280,15 @@ struct ShipSprite;
 
 pub fn plugin(app: &mut App) {
     let data = MenuData::bundled();
+    let mut progress = Progress::default();
+    if std::env::var_os("SKYBOUND_SCREENSHOT").is_some()
+        && let Ok(n) = std::env::var("SKYBOUND_CLEARED").and_then(|v| v.parse::<usize>().map_err(|_| std::env::VarError::NotPresent))
+    {
+        progress.cleared = n;
+    }
     app.insert_resource(Profile::new(&data.start))
         .insert_resource(data)
-        .init_resource::<Progress>()
+        .insert_resource(progress)
         .init_resource::<Toast>()
         .init_resource::<Voyage>()
         .init_resource::<MenuRebuild>()
@@ -338,6 +356,7 @@ struct MenuView<'w> {
     contracts: Res<'w, Contracts>,
     board_open: Res<'w, BoardOpen>,
     yard_pick: Res<'w, crate::ship::ShipyardPick>,
+    yard_tab: Res<'w, crate::ship::ShipyardTab>,
     gear_data: Res<'w, crate::gear::GearData>,
     gear: Res<'w, crate::gear::Gear>,
     page: Res<'w, TilePage>,
@@ -360,6 +379,31 @@ struct MenuView<'w> {
     calendar: (
         Res<'w, crate::calendar::CalendarData>,
         Res<'w, crate::calendar::Calendar>,
+    ),
+    shop: (
+        Res<'w, crate::shop::ShopData>,
+        Res<'w, crate::shop::ShopState>,
+        Res<'w, crate::shop::ShopOpen>,
+    ),
+    captain: (
+        Res<'w, crate::captain::CaptainData>,
+        Res<'w, crate::captain::Captain>,
+        Res<'w, crate::captain::CaptainOpen>,
+        Res<'w, Abyss>,
+        Res<'w, crate::crew::CrewData>,
+    ),
+    wave2: (
+        Res<'w, crate::pass::PassData>,
+        Res<'w, crate::pass::CorsairPass>,
+        Res<'w, crate::codex::CodexData>,
+        Res<'w, crate::codex::Codex>,
+        Res<'w, crate::codex::CodexSubTab>,
+        Res<'w, crate::relics::RelicData>,
+        Res<'w, crate::relics::Relics>,
+    ),
+    deck: (
+        Res<'w, crate::deck_life::DeckLife>,
+        Res<'w, crate::deck_life::DeckPanelOpen>,
     ),
 }
 
@@ -475,7 +519,12 @@ fn build(commands: &mut Commands, view: &MenuView) {
             backdrop(root, assets, &ship_data.scene);
             clouds(root, assets, &ship_data.scene, false);
             // Верфь — свой экран на небе: корабль и кнопки главной под ней не нужны.
-            if view.open.0.as_deref() == Some(SHIPYARD) {
+            if view.open.0.as_deref() == Some(SHIPYARD)
+                || matches!(
+                    std::env::var("SKYBOUND_MODAL").as_deref(),
+                    Ok("shipyard") | Ok("tuning")
+                )
+            {
                 top_bar(root, assets, fonts, true);
                 crate::ship::shipyard(
                     root,
@@ -487,6 +536,7 @@ fn build(commands: &mut Commands, view: &MenuView) {
                     crate::ship::chapters_done(stages, progress.cleared),
                     &screen.data.heroes,
                     view.yard_pick.0,
+                    *view.yard_tab,
                 );
                 return;
             }
@@ -495,12 +545,33 @@ fn build(commands: &mut Commands, view: &MenuView) {
             // Передние облака на осмотре гаснут: закрывали бы комнаты.
             clouds(root, assets, &ship_data.scene, true);
             // Кнопки главной на осмотре уезжают за края, «Назад» выезжает.
+            // Чистая симметрия: 4 слева (Рейтинг, Верфь, Склад, Рынок) и 3+справка справа (Контракты, Капитан, Клады, ?).
             slide(root, Vec2::new(0.0, -260.0), false, |r| {
                 contracts_button(r, assets, fonts, view.contracts.claimable(&view.contract_data));
                 shipyard_button(r, fonts);
-                crate::help::corner(r, fonts, "ship", 148.0, 33.0);
+                crate::help::corner(r, fonts, "ship", 296.0, 33.0);
                 crate::ladder::button(r, assets, fonts);
                 crate::storage::button(r, assets, fonts, profile.chests.values().sum());
+                crate::shop::button(r, assets, fonts);
+                let metrics = crate::captain::MetricsSnapshot::collect(
+                    &view.captain.1,
+                    progress,
+                    &view.roster,
+                    ship,
+                    &view.captain.3,
+                    &view.gear,
+                );
+                let cap_rank = view.captain.1.rank(&view.captain.0);
+                let mut pass_view = view.wave2.1.clone();
+                pass_view.roll(&view.wave2.0, crate::save::today());
+                let total_journal_ready = view.captain.1.claimable_total(&view.captain.0, &metrics)
+                    + pass_view.claimable(&view.wave2.0).len()
+                    + view
+                        .wave2
+                        .3
+                        .claimable_count(&view.roster, &screen.data, progress.cleared);
+                crate::captain::button(r, assets, fonts, cap_rank, total_journal_ready);
+                crate::deck_life::button(r, assets, fonts, &view.deck.0);
             });
             slide(root, Vec2::new(0.0, 200.0), false, |r| {
                 let squad =
@@ -574,6 +645,56 @@ fn build(commands: &mut Commands, view: &MenuView) {
             bottom_nav(root, assets, fonts, Screen::Menu);
             if view.settings.1.0 {
                 crate::settings::panel(root, fonts, &view.settings.0);
+            } else if let Some(tab) = view.shop.2.0 {
+                crate::shop::panel(
+                    root,
+                    assets,
+                    fonts,
+                    tab,
+                    &view.shop.0,
+                    &view.shop.1,
+                    profile,
+                    &view.roster,
+                    &view.captain.4,
+                );
+            } else if let Some(tab) = view.captain.2.0 {
+                let metrics = crate::captain::MetricsSnapshot::collect(
+                    &view.captain.1,
+                    progress,
+                    &view.roster,
+                    ship,
+                    &view.captain.3,
+                    &view.gear,
+                );
+                crate::captain::panel(
+                    root,
+                    assets,
+                    fonts,
+                    tab,
+                    &view.captain.0,
+                    &view.captain.1,
+                    &metrics,
+                    &view.wave2.0,
+                    &view.wave2.1,
+                    &view.wave2.2,
+                    &view.wave2.3,
+                    (view.wave2.4.0, view.wave2.4.1),
+                    &view.wave2.5,
+                    &view.wave2.6,
+                    &view.roster,
+                    &screen.data,
+                    progress,
+                    profile,
+                );
+            } else if view.deck.1.0 {
+                crate::deck_life::panel(
+                    root,
+                    assets,
+                    fonts,
+                    &view.deck.0,
+                    &view.roster,
+                    &screen.data,
+                );
             } else if let Some(tab) = view.storage.0.0 {
                 crate::storage::panel(
                     root,
@@ -1416,31 +1537,31 @@ fn room_tag(at: [f32; 2]) -> impl Bundle {
     )
 }
 
-/// Подсказка поверх всего экрана.
+/// Компактная ненавязчивая капсула-уведомление у верхнего края экрана (только для предупреждений).
 pub(crate) fn spawn_toast(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
     root.spawn((
         ToastNode,
         Node {
             position_type: PositionType::Absolute,
-            top: px(250),
-            left: px(50),
-            right: px(50),
-            padding: UiRect::axes(px(18), px(12)),
-            column_gap: px(12),
+            top: px(56),
+            left: px(68),
+            right: px(68),
+            padding: UiRect::axes(px(14), px(7)),
+            column_gap: px(8),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(18)),
             ..default()
         },
-        BackgroundColor(Color::srgba(0.13, 0.09, 0.06, 0.96)),
-        BorderColor::all(BRASS),
+        BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.90)),
+        BorderColor::all(crate::style::GLASS_BORDER),
         BoxShadow::new(
-            Color::srgba(0.0, 0.0, 0.0, 0.55),
+            Color::srgba(0.0, 0.0, 0.0, 0.42),
             px(0),
-            px(4),
+            px(3),
             px(0),
-            px(10),
+            px(8),
         ),
         Visibility::Hidden,
         GlobalZIndex(20),
@@ -1450,8 +1571,8 @@ pub(crate) fn spawn_toast(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
         t.spawn((
             ToastIcon,
             Node {
-                width: px(40),
-                height: px(40),
+                width: px(24),
+                height: px(24),
                 flex_shrink: 0.0,
                 display: Display::None,
                 ..default()
@@ -1459,7 +1580,7 @@ pub(crate) fn spawn_toast(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
             ImageNode::default(),
         ));
         t.spawn((
-            crate::style::heading(fonts, "", 17.0, PARCHMENT),
+            crate::style::heading(fonts, "", 12.5, PARCHMENT),
             TextLayout::justify(Justify::Center),
         ));
     });
@@ -2435,17 +2556,23 @@ pub(crate) struct Spoils<'w> {
     pub profile: ResMut<'w, Profile>,
     ship: Res<'w, Ship>,
     ship_data: Res<'w, ShipData>,
+    captain: Res<'w, crate::captain::Captain>,
+    captain_data: Res<'w, crate::captain::CaptainData>,
 }
 
 impl Spoils<'_> {
-    /// Серебро за победу с прибавкой корабля («Золотой сокол» — +20%).
+    /// Серебро за победу с прибавкой корабля («Золотой сокол» — +20%), тюнинга и перков Капитана.
     pub fn battle_silver(&self, silver: u32) -> u32 {
-        let k = self.ship.current(&self.ship_data).bonus.silver;
+        let k = self.ship.current(&self.ship_data).bonus.silver
+            + self.ship.tuning.silver_bonus()
+            + self.captain.perks(&self.captain_data).silver_pct;
         (silver as f32 * (1.0 + k)).round() as u32
     }
 
     pub fn give(&mut self, silver: u32, planks: u32, journals: u32) {
         let cap = self.ship.capacity(&self.ship_data);
+        let j_bonus = self.captain.perks(&self.captain_data).journals_pct;
+        let journals = (journals as f32 * (1.0 + j_bonus)).round() as u32;
         let p = &mut self.profile;
         p.silver = (p.silver + silver).min(cap.silver);
         p.planks = (p.planks + planks).min(cap.planks);
@@ -2521,6 +2648,24 @@ pub(crate) fn stage_win(
 }
 
 /// Победа приносит добычу; на этапе главы — открывает следующий этап и сюжет.
+#[derive(SystemParam)]
+struct ExtraVictory<'w> {
+    trials: ResMut<'w, crate::trials::Trials>,
+    relics: ResMut<'w, crate::relics::Relics>,
+    codex_data: Res<'w, crate::codex::CodexData>,
+    codex: ResMut<'w, crate::codex::Codex>,
+    roster: ResMut<'w, crate::crew::Roster>,
+    drift_data: Res<'w, crate::drift::DriftData>,
+    drift: ResMut<'w, crate::drift::StormDrift>,
+    puzzle_data: Res<'w, crate::puzzles::PuzzleData>,
+    puzzles: ResMut<'w, crate::puzzles::Puzzles>,
+    fleet_data: Res<'w, crate::fleet::FleetData>,
+    fleet: ResMut<'w, crate::fleet::FleetProgress>,
+    deck_life: ResMut<'w, crate::deck_life::DeckLife>,
+    gear: ResMut<'w, crate::gear::Gear>,
+    gear_data: Res<'w, crate::gear::GearData>,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn count_victory(
     screen: Res<BattleScreen>,
@@ -2543,11 +2688,28 @@ fn count_victory(
     ruins: (Res<crate::ruins::RuinsData>, ResMut<crate::ruins::Ruins>),
     arena: (Res<crate::arena::ArenaData>, ResMut<crate::arena::Arena>),
     chest_data: Res<crate::chests::ChestData>,
+    extra: ExtraVictory,
 ) {
     let (abyss_data, mut abyss) = abyss;
     let (ruins_data, mut ruins) = ruins;
     let (arena_data, mut arena) = arena;
     let (event_data, mut week_events, boss_data, mut boss) = events;
+    let ExtraVictory {
+        mut trials,
+        mut relics,
+        codex_data,
+        mut codex,
+        mut roster,
+        drift_data,
+        mut drift,
+        puzzle_data,
+        mut puzzles,
+        fleet_data,
+        mut fleet,
+        mut deck_life,
+        mut gear,
+        gear_data,
+    } = extra;
     let Some(outcome) = screen.shown_outcome else {
         return;
     };
@@ -2623,6 +2785,65 @@ fn count_victory(
             )
         }
         (Outcome::Defeat, _) => Summary::new("Усильте отряд или смените тактику"),
+        (Outcome::Victory, Some(fight)) if matches!(fight.kind, FightKind::Trial(..)) => {
+            let FightKind::Trial(elem, floor) = fight.kind else {
+                unreachable!()
+            };
+            deeds.write(Deed("win"));
+            trials.complete(elem, floor, &mut spoils.profile, &mut relics)
+        }
+        (Outcome::Victory, Some(fight)) if matches!(fight.kind, FightKind::HeroTrial(_)) => {
+            let FightKind::HeroTrial(hero_id) = &fight.kind else {
+                unreachable!()
+            };
+            deeds.write(Deed("win"));
+            codex.finish_hero_trial(hero_id, &codex_data, &mut roster, &mut spoils.profile)
+        }
+        (outcome, Some(fight)) if matches!(fight.kind, FightKind::Drift(..)) => {
+            let FightKind::Drift(elite, boss) = fight.kind else {
+                unreachable!()
+            };
+            let win = outcome == Outcome::Victory;
+            if win {
+                deeds.write(Deed("win"));
+            }
+            drift.on_battle_result(
+                win,
+                elite,
+                boss,
+                survivors(&screen),
+                &drift_data,
+                &mut spoils.profile,
+                &mut gear,
+                &gear_data,
+            )
+        }
+        (Outcome::Victory, Some(fight)) if matches!(fight.kind, FightKind::Puzzle(_)) => {
+            let FightKind::Puzzle(pid) = &fight.kind else {
+                unreachable!()
+            };
+            deeds.write(Deed("win"));
+            puzzles.solve(pid, &puzzle_data, &mut spoils.profile)
+        }
+        (Outcome::Victory, Some(fight)) if matches!(fight.kind, FightKind::HardRoute(_)) => {
+            let FightKind::HardRoute(hid) = &fight.kind else {
+                unreachable!()
+            };
+            deeds.write(Deed("win"));
+            fleet.finish_hard(hid, &fleet_data, &mut spoils.profile, &mut gear, &gear_data)
+        }
+        (Outcome::Victory, Some(fight)) if matches!(fight.kind, FightKind::FleetRaid(..)) => {
+            let FightKind::FleetRaid(rid, leg) = &fight.kind else {
+                unreachable!()
+            };
+            deeds.write(Deed("win"));
+            let used: Vec<String> = screen.team.iter().map(|m| m.id.clone()).collect();
+            fleet.finish_raid_leg(rid, *leg, used, &fleet_data, &mut spoils.profile)
+        }
+        (Outcome::Victory, Some(fight)) if fight.kind == FightKind::Treasure => {
+            deeds.write(Deed("win"));
+            deck_life.finish_treasure(&mut spoils.profile, &mut gear, &gear_data)
+        }
         (Outcome::Victory, Some(fight)) if matches!(fight.kind, FightKind::Regatta(_)) => {
             let FightKind::Regatta(leg) = fight.kind else {
                 unreachable!()
@@ -2645,12 +2866,15 @@ fn count_victory(
                 p.doubloons += r.doubloons;
                 p.figureheads += r.figureheads;
                 p.details += r.details;
+                let shards = 10 + floor / 2 + if abyss_data.is_boss(floor) { 25 } else { 0 };
+                p.abyss_shards += shards;
                 let chest = chest_data.abyss(floor);
                 crate::chests::ChestDrop::put(chest, p);
                 let (chest_icon, chests) =
                     crate::chests::ChestDrop::item(chest).unwrap_or(("chest_abyss", 0));
                 Summary::new(format!("Этаж {floor} пройден!"))
                     .gain(chest_icon, chests as i64)
+                    .gain("abyss_shards", shards as i64)
                     .gain("silver", r.silver as i64)
                     .gain("journals", r.journals as i64)
                     .gain("details", r.details as i64)
@@ -2767,7 +2991,7 @@ fn count_victory(
             .collect();
         deeds.write_batch(crate::contracts::squad_deeds(&elements));
     }
-    match screen.custom.as_ref().map(|f| f.kind) {
+    match screen.custom.as_ref().map(|f| &f.kind) {
         Some(FightKind::Boss) => {
             deeds.write(Deed("boss"));
         }

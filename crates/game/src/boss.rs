@@ -114,6 +114,11 @@ impl BossData {
             wind: w.wind,
             enemy_hp: w.hp,
             turn_limit: Some(self.turn_limit),
+            extra_mods: Default::default(),
+            fixed_allies: Vec::new(),
+            fixed_seed: None,
+            fixed_front: None,
+            force_manual: false,
         }
     }
 }
@@ -194,8 +199,8 @@ pub fn spend_attempt(
     true
 }
 
-/// Карточка босса в Активностях: босс, ветер, полоса урона недели со ступенями, награда
-/// следующей ступени и «Атаковать» с попытками на сегодня.
+/// Карточка босса в Активностях: витрина босса, 5-ступенчатая шкала со всеми наградами
+/// и кнопка атаки с визуальными точками попыток.
 pub fn card(
     col: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -222,104 +227,458 @@ pub fn card(
         boss.attempts_left(data)
     };
     let hp = data.boss_hp(game, which, level).max(1);
+    let pct = (damage as f32 / hp as f32 * 100.0).min(100.0).round() as u32;
     let w = data.get(which);
-    style::banner(
-        col,
-        assets,
-        fonts,
-        "boss",
-        format!(
-            "{} %",
-            (damage as f32 / hp as f32 * 100.0).min(100.0).round()
-        ),
-        &[(
-            format!("новый босс через {}", crate::events::days_left(week_left())),
-            Color::srgb(0.45, 0.18, 0.14),
-        )],
-    );
-    col.spawn((
-        Node {
-            padding: UiRect::axes(px(16), px(14)),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(10),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
-            ..default()
-        },
-        Skin(Look::Tile),
-    ))
-    .with_children(|card| {
-        let mut ids = vec![w.boss.clone()];
-        ids.extend(w.adds.iter().cloned());
-        crate::map::enemies_row(card, assets, fonts, &ids, w.wind, PARCHMENT);
-        style::pips(card, fonts, data.milestones.len(), reached, Some(reached));
-        match data.milestones.get(reached) {
-            Some(m) => {
-                let need = (m.share * hp as f32) as u64;
-                style::meter(
-                    card,
-                    fonts,
-                    damage as f32 / need.max(1) as f32,
-                    format!(
-                        "{} / {}",
-                        style::compact(damage as u32),
-                        style::compact(need as u32)
-                    ),
-                    Color::srgb(0.45, 0.3, 0.75),
-                );
-                style::reward_row(card, assets, fonts, "", &m.reward.items());
-            }
-            None => {
-                style::meter(
-                    card,
-                    fonts,
-                    1.0,
-                    style::compact(damage as u32),
-                    Color::srgb(0.7, 0.5, 0.12),
-                );
-            }
-        }
-        let mut go = card.spawn((
+    let boss_name = game
+        .enemy(&w.boss)
+        .map(|e| e.name.clone())
+        .unwrap_or_else(|| w.boss.clone());
+
+    // 1. Витрина босса недели: парящий остров грозы прямо в штормовом небе + кликабельный портрет!
+    col.spawn(Node {
+        height: px(244),
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        ..default()
+    })
+    .with_children(|stage| {
+        // Парящий остров-арена босса недели прямо над штормовым фоном (без чёрной коробки!).
+        stage.spawn((
             Node {
-                height: px(50),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                border_radius: BorderRadius::all(px(12)),
+                position_type: PositionType::Absolute,
+                width: px(236),
+                height: px(236),
+                top: px(-12),
                 ..default()
             },
-            Skin(if left > 0 { Look::Go } else { Look::Off }),
+            ImageNode::new(assets.load("ui/island_boss.png")),
+            style::UiFloat::new(0.0, 5.5),
+            Pickable::IGNORE,
         ));
-        go.with_child(text(
-            fonts,
-            format!("Атаковать · {left}/{}", data.attempts_per_day),
-            true,
-            18.0,
-            Color::WHITE,
+
+        // Медальон текущего босса (в правом верхнем углу, кликабельный для инспекции).
+        let boss_id = w.boss.clone();
+        let mut portrait = stage.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(6),
+                right: px(8),
+                width: px(66),
+                height: px(66),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::MAX,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BorderColor::all(style::GLASS_GOLD),
+            ImageNode::new(assets.load(format!("ui/unit_{boss_id}.png"))),
         ));
-        if left == 0 {
-            return;
-        }
-        pressable(&mut go);
-        go.observe(
-            |_: On<PointerClick>,
-             data: Res<BossData>,
-             mut boss: ResMut<WeeklyBoss>,
-             screen: Res<crate::battle_screen::BattleScreen>,
-             progress: Res<Progress>,
-             mut voyage: ResMut<Voyage>,
-             mut requests: MessageWriter<VoyageRequest>| {
-                if !spend_attempt(&mut boss, &data, &screen.data, &progress) {
-                    return;
+        portrait.with_children(|p| {
+            p.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(2),
+                    bottom: px(2),
+                    width: px(20),
+                    height: px(20),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(Color::srgb(0.14, 0.10, 0.07)),
+                BorderColor::all(style::GLASS_BORDER),
+                Pickable::IGNORE,
+            ))
+            .with_child(style::heading(
+                fonts,
+                "i",
+                12.0,
+                Color::srgb(1.0, 0.93, 0.78),
+            ));
+        });
+        pressable(&mut portrait);
+        style::hover_lift(&mut portrait);
+        portrait.observe(
+            move |_: On<PointerClick>,
+                  mut commands: Commands,
+                  assets: Res<AssetServer>,
+                  fonts: Res<Fonts>,
+                  screen: Res<crate::battle_screen::BattleScreen>| {
+                if let Some(enemy) = screen.data.enemy(&boss_id) {
+                    crate::enemy_info::open(
+                        &mut commands,
+                        &assets,
+                        &fonts,
+                        enemy,
+                        Screen::Activities,
+                    );
                 }
-                *voyage = Voyage {
-                    stage: None,
-                    custom: Some(data.fight(boss.which, boss.level)),
-                    from: Screen::Activities,
-                };
-                requests.write(VoyageRequest);
             },
         );
+
+        // Нижняя тёмная плашка с именем босса, стихией, таймером и процентом урона.
+        stage
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    right: px(0),
+                    bottom: px(0),
+                    padding: UiRect::axes(px(12), px(8)),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    column_gap: px(10),
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::all(px(12)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.04, 0.07, 0.14, 0.86)),
+                BorderColor::all(Color::srgba(0.56, 0.72, 0.96, 0.65)),
+            ))
+            .with_children(|bar| {
+                bar.spawn(Node {
+                    column_gap: px(8),
+                    align_items: AlignItems::Center,
+                    flex_shrink: 1.0,
+                    ..default()
+                })
+                .with_children(|left_col| {
+                    if let Some(elem) = w.wind {
+                        let elem_key = match elem {
+                            Element::Powder => "powder",
+                            Element::Wind => "wind",
+                            Element::Lightning => "lightning",
+                            Element::Mist => "mist",
+                            Element::Steel => "steel",
+                        };
+                        left_col.spawn((
+                            Node {
+                                width: px(34),
+                                height: px(34),
+                                flex_shrink: 0.0,
+                                ..default()
+                            },
+                            ImageNode::new(assets.load(format!("ui/element_{elem_key}.png"))),
+                            Pickable::IGNORE,
+                        ));
+                    }
+                    left_col
+                        .spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::FlexStart,
+                            row_gap: px(3),
+                            flex_shrink: 1.0,
+                            ..default()
+                        })
+                        .with_children(|meta| {
+                            meta.spawn(style::heading(fonts, boss_name, 16.5, Color::WHITE));
+                            style::tag(
+                                meta,
+                                fonts,
+                                crate::events::days_left(week_left()),
+                                Color::srgba(0.45, 0.15, 0.15, 0.80),
+                                Color::srgba(0.86, 0.36, 0.32, 0.72),
+                                Color::srgb(1.0, 0.86, 0.82),
+                            );
+                        });
+                });
+
+                bar.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::FlexEnd,
+                    flex_shrink: 0.0,
+                    ..default()
+                })
+                .with_children(|dmg| {
+                    dmg.spawn(style::heading(
+                        fonts,
+                        format!("{pct}%"),
+                        24.0,
+                        style::GLASS_GOLD,
+                    ));
+                    dmg.spawn(text(
+                        fonts,
+                        format!(
+                            "{} / {}",
+                            style::compact(damage as u32),
+                            style::compact(hp as u32)
+                        ),
+                        true,
+                        11.5,
+                        style::TEXT_DIM,
+                    ));
+                });
+            });
     });
+
+    if !w.adds.is_empty() {
+        crate::map::enemies_row(col, assets, fonts, &w.adds, None, PARCHMENT);
+    }
+
+    // 2. Шкала 5 ступеней урона со всеми наградами сразу.
+    style::glass_card(col).with_children(|card| {
+        // Общая шкала урона по боссу за неделю.
+        style::glass_meter(
+            card,
+            fonts,
+            damage as f32 / hp as f32,
+            format!(
+                "{} / {}",
+                style::compact(damage as u32),
+                style::compact(hp as u32)
+            ),
+            Color::srgb(0.54, 0.34, 0.86),
+            24.0,
+        );
+
+        // 5 рисованных гача-карточек вех урона!
+        card.spawn(Node {
+            column_gap: px(6),
+            align_items: AlignItems::Stretch,
+            ..default()
+        })
+        .with_children(|row| {
+            for (i, m) in data.milestones.iter().enumerate() {
+                let done = i < reached;
+                let next = i == reached;
+                let tier = if next || i >= 4 {
+                    style::CardTier::Legendary
+                } else if i >= 2 {
+                    style::CardTier::Epic
+                } else {
+                    style::CardTier::Rare
+                };
+                let mut cell_cmd = row.spawn((
+                    Node {
+                        flex_grow: 1.0,
+                        flex_basis: px(0),
+                        height: px(108),
+                        padding: UiRect::axes(px(4), px(7)),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::SpaceBetween,
+                        row_gap: px(4),
+                        border: UiRect::all(px(if next { 2.0 } else { 0.0 })),
+                        border_radius: BorderRadius::all(px(10)),
+                        ..default()
+                    },
+                    ImageNode {
+                        image: assets.load(tier.file()),
+                        image_mode: NodeImageMode::Stretch,
+                        color: if done {
+                            Color::srgba(0.55, 0.58, 0.62, 0.72)
+                        } else {
+                            Color::WHITE
+                        },
+                        ..default()
+                    },
+                    BorderColor::all(if next { style::GLASS_GOLD } else { Color::NONE }),
+                ));
+                if next {
+                    cell_cmd.insert(style::UiGlowPulse::new(0.2));
+                }
+                cell_cmd.with_children(|cell| {
+                    let share_pct = (m.share * 100.0).round() as u32;
+                    cell.spawn(style::heading(
+                        fonts,
+                        format!("{share_pct}%"),
+                        12.0,
+                        if next {
+                            style::GLASS_GOLD
+                        } else if done {
+                            Color::srgb(0.58, 0.94, 0.66)
+                        } else {
+                            style::TEXT_DIM
+                        },
+                    ));
+                    if let Some((icon_kind, count)) = m.reward.main() {
+                        cell.spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: px(2),
+                            ..default()
+                        })
+                        .with_children(|ic| {
+                            ic.spawn(style::icon(assets, icon_kind, 26.0));
+                            if count > 1 {
+                                ic.spawn(style::heading(
+                                    fonts,
+                                    count.to_string(),
+                                    11.5,
+                                    if done { style::TEXT_DIM } else { Color::WHITE },
+                                ));
+                            }
+                        });
+                    }
+                    if done {
+                        cell.spawn((
+                            Node {
+                                padding: UiRect::axes(px(7), px(1)),
+                                border: UiRect::all(px(1)),
+                                border_radius: BorderRadius::all(px(6)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.14, 0.44, 0.24, 0.90)),
+                            BorderColor::all(Color::srgb(0.40, 0.86, 0.52)),
+                        ))
+                        .with_child(style::heading(
+                            fonts,
+                            "ОК",
+                            10.5,
+                            Color::srgb(0.84, 1.0, 0.88),
+                        ));
+                    } else {
+                        let extra_count = m.reward.items().len().saturating_sub(1);
+                        cell.spawn(text(
+                            fonts,
+                            if extra_count > 0 {
+                                format!("+{extra_count}")
+                            } else {
+                                " ".to_string()
+                            },
+                            true,
+                            10.5,
+                            style::TEXT_DIM,
+                        ));
+                    }
+                });
+            }
+        });
+
+        // Подробный состав следующей ступени (или статус «Все награды собраны»).
+        if let Some(m) = data.milestones.get(reached) {
+            let need = (m.share * hp as f32) as u64;
+            card.spawn((
+                Node {
+                    padding: UiRect::axes(px(10), px(6)),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    column_gap: px(8),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(9)),
+                    ..default()
+                },
+                BackgroundColor(style::GLASS_SUB),
+                BorderColor::all(Color::srgba(0.84, 0.68, 0.32, 0.45)),
+            ))
+            .with_children(|bar| {
+                bar.spawn(style::heading(
+                    fonts,
+                    format!("Цель {}", style::compact(need as u32)),
+                    12.5,
+                    style::GLASS_GOLD,
+                ));
+                style::costs(
+                    bar,
+                    assets,
+                    fonts,
+                    &m.reward.items(),
+                    14.0,
+                    Color::WHITE,
+                );
+            });
+        }
+    });
+
+    // 3. Кнопка атаки с визуальными точками попыток (●●● 3/3).
+    let mut go = col.spawn((
+        Node {
+            height: px(52),
+            padding: UiRect::horizontal(px(18)),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        Skin(if left > 0 { Look::Go } else { Look::Off }),
+    ));
+    go.with_children(|row| {
+        row.spawn(style::heading(
+            fonts,
+            "Атаковать",
+            18.5,
+            if left > 0 {
+                Color::WHITE
+            } else {
+                style::TEXT_DIM
+            },
+        ));
+        row.spawn((
+            Node {
+                padding: UiRect::axes(px(10), px(4)),
+                column_gap: px(5),
+                align_items: AlignItems::Center,
+                border_radius: BorderRadius::all(px(10)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.04, 0.06, 0.12, 0.52)),
+            Pickable::IGNORE,
+        ))
+        .with_children(|pips| {
+            for i in 0..data.attempts_per_day {
+                let on = i < left;
+                pips.spawn((
+                    Node {
+                        width: px(10),
+                        height: px(10),
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    },
+                    BackgroundColor(if on {
+                        style::GLASS_GOLD
+                    } else {
+                        Color::srgba(0.32, 0.35, 0.42, 0.65)
+                    }),
+                    BorderColor::all(if on {
+                        Color::srgb(1.0, 0.96, 0.80)
+                    } else {
+                        Color::srgba(0.50, 0.54, 0.62, 0.60)
+                    }),
+                    Pickable::IGNORE,
+                ));
+            }
+            pips.spawn((
+                Node {
+                    margin: UiRect::left(px(4)),
+                    ..default()
+                },
+                style::heading(
+                    fonts,
+                    format!("{left}/{}", data.attempts_per_day),
+                    13.5,
+                    if left > 0 {
+                        Color::srgb(1.0, 0.93, 0.78)
+                    } else {
+                        style::TEXT_DIM
+                    },
+                ),
+            ));
+        });
+    });
+    if left == 0 {
+        return;
+    }
+    pressable(&mut go);
+    go.observe(
+        |_: On<PointerClick>,
+         data: Res<BossData>,
+         mut boss: ResMut<WeeklyBoss>,
+         screen: Res<crate::battle_screen::BattleScreen>,
+         progress: Res<Progress>,
+         mut voyage: ResMut<Voyage>,
+         mut requests: MessageWriter<VoyageRequest>| {
+            if !spend_attempt(&mut boss, &data, &screen.data, &progress) {
+                return;
+            }
+            *voyage = Voyage {
+                stage: None,
+                custom: Some(data.fight(boss.which, boss.level)),
+                from: Screen::Activities,
+            };
+            requests.write(VoyageRequest);
+        },
+    );
 }
 
 /// Номер босса этой недели: у начатой недели — запомненный, у новой — какой выйдет.

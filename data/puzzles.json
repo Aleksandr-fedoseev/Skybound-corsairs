@@ -1,0 +1,61 @@
+{
+  "reward_doubloons": 80,
+  "reward_charts": 2,
+  "reward_letters": 1,
+  "puzzles": [
+    {
+      "id": "p_charge",
+      "name": "Сорвать замах",
+      "hint": "Берегите ульты до начала замаха босса, чтобы сбить удар и оглушить его!",
+      "seed": 101,
+      "front": 2,
+      "allies": [["ren", 15], ["kaya", 15], ["sora", 15], ["mei", 15]],
+      "enemies": [["archive_guardian", 22], ["imperial_gunner", 16]]
+    },
+    {
+      "id": "p_shield",
+      "name": "Пробить эгиду",
+      "hint": "Зара снимает щиты — запускайте её ульту перед ударом Рэна!",
+      "seed": 202,
+      "front": 2,
+      "allies": [["zara", 18], ["ren", 18], ["borg", 18], ["lira", 18]],
+      "enemies": [["silver_guard", 22], ["archive_guardian", 20], ["aeromancer", 18]]
+    },
+    {
+      "id": "p_ward",
+      "name": "Эфирная стена",
+      "hint": "Ульта Дрейка полностью гасит залпы стрелков и заклинания на целый ход!",
+      "seed": 303,
+      "front": 1,
+      "allies": [["drake", 20], ["kaya", 20], ["tess", 20], ["iva", 20]],
+      "enemies": [["flagship_gunner", 24], ["imperial_alchemist", 24], ["aeromancer", 22], ["storm_ray", 22]]
+    },
+    {
+      "id": "p_fury",
+      "name": "Мельница ярости",
+      "hint": "Ярош бьёт сильнее раненым — крутите ульту после пары ударов, чтобы отхилиться вампиризмом!",
+      "seed": 404,
+      "front": 3,
+      "allies": [["yarosh", 22], ["taras", 22], ["borg", 22], ["mei", 22]],
+      "enemies": [["clan_raider", 24], ["clan_gunner", 24], ["war_automaton", 24], ["storm_hound", 22]]
+    },
+    {
+      "id": "p_waltz",
+      "name": "Грозовой вальс",
+      "hint": "Юна разгоняет энергию отряда — дайте Рэну добить самого раненого финальным ударом вальса!",
+      "seed": 505,
+      "front": 2,
+      "allies": [["ren", 24], ["yuna", 24], ["lira", 24], ["drake", 24]],
+      "enemies": [["imperial_duelist", 26], ["silver_guard", 26], ["imperial_gunner", 25], ["imperial_alchemist", 25]]
+    },
+    {
+      "id": "p_rain",
+      "name": "Свинцовый ливень",
+      "hint": "Подожгите врагов перед ультой Каи — горящие цели получают усиленный урон каждой волной!",
+      "seed": 606,
+      "front": 2,
+      "allies": [["kaya", 26], ["sora", 26], ["yuna", 26], ["borg", 26]],
+      "enemies": [["vale_marine", 28], ["flagship_gunner", 28], ["storm_wisp", 27], ["thunder_eel", 27]]
+    }
+  ]
+}

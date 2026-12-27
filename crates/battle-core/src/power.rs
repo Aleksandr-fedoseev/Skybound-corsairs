@@ -90,7 +90,10 @@ fn ability_worth(a: &Ability) -> f32 {
 /// Мощь одного бойца.
 pub fn unit_power(u: &UnitDef) -> u32 {
     let s = &u.stats;
-    let toughness = s.max_hp as f32 * (1.0 + s.def as f32 / 100.0);
+    let m = &u.mods;
+    let toughness = s.max_hp as f32
+        * (1.0 + s.def as f32 / 100.0)
+        * (1.0 + m.start_shield * 0.5 + m.dmg_cut + m.cheat_death_shield * 0.4);
     let mut per_turn = ability_worth(&u.basic);
     if let Some(skill) = &u.skill {
         // Умение заменяет обычную атаку раз в `cooldown` ходов.
@@ -103,7 +106,17 @@ pub fn unit_power(u: &UnitDef) -> u32 {
     if u.passive.is_some() {
         per_turn *= PASSIVE_WORTH;
     }
-    let pressure = s.atk as f32 * per_turn * s.spd as f32 / 100.0;
+    let off_bonus = 1.0
+        + m.crit_bonus * 0.5
+        + m.crit_dmg_bonus * 0.2
+        + m.armor_pen * 0.4
+        + m.lifesteal * 0.4
+        + m.heal_shield_bonus * 0.3
+        + m.start_energy as f32 / 400.0
+        + m.kill_energy as f32 / 500.0
+        + m.reflect_bonus * 0.5
+        + if m.ult_seize_wind { 0.08 } else { 0.0 };
+    let pressure = s.atk as f32 * per_turn * off_bonus * s.spd as f32 / 100.0;
     ((toughness * pressure).sqrt() * SCALE).round() as u32
 }
 

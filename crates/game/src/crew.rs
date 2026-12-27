@@ -18,7 +18,7 @@ use crate::gear::{Gear, GearData};
 use crate::menu::{
     GOLD, MUTED, PARCHMENT, Profile, Toast, bottom_nav, pressable, spawn_toast, text,
 };
-use crate::style::{self, INK, INK_GOOD, INK_SOFT, Look, Skin};
+use crate::style::{self, Look, Skin};
 use crate::view::Fonts;
 
 /// Медальон героя в ленте отряда.
@@ -297,6 +297,10 @@ pub struct Member {
     pub skills: [u32; 3],
     /// Прибавка от надетого снаряжения.
     pub gear: battle_core::Stats,
+    /// Процентные бонусы от сетов снаряжения (2/4).
+    pub set_pct: crate::gear::StatPct,
+    /// Боевые модификаторы (сеты, реликвии, пробуждение).
+    pub mods: battle_core::UnitMods,
     /// Прибавка от корабля, если стихия героя — его.
     pub ship_boost: crate::ship::Boost,
 }
@@ -386,6 +390,12 @@ impl Roster {
         self.heroes.get(id).map_or(0, |h| h.copies)
     }
 
+    pub fn take_copies(&mut self, id: &str, n: u32) {
+        if let Some(h) = self.heroes.get_mut(id) {
+            h.copies = h.copies.saturating_sub(n);
+        }
+    }
+
     /// Герой из Таверны: новый — в команду, уже нанятый — копией. `true`, если новый.
     pub fn recruit(&mut self, id: &str) -> bool {
         match self.heroes.get_mut(id) {
@@ -440,6 +450,8 @@ impl Roster {
                     def: 0,
                     spd: 0,
                 },
+                set_pct: crate::gear::StatPct::default(),
+                mods: battle_core::UnitMods::default(),
                 ship_boost: crate::ship::Boost::default(),
             })
             .collect()
@@ -736,7 +748,12 @@ pub fn plugin(app: &mut App) {
     if std::env::var("SKYBOUND_SCREEN").as_deref() == Ok("formation") {
         initial_formation.open = true;
     }
-    app.init_resource::<Selected>()
+    let initial_selected = Selected(std::env::var("SKYBOUND_HERO").ok());
+    let initial_tab = match std::env::var("SKYBOUND_CREW_TAB").as_deref() {
+        Ok("gear") => CrewTab::Gear,
+        _ => CrewTab::Hero,
+    };
+    app.insert_resource(initial_selected)
         .init_resource::<CrewDirty>()
         .insert_resource(initial_formation)
         .init_resource::<Archive>()
@@ -744,7 +761,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<TileDrag>()
         .init_resource::<LevelHold>()
         .init_resource::<Dragging>()
-        .init_resource::<CrewTab>()
+        .insert_resource(initial_tab)
         .init_resource::<ClassFilter>()
         .init_resource::<SkillOpen>()
         .add_systems(OnEnter(Screen::Crew), spawn_crew)
@@ -808,8 +825,10 @@ fn spawn_crew(
     extras: CrewExtras,
     power: crate::power::Power,
 ) {
-    // Экипаж открывается сеткой героев; страница героя — по тапу.
-    selected.0 = None;
+    // Экипаж открывается сеткой героев; страница героя — по тапу (кроме dev-переменной).
+    if std::env::var("SKYBOUND_HERO").is_err() {
+        selected.0 = None;
+    }
     build(
         &mut commands,
         &assets,
@@ -867,6 +886,8 @@ struct CrewExtras<'w> {
     archive: Res<'w, Archive>,
     reserve_scroll: Res<'w, ReserveScrollY>,
     exps: Res<'w, crate::expeditions::Expeditions>,
+    relics: (Res<'w, crate::relics::Relics>, Res<'w, crate::relics::RelicData>),
+    captain: (Res<'w, crate::captain::Captain>, Res<'w, crate::captain::CaptainData>),
 }
 
 /// Вкладка карточки героя.
@@ -885,13 +906,38 @@ struct GearInfo {
     tab: CrewTab,
     /// По слотам: имя слота и надетый предмет.
     slots: Vec<(String, Option<WornItem>)>,
+    /// Активные и частичные бонусы сетов снаряжения.
+    sets: Vec<crate::gear::ActiveSetBonus>,
+    /// Реликвия (5-й слот): (id, имя, описание), если надета; и сколько всего реликвий открыто.
+    relic: Option<(String, String, String)>,
+    relics_owned: usize,
+    /// Строка пробуждения на звёздах 3★/5★/6★.
+    awakening: String,
     details: u32,
     stock: usize,
 }
 
-fn gear_info(view: &CrewExtras, profile: &Profile, hero: &str) -> GearInfo {
+fn gear_info(
+    view: &CrewExtras,
+    profile: &Profile,
+    roster: &Roster,
+    game: &GameData,
+    hero: &str,
+) -> GearInfo {
     let worn = view.gear.worn_by(hero);
     let data = &view.gear_data;
+    let summary = view.gear.set_summary(hero, data);
+    let discount = view.captain.0.perks(&view.captain.1).enhance_discount;
+    let relic = view
+        .relics
+        .0
+        .worn_by(hero)
+        .and_then(|rid| view.relics.1.get(rid))
+        .map(|r| (r.id.clone(), r.name.clone(), r.desc.clone()));
+    let awakening = game
+        .hero(hero)
+        .map(|h| crate::relics::awakening_summary(h.role, roster.stars(hero)))
+        .unwrap_or_default();
     GearInfo {
         tab: *view.tab,
         slots: data
@@ -903,7 +949,7 @@ fn gear_info(view: &CrewExtras, profile: &Profile, hero: &str) -> GearInfo {
                     (
                         item.id,
                         data.describe(item),
-                        data.enhance_cost(item),
+                        data.enhance_cost_discounted(item, discount),
                         item.level >= data.enhance.max,
                         item.rarity,
                     )
@@ -911,6 +957,10 @@ fn gear_info(view: &CrewExtras, profile: &Profile, hero: &str) -> GearInfo {
                 (slot.name.clone(), item)
             })
             .collect(),
+        sets: summary.active,
+        relic,
+        relics_owned: view.relics.0.owned.len(),
+        awakening,
         details: profile.details,
         stock: view.gear.items.len(),
     }
@@ -1067,7 +1117,7 @@ fn build(
             );
             {
                 let merge = roster.merge_view(data, crew, &hero.id, profile.figureheads);
-                let gear = gear_info(extras, profile, &hero.id);
+                let gear = gear_info(extras, profile, roster, data, &hero.id);
                 let skill_open = extras.skill_open.0;
                 details(
                     root,
@@ -2842,20 +2892,25 @@ fn details(
     let in_team = roster.team.contains(&hero.id);
     let owned = roster.owns(&hero.id);
 
-    // Вкладка «Снаряжение»: панель на всю ширину вместо героя.
+    // Вкладка «Снаряжение»: стеклянная панель с прокруткой, не наезжает на нижний бар.
     if owned && gear.tab == CrewTab::Gear {
         root.spawn((
             Node {
                 position_type: PositionType::Absolute,
                 top: px(HERO_TOP),
-                left: px(10),
-                right: px(10),
-                padding: UiRect::axes(px(32), px(30)),
+                bottom: px(164),
+                left: px(12),
+                right: px(12),
+                padding: UiRect::axes(px(14), px(12)),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(8),
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(14)),
                 ..default()
             },
-            Skin(Look::Tile),
+            BackgroundColor(style::GLASS_BG),
+            BorderColor::all(style::GLASS_BORDER),
+            BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.5), px(0), px(4), px(0), px(14)),
         ))
         .with_children(|panel| {
             panel
@@ -2865,11 +2920,13 @@ fn details(
                     ..default()
                 })
                 .with_children(|row| {
-                    row.spawn(style::heading(fonts, hero.name.clone(), 24.0, BRIGHT));
+                    row.spawn(style::heading(fonts, hero.name.clone(), 22.0, BRIGHT));
                     row.spawn(text(fonts, hero.title.clone(), false, 13.0, MUTED));
                 });
             tabs_row(panel, fonts, gear.tab);
-            gear_tab(panel, assets, fonts, gear);
+            style::scroll_area(panel, 7.0).with_children(|list| {
+                gear_tab(list, assets, fonts, gear);
+            });
         });
         return;
     }
@@ -2920,7 +2977,7 @@ fn details(
         Pickable::IGNORE,
     ));
 
-    // Справа — пергамент с характеристиками и вкладки под ним.
+    // Справа — витражная карточка характеристик и вкладки под ней (без бежевого пергамента).
     root.spawn(Node {
         position_type: PositionType::Absolute,
         top: px(HERO_TOP + 6.0),
@@ -2931,48 +2988,47 @@ fn details(
         ..default()
     })
     .with_children(|col| {
-        col.spawn((
-            Node {
-                padding: UiRect::new(px(18), px(18), px(16), px(16)),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(4),
-                ..default()
-            },
-            Skin(Look::Parchment),
-        ))
-        .with_children(|card| {
+        style::glass_card(col).with_children(|card| {
             card.spawn((
                 Node {
-                    margin: UiRect::right(px(40)),
+                    margin: UiRect::right(px(34)),
                     ..default()
                 },
-                style::ink(fonts, hero.name.clone(), 30.0, INK),
+                style::heading(fonts, hero.name.clone(), 27.0, style::GLASS_GOLD),
             ));
             card.spawn((
                 Node {
-                    margin: UiRect::right(px(40)),
+                    margin: UiRect::right(px(34)),
                     ..default()
                 },
-                style::ink(fonts, hero.title.clone(), 16.0, INK_SOFT),
+                text(fonts, hero.title.clone(), false, 14.0, style::TEXT_DIM),
             ));
             stars_row(card, assets, if owned { stars } else { 0 }, 16.0);
             if owned {
-                crate::power::badge(card, assets, fonts, hero_power, 20.0, INK);
-                card.spawn(style::ink(
-                    fonts,
-                    format!("Уровень {level} / {cap}"),
-                    20.0,
-                    INK,
-                ));
+                card.spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|row| {
+                    crate::power::badge(row, assets, fonts, hero_power, 18.0, style::GLASS_GOLD);
+                    row.spawn(style::heading(
+                        fonts,
+                        format!("Ур. {level}/{cap}"),
+                        15.0,
+                        PARCHMENT,
+                    ));
+                });
                 // Полоса уровня до потолка звёзд.
                 card.spawn((
                     Node {
-                        height: px(8),
-                        margin: UiRect::bottom(px(4)),
+                        height: px(7),
+                        margin: UiRect::bottom(px(3)),
                         border_radius: BorderRadius::all(px(4)),
+                        overflow: Overflow::clip(),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.27, 0.18, 0.11, 0.35)),
+                    BackgroundColor(style::GLASS_SUB),
                 ))
                 .with_child((
                     Node {
@@ -2981,10 +3037,10 @@ fn details(
                         border_radius: BorderRadius::all(px(4)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgb(0.85, 0.55, 0.18)),
+                    BackgroundColor(Color::srgb(0.88, 0.62, 0.20)),
                 ));
             } else {
-                card.spawn(style::ink(fonts, "Ещё не в команде", 17.0, INK_SOFT));
+                card.spawn(text(fonts, "Ещё не в команде", false, 15.0, style::TEXT_DIM));
             }
             let growing = owned && !at_cap;
             for (icon, name, a, b) in [
@@ -3001,8 +3057,8 @@ fn details(
                 .with_children(|row| {
                     row.spawn((
                         Node {
-                            width: px(24),
-                            height: px(24),
+                            width: px(22),
+                            height: px(22),
                             ..default()
                         },
                         ImageNode::new(assets.load(format!("ui/stat_{icon}.png"))),
@@ -3012,35 +3068,53 @@ fn details(
                             flex_grow: 1.0,
                             ..default()
                         },
-                        style::ink(fonts, name, 19.0, INK_SOFT),
+                        text(fonts, name, false, 15.5, style::TEXT_DIM),
                     ));
-                    row.spawn(style::ink(fonts, a.to_string(), 21.0, INK));
+                    row.spawn(style::heading(fonts, a.to_string(), 17.5, Color::WHITE));
                     if growing && b > a {
-                        row.spawn(style::ink(fonts, format!("+{}", b - a), 14.0, INK_GOOD));
+                        row.spawn(style::heading(
+                            fonts,
+                            format!("+{}", b - a),
+                            13.0,
+                            Color::srgb(0.46, 0.92, 0.56),
+                        ));
                     }
                 });
             }
-            card.spawn(Node {
-                margin: UiRect::top(px(6)),
-                column_gap: px(6),
-                align_items: AlignItems::Center,
-                ..default()
-            })
+            card.spawn((
+                Node {
+                    margin: UiRect::top(px(4)),
+                    padding: UiRect::axes(px(8), px(5)),
+                    column_gap: px(6),
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(8)),
+                    ..default()
+                },
+                BackgroundColor(style::GLASS_SUB),
+                BorderColor::all(style::GLASS_BORDER_SOFT),
+            ))
             .with_children(|row| {
-                row.spawn(class_icon(assets, hero.class, 28.0));
-                row.spawn(style::ink(fonts, hero.class.label(), 19.0, INK));
+                row.spawn(class_icon(assets, hero.class, 24.0));
+                row.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
+                .with_children(|c| {
+                    c.spawn(style::heading(fonts, hero.class.label(), 15.0, PARCHMENT));
+                    c.spawn(text(
+                        fonts,
+                        format!(
+                            "{} · {}",
+                            role_label(hero.role),
+                            element_label(hero.element)
+                        ),
+                        false,
+                        11.5,
+                        style::TEXT_DIM,
+                    ));
+                });
             });
-            card.spawn(text(
-                fonts,
-                format!(
-                    "{} · {}",
-                    role_label(hero.role),
-                    element_label(hero.element)
-                ),
-                false,
-                13.0,
-                INK_SOFT,
-            ));
         });
         if owned {
             tabs_row(col, fonts, gear.tab);
@@ -3139,10 +3213,7 @@ fn tabs_row(panel: &mut ChildSpawnerCommands, fonts: &Fonts, tab: CrewTab) {
 fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, info: GearInfo) {
     panel.spawn(text(
         fonts,
-        format!(
-            "Деталей {} · предметов на складе {} · новые — из сундуков (Склад на главной) и Мастерской",
-            info.details, info.stock
-        ),
+        format!("Детали: {} · Склад: {}", info.details, info.stock),
         false,
         12.0,
         MUTED,
@@ -3151,35 +3222,47 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
         panel
             .spawn((
                 Node {
-                    padding: UiRect::axes(px(12), px(6)),
-                    column_gap: px(8),
+                    padding: UiRect::axes(px(10), px(8)),
+                    column_gap: px(10),
                     align_items: AlignItems::Center,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(10)),
                     ..default()
                 },
-                Skin(Look::Parchment),
+                BackgroundColor(style::GLASS_SUB),
+                BorderColor::all(
+                    item.as_ref().map_or(style::GLASS_BORDER_SOFT, |i| {
+                        crate::storage::rarity_color(i.4).with_alpha(0.75)
+                    }),
+                ),
             ))
             .with_children(|row| {
-                // Иконка слота в рамке цвета редкости (пустой слот — блёклый).
+                // Иконка слота в рисованной гача-рамке редкости (пустой слот — блёклый).
+                let slot_tier = item.as_ref().map_or(style::CardTier::Common, |i| match i.4 {
+                    0 => style::CardTier::Common,
+                    1 => style::CardTier::Rare,
+                    2 => style::CardTier::Epic,
+                    _ => style::CardTier::Legendary,
+                });
                 row.spawn((
                     Node {
-                        width: px(44),
-                        height: px(44),
+                        width: px(46),
+                        height: px(54),
                         flex_shrink: 0.0,
-                        border: UiRect::all(px(2)),
-                        border_radius: BorderRadius::all(px(8)),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
                         ..default()
                     },
-                    BackgroundColor(
-                        item.as_ref()
-                            .map_or(Color::srgba(0.0, 0.0, 0.0, 0.15), |i| {
-                                crate::storage::rarity_color(i.4).with_alpha(0.35)
-                            }),
-                    ),
-                    BorderColor::all(item.as_ref().map_or(Color::srgba(0.3, 0.2, 0.1, 0.4), |i| {
-                        crate::storage::rarity_color(i.4)
-                    })),
+                    ImageNode {
+                        image: assets.load(slot_tier.file()),
+                        image_mode: NodeImageMode::Stretch,
+                        color: if item.is_some() {
+                            Color::WHITE
+                        } else {
+                            Color::srgba(0.55, 0.58, 0.66, 0.65)
+                        },
+                        ..default()
+                    },
                 ))
                 .with_child((
                     Node {
@@ -3199,10 +3282,11 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                     flex_grow: 1.0,
                     flex_shrink: 1.0,
                     flex_direction: FlexDirection::Column,
+                    row_gap: px(2),
                     ..default()
                 })
                 .with_children(|c| {
-                    c.spawn(text(fonts, name, true, 13.0, INK));
+                    c.spawn(style::heading(fonts, name, 14.0, Color::WHITE));
                     let line = item
                         .as_ref()
                         .map_or("пусто".to_string(), |(_, d, _, _, _)| d.clone());
@@ -3211,7 +3295,11 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                         line,
                         false,
                         12.0,
-                        if item.is_some() { INK_GOOD } else { INK_SOFT },
+                        if item.is_some() {
+                            Color::srgb(0.56, 0.94, 0.66)
+                        } else {
+                            style::TEXT_DIM
+                        },
                     ));
                 });
                 if let Some((id, _, (silver, details), maxed, _)) = item {
@@ -3224,6 +3312,138 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                 }
             });
     }
+    if !info.sets.is_empty() {
+        panel
+            .spawn((
+                Node {
+                    padding: UiRect::axes(px(10), px(7)),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(4),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(10)),
+                    ..default()
+                },
+                BackgroundColor(style::GLASS_SUB),
+                BorderColor::all(style::GLASS_BORDER_SOFT),
+            ))
+            .with_children(|box_node| {
+                for s in &info.sets {
+                    let active2 = s.count >= 2;
+                    let active4 = s.count >= 4;
+                    let header_color = if active2 { s.color } else { style::TEXT_DIM };
+                    let desc = if active4 {
+                        format!("{} (4/4): {} · {}", s.name, s.two_desc, s.four_desc)
+                    } else if active2 {
+                        format!("{} ({}/4): {} · [4]: {}", s.name, s.count, s.two_desc, s.four_desc)
+                    } else {
+                        format!("{} (1/4): [2] {}", s.name, s.two_desc)
+                    };
+                    box_node.spawn(text(fonts, desc, active2, 11.5, header_color));
+                }
+            });
+    }
+    // 5-й слот: Реликвия Старого мира + Пробуждение на звёздах.
+    panel
+        .spawn((
+            Node {
+                padding: UiRect::axes(px(10), px(8)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(5),
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(10)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.16, 0.10, 0.26, 0.84)),
+            BorderColor::all(Color::srgba(0.76, 0.46, 0.94, 0.72)),
+        ))
+        .with_children(|rbox| {
+            rbox.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: px(10),
+                ..default()
+            })
+            .with_children(|row| {
+                let relic_tier = if info.relic.is_some() {
+                    style::CardTier::Legendary
+                } else {
+                    style::CardTier::Epic
+                };
+                row.spawn((
+                    Node {
+                        width: px(46),
+                        height: px(54),
+                        flex_shrink: 0.0,
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    ImageNode {
+                        image: assets.load(relic_tier.file()),
+                        image_mode: NodeImageMode::Stretch,
+                        color: if info.relic.is_some() {
+                            Color::WHITE
+                        } else {
+                            Color::srgba(0.68, 0.62, 0.78, 0.75)
+                        },
+                        ..default()
+                    },
+                ))
+                .with_child((
+                    Node {
+                        width: px(34),
+                        height: px(34),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                    ImageNode {
+                        image: assets.load(match &info.relic {
+                            Some((rid, _, _)) => format!("ui/relic_{rid}.png"),
+                            None => "ui/icon_relic.png".to_string(),
+                        }),
+                        color: Color::WHITE.with_alpha(if info.relic.is_some() { 1.0 } else { 0.55 }),
+                        ..default()
+                    },
+                ));
+
+                row.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(2),
+                    flex_grow: 1.0,
+                    flex_shrink: 1.0,
+                    ..default()
+                })
+                .with_children(|c| {
+                    let title = match &info.relic {
+                        Some((_, name, _)) => name.clone(),
+                        None => "Реликвия".to_string(),
+                    };
+                    c.spawn(style::heading(fonts, title, 13.5, GOLD));
+                    let sub = match &info.relic {
+                        Some((_, _, desc)) => desc.clone(),
+                        None if info.relics_owned > 0 => format!("Доступно: {}", info.relics_owned),
+                        None => "пусто".to_string(),
+                    };
+                    c.spawn(text(fonts, sub, false, 11.5, style::TEXT_DIM));
+                });
+                gear_hero_button(
+                    row,
+                    fonts,
+                    if info.relic.is_some() { "Сменить" } else { "Надеть" },
+                    info.relics_owned > 0,
+                    HeroGear::CycleRelic,
+                );
+            });
+            if !info.awakening.is_empty() {
+                rbox.spawn(text(
+                    fonts,
+                    info.awakening,
+                    false,
+                    11.0,
+                    Color::srgb(0.62, 0.92, 0.98),
+                ));
+            }
+        });
     panel
         .spawn(Node {
             margin: UiRect::top(px(4)),
@@ -3241,6 +3461,7 @@ enum HeroGear {
     Best,
     Clear,
     Enhance(u32),
+    CycleRelic,
 }
 
 fn gear_hero_button(
@@ -3274,6 +3495,8 @@ fn hero_gear_act(
     selected: Res<Selected>,
     data: Res<GearData>,
     mut gear: ResMut<Gear>,
+    mut relics: ResMut<crate::relics::Relics>,
+    captain: (Res<crate::captain::Captain>, Res<crate::captain::CaptainData>),
     mut profile: ResMut<Profile>,
     mut toast: ResMut<Toast>,
     mut dirty: ResMut<CrewDirty>,
@@ -3297,7 +3520,8 @@ fn hero_gear_act(
             let Some(item) = gear.item(id) else {
                 return;
             };
-            let (silver, details) = data.enhance_cost(item);
+            let discount = captain.0.perks(&captain.1).enhance_discount;
+            let (silver, details) = data.enhance_cost_discounted(item, discount);
             if profile.silver < silver || profile.details < details {
                 toast.show(&format!("Нужно {silver} серебра и {details} деталей"));
                 return;
@@ -3307,6 +3531,13 @@ fn hero_gear_act(
                 profile.details -= details;
                 sfx.write(Sfx("hammer"));
                 deeds.write(Deed("enhance"));
+            }
+        }
+        HeroGear::CycleRelic => {
+            if relics.cycle_for(&hero).is_some() {
+                sfx.write(Sfx("done"));
+            } else {
+                sfx.write(Sfx("click"));
             }
         }
     }

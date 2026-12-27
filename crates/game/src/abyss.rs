@@ -21,6 +21,10 @@ use crate::weekly::Mode;
 
 const BRIGHT: Color = Color::srgb(1.0, 0.93, 0.78);
 
+/// Вкладка главного экрана Активностей: 6 островов Архипелага или 4 режима Испытаний.
+#[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
+pub struct HubTab(pub bool); // false = Архипелаг, true = Испытания
+
 /// Раздел Активностей, открытый из карточки; `None` — список карточек.
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ActivitiesPage(pub Option<Page>);
@@ -33,6 +37,10 @@ pub enum Page {
     Ruins,
     Arena,
     Expeditions,
+    Trials,
+    Drift,
+    Puzzles,
+    Fleet,
 }
 
 #[derive(Resource, Deserialize)]
@@ -112,6 +120,11 @@ impl AbyssData {
             wind: None,
             enemy_hp: 1.0,
             turn_limit: None,
+            extra_mods: Default::default(),
+            fixed_allies: Vec::new(),
+            fixed_seed: None,
+            fixed_front: None,
+            force_manual: false,
         }
     }
 }
@@ -139,16 +152,42 @@ struct FloatingIsland {
     phase: f32,
 }
 
+/// Живые светящиеся частицы поверх полноэкранных постеров ивентов и Арены.
+#[derive(Component)]
+struct ActivityMote {
+    base_x: f32,
+    base_y: f32,
+    speed: f32,
+    sway: f32,
+    phase: f32,
+    alpha: f32,
+}
+
 /// Где прокручен список — чтобы пересборка экрана раз в секунду не сбрасывала его.
 #[derive(Resource, Default)]
 struct ScrollY(f32);
 
 pub fn plugin(app: &mut App) {
+    let initial_page = match std::env::var("SKYBOUND_ACTIVITY").as_deref() {
+        Ok("event") => Some(Page::Event),
+        Ok("boss") => Some(Page::Boss),
+        Ok("abyss") => Some(Page::Abyss),
+        Ok("ruins") => Some(Page::Ruins),
+        Ok("arena") => Some(Page::Arena),
+        Ok("expeditions") => Some(Page::Expeditions),
+        Ok("trials") => Some(Page::Trials),
+        Ok("drift") => Some(Page::Drift),
+        Ok("puzzles") => Some(Page::Puzzles),
+        Ok("fleet") => Some(Page::Fleet),
+        _ => None,
+    };
+    let initial_hub = matches!(std::env::var("SKYBOUND_ACTIVITY").as_deref(), Ok("challenges"));
     app.insert_resource(AbyssData::bundled())
         .init_resource::<Abyss>()
         .init_resource::<ActivitiesDirty>()
         .init_resource::<ScrollY>()
-        .init_resource::<ActivitiesPage>()
+        .insert_resource(HubTab(initial_hub))
+        .insert_resource(ActivitiesPage(initial_page))
         .add_systems(OnEnter(Screen::Activities), spawn_activities)
         .add_systems(
             Update,
@@ -187,6 +226,7 @@ struct View<'w> {
     profile: Res<'w, crate::menu::Profile>,
     roster: Res<'w, crate::crew::Roster>,
     page: Res<'w, ActivitiesPage>,
+    hub_tab: Res<'w, HubTab>,
     ruins: (
         Res<'w, crate::ruins::RuinsData>,
         Res<'w, crate::ruins::Ruins>,
@@ -197,6 +237,18 @@ struct View<'w> {
     ),
     progress: Res<'w, crate::menu::Progress>,
     power: crate::power::Power<'w>,
+    trials: (
+        Res<'w, crate::trials::TrialsData>,
+        Res<'w, crate::trials::Trials>,
+    ),
+    wave3: (
+        Res<'w, crate::drift::DriftData>,
+        Res<'w, crate::drift::StormDrift>,
+        Res<'w, crate::puzzles::PuzzleData>,
+        Res<'w, crate::puzzles::Puzzles>,
+        Res<'w, crate::fleet::FleetData>,
+        Res<'w, crate::fleet::FleetProgress>,
+    ),
 }
 
 fn spawn_activities(mut commands: Commands, view: View) {
@@ -241,12 +293,27 @@ fn tick_timers(
     }
 }
 
-/// Плавное парение островов архипелага в небе.
-fn animate_islands(time: Res<Time>, mut islands: Query<(&FloatingIsland, &mut Node)>) {
+/// Плавное парение островов архипелага и живые искры поверх постеров ивентов.
+fn animate_islands(
+    time: Res<Time>,
+    mut islands: Query<(&FloatingIsland, &mut Node), Without<ActivityMote>>,
+    mut motes: Query<(&ActivityMote, &mut Node, &mut ImageNode), Without<FloatingIsland>>,
+) {
     let t = time.elapsed_secs();
     for (island, mut node) in &mut islands {
         let dy = (t * 1.35 + island.phase).sin() * 3.5;
         node.top = px(island.base_top + dy);
+    }
+    for (m, mut node, mut img) in &mut motes {
+        let cycle = (m.base_y - t * m.speed).rem_euclid(540.0);
+        let y = 70.0 + cycle;
+        let x = m.base_x + (t * 1.2 + m.phase).sin() * m.sway;
+        let fade_bottom = ((540.0 - cycle) / 80.0).clamp(0.0, 1.0);
+        let fade_top = (cycle / 90.0).clamp(0.0, 1.0);
+        let twinkle = 0.60 + 0.40 * (t * 3.4 + m.phase).sin();
+        node.left = px(x);
+        node.top = px(y);
+        img.color = img.color.with_alpha(m.alpha * fade_bottom * fade_top * twinkle);
     }
 }
 
@@ -287,6 +354,62 @@ fn build(commands: &mut Commands, view: &View) {
             },
         ))
         .with_children(|root| {
+            // Уникальный полноэкранный арт-постер для ивентов недели, Арены, Дрейфа и Босса!
+            let full_bg: Option<(&'static str, Color)> = match view.page.0 {
+                Some(Page::Event) => match view.event_data.current() {
+                    "blockade" => Some(("ui/bg_event_blockade.jpg", Color::srgb(1.0, 0.56, 0.28))),
+                    "regatta" => Some(("ui/bg_event_regatta.jpg", style::GLASS_CYAN)),
+                    "fair" => Some(("ui/bg_event_fair.jpg", GOLD)),
+                    _ => None,
+                },
+                Some(Page::Arena) => Some(("ui/bg_arena.jpg", GOLD)),
+                Some(Page::Drift | Page::Boss) => Some(("ui/bg_drift_storm.jpg", style::GLASS_CYAN)),
+                _ => None,
+            };
+            if let Some((bg_path, mote_color)) = full_bg {
+                root.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        width: percent(100),
+                        height: percent(100),
+                        ..default()
+                    },
+                    ImageNode {
+                        image: assets.load(bg_path),
+                        image_mode: NodeImageMode::Stretch,
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+                // Живые атмосферные искры поверх иллюстрации ивента/Арены.
+                for i in 0..12 {
+                    let f = i as f32;
+                    let sz = 12.0 + (i % 4) as f32 * 5.0;
+                    let bx = 24.0 + ((i * 73) % 492) as f32;
+                    let by = ((i * 97) % 540) as f32;
+                    let col = if i % 3 == 0 { GOLD } else { mote_color };
+                    root.spawn((
+                        ActivityMote {
+                            base_x: bx,
+                            base_y: by,
+                            speed: 20.0 + (i % 4) as f32 * 8.0,
+                            sway: 10.0 + (i % 3) as f32 * 7.0,
+                            phase: f * 0.85,
+                            alpha: 0.42 + (i % 3) as f32 * 0.14,
+                        },
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: px(bx),
+                            top: px(70.0 + by),
+                            width: px(sz),
+                            height: px(sz),
+                            ..default()
+                        },
+                        ImageNode::new(assets.load("fx/glow.png")).with_color(col.with_alpha(0.4)),
+                        Pickable::IGNORE,
+                    ));
+                }
+            }
             style::top_bar(
                 root,
                 assets,
@@ -297,17 +420,23 @@ fn build(commands: &mut Commands, view: &View) {
                     ("charts", view.profile.charts),
                 ],
             );
-            let title = match view.page.0 {
-                None => "Активности".to_string(),
-                Some(Page::Event) => view.event_data.current_name().to_string(),
-                Some(Page::Boss) => view.boss.0.name.clone(),
-                Some(Page::Abyss) => "Бездна облаков".to_string(),
-                Some(Page::Ruins) => view.ruins.0.name.clone(),
-                Some(Page::Arena) => view.arena.0.name.clone(),
-                Some(Page::Expeditions) => "Экспедиции".to_string(),
-            };
-            style::title(root, fonts, &title, 56.0);
             if let Some(page) = view.page.0 {
+                let is_poster_page = matches!(page, Page::Event | Page::Arena);
+                if !is_poster_page {
+                    let title = match page {
+                        Page::Event => view.event_data.current_name().to_string(),
+                        Page::Boss => view.boss.0.name.clone(),
+                        Page::Abyss => "Бездна облаков".to_string(),
+                        Page::Ruins => view.ruins.0.name.clone(),
+                        Page::Arena => view.arena.0.name.clone(),
+                        Page::Expeditions => "Экспедиции".to_string(),
+                        Page::Trials => "Стихийные башни".to_string(),
+                        Page::Drift => "Штормовой дрейф".to_string(),
+                        Page::Puzzles => "Испытания тактика".to_string(),
+                        Page::Fleet => "Шторм и Флотилия".to_string(),
+                    };
+                    style::title(root, fonts, &title, 56.0);
+                }
                 let id = match page {
                     Page::Event => view.event_data.current(),
                     Page::Boss => "boss",
@@ -315,14 +444,18 @@ fn build(commands: &mut Commands, view: &View) {
                     Page::Ruins => "ruins",
                     Page::Arena => "arena",
                     Page::Expeditions => "expeditions",
+                    Page::Trials | Page::Drift | Page::Puzzles | Page::Fleet => "abyss",
                 };
                 crate::help::corner(root, fonts, id, 60.0, 12.0);
-            }
-            match view.page.0 {
-                None => hub(root, view, floor, boats),
-                Some(page) => {
-                    back_button(root, fonts);
-                    section_page(root, view, page, floor, boats);
+                back_button(root, fonts);
+                section_page(root, view, page, floor, boats);
+            } else {
+                // В шапке экрана — чистый переключатель «Архипелаг | Испытания» без перекрытия островов.
+                hub_switcher(root, fonts, view.hub_tab.0);
+                if view.hub_tab.0 {
+                    challenges_hub(root, view);
+                } else {
+                    hub(root, view, floor, boats);
                 }
             }
             bottom_nav(root, assets, fonts, Screen::Activities);
@@ -470,6 +603,200 @@ fn hub(root: &mut ChildSpawnerCommands, view: &View, floor: u32, boats: u32) {
             img_w: 202.0,
             img_h: 178.0,
             phase: 5.5,
+        },
+    ];
+
+    for card in islands {
+        spawn_island(root, assets, fonts, card);
+    }
+}
+
+/// Двухвкладочный переключатель в шапке Активностей: «Архипелаг» и «Испытания».
+fn hub_switcher(root: &mut ChildSpawnerCommands, fonts: &Fonts, on_challenges: bool) {
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(58),
+            left: px(76),
+            right: px(76),
+            height: px(44),
+            padding: UiRect::all(px(3)),
+            column_gap: px(4),
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px(12)),
+            ..default()
+        },
+        BackgroundColor(style::GLASS_BG),
+        BorderColor::all(style::GLASS_BORDER),
+        BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.45), px(0), px(3), px(0), px(10)),
+    ))
+    .with_children(|bar| {
+        for (is_ch, label) in [(false, "Архипелаг"), (true, "Испытания")] {
+            let active = is_ch == on_challenges;
+            let mut b = bar.spawn((
+                Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    height: percent(100),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Skin(if active { Look::TabOn } else { Look::TabOff }),
+            ));
+            b.with_child(style::heading(
+                fonts,
+                label,
+                15.0,
+                if active { Color::WHITE } else { PARCHMENT },
+            ));
+            pressable(&mut b);
+            b.observe(
+                move |_: On<PointerClick>,
+                      mut tab: ResMut<HubTab>,
+                      mut dirty: ResMut<ActivitiesDirty>| {
+                    if tab.0 != is_ch {
+                        tab.0 = is_ch;
+                        dirty.0 = true;
+                    }
+                },
+            );
+        }
+    });
+}
+
+/// Вкладка «Испытания»: 4 больших парящих острова на живом небе (как родной «Архипелаг»).
+fn challenges_hub(root: &mut ChildSpawnerCommands, view: &View) {
+    let (assets, fonts) = (&*view.assets, &*view.fonts);
+    let cleared = view.progress.cleared;
+
+    // Воздушные пунктирные маршруты между 4 островами Испытаний.
+    let routes = [
+        ([232.0_f32, 260.0], [298.0, 264.0], [336.0, 326.0], 8usize),
+        ([316.0, 418.0], [250.0, 456.0], [212.0, 504.0], 9),
+        ([216.0, 594.0], [282.0, 622.0], [330.0, 668.0], 8),
+    ];
+    for (p0, ctrl, p1, steps) in routes {
+        flight_route(root, p0, ctrl, p1, steps);
+    }
+
+    let trials_done: u32 = view.trials.1.best.values().sum();
+    let trials_max = view.trials.0.max_floor * view.trials.0.towers.len() as u32;
+    let trials_locked = cleared < view.trials.0.unlock_cleared;
+    let trials_badge = if trials_locked {
+        Badge {
+            text: format!("Этап {}", view.trials.0.unlock_cleared),
+            bg: Color::srgb(0.24, 0.24, 0.28),
+            fg: PARCHMENT,
+            locked: true,
+            highlight: false,
+        }
+    } else {
+        Badge {
+            text: format!("{trials_done}/{trials_max}"),
+            bg: Color::srgb(0.16, 0.56, 0.44),
+            fg: Color::WHITE,
+            locked: false,
+            highlight: false,
+        }
+    };
+
+    let drift_badge = match &view.wave3.1.run {
+        Some(r) => Badge {
+            text: format!("Шаг {}/{}", r.step, view.wave3.0.total_steps),
+            bg: Color::srgb(0.14, 0.52, 0.72),
+            fg: Color::WHITE,
+            locked: false,
+            highlight: true,
+        },
+        None => Badge {
+            text: "Старт!".to_string(),
+            bg: Color::srgb(0.84, 0.56, 0.12),
+            fg: Color::srgb(0.14, 0.08, 0.03),
+            locked: false,
+            highlight: true,
+        },
+    };
+
+    let puzzles_done = view.wave3.3.solved.len();
+    let puzzles_total = view.wave3.2.puzzles.len();
+    let puzzles_badge = Badge {
+        text: format!("{puzzles_done}/{puzzles_total}"),
+        bg: Color::srgb(0.76, 0.48, 0.12),
+        fg: Color::WHITE,
+        locked: false,
+        highlight: puzzles_done < puzzles_total,
+    };
+
+    let fleet_done = view.wave3.5.hard_cleared.len() + view.wave3.5.raids_cleared.len();
+    let fleet_total = view.wave3.4.hard_routes.len() + view.wave3.4.fleet_raids.len();
+    let fleet_locked = cleared < view.wave3.4.hard_unlock_cleared;
+    let fleet_badge = if fleet_locked {
+        Badge {
+            text: format!("Этап {}", view.wave3.4.hard_unlock_cleared),
+            bg: Color::srgb(0.24, 0.24, 0.28),
+            fg: PARCHMENT,
+            locked: true,
+            highlight: false,
+        }
+    } else {
+        Badge {
+            text: format!("{fleet_done}/{fleet_total}"),
+            bg: Color::srgb(0.68, 0.24, 0.28),
+            fg: Color::WHITE,
+            locked: false,
+            highlight: false,
+        }
+    };
+
+    let islands = [
+        IslandCard {
+            art: "ui/island_trials.png",
+            title: "БАШНИ СТИХИЙ",
+            subtitle: None,
+            badge: trials_badge,
+            page: Page::Trials,
+            center_x: 158.0,
+            top: 122.0,
+            img_w: 196.0,
+            img_h: 238.0,
+            phase: 0.2,
+        },
+        IslandCard {
+            art: "ui/island_drift.png",
+            title: "ШТОРМОВОЙ ДРЕЙФ",
+            subtitle: None,
+            badge: drift_badge,
+            page: Page::Drift,
+            center_x: 382.0,
+            top: 238.0,
+            img_w: 214.0,
+            img_h: 228.0,
+            phase: 1.5,
+        },
+        IslandCard {
+            art: "ui/island_puzzles.png",
+            title: "ПАЛУБА ТАКТИКА",
+            subtitle: None,
+            badge: puzzles_badge,
+            page: Page::Puzzles,
+            center_x: 156.0,
+            top: 452.0,
+            img_w: 220.0,
+            img_h: 208.0,
+            phase: 2.8,
+        },
+        IslandCard {
+            art: "ui/island_fleet.png",
+            title: "ФЛОТИЛИЯ 2×4",
+            subtitle: None,
+            badge: fleet_badge,
+            page: Page::Fleet,
+            center_x: 380.0,
+            top: 576.0,
+            img_w: 218.0,
+            img_h: 222.0,
+            phase: 4.1,
         },
     ];
 
@@ -759,12 +1086,17 @@ fn back_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
 /// Открытый раздел: прокручиваемый список с одной секцией.
 fn section_page(root: &mut ChildSpawnerCommands, view: &View, page: Page, floor: u32, boats: u32) {
     let (fonts, data, screen) = (&*view.fonts, &*view.data, &*view.screen);
-    // Список прокручивается колесом и пальцем: разделы бывают длинными.
+    // Список прокручивается колесом и пальцем: на постер-экранах начинается чуть выше, открывая арт.
+    let top_y = if matches!(page, Page::Event | Page::Arena) {
+        98.0
+    } else {
+        108.0
+    };
     let mut list = root.spawn((
         ActivitiesScroll,
         Node {
             position_type: PositionType::Absolute,
-            top: px(108),
+            top: px(top_y),
             left: px(10),
             right: px(10),
             bottom: px(88),
@@ -841,6 +1173,7 @@ fn section_page(root: &mut ChildSpawnerCommands, view: &View, page: Page, floor:
                 &heroes,
                 crate::arena::team_level(&view.roster),
                 view.progress.cleared,
+                view.profile.silver,
                 (&screen.data, view.power.team()),
             );
         }
@@ -851,8 +1184,43 @@ fn section_page(root: &mut ChildSpawnerCommands, view: &View, page: Page, floor:
             &view.exp_data,
             &view.exps,
             boats,
+            &view.roster,
             screen,
             now(),
+        ),
+        Page::Trials => crate::trials::section(
+            col,
+            &view.assets,
+            fonts,
+            &view.trials.0,
+            &view.trials.1,
+            &view.roster,
+            &screen.data,
+            view.progress.cleared,
+        ),
+        Page::Drift => crate::drift::section(
+            col,
+            &view.assets,
+            fonts,
+            &view.wave3.0,
+            &view.wave3.1,
+            &screen.data,
+        ),
+        Page::Puzzles => crate::puzzles::section(
+            col,
+            &view.assets,
+            fonts,
+            &view.wave3.2,
+            &view.wave3.3,
+        ),
+        Page::Fleet => crate::fleet::section(
+            col,
+            &view.assets,
+            fonts,
+            &view.wave3.4,
+            &view.wave3.5,
+            &view.roster,
+            view.progress.cleared,
         ),
     });
 }
@@ -866,20 +1234,106 @@ fn abyss_card(
     power: &crate::power::Power,
 ) {
     let ids: Vec<String> = data.enemies(floor).into_iter().map(|(id, _)| id).collect();
-    let mut chips = vec![weekly.chip(Mode::Abyss)];
-    if data.is_boss(floor) {
-        chips.push(("БОСС".to_string(), Color::srgb(0.62, 0.2, 0.16)));
-    }
-    style::banner(col, assets, fonts, "abyss", format!("Этаж {floor}"), &chips);
-    tile(col).with_children(|card| {
-        crate::map::enemies_row(card, assets, fonts, &ids, None, PARCHMENT);
+    let is_boss = data.is_boss(floor);
+    let rule = weekly.chip(Mode::Abyss);
+
+    // 0. Парящая башня Бездны поверх облаков
+    col.spawn(Node {
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        margin: UiRect::bottom(px(-4)),
+        ..default()
+    })
+    .with_child((
+        Node {
+            width: px(124),
+            height: px(138),
+            ..default()
+        },
+        ImageNode::new(assets.load("ui/island_abyss.png")),
+        style::UiFloat::new(0.5, 4.5),
+        Pickable::IGNORE,
+    ));
+
+    // 1. Карточка текущего этажа в витражном стиле с бирюзовым/босс-акцентом.
+    let (card_border, card_shadow) = if is_boss {
+        (
+            Color::srgb(0.90, 0.36, 0.30),
+            Color::srgba(0.85, 0.24, 0.20, 0.35),
+        )
+    } else {
+        (style::GLASS_CYAN, Color::srgba(0.22, 0.72, 0.90, 0.26))
+    };
+    style::glass_card_styled(col, card_border, card_shadow).with_children(|card| {
         card.spawn(Node {
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
+            column_gap: px(8),
+            ..default()
+        })
+        .with_children(|hdr| {
+            hdr.spawn(Node {
+                column_gap: px(8),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|left| {
+                left.spawn(style::heading(
+                    fonts,
+                    format!("Этаж {floor}"),
+                    23.0,
+                    style::GLASS_GOLD,
+                ));
+                if is_boss {
+                    style::tag(
+                        left,
+                        fonts,
+                        "БОСС",
+                        Color::srgba(0.62, 0.16, 0.16, 0.90),
+                        Color::srgb(0.95, 0.44, 0.36),
+                        Color::WHITE,
+                    );
+                }
+            });
+            style::tag(
+                hdr,
+                fonts,
+                rule.0,
+                Color::srgba(0.10, 0.24, 0.36, 0.85),
+                rule.1,
+                Color::WHITE,
+            );
+        });
+
+        crate::map::enemies_row(card, assets, fonts, &ids, None, PARCHMENT);
+
+        card.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            column_gap: px(8),
             ..default()
         })
         .with_children(|row| {
-            style::reward_row(row, assets, fonts, "", &floor_items(data, floor));
+            row.spawn((
+                Node {
+                    padding: UiRect::axes(px(10), px(5)),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(9)),
+                    ..default()
+                },
+                BackgroundColor(style::GLASS_SUB),
+                BorderColor::all(style::GLASS_BORDER_SOFT),
+            ))
+            .with_children(|box_| {
+                style::costs(
+                    box_,
+                    assets,
+                    fonts,
+                    &floor_items(data, floor),
+                    14.0,
+                    Color::WHITE,
+                );
+            });
             crate::power::need_chip(
                 row,
                 assets,
@@ -888,18 +1342,8 @@ fn abyss_card(
                 power.team(),
             );
         });
-        let mut go = card.spawn((
-            Node {
-                height: px(54),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                border: UiRect::all(px(2)),
-                border_radius: BorderRadius::all(px(12)),
-                ..default()
-            },
-            Skin(Look::Go),
-        ));
-        go.with_child(text(fonts, "Подняться", true, 20.0, Color::WHITE));
+
+        let mut go = style::action_button(card, fonts, "Подняться", Look::Go, 48.0, 18.5);
         pressable(&mut go);
         go.observe(
             move |_: On<PointerClick>,
@@ -918,42 +1362,156 @@ fn abyss_card(
             },
         );
     });
-    // Впереди: следующие этажи снизу вверх — номер, босс, награда.
-    tile(col).with_children(|card| {
-        card.spawn(style::heading(fonts, "Впереди", 18.0, PARCHMENT));
-        for f in floor + 1..=floor + 7 {
-            card.spawn((
-                Node {
-                    height: px(42),
-                    padding: UiRect::horizontal(px(10)),
-                    column_gap: px(10),
+
+    // 2. Вертикальная лестница этажей впереди поверх живого неба.
+    col.spawn((
+        Node {
+            margin: UiRect::new(px(4), px(0), px(4), px(0)),
+            ..default()
+        },
+        style::heading(fonts, "Впереди", 16.0, BRIGHT),
+    ));
+
+    col.spawn(Node {
+        flex_direction: FlexDirection::Column,
+        row_gap: px(6),
+        ..default()
+    })
+    .with_children(|ladder| {
+        let end = floor + 7;
+        for f in floor + 1..=end {
+            let boss = data.is_boss(f);
+            let charts = !boss && f.is_multiple_of(data.charts_every);
+            let is_last = f == end;
+
+            ladder
+                .spawn(Node {
+                    column_gap: px(8),
                     align_items: AlignItems::Center,
-                    border_radius: BorderRadius::all(px(10)),
                     ..default()
-                },
-                BackgroundColor(if data.is_boss(f) {
-                    Color::srgba(0.62, 0.2, 0.16, 0.35)
-                } else {
-                    Color::srgba(1.0, 1.0, 1.0, 0.05)
-                }),
-            ))
-            .with_children(|row| {
-                row.spawn((
-                    Node {
-                        width: px(96),
+                })
+                .with_children(|row| {
+                    // Левая колонка: вертикальная эфирная линия и узел этажа.
+                    row.spawn(Node {
+                        width: px(22),
+                        height: px(42),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        flex_shrink: 0.0,
                         ..default()
-                    },
-                    style::heading(fonts, format!("Этаж {f}"), 17.0, GOLD),
-                ));
-                if data.is_boss(f) {
-                    style::pill(row, fonts, "БОСС", Color::srgb(0.62, 0.2, 0.16));
-                }
-                row.spawn(Node {
-                    flex_grow: 1.0,
-                    ..default()
+                    })
+                    .with_children(|rail| {
+                        // Верхняя и нижняя половины соединительной линии.
+                        rail.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                top: px(-4),
+                                bottom: px(if is_last { 21 } else { -4 }),
+                                width: px(2),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.32, 0.82, 0.96, 0.52)),
+                        ));
+                        let (dot_sz, dot_bg, dot_border) = if boss {
+                            (
+                                18.0,
+                                Color::srgb(0.76, 0.22, 0.20),
+                                style::GLASS_GOLD,
+                            )
+                        } else if charts {
+                            (
+                                14.0,
+                                style::GLASS_CYAN,
+                                Color::WHITE,
+                            )
+                        } else {
+                            (
+                                10.0,
+                                Color::srgb(0.18, 0.44, 0.58),
+                                style::GLASS_CYAN,
+                            )
+                        };
+                        rail.spawn((
+                            Node {
+                                width: px(dot_sz),
+                                height: px(dot_sz),
+                                border: UiRect::all(px(1.5)),
+                                border_radius: BorderRadius::MAX,
+                                ..default()
+                            },
+                            BackgroundColor(dot_bg),
+                            BorderColor::all(dot_border),
+                        ));
+                    });
+
+                    // Правая строка этажа: витражная карточка с подсветкой вех и боссов.
+                    let (row_bg, row_border) = if boss {
+                        (
+                            Color::srgba(0.38, 0.11, 0.14, 0.88),
+                            style::GLASS_GOLD,
+                        )
+                    } else if charts {
+                        (
+                            Color::srgba(0.08, 0.24, 0.34, 0.88),
+                            style::GLASS_CYAN,
+                        )
+                    } else {
+                        (
+                            Color::srgba(0.06, 0.10, 0.18, 0.84),
+                            style::GLASS_BORDER_SOFT,
+                        )
+                    };
+                    row.spawn((
+                        Node {
+                            flex_grow: 1.0,
+                            height: px(42),
+                            padding: UiRect::horizontal(px(12)),
+                            column_gap: px(8),
+                            align_items: AlignItems::Center,
+                            border: UiRect::all(px(if boss || charts { 1.5 } else { 1.0 })),
+                            border_radius: BorderRadius::all(px(10)),
+                            ..default()
+                        },
+                        BackgroundColor(row_bg),
+                        BorderColor::all(row_border),
+                    ))
+                    .with_children(|card| {
+                        card.spawn(style::heading(
+                            fonts,
+                            format!("Эт. {f}"),
+                            15.5,
+                            if boss {
+                                style::GLASS_GOLD
+                            } else if charts {
+                                Color::srgb(0.76, 0.96, 1.0)
+                            } else {
+                                BRIGHT
+                            },
+                        ));
+                        if boss {
+                            style::tag(
+                                card,
+                                fonts,
+                                "БОСС",
+                                Color::srgba(0.68, 0.16, 0.16, 0.92),
+                                Color::srgb(0.98, 0.56, 0.42),
+                                Color::WHITE,
+                            );
+                        }
+                        card.spawn(Node {
+                            flex_grow: 1.0,
+                            ..default()
+                        });
+                        style::costs(
+                            card,
+                            assets,
+                            fonts,
+                            &floor_items(data, f),
+                            13.0,
+                            if boss { style::GLASS_GOLD } else { PARCHMENT },
+                        );
+                    });
                 });
-                style::costs(row, assets, fonts, &floor_items(data, f), 14.0, PARCHMENT);
-            });
         }
     });
 }
@@ -972,20 +1530,6 @@ fn floor_items(data: &AbyssData, floor: u32) -> Vec<(&'static str, u32)> {
     .into_iter()
     .filter(|(_, n)| *n > 0)
     .collect()
-}
-
-fn tile<'a>(col: &'a mut ChildSpawnerCommands) -> EntityCommands<'a> {
-    col.spawn((
-        Node {
-            padding: UiRect::axes(px(16), px(14)),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(10),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
-            ..default()
-        },
-        Skin(Look::Tile),
-    ))
 }
 
 #[cfg(test)]

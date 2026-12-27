@@ -13,15 +13,20 @@ mod blade_fury;
 mod blockade;
 mod boss;
 mod calendar;
+mod captain;
 mod chest_reveal;
 mod chests;
+mod codex;
 mod contracts;
 mod convoys;
 mod crew;
+mod deck_life;
 mod dev;
+mod drift;
 mod enemy_info;
 mod events;
 mod expeditions;
+mod fleet;
 mod fx;
 mod gear;
 mod help;
@@ -34,13 +39,17 @@ mod lead_rain;
 mod map;
 mod map_sky;
 mod menu;
+mod pass;
 mod power;
+mod puzzles;
+mod relics;
 mod ruins;
 mod save;
 mod scenery;
 mod settings;
 mod shadow_step;
 mod ship;
+mod shop;
 mod skill_text;
 mod softbody;
 mod spells;
@@ -52,6 +61,7 @@ mod style;
 mod summary;
 mod supplies;
 mod tavern;
+mod trials;
 mod tutorial;
 mod view;
 mod waltz;
@@ -166,6 +176,10 @@ fn main() {
     .add_plugins(tutorial::plugin)
     .add_plugins(weekly::plugin)
     .add_plugins(calendar::plugin)
+    .add_plugins(shop::plugin)
+    .add_plugins(captain::plugin)
+    .add_plugins((relics::plugin, pass::plugin, trials::plugin, codex::plugin))
+    .add_plugins((drift::plugin, puzzles::plugin, fleet::plugin, deck_life::plugin))
     .add_plugins(style::plugin)
     .add_message::<Shown>()
     .init_resource::<summary::ResultSummary>()

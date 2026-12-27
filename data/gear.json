@@ -15,5 +15,58 @@
   "craft": { "details": 20, "ether": 10, "silver": 150 },
   "forge": { "storm_cores": 6, "details": 60, "ether": 60, "silver": 1500 },
   "enhance": { "max": 15, "silver_per_level": 100, "details_per_level": 3, "extra_every": 3 },
-  "dismantle_details": [10, 25, 60, 150]
+  "merge": { "need": 3, "legendary_cores": 0 },
+  "dismantle_details": [10, 25, 60, 150],
+  "sets": [
+    {
+      "id": "storm",
+      "name": "Шторм",
+      "color": [0.24, 0.72, 0.92],
+      "two_desc": "Скорость +12%",
+      "four_desc": "+25 энергии ульты в начале боя",
+      "two_pct": { "spd": 0.12 },
+      "two_mods": {},
+      "four_mods": { "start_energy": 25 }
+    },
+    {
+      "id": "corsair",
+      "name": "Корсар",
+      "color": [0.90, 0.30, 0.30],
+      "two_desc": "Атака +15%",
+      "four_desc": "Вампиризм 15% от прямого урона",
+      "two_pct": { "atk": 0.15 },
+      "two_mods": {},
+      "four_mods": { "lifesteal": 0.15 }
+    },
+    {
+      "id": "aether",
+      "name": "Эфир",
+      "color": [0.94, 0.76, 0.26],
+      "two_desc": "Здоровье +15%",
+      "four_desc": "Щит 20% от макс. HP в начале боя",
+      "two_pct": { "hp": 0.15 },
+      "two_mods": {},
+      "four_mods": { "start_shield": 0.20 }
+    },
+    {
+      "id": "powder",
+      "name": "Порох",
+      "color": [0.95, 0.50, 0.16],
+      "two_desc": "Шанс крита +12%",
+      "four_desc": "Пробивание брони 20% и крит +25%",
+      "two_pct": {},
+      "two_mods": { "crit_bonus": 0.12 },
+      "four_mods": { "armor_pen": 0.20, "crit_dmg_bonus": 0.25 }
+    },
+    {
+      "id": "bastion",
+      "name": "Бастион",
+      "color": [0.30, 0.78, 0.56],
+      "two_desc": "Защита +20%",
+      "four_desc": "−12% входящего урона и +15% щитов/лечения",
+      "two_pct": { "def": 0.20 },
+      "two_mods": {},
+      "four_mods": { "dmg_cut": 0.12, "heal_shield_bonus": 0.15 }
+    }
+  ]
 }

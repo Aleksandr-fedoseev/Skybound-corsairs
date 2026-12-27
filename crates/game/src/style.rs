@@ -9,25 +9,37 @@ use bevy::sprite::{BorderRect, SliceScaleMode, TextureSlicer};
 
 use crate::view::Fonts;
 
-/// Тёмные чернила — текст на пергаменте.
-pub const INK: Color = Color::srgb(0.27, 0.18, 0.11);
-/// Приглушённые чернила — подписи на пергаменте.
-pub const INK_SOFT: Color = Color::srgb(0.46, 0.35, 0.24);
-/// Зелёные чернила — «станет лучше» на пергаменте.
-pub const INK_GOOD: Color = Color::srgb(0.16, 0.45, 0.20);
+/// Полупрозрачный тёмно-синий витраж карточек на живом небе (как в Экипаже и Расстановке).
+pub const GLASS_BG: Color = Color::srgba(0.06, 0.10, 0.18, 0.88);
+/// Углублённая тёмная подложка внутри карточек и кнопок (капсулы цен, ячейки наград).
+pub const GLASS_SUB: Color = Color::srgba(0.03, 0.06, 0.12, 0.72);
+/// Тонкая золотая рамка витражных карточек.
+pub const GLASS_BORDER: Color = Color::srgba(0.84, 0.68, 0.32, 0.88);
+/// Ненавязчивая внутренняя рамка ячеек и разделителей.
+pub const GLASS_BORDER_SOFT: Color = Color::srgba(0.62, 0.68, 0.82, 0.26);
+/// Эфирный бирюзовый акцент (вехи, идущие процессы, Бездны).
+pub const GLASS_CYAN: Color = Color::srgb(0.32, 0.82, 0.96);
+/// Светло-золотой акцент готовых наград и заголовков.
+pub const GLASS_GOLD: Color = Color::srgb(0.98, 0.82, 0.40);
+/// Контрастный кораллово-красный для нехватки цены на тёмной капсуле.
+pub const COST_RED: Color = Color::srgb(1.0, 0.48, 0.44);
+/// Спокойный приглушённый текст для неактивных кнопок и подзаголовков.
+pub const TEXT_DIM: Color = Color::srgb(0.68, 0.73, 0.80);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Look {
-    /// Тёмное дерево в тонкой латунной кайме — панели и ленты (как ряд отсеков).
+    /// Полупрозрачный витраж с тонкой золотой рамкой — панели и всплывающие окна.
     Tile,
-    /// Пергамент — карточки внутри панелей.
-    Parchment,
-    /// Латунная кнопка главного действия.
+    /// Золотая сатиновая кнопка главного действия.
     Go,
-    /// Тёмная кнопка второстепенного действия.
+    /// Тёмно-синяя сатиновая кнопка второстепенного действия.
     Dark,
-    /// Недоступная кнопка.
+    /// Спокойная неактивная графитовая кнопка.
     Off,
+    /// Холодная морская сталь — Матросский призыв в Таверне.
+    Sailor,
+    /// Небесное золото с эфирными уголками — Капитанский призыв в Таверне.
+    Captain,
     TabOn,
     TabOff,
     /// Доска-заголовок.
@@ -38,10 +50,11 @@ impl Look {
     fn file(self) -> &'static str {
         match self {
             Look::Tile => "",
-            Look::Parchment => "ui/card.png",
             Look::Go => "ui/button.png",
             Look::Dark => "ui/button_dark.png",
             Look::Off => "ui/button_off.png",
+            Look::Sailor => "ui/button_sailor.png",
+            Look::Captain => "ui/button_captain.png",
             Look::TabOn => "ui/tab_on.png",
             Look::TabOff => "ui/tab_off.png",
             Look::Plank => "ui/plank.png",
@@ -53,10 +66,15 @@ impl Look {
     fn border(self) -> BorderRect {
         let (x, y) = match self {
             Look::Tile => (0.0, 0.0),
-            Look::Parchment => (16.0, 16.0),
             // Болты на концах доски не растягиваются.
             Look::Plank => (58.0, 16.0),
-            _ => (18.0, 18.0),
+            Look::Go
+            | Look::Dark
+            | Look::Off
+            | Look::Sailor
+            | Look::Captain
+            | Look::TabOn
+            | Look::TabOff => (14.0, 14.0),
         };
         BorderRect {
             min_inset: Vec2::new(x, y),
@@ -69,9 +87,269 @@ impl Look {
 #[derive(Component, Clone, Copy)]
 pub struct Skin(pub Look);
 
+/// Прокручиваемая область внутри модальных окон (колесо мыши и перетаскивание).
+#[derive(Component)]
+pub struct ModalScroll;
+
+/// Плавный выезд и масштаб при открытии окна или секции (Honkai-подобный UI-отклик).
+#[derive(Component)]
+pub struct UiPopIn {
+    elapsed: f32,
+    delay: f32,
+    duration: f32,
+    slide_x: f32,
+    slide_y: f32,
+    from_scale: f32,
+    overshoot: f32,
+}
+
+impl UiPopIn {
+    pub fn modal() -> (Self, UiTransform) {
+        Self::staggered(0.0, 0.0, 16.0, 0.96, 0.20)
+    }
+
+    pub fn staggered(
+        delay: f32,
+        slide_x: f32,
+        slide_y: f32,
+        from_scale: f32,
+        duration: f32,
+    ) -> (Self, UiTransform) {
+        (
+            Self {
+                elapsed: 0.0,
+                delay,
+                duration: duration.max(0.05),
+                slide_x,
+                slide_y,
+                from_scale,
+                overshoot: 0.0,
+            },
+            UiTransform {
+                translation: Val2::px(slide_x, slide_y),
+                scale: Vec2::splat(from_scale),
+                ..default()
+            },
+        )
+    }
+
+    pub fn card(delay: f32) -> (Self, UiTransform) {
+        (
+            Self {
+                elapsed: 0.0,
+                delay,
+                duration: 0.32,
+                slide_x: 0.0,
+                slide_y: 22.0,
+                from_scale: 0.84,
+                overshoot: 0.045,
+            },
+            UiTransform {
+                translation: Val2::px(0.0, 22.0),
+                scale: Vec2::splat(0.84),
+                ..default()
+            },
+        )
+    }
+}
+
+/// Невесомое парение главного артефакта/реликвии в сцене предпросмотра.
+#[derive(Component)]
+pub struct UiFloat {
+    phase: f32,
+    amp: f32,
+    speed: f32,
+}
+
+impl UiFloat {
+    pub fn new(phase: f32, amp: f32) -> (Self, UiTransform) {
+        (
+            Self {
+                phase,
+                amp,
+                speed: 2.0,
+            },
+            UiTransform::default(),
+        )
+    }
+}
+
+/// Мягкое дыхание золотого/фиолетового свечения на легендарных слотах и Реликвиях.
+#[derive(Component)]
+pub struct UiGlowPulse {
+    phase: f32,
+    min_alpha: f32,
+    max_alpha: f32,
+}
+
+impl UiGlowPulse {
+    pub fn new(phase: f32) -> Self {
+        Self {
+            phase,
+            min_alpha: 0.55,
+            max_alpha: 1.0,
+        }
+    }
+}
+
+/// Редкость рисованной гача-карточки (подложки `ui/gacha_card_*.png`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardTier {
+    Common,
+    Rare,
+    Epic,
+    Legendary,
+}
+
+impl CardTier {
+    pub fn file(self) -> &'static str {
+        match self {
+            CardTier::Common => "ui/gacha_card_common.png",
+            CardTier::Rare => "ui/gacha_card_rare.png",
+            CardTier::Epic => "ui/gacha_card_epic.png",
+            CardTier::Legendary => "ui/gacha_card_legendary.png",
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn glow(self) -> Color {
+        match self {
+            CardTier::Common => Color::srgba(0.68, 0.76, 0.88, 0.55),
+            CardTier::Rare => Color::srgba(0.36, 0.78, 0.98, 0.78),
+            CardTier::Epic => Color::srgba(0.80, 0.48, 0.98, 0.88),
+            CardTier::Legendary => Color::srgba(0.98, 0.78, 0.28, 0.96),
+        }
+    }
+}
+
+/// Полнотекстурная рисованная подложка гача-карточки с градиентом и свечением редкости.
+#[allow(dead_code)]
+pub fn gacha_card_bg(assets: &AssetServer, tier: CardTier) -> ImageNode {
+    ImageNode {
+        image: assets.load(tier.file()),
+        image_mode: NodeImageMode::Stretch,
+        ..default()
+    }
+}
+
+/// Мягкий подъём и увеличение карточки при наведении курсора.
+pub fn hover_lift(entity: &mut EntityCommands) {
+    entity
+        .insert(UiTransform::default())
+        .observe(
+            |ev: On<PointerOver>, mut q: Query<&mut UiTransform>| {
+                if let Ok(mut t) = q.get_mut(ev.event_target()) {
+                    t.scale = Vec2::splat(1.035);
+                    t.translation = Val2::px(0.0, -3.0);
+                }
+            },
+        )
+        .observe(
+            |ev: On<PointerOut>, mut q: Query<&mut UiTransform>| {
+                if let Ok(mut t) = q.get_mut(ev.event_target()) {
+                    t.scale = Vec2::ONE;
+                    t.translation = Val2::ZERO;
+                }
+            },
+        );
+}
+
 pub fn plugin(app: &mut App) {
     // После Update: узлы, собранные за кадр, получают картинку до отрисовки.
-    app.add_systems(PostUpdate, apply_skins);
+    app.add_systems(
+        Update,
+        (modal_wheel_scroll, animate_pop_in, animate_float, animate_glow_pulse),
+    )
+    .add_systems(PostUpdate, apply_skins);
+}
+
+fn animate_pop_in(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut q: Query<(Entity, &mut UiPopIn, &mut UiTransform)>,
+) {
+    let dt = time.delta_secs();
+    for (e, mut anim, mut tr) in &mut q {
+        anim.elapsed += dt;
+        if anim.elapsed < anim.delay {
+            tr.scale = Vec2::splat(anim.from_scale);
+            tr.translation = Val2::px(anim.slide_x, anim.slide_y);
+            continue;
+        }
+        let t = ((anim.elapsed - anim.delay) / anim.duration).clamp(0.0, 1.0);
+        let ease = 1.0 - (1.0 - t).powi(3);
+        let bounce = if anim.overshoot > 0.0 {
+            (t * std::f32::consts::PI).sin() * anim.overshoot * (1.0 - t * 0.35)
+        } else {
+            0.0
+        };
+        let scale = anim.from_scale + (1.0 - anim.from_scale) * ease + bounce;
+        tr.scale = Vec2::splat(scale);
+        tr.translation = Val2::px(anim.slide_x * (1.0 - ease), anim.slide_y * (1.0 - ease));
+        if t >= 1.0 {
+            tr.scale = Vec2::ONE;
+            tr.translation = Val2::ZERO;
+            commands.entity(e).remove::<UiPopIn>();
+        }
+    }
+}
+
+fn animate_float(time: Res<Time>, mut q: Query<(&UiFloat, &mut UiTransform)>) {
+    let t = time.elapsed_secs();
+    for (fl, mut tr) in &mut q {
+        let dy = (t * fl.speed + fl.phase).sin() * fl.amp;
+        tr.translation = Val2::px(0.0, dy);
+    }
+}
+
+fn animate_glow_pulse(time: Res<Time>, mut q: Query<(&UiGlowPulse, &mut ImageNode)>) {
+    let t = time.elapsed_secs();
+    for (p, mut img) in &mut q {
+        let k = 0.5 + 0.5 * (t * 2.6 + p.phase).sin();
+        let a = p.min_alpha + (p.max_alpha - p.min_alpha) * k;
+        img.color = img.color.with_alpha(a);
+    }
+}
+
+fn modal_wheel_scroll(
+    mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
+    mut lists: Query<&mut ScrollPosition, With<ModalScroll>>,
+) {
+    for ev in wheel.read() {
+        let step = match ev.unit {
+            bevy::input::mouse::MouseScrollUnit::Line => ev.y * 42.0,
+            bevy::input::mouse::MouseScrollUnit::Pixel => ev.y,
+        };
+        for mut pos in &mut lists {
+            pos.0.y = (pos.0.y - step).max(0.0);
+        }
+    }
+}
+
+/// Прокручиваемый контейнер для списков внутри модальных панелей.
+pub fn scroll_area<'a>(parent: &'a mut ChildSpawnerCommands, row_gap: f32) -> EntityCommands<'a> {
+    let mut node = parent.spawn((
+        ModalScroll,
+        Node {
+            flex_grow: 1.0,
+            flex_shrink: 1.0,
+            min_height: px(0),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(row_gap),
+            overflow: Overflow::scroll_y(),
+            padding: UiRect::right(px(2)),
+            ..default()
+        },
+        ScrollPosition::default(),
+    ));
+    node.observe(
+        |ev: On<PointerDrag>, mut lists: Query<&mut ScrollPosition, With<ModalScroll>>| {
+            for mut pos in &mut lists {
+                pos.0.y = (pos.0.y - ev.delta.y).max(0.0);
+            }
+        },
+    );
+    node
 }
 
 fn apply_skins(
@@ -81,12 +359,19 @@ fn apply_skins(
 ) {
     for (entity, look, mut node) in &mut nodes {
         if look.0 == Look::Tile {
-            // Без картинки: заливка, тонкая латунная кайма и скругление.
-            node.border = UiRect::all(px(2));
+            // Единый витражный тёмно-синий стиль панелей и окон с тонкой золотой рамкой.
+            node.border = UiRect::all(px(1.5));
             node.border_radius = BorderRadius::all(px(14));
             commands.entity(entity).insert((
-                BackgroundColor(Color::srgb(0.07, 0.05, 0.03)),
-                BorderColor::all(Color::srgb(0.79, 0.59, 0.25)),
+                BackgroundColor(Color::srgba(0.06, 0.10, 0.18, 0.94)),
+                BorderColor::all(GLASS_BORDER),
+                BoxShadow::new(
+                    Color::srgba(0.0, 0.0, 0.0, 0.50),
+                    px(0),
+                    px(4),
+                    px(0),
+                    px(14),
+                ),
             ));
         } else {
             commands.entity(entity).insert(skin(&assets, look.0));
@@ -319,97 +604,6 @@ pub fn heading(fonts: &Fonts, value: impl Into<String>, size: f32, color: Color)
     )
 }
 
-/// Надпись чернилами на пергаменте: засечка без тени.
-pub fn ink(fonts: &Fonts, value: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (
-        Text::new(value),
-        fonts.serif(size),
-        TextColor(color),
-        Pickable::IGNORE,
-    )
-}
-
-/// Награда иконками на тёмной плашке: подпись слева, дальше «[иконка] 120 [иконка] 40».
-pub fn reward_row(
-    parent: &mut ChildSpawnerCommands,
-    assets: &AssetServer,
-    fonts: &Fonts,
-    label: &str,
-    items: &[(&str, u32)],
-) {
-    parent
-        .spawn((
-            Node {
-                padding: UiRect::axes(px(10), px(5)),
-                column_gap: px(8),
-                align_items: AlignItems::Center,
-                align_self: AlignSelf::FlexStart,
-                border_radius: BorderRadius::all(px(12)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.35)),
-        ))
-        .with_children(|row| {
-            if !label.is_empty() {
-                row.spawn(heading(fonts, label, 13.0, Color::srgb(0.8, 0.72, 0.58)));
-            }
-            costs(row, assets, fonts, items, 16.0, Color::WHITE);
-        });
-}
-
-/// Кружки этапов с номерами: пройденные — золотые, текущий — светлый ободок, дальше — тёмные.
-pub fn pips(
-    parent: &mut ChildSpawnerCommands,
-    fonts: &Fonts,
-    total: usize,
-    done: usize,
-    current: Option<usize>,
-) {
-    parent
-        .spawn(Node {
-            column_gap: px(6),
-            align_items: AlignItems::Center,
-            ..default()
-        })
-        .with_children(|row| {
-            for i in 0..total {
-                let (bg, border, color) = if i < done {
-                    (
-                        Color::srgb(0.78, 0.58, 0.18),
-                        Color::srgb(1.0, 0.86, 0.5),
-                        Color::WHITE,
-                    )
-                } else if Some(i) == current {
-                    (
-                        Color::srgb(0.25, 0.2, 0.16),
-                        Color::srgb(1.0, 0.93, 0.78),
-                        Color::WHITE,
-                    )
-                } else {
-                    (
-                        Color::srgb(0.14, 0.11, 0.1),
-                        Color::srgb(0.35, 0.3, 0.26),
-                        Color::srgb(0.55, 0.5, 0.45),
-                    )
-                };
-                row.spawn((
-                    Node {
-                        width: px(34),
-                        height: px(34),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        border: UiRect::all(px(if Some(i) == current { 3 } else { 2 })),
-                        border_radius: BorderRadius::all(px(17)),
-                        ..default()
-                    },
-                    BackgroundColor(bg),
-                    BorderColor::all(border),
-                ))
-                .with_child(heading(fonts, (i + 1).to_string(), 15.0, color));
-            }
-        });
-}
-
 /// Небольшая плашка с текстом: время, статус, условие.
 pub fn pill(parent: &mut ChildSpawnerCommands, fonts: &Fonts, label: impl Into<String>, bg: Color) {
     parent
@@ -425,27 +619,141 @@ pub fn pill(parent: &mut ChildSpawnerCommands, fonts: &Fonts, label: impl Into<S
         .with_child(heading(fonts, label, 13.0, Color::WHITE));
 }
 
-/// Полоса прогресса с подписью поверх: «12 400 / 20 000».
-pub fn meter(
+/// Полупрозрачная витражная карточка поверх живого неба (единый стиль Активностей).
+pub fn glass_card<'a>(parent: &'a mut ChildSpawnerCommands) -> EntityCommands<'a> {
+    glass_card_styled(parent, GLASS_BORDER, Color::srgba(0.0, 0.0, 0.0, 0.42))
+}
+
+/// Витражная карточка с заданной рамкой и тенью/свечением (золотая награда, эфирный процесс, босс).
+pub fn glass_card_styled<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    border: Color,
+    shadow: Color,
+) -> EntityCommands<'a> {
+    parent.spawn((
+        Node {
+            padding: UiRect::axes(px(14), px(12)),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(9),
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px(12)),
+            ..default()
+        },
+        BackgroundColor(GLASS_BG),
+        BorderColor::all(border),
+        BoxShadow::new(shadow, px(0), px(3), px(0), px(10)),
+    ))
+}
+
+/// Тёмная капсула стоимости (внутри кнопок Таверны, Арены и обменов).
+pub fn cost_capsule(
+    parent: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    items: &[(&str, u32)],
+    size: f32,
+    color: Color,
+) {
+    parent
+        .spawn((
+            Node {
+                padding: UiRect::axes(px(10), px(2)),
+                column_gap: px(4),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border_radius: BorderRadius::all(px(8)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.04, 0.06, 0.11, 0.52)),
+            Pickable::IGNORE,
+        ))
+        .with_children(|row| {
+            for (i, (kind, n)) in items.iter().enumerate() {
+                row.spawn(icon(assets, kind, size + 5.0));
+                row.spawn((
+                    Node {
+                        margin: UiRect::right(px(if i + 1 < items.len() { 6 } else { 0 })),
+                        ..default()
+                    },
+                    Text::new(n.to_string()),
+                    fonts.display(size + 1.5),
+                    TextColor(color),
+                    TextShadow {
+                        offset: Vec2::new(0.0, 1.0),
+                        color: Color::srgba(0.0, 0.0, 0.0, 0.7),
+                    },
+                    Pickable::IGNORE,
+                ));
+            }
+        });
+}
+
+/// Медальон героя с компактным кружком уровня в правом нижнем углу (резервный хелпер).
+#[allow(dead_code)]
+pub fn medallion_level(
+    parent: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    hero: &str,
+    size: f32,
+    level: u32,
+) {
+    parent
+        .spawn((
+            Node {
+                width: px(size),
+                height: px(size),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|box_| {
+            box_.spawn(medallion(assets, hero, size, false));
+            box_.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(-3),
+                    bottom: px(-3),
+                    min_width: px(22),
+                    height: px(20),
+                    padding: UiRect::horizontal(px(4)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.07, 0.10, 0.17, 0.96)),
+                BorderColor::all(GLASS_BORDER),
+                Pickable::IGNORE,
+            ))
+            .with_child(heading(fonts, level.to_string(), 11.5, Color::srgb(1.0, 0.93, 0.78)));
+        });
+}
+
+/// Шкала прогресса в витражном стиле: тёмный navy-желоб, золотой кант, яркая полоса и чёткая цифра.
+pub fn glass_meter(
     parent: &mut ChildSpawnerCommands,
     fonts: &Fonts,
     frac: f32,
     label: impl Into<String>,
     fill: Color,
+    height: f32,
 ) {
     parent
         .spawn((
             Node {
-                height: px(26),
+                height: px(height),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                border: UiRect::all(px(2)),
-                border_radius: BorderRadius::all(px(13)),
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(height * 0.5)),
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
-            BorderColor::all(Color::srgb(0.45, 0.36, 0.25)),
+            BackgroundColor(GLASS_SUB),
+            BorderColor::all(Color::srgba(0.84, 0.68, 0.32, 0.55)),
         ))
         .with_children(|bar| {
             bar.spawn((
@@ -455,64 +763,284 @@ pub fn meter(
                     top: px(0),
                     bottom: px(0),
                     width: percent(frac.clamp(0.0, 1.0) * 100.0),
+                    border_radius: BorderRadius::all(px(height * 0.5)),
                     ..default()
                 },
                 BackgroundColor(fill),
             ));
-            bar.spawn(heading(fonts, label, 14.0, Color::WHITE));
+            let label = label.into();
+            if !label.is_empty() {
+                bar.spawn(heading(fonts, label, (height - 9.0).clamp(11.5, 14.5), Color::WHITE));
+            }
         });
 }
 
-/// Баннер раздела Активностей: иллюстрация слева, крупная главная цифра и плашки справа.
-pub fn banner(
-    col: &mut ChildSpawnerCommands,
+/// Единая карточка закрытой активности (Арена, Руины до прохождения главы 1).
+pub fn locked_card(
+    parent: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
-    art: &str,
-    big: impl Into<String>,
-    chips: &[(String, Color)],
+    headline: &str,
+    requirement: &str,
 ) {
-    col.spawn((
-        Node {
-            height: px(150),
-            padding: UiRect::axes(px(12), px(6)),
-            column_gap: px(14),
+    glass_card_styled(
+        parent,
+        Color::srgba(0.62, 0.68, 0.80, 0.45),
+        Color::srgba(0.0, 0.0, 0.0, 0.40),
+    )
+    .with_children(|card| {
+        card.spawn(Node {
+            column_gap: px(12),
             align_items: AlignItems::Center,
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
-            ..default()
-        },
-        Skin(Look::Tile),
-    ))
-    .with_children(|b| {
-        b.spawn((
-            Node {
-                width: px(146),
-                height: px(138),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            ImageNode::new(assets.load(format!("ui/act_{art}.png"))),
-        ));
-        b.spawn(Node {
-            flex_grow: 1.0,
-            flex_direction: FlexDirection::Column,
-            row_gap: px(10),
+            padding: UiRect::vertical(px(4)),
             ..default()
         })
-        .with_children(|c| {
-            c.spawn(heading(fonts, big, 34.0, Color::srgb(1.0, 0.82, 0.4)));
-            c.spawn(Node {
-                column_gap: px(6),
-                row_gap: px(6),
-                flex_wrap: FlexWrap::Wrap,
+        .with_children(|row| {
+            row.spawn((
+                Node {
+                    width: px(42),
+                    height: px(42),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::all(px(10)),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                BackgroundColor(GLASS_SUB),
+                BorderColor::all(GLASS_BORDER_SOFT),
+            ))
+            .with_child((
+                Node {
+                    width: px(22),
+                    height: px(22),
+                    ..default()
+                },
+                ImageNode::new(assets.load("ui/icon_lock.png")),
+                Pickable::IGNORE,
+            ));
+            row.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: px(3),
+                flex_shrink: 1.0,
                 ..default()
             })
-            .with_children(|row| {
-                for (label, color) in chips {
-                    pill(row, fonts, label.clone(), *color);
-                }
+            .with_children(|col| {
+                col.spawn(heading(fonts, headline, 16.0, Color::srgb(1.0, 0.93, 0.78)));
+                col.spawn((
+                    Text::new(requirement),
+                    fonts.text(false, 13.0),
+                    TextColor(TEXT_DIM),
+                    Pickable::IGNORE,
+                ));
             });
         });
     });
+}
+
+/// Тонкий компактный тег (таймер, сложность, модификатор) в витражном стиле.
+pub fn tag(
+    parent: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    label: impl Into<String>,
+    bg: Color,
+    border: Color,
+    fg: Color,
+) {
+    parent
+        .spawn((
+            Node {
+                padding: UiRect::axes(px(9), px(3)),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(8)),
+                ..default()
+            },
+            BackgroundColor(bg),
+            BorderColor::all(border),
+            Pickable::IGNORE,
+        ))
+        .with_child(heading(fonts, label, 12.5, fg));
+}
+
+/// Вертикальная портретная гача-карточка героя (поясной аниме-арт `ui/full_<id>.png`,
+/// рисованная подложка, ореол, опциональная стихия и нижняя подпись).
+#[allow(clippy::too_many_arguments)]
+pub fn hero_portrait_card<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    id: &str,
+    width: f32,
+    height: f32,
+    tier: CardTier,
+    accent: Color,
+    bottom_label: Option<&str>,
+    element: Option<&str>,
+    dim: bool,
+) -> EntityCommands<'a> {
+    let mut card = parent.spawn((
+        Node {
+            width: px(width),
+            height: px(height),
+            flex_shrink: 0.0,
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px((width * 0.12).clamp(7.0, 12.0))),
+            overflow: Overflow::clip(),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.05, 0.08, 0.15, 0.96)),
+        BorderColor::all(if dim {
+            GLASS_BORDER_SOFT
+        } else {
+            accent.with_alpha(0.82)
+        }),
+    ));
+    card.with_children(|c| {
+        c.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                ..default()
+            },
+            ImageNode {
+                image: assets.load(tier.file()),
+                color: if dim {
+                    Color::srgba(0.45, 0.48, 0.54, 0.75)
+                } else {
+                    Color::srgba(0.90, 0.94, 1.0, 0.94)
+                },
+                image_mode: NodeImageMode::Stretch,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
+        if !dim {
+            let glow_sz = height * 0.95;
+            c.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(-4),
+                    right: px(-4),
+                    top: px(-4),
+                    height: px(glow_sz),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_child((
+                Node {
+                    width: px(glow_sz),
+                    height: px(glow_sz),
+                    ..default()
+                },
+                ImageNode::new(assets.load("fx/glow.png")).with_color(accent.with_alpha(0.38)),
+                Pickable::IGNORE,
+            ));
+        }
+        // Поясной портрет героя в родных пропорциях.
+        c.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                right: px(0),
+                top: px(2),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::FlexStart,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Node {
+                height: px(height * 1.90),
+                width: Val::Auto,
+                ..default()
+            },
+            ImageNode::new(assets.load(format!("ui/full_{id}.png"))).with_color(if dim {
+                Color::srgba(0.42, 0.44, 0.50, 0.82)
+            } else {
+                Color::WHITE
+            }),
+            Pickable::IGNORE,
+        ));
+        if let Some(el) = element {
+            let esz = (width * 0.24).clamp(13.0, 20.0);
+            c.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(3),
+                    left: px(3),
+                    width: px(esz),
+                    height: px(esz),
+                    ..default()
+                },
+                ImageNode::new(assets.load(format!("ui/element_{el}.png"))),
+                Pickable::IGNORE,
+            ));
+        }
+        if let Some(label) = bottom_label {
+            let fsz = (width * 0.145).clamp(9.5, 12.5);
+            c.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    right: px(0),
+                    bottom: px(0),
+                    padding: UiRect::vertical(px(2)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::top(px(1)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.03, 0.05, 0.11, 0.88)),
+                BorderColor::all(if dim {
+                    GLASS_BORDER_SOFT
+                } else {
+                    accent.with_alpha(0.45)
+                }),
+                Pickable::IGNORE,
+            ))
+            .with_child(heading(
+                fonts,
+                label,
+                fsz,
+                if dim { TEXT_DIM } else { GLASS_GOLD },
+            ));
+        }
+    });
+    card
+}
+
+/// Чистая сатиновая кнопка действия (без лишних внутренних бордеров поверх 9-slice).
+pub fn action_button<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    label: impl Into<String>,
+    look: Look,
+    height: f32,
+    font_size: f32,
+) -> EntityCommands<'a> {
+    let fg = if look == Look::Off {
+        TEXT_DIM
+    } else {
+        Color::WHITE
+    };
+    let mut b = parent.spawn((
+        Node {
+            height: px(height),
+            padding: UiRect::horizontal(px(16)),
+            flex_shrink: 0.0,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        Skin(look),
+    ));
+    b.with_child(heading(fonts, label, font_size, fg));
+    b
 }

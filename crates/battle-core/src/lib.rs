@@ -17,14 +17,15 @@ mod stats;
 mod unit;
 
 pub use battle::{
-    AbilityKind, Action, ActionKind, Battle, BattleError, Event, Outcome, Ship, fury_bonus,
+    AbilityKind, Action, ActionKind, Battle, BattleError, BroadsideKind, CannonMod, Event, Outcome,
+    Ship, fury_bonus,
 };
 pub use power::{ship_power, team_power, unit_power};
 pub use rng::Rng;
 pub use stats::{BattleStats, UnitStats};
 pub use unit::{
     Ability, Aim, Effect, Element, Passive, PassiveDef, Reach, Role, Side, Stats, Status,
-    StatusKind, Target, TargetedEffect, Unit, UnitDef, UnitId,
+    StatusKind, Target, TargetedEffect, Unit, UnitDef, UnitId, UnitMods,
 };
 
 /// Полная шкала хода. Длина хода бойца = `ACTION_GAUGE / скорость`.

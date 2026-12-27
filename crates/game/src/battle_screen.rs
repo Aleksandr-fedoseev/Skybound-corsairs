@@ -37,6 +37,16 @@ pub struct CustomFight {
     pub enemy_hp: f32,
     /// Бой не дольше стольких ходов (босс недели).
     pub turn_limit: Option<u32>,
+    /// Доп. модификаторы на весь отряд (дары «Штормового дрейфа»).
+    pub extra_mods: battle_core::UnitMods,
+    /// Гостевые или фиксированные союзники `(hero_id, level)` (пазлы, наёмник дрейфа).
+    pub fixed_allies: Vec<(String, u32)>,
+    /// Фиксированный seed боя (пазл-испытания тактика).
+    pub fixed_seed: Option<u64>,
+    /// Фиксированное построение (если задано — для пазл-испытаний).
+    pub fixed_front: Option<usize>,
+    /// Принудительно выключить автобой на старте (пазл-испытания).
+    pub force_manual: bool,
 }
 
 /// Усиления героев: доли прибавки к здоровью, атаке, скорости, лечению, урону умений и залпу.
@@ -81,7 +91,7 @@ impl Boost {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FightKind {
     Convoy,
     /// Этаж Бездны облаков.
@@ -96,6 +106,20 @@ pub enum FightKind {
     Ruins(u32, usize),
     /// Арена: ступень силы соперника.
     Arena(usize),
+    /// Стихийная башня: стихия и этаж.
+    Trial(battle_core::Element, u32),
+    /// Личное испытание героя из Кодекса.
+    HeroTrial(String),
+    /// Штормовой дрейф (roguelike): (elite, boss).
+    Drift(bool, bool),
+    /// Пазл-испытание тактика.
+    Puzzle(String),
+    /// Хард-мод «Штормовой маршрут».
+    HardRoute(String),
+    /// Рейд флотилии 2×4: (id, корабль 0=A / 1=B).
+    FleetRaid(String, u8),
+    /// Бой за Клад небес.
+    Treasure,
 }
 
 /// Залп до первых данных о корабле (Пушечная палуба ур. 1).
@@ -188,6 +212,10 @@ pub struct BattleScreen {
     pub gym_bonus: u32,
     /// Сила залпа: от уровня Пушечной палубы.
     pub broadside_power: u32,
+    /// Уникальный тип залпа текущего корабля.
+    pub ship_kind: battle_core::BroadsideKind,
+    /// Тюнинг орудий корабля.
+    pub cannon_mod: battle_core::CannonMod,
     pub seed: u64,
     pub battle: Battle,
     /// Итоги боя по бойцам: урон, лечение, принятое — по уже показанным событиям.
@@ -257,6 +285,8 @@ impl BattleScreen {
             front,
             gym_bonus: 0,
             broadside_power: BASE_BROADSIDE,
+            ship_kind: battle_core::BroadsideKind::Standard,
+            cannon_mod: battle_core::CannonMod::Standard,
             seed,
             stats: battle_core::BattleStats::new(&battle),
             battle,
@@ -319,6 +349,7 @@ impl BattleScreen {
             self.broadside_power,
             self.seed,
         );
+        self.battle.set_ship_special(self.ship_kind, self.cannon_mod);
         // Обучение: у первого героя ульта готова сразу — подсказка зовёт нажать.
         if self.tutorial && !self.team.is_empty() {
             self.battle.fill_energy(UnitId(0));
@@ -502,7 +533,9 @@ pub fn member_unit(
     unit.stats.atk += m.gear.atk;
     unit.stats.def += m.gear.def;
     unit.stats.spd += m.gear.spd;
+    m.set_pct.apply(&mut unit.stats);
     m.ship_boost.apply(&mut unit.stats);
+    unit.mods.add(&m.mods);
     unit
 }
 
@@ -579,31 +612,156 @@ pub fn enter(
     ship: Res<crate::ship::Ship>,
     ship_data: Res<crate::ship::ShipData>,
     gear: (Res<crate::gear::Gear>, Res<crate::gear::GearData>),
+    captain: (Res<crate::captain::Captain>, Res<crate::captain::CaptainData>),
+    relics: (Res<crate::relics::Relics>, Res<crate::relics::RelicData>),
+    mut deck: ResMut<crate::deck_life::DeckLife>,
 ) {
     screen.custom = voyage.custom.clone();
-    // Блокада и Руины: идёт тот отряд, с которым начали, — только выжившие, даже если в Экипаже
-    // с тех пор поменяли состав.
-    let ids: Vec<String> = match &screen.custom {
+    // Пазлы: целиком фиксированный отряд из `fixed_allies` (если `ally_hp` пуст).
+    let is_puzzle = screen
+        .custom
+        .as_ref()
+        .is_some_and(|f| matches!(f.kind, FightKind::Puzzle(_)));
+    if is_puzzle {
+        let fixed = screen
+            .custom
+            .as_ref()
+            .map(|f| f.fixed_allies.clone())
+            .unwrap_or_default();
+        screen.team = fixed
+            .into_iter()
+            .map(|(id, level)| crate::crew::Member {
+                id,
+                level,
+                stars: 2,
+                skills: [3, 3, 3],
+                gear: Default::default(),
+                set_pct: Default::default(),
+                mods: Default::default(),
+                ship_boost: Default::default(),
+            })
+            .collect();
+        screen.front = screen
+            .custom
+            .as_ref()
+            .and_then(|f| f.fixed_front)
+            .unwrap_or(2);
+        screen.broadside_power = BASE_BROADSIDE;
+        screen.ship_kind = battle_core::BroadsideKind::GrapeshotHaste;
+        screen.cannon_mod = battle_core::CannonMod::Standard;
+        screen.auto = !screen.custom.as_ref().is_some_and(|f| f.force_manual);
+        screen.tutorial = false;
+        screen.paused = false;
+        screen.seed = screen
+            .custom
+            .as_ref()
+            .and_then(|f| f.fixed_seed)
+            .unwrap_or_else(random_seed);
+        screen.restart();
+        return;
+    }
+
+    // Блокада, Руины, Дрейф, Флотилия: отряд из `ally_hp` (включая гостя из `fixed_allies`), иначе основной отряд.
+    let mut ids: Vec<String> = match &screen.custom {
         Some(fight) if !fight.ally_hp.is_empty() => fight
             .ally_hp
             .iter()
-            .filter(|(id, f)| *f > 0.0 && roster.owns(id))
+            .filter(|(id, f)| {
+                *f > 0.0
+                    && (roster.owns(id) || fight.fixed_allies.iter().any(|(fid, _)| fid == id))
+            })
             .map(|(id, _)| id.clone())
             .collect(),
         _ => roster.team.clone(),
     };
-    screen.team = roster.members(&ids);
+    // Ежедневный Наёмник: если активирован и идём в кампанию или Бездну — выходит в отряд на +2 уровня!
+    let eligible_merc = screen.custom.is_none()
+        || screen
+            .custom
+            .as_ref()
+            .is_some_and(|f| matches!(f.kind, FightKind::Abyss(_)));
+    let daily_merc = if eligible_merc {
+        deck.active_merc.take()
+    } else {
+        None
+    };
+    let merc_level = crate::arena::team_level(&roster) + 2;
+    if let Some(ref mid) = daily_merc
+        && !ids.iter().any(|x| x == mid)
+    {
+        if ids.len() >= 4 {
+            ids.pop();
+        }
+        ids.push(mid.clone());
+    }
+
+    let guest_levels: Vec<(String, u32)> = screen
+        .custom
+        .as_ref()
+        .map(|f| f.fixed_allies.clone())
+        .unwrap_or_default();
+    screen.team = ids
+        .iter()
+        .map(|id| {
+            if roster.owns(id) {
+                roster.members(std::slice::from_ref(id)).remove(0)
+            } else {
+                let lvl = guest_levels
+                    .iter()
+                    .find(|(gid, _)| gid == id)
+                    .map(|(_, l)| *l)
+                    .unwrap_or(merc_level);
+                crate::crew::Member {
+                    id: id.clone(),
+                    level: lvl,
+                    stars: 2,
+                    skills: [2, 2, 2],
+                    gear: Default::default(),
+                    set_pct: Default::default(),
+                    mods: Default::default(),
+                    ship_boost: Default::default(),
+                }
+            }
+        })
+        .collect();
     screen.front = roster.front;
-    // Корабль усиливает героев своих стихий (специализация под отряд).
+    // Корабль усиливает героев своих стихий (специализация под отряд), капитан и тюнинг — весь отряд.
     let bonus = &ship.current(&ship_data).bonus;
+    let cap_perks = captain.0.perks(&captain.1);
+    let sail_pct = ship.tuning.sail_pct();
+    let fig_mods = ship.tuning.figurehead_mods();
+    let extra_mods = screen
+        .custom
+        .as_ref()
+        .map(|f| f.extra_mods)
+        .unwrap_or_default();
     let BattleScreen { team, data, .. } = &mut *screen;
     for m in team.iter_mut() {
         m.gear = gear.0.bonus(&m.id, &gear.1);
+        let sets = gear.0.set_summary(&m.id, &gear.1);
+        let (relic_pct, relic_mods) = relics.0.bonus(&m.id, &relics.1);
+        m.set_pct = sets.pct;
+        m.set_pct.add(&sail_pct);
+        m.set_pct.add(&relic_pct);
+        m.set_pct.hp += cap_perks.team_stat_pct;
+        m.set_pct.atk += cap_perks.team_stat_pct;
+        m.set_pct.def += cap_perks.team_stat_pct;
+        m.set_pct.spd += cap_perks.team_stat_pct;
+        m.mods = sets.mods;
+        m.mods.add(&fig_mods);
+        m.mods.add(&relic_mods);
+        m.mods.add(&extra_mods);
         if let Some(hero) = data.hero(&m.id) {
+            m.mods.add(&crate::relics::awakening_mods(hero.role, m.stars));
             m.ship_boost = bonus.boost_for(hero.element);
         }
     }
-    screen.broadside_power = (ship.broadside(&ship_data) as f32 * bonus.broadside).round() as u32;
+    screen.broadside_power = (ship.broadside(&ship_data) as f32
+        * bonus.broadside
+        * (1.0 + cap_perks.broadside_pct))
+        .round() as u32;
+    screen.ship_kind = ship.broadside_kind(&ship_data);
+    screen.cannon_mod = ship.tuning.cannon_mod();
     let next = progress.next_stage(screen.data.stages.len());
     screen.stage = voyage.stage.unwrap_or(next);
     // Самый первый бой — без автобоя: игрок сам жмёт ульты (подсказка — `tutorial.rs`). Дальше

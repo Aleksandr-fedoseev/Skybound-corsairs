@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::Screen;
 use crate::battle_screen::{CustomFight, FightKind};
 use crate::events::{Bundle, days_left, week, week_left};
-use crate::menu::{PARCHMENT, Profile, Toast, Voyage, pressable, text};
+use crate::menu::{GOLD, Profile, Toast, Voyage, pressable, text};
 use crate::story::VoyageRequest;
 use crate::style::{self, Look, Skin};
 use crate::summary::{Summary, Tone};
@@ -114,6 +114,11 @@ impl ArenaData {
             wind: None,
             enemy_hp: 1.0,
             turn_limit: None,
+            extra_mods: Default::default(),
+            fixed_allies: Vec::new(),
+            fixed_seed: None,
+            fixed_front: None,
+            force_manual: false,
         }
     }
 }
@@ -171,8 +176,11 @@ impl Arena {
         let mut sum = if win {
             let points = data.rivals[tier].points;
             self.rating += points;
-            let mut sum =
-                Summary::new("Победа на Арене!").chip(format!("+{points} очков"), Tone::Good);
+            let medals = 15 + (tier as u32) * 5;
+            profile.arena_medals += medals;
+            let mut sum = Summary::new("Победа на Арене!")
+                .chip(format!("+{points} очков"), Tone::Good)
+                .gain("arena_medals", medals as i64);
             if self.wins_today < data.daily_rewarded_wins {
                 self.wins_today += 1;
                 data.win_reward.put(profile);
@@ -218,7 +226,7 @@ pub fn team_level(roster: &crate::crew::Roster) -> u32 {
     (members.iter().map(|m| m.level).sum::<u32>() as f32 / members.len() as f32).round() as u32
 }
 
-/// Раздел Арены в Активностях.
+/// Раздел Арены в Активностях (единый витражный стиль поверх живого неба).
 #[allow(clippy::too_many_arguments)]
 pub fn section(
     col: &mut ChildSpawnerCommands,
@@ -229,39 +237,141 @@ pub fn section(
     heroes: &[String],
     level: u32,
     cleared: usize,
+    silver: u32,
     power: (&game_data::GameData, u32),
 ) {
     let (game, mine) = power;
+    let bright = Color::srgb(1.0, 0.93, 0.78);
     // Показываем так, будто неделя и день уже перевёрнуты: сохраняемое меняют только кнопки.
     let mut view = arena.clone();
     view.roll(data, crate::save::today());
     let league = data.league(view.rating);
-    tile(col).with_children(|card| {
-        // Лига и шкала до следующей (какие лиги бывают — в справке «?»).
-        card.spawn(Node {
+
+    // 0. Открытая постер-зона Небесного Колизея: заголовок, лига, таймер и главный сундук Арены.
+    col.spawn((
+        Node {
+            height: px(266),
+            padding: UiRect::new(px(6), px(6), px(0), px(6)),
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::FlexEnd,
+            row_gap: px(5),
+            ..default()
+        },
+        Pickable::IGNORE,
+    ))
+    .with_children(|hero| {
+        hero.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::FlexEnd,
             column_gap: px(10),
+            ..default()
+        })
+        .with_children(|bottom| {
+            bottom
+                .spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(4),
+                    ..default()
+                })
+                .with_children(|left| {
+                    left.spawn(Node {
+                        column_gap: px(6),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|tags| {
+                        style::tag(
+                            tags,
+                            fonts,
+                            data.leagues[league].name.clone(),
+                            Color::srgba(0.56, 0.36, 0.10, 0.94),
+                            style::GLASS_GOLD,
+                            Color::WHITE,
+                        );
+                        style::tag(
+                            tags,
+                            fonts,
+                            days_left(week_left()),
+                            Color::srgba(0.06, 0.10, 0.18, 0.88),
+                            style::GLASS_BORDER,
+                            style::GLASS_GOLD,
+                        );
+                    });
+                    left.spawn(style::heading(
+                        fonts,
+                        data.name.to_uppercase(),
+                        28.0,
+                        Color::WHITE,
+                    ));
+                });
+
+            if data.leagues[league].chests > 0 {
+                bottom
+                    .spawn((
+                        Node {
+                            width: px(74),
+                            height: px(82),
+                            flex_direction: FlexDirection::Column,
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            border: UiRect::all(px(1.5)),
+                            border_radius: BorderRadius::all(px(12)),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        ImageNode {
+                            image: assets.load(style::CardTier::Legendary.file()),
+                            image_mode: NodeImageMode::Stretch,
+                            ..default()
+                        },
+                        BorderColor::all(style::GLASS_GOLD),
+                        BoxShadow::new(GOLD.with_alpha(0.45), px(0), px(2), px(1), px(14)),
+                        style::UiFloat::new(0.2, 3.0),
+                    ))
+                    .with_children(|prize| {
+                        prize.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                width: px(70),
+                                height: px(70),
+                                ..default()
+                            },
+                            ImageNode::new(assets.load("fx/glow.png"))
+                                .with_color(GOLD.with_alpha(0.65)),
+                            style::UiGlowPulse::new(0.0),
+                            Pickable::IGNORE,
+                        ));
+                        prize.spawn(style::icon(assets, "chest_arena", 50.0));
+                        prize.spawn(style::heading(
+                            fonts,
+                            format!("×{}", data.leagues[league].chests),
+                            11.0,
+                            Color::WHITE,
+                        ));
+                    });
+            }
+        });
+    });
+
+    // 1. Компактная шапка лиги: широкая шкала рейтинга + 2 ячейки наград (без дубля бейджа и таймера).
+    let mut header = style::glass_card(col);
+    header.insert(style::UiPopIn::staggered(0.04, 0.0, 16.0, 0.96, 0.28));
+    header.with_children(|card| {
+        card.spawn(Node {
+            column_gap: px(8),
             align_items: AlignItems::Center,
             ..default()
         })
         .with_children(|row| {
-            let colors = [
-                Color::srgb(0.55, 0.36, 0.2),
-                Color::srgb(0.5, 0.52, 0.56),
-                Color::srgb(0.78, 0.58, 0.18),
-                Color::srgb(0.42, 0.3, 0.75),
-            ];
-            style::pill(
-                row,
-                fonts,
-                data.leagues[league].name.clone(),
-                colors[league.min(colors.len() - 1)],
-            );
-            let frac = match data.leagues.get(league + 1) {
+            let (frac, bar_label) = match data.leagues.get(league + 1) {
                 Some(next) => {
                     let from = data.leagues[league].from;
-                    (view.rating - from) as f32 / (next.from - from).max(1) as f32
+                    (
+                        (view.rating - from) as f32 / (next.from - from).max(1) as f32,
+                        format!("Рейтинг  {} / {}", view.rating, next.from),
+                    )
                 }
-                None => 1.0,
+                None => (1.0, format!("Рейтинг  {}", view.rating)),
             };
             row.spawn(Node {
                 flex_grow: 1.0,
@@ -269,14 +379,21 @@ pub fn section(
                 ..default()
             })
             .with_children(|bar| {
-                style::meter(bar, fonts, frac, "", Color::srgb(0.55, 0.42, 0.18));
+                style::glass_meter(
+                    bar,
+                    fonts,
+                    frac,
+                    bar_label,
+                    Color::srgb(0.78, 0.54, 0.18),
+                    24.0,
+                );
             });
         });
+
+        // Две ровные тёмные ячейки: награда лиги | дневные победы.
         card.spawn(Node {
             column_gap: px(8),
-            row_gap: px(6),
-            flex_wrap: FlexWrap::Wrap,
-            align_items: AlignItems::Center,
+            align_items: AlignItems::Stretch,
             ..default()
         })
         .with_children(|row| {
@@ -287,204 +404,454 @@ pub fn section(
             .into_iter()
             .filter(|(_, n)| *n > 0)
             .collect();
-            style::reward_row(row, assets, fonts, "лига", &league_prize);
-            style::reward_row(
-                row,
-                assets,
-                fonts,
-                &format!("победа {}/{}", view.wins_today, data.daily_rewarded_wins),
-                &data.win_reward.items(),
-            );
-            style::pill(
-                row,
-                fonts,
-                format!("осталось {}", days_left(week_left())),
-                Color::srgb(0.45, 0.18, 0.14),
-            );
-        });
-        if view.pending > 0 {
-            claim_button(
-                card,
-                fonts,
-                &if view.pending_chests > 0 {
-                    format!(
-                        "Забрать {} дублонов и сундуки ({}) за лигу {}",
-                        view.pending, view.pending_chests, view.pending_league
-                    )
-                } else {
-                    format!(
-                        "Забрать {} дублонов за лигу {}",
-                        view.pending, view.pending_league
-                    )
+
+            // Ячейка недельной награды лиги.
+            row.spawn((
+                Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    padding: UiRect::axes(px(10), px(6)),
+                    column_gap: px(8),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(9)),
+                    ..default()
                 },
-            );
-        }
-    });
-    if cleared < data.unlock_cleared {
-        tile(col).with_children(|card| {
-            card.spawn(text(
-                fonts,
-                "Арена откроется после главы 1: пройди Грозового левиафана",
-                true,
-                16.0,
-                PARCHMENT,
-            ));
+                BackgroundColor(style::GLASS_SUB),
+                BorderColor::all(style::GLASS_BORDER_SOFT),
+            ))
+            .with_children(|cell| {
+                cell.spawn(style::heading(fonts, "Лига", 12.5, GOLD));
+                style::costs(cell, assets, fonts, &league_prize, 14.0, bright);
+            });
+
+            // Ячейка дневных побед с наградой.
+            row.spawn((
+                Node {
+                    flex_grow: 1.25,
+                    flex_basis: px(0),
+                    padding: UiRect::axes(px(10), px(6)),
+                    column_gap: px(6),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(9)),
+                    ..default()
+                },
+                BackgroundColor(style::GLASS_SUB),
+                BorderColor::all(style::GLASS_BORDER_SOFT),
+            ))
+            .with_children(|cell| {
+                cell.spawn(style::icon(assets, "power", 16.0));
+                cell.spawn(style::heading(
+                    fonts,
+                    format!("{}/{}", view.wins_today, data.daily_rewarded_wins),
+                    13.0,
+                    if view.wins_today < data.daily_rewarded_wins {
+                        bright
+                    } else {
+                        style::TEXT_DIM
+                    },
+                ));
+                style::costs(cell, assets, fonts, &data.win_reward.items(), 13.5, Color::WHITE);
+            });
         });
-        return;
-    }
-    let rivals = data.rivals(view.week, view.refresh, heroes, level);
-    for (tier, rival) in rivals.iter().enumerate() {
-        let t = &data.rivals[tier];
-        col.spawn((
-            Node {
-                padding: UiRect::axes(px(14), px(12)),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(6),
-                border_radius: BorderRadius::all(px(12)),
-                ..default()
-            },
-            Skin(Look::Parchment),
-            Outline::new(px(2), px(0), Color::srgb(0.72, 0.55, 0.26)),
-        ))
+    });
+
+    // 2. Выделенная золотая полоса выдачи награды за прошлую неделю.
+    if view.pending > 0 {
+        let pending_items: Vec<(&str, u32)> = [
+            ("doubloons", view.pending),
+            ("chest_arena", view.pending_chests),
+        ]
+        .into_iter()
+        .filter(|(_, n)| *n > 0)
+        .collect();
+        style::glass_card_styled(
+            col,
+            style::GLASS_GOLD,
+            Color::srgba(0.96, 0.76, 0.24, 0.30),
+        )
         .with_children(|card| {
             card.spawn(Node {
                 justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
-                column_gap: px(6),
+                column_gap: px(10),
                 ..default()
             })
             .with_children(|row| {
                 row.spawn(Node {
-                    flex_direction: FlexDirection::Column,
+                    column_gap: px(10),
+                    align_items: AlignItems::Center,
                     flex_shrink: 1.0,
                     ..default()
                 })
-                .with_children(|c| {
-                    c.spawn(style::ink(fonts, rival.captain.clone(), 18.0, style::INK));
-                    c.spawn(Node {
-                        column_gap: px(8),
-                        align_items: AlignItems::Center,
-                        ..default()
-                    })
-                    .with_children(|line| {
-                        line.spawn(text(
-                            fonts,
-                            rival.ship.clone(),
-                            false,
-                            13.0,
-                            style::INK_SOFT,
-                        ));
-                        // Мощь соперника: красная — сильнее нашего отряда.
-                        let theirs: u32 = rival
-                            .team
-                            .iter()
-                            .filter_map(|(id, lvl)| {
-                                game.hero(id)
-                                    .map(|h| battle_core::unit_power(&h.to_unit(*lvl)))
-                            })
-                            .sum();
-                        let color = if theirs > mine {
-                            crate::power::SHORT
-                        } else {
-                            crate::power::ENOUGH
-                        };
-                        crate::power::badge(line, assets, fonts, theirs, 15.0, color);
-                    });
+                .with_children(|left| {
+                    left.spawn(style::heading(
+                        fonts,
+                        format!("Лига {}", view.pending_league),
+                        15.0,
+                        style::GLASS_GOLD,
+                    ));
+                    style::costs(left, assets, fonts, &pending_items, 15.0, Color::WHITE);
                 });
-                let bg = [
-                    Color::srgb(0.25, 0.5, 0.28),
-                    Color::srgb(0.55, 0.42, 0.15),
-                    Color::srgb(0.6, 0.2, 0.15),
-                ][tier.min(2)];
-                row.spawn((
-                    Node {
-                        padding: UiRect::axes(px(10), px(4)),
-                        border_radius: BorderRadius::all(px(12)),
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                    BackgroundColor(bg),
-                ))
-                .with_child(style::heading(
-                    fonts,
-                    format!("{} · +{} очков", t.name, t.points),
-                    14.0,
-                    Color::WHITE,
-                ));
-            });
-            card.spawn(Node {
-                column_gap: px(8),
-                align_items: AlignItems::Center,
-                ..default()
-            })
-            .with_children(|row| {
-                for (id, lvl) in &rival.team {
-                    row.spawn(Node {
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        ..default()
-                    })
-                    .with_children(|c| {
-                        c.spawn(style::medallion(assets, id, 62.0, false));
-                        c.spawn(style::heading(
-                            fonts,
-                            format!("ур. {lvl}"),
-                            13.0,
-                            style::INK,
-                        ));
-                    });
-                }
-                row.spawn(Node {
-                    flex_grow: 1.0,
-                    ..default()
-                });
-                fight_button(row, fonts, tier);
+                claim_button(row, fonts);
             });
         });
     }
-    refresh_button(col, fonts, data.refresh_silver);
+
+    if cleared < data.unlock_cleared && std::env::var_os("SKYBOUND_ARENA_PREVIEW").is_none() {
+        style::locked_card(
+            col,
+            assets,
+            fonts,
+            "Арена закрыта",
+            "Босс главы 1",
+        );
+        return;
+    }
+
+    // 3. Три витражные карточки соперников с портретными гача-карточками героев (Honkai-стиль).
+    let rivals = data.rivals(view.week, view.refresh, heroes, level);
+    let tiers_palette = [
+        (
+            Color::srgb(0.26, 0.78, 0.46),
+            Color::srgba(0.14, 0.40, 0.22, 0.85),
+            Color::srgba(0.32, 0.82, 0.50, 0.80),
+            Color::srgb(0.80, 1.0, 0.86),
+            style::CardTier::Rare,
+        ),
+        (
+            Color::srgb(0.92, 0.70, 0.22),
+            Color::srgba(0.46, 0.33, 0.10, 0.85),
+            Color::srgba(0.96, 0.76, 0.30, 0.80),
+            Color::srgb(1.0, 0.94, 0.76),
+            style::CardTier::Epic,
+        ),
+        (
+            Color::srgb(0.90, 0.30, 0.28),
+            Color::srgba(0.50, 0.14, 0.14, 0.88),
+            Color::srgba(0.95, 0.38, 0.34, 0.84),
+            Color::srgb(1.0, 0.84, 0.82),
+            style::CardTier::Legendary,
+        ),
+    ];
+
+    for (tier, rival) in rivals.iter().enumerate() {
+        let t = &data.rivals[tier];
+        let (stripe, pill_bg, pill_border, pill_fg, card_tier) = tiers_palette[tier.min(2)];
+        col.spawn((
+            Node {
+                flex_direction: FlexDirection::Row,
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(13)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(style::GLASS_BG),
+            BorderColor::all(if tier == 2 {
+                pill_border
+            } else {
+                style::GLASS_BORDER
+            }),
+            BoxShadow::new(
+                stripe.with_alpha(0.24),
+                px(0),
+                px(4),
+                px(1),
+                px(12),
+            ),
+            style::UiPopIn::staggered(0.08 + tier as f32 * 0.06, 0.0, 16.0, 0.96, 0.28),
+        ))
+        .with_children(|shell| {
+            // Цветная вертикальная полоса сложности слева.
+            shell.spawn((
+                Node {
+                    width: px(5),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                BackgroundColor(stripe),
+                Pickable::IGNORE,
+            ));
+
+            shell
+                .spawn(Node {
+                    flex_grow: 1.0,
+                    padding: UiRect::new(px(11), px(11), px(10), px(11)),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(9),
+                    ..default()
+                })
+                .with_children(|card| {
+                    // Верх: капитан + корабль + мощь слева, компактная плашка «Лёгкий · +12» справа.
+                    card.spawn(Node {
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::FlexStart,
+                        column_gap: px(8),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        row.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(3),
+                            flex_shrink: 1.0,
+                            ..default()
+                        })
+                        .with_children(|c| {
+                            c.spawn(style::heading(
+                                fonts,
+                                rival.captain.clone(),
+                                16.5,
+                                Color::WHITE,
+                            ));
+                            c.spawn(Node {
+                                column_gap: px(8),
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|line| {
+                                line.spawn(text(
+                                    fonts,
+                                    rival.ship.clone(),
+                                    false,
+                                    12.0,
+                                    style::TEXT_DIM,
+                                ));
+                                let theirs: u32 = rival
+                                    .team
+                                    .iter()
+                                    .filter_map(|(id, lvl)| {
+                                        game.hero(id)
+                                            .map(|h| battle_core::unit_power(&h.to_unit(*lvl)))
+                                    })
+                                    .sum();
+                                let stronger = theirs > mine;
+                                line.spawn((
+                                    Node {
+                                        padding: UiRect::axes(px(7), px(1)),
+                                        border_radius: BorderRadius::all(px(6)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(if stronger {
+                                        Color::srgba(0.55, 0.16, 0.14, 0.58)
+                                    } else {
+                                        Color::srgba(0.14, 0.44, 0.24, 0.58)
+                                    }),
+                                ))
+                                .with_children(|p| {
+                                    crate::power::badge(
+                                        p,
+                                        assets,
+                                        fonts,
+                                        theirs,
+                                        12.5,
+                                        if stronger {
+                                            style::COST_RED
+                                        } else {
+                                            Color::srgb(0.62, 0.96, 0.70)
+                                        },
+                                    );
+                                });
+                            });
+                        });
+                        style::tag(
+                            row,
+                            fonts,
+                            format!("{} · +{}", t.name, t.points),
+                            pill_bg,
+                            pill_border,
+                            pill_fg,
+                        );
+                    });
+
+                    // Низ: 4 вертикальные портретные карточки героев соперника + кнопка «В бой».
+                    card.spawn(Node {
+                        column_gap: px(6),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        for (id, lvl) in &rival.team {
+                            let elem = game
+                                .hero(id)
+                                .map(|h| crate::crew::element_id(h.element));
+                            rival_hero_card(
+                                row,
+                                assets,
+                                fonts,
+                                id,
+                                elem,
+                                *lvl,
+                                card_tier,
+                                stripe,
+                            );
+                        }
+                        row.spawn(Node {
+                            width: px(4),
+                            flex_shrink: 0.0,
+                            ..default()
+                        });
+                        fight_button(row, fonts, tier);
+                    });
+                });
+        });
+    }
+
+    // 4. Кнопка смены соперников с иконкой монеты в тёмной капсуле.
+    refresh_button(col, assets, fonts, data.refresh_silver, silver >= data.refresh_silver);
 }
 
-fn tile<'a>(col: &'a mut ChildSpawnerCommands) -> EntityCommands<'a> {
-    col.spawn((
-        Node {
-            padding: UiRect::axes(px(16), px(14)),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(8),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
-            ..default()
-        },
-        Skin(Look::Tile),
-    ))
-}
-
-fn button<'a>(
-    parent: &'a mut ChildSpawnerCommands,
+/// Портретная гача-карточка героя соперника на Арене (поясной аниме-арт, стихия и уровень).
+#[allow(clippy::too_many_arguments)]
+fn rival_hero_card(
+    row: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
     fonts: &Fonts,
-    label: &str,
-    look: Look,
-) -> EntityCommands<'a> {
-    let mut b = parent.spawn((
+    id: &str,
+    element: Option<&str>,
+    level: u32,
+    tier: style::CardTier,
+    accent: Color,
+) {
+    row.spawn((
         Node {
-            height: px(50),
-            padding: UiRect::horizontal(px(16)),
-            flex_shrink: 0.0,
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(12)),
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            max_width: px(92),
+            height: px(96),
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px(10)),
+            overflow: Overflow::clip(),
             ..default()
         },
-        Skin(look),
-    ));
-    b.with_child(text(fonts, label, true, 17.0, Color::WHITE));
-    pressable(&mut b);
-    b
+        BackgroundColor(Color::srgba(0.05, 0.08, 0.15, 0.96)),
+        BorderColor::all(accent.with_alpha(0.75)),
+    ))
+    .with_children(|card| {
+        // Рисованная гача-подложка.
+        card.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                ..default()
+            },
+            ImageNode {
+                image: assets.load(tier.file()),
+                color: Color::srgba(0.88, 0.92, 1.0, 0.92),
+                image_mode: NodeImageMode::Stretch,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
+
+        // Мягкое свечение позади героя.
+        card.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(-4),
+                right: px(-4),
+                top: px(-4),
+                height: px(92),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Node {
+                width: px(90),
+                height: px(90),
+                ..default()
+            },
+            ImageNode::new(assets.load("fx/glow.png")).with_color(accent.with_alpha(0.36)),
+            Pickable::IGNORE,
+        ));
+
+        // Поясной портрет героя из `ui/full_<id>.png` в родных пропорциях.
+        card.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                right: px(0),
+                top: px(2),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::FlexStart,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Node {
+                height: px(182),
+                width: Val::Auto,
+                ..default()
+            },
+            ImageNode::new(assets.load(format!("ui/full_{id}.png"))),
+            Pickable::IGNORE,
+        ));
+
+        // Значок стихии в верхнем левом углу.
+        if let Some(el) = element {
+            card.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(3),
+                    left: px(3),
+                    width: px(18),
+                    height: px(18),
+                    ..default()
+                },
+                ImageNode::new(assets.load(format!("ui/element_{el}.png"))),
+                Pickable::IGNORE,
+            ));
+        }
+
+        // Тёмная нижняя плашка с уровнем.
+        card.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                right: px(0),
+                bottom: px(0),
+                padding: UiRect::vertical(px(2)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border: UiRect::top(px(1)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.03, 0.05, 0.11, 0.88)),
+            BorderColor::all(accent.with_alpha(0.45)),
+            Pickable::IGNORE,
+        ))
+        .with_child(style::heading(
+            fonts,
+            format!("Ур. {level}"),
+            11.0,
+            style::GLASS_GOLD,
+        ));
+    });
 }
 
 fn fight_button(row: &mut ChildSpawnerCommands, fonts: &Fonts, tier: usize) {
-    button(row, fonts, "В бой", Look::Go).observe(
+    let mut b = row.spawn((
+        Node {
+            width: px(92),
+            height: px(50),
+            flex_shrink: 0.0,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        Skin(Look::Go),
+    ));
+    b.with_child(style::heading(fonts, "В бой", 16.0, Color::WHITE));
+    pressable(&mut b);
+    style::hover_lift(&mut b);
+    b.observe(
         move |_: On<PointerClick>,
               data: Res<ArenaData>,
               mut arena: ResMut<Arena>,
@@ -505,14 +872,46 @@ fn fight_button(row: &mut ChildSpawnerCommands, fonts: &Fonts, tier: usize) {
     );
 }
 
-fn refresh_button(col: &mut ChildSpawnerCommands, fonts: &Fonts, price: u32) {
-    button(
-        col,
-        fonts,
-        &format!("Сменить соперников · {price} серебра"),
-        Look::Dark,
-    )
-    .observe(
+fn refresh_button(
+    col: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    price: u32,
+    affordable: bool,
+) {
+    let mut b = col.spawn((
+        Node {
+            height: px(46),
+            padding: UiRect::horizontal(px(16)),
+            column_gap: px(10),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        Skin(Look::Dark),
+    ));
+    b.with_children(|row| {
+        row.spawn(style::heading(
+            fonts,
+            "Сменить соперников",
+            15.5,
+            Color::WHITE,
+        ));
+        style::cost_capsule(
+            row,
+            assets,
+            fonts,
+            &[("silver", price)],
+            13.0,
+            if affordable {
+                Color::srgb(1.0, 0.93, 0.78)
+            } else {
+                style::COST_RED
+            },
+        );
+    });
+    pressable(&mut b);
+    b.observe(
         move |_: On<PointerClick>,
               data: Res<ArenaData>,
               mut arena: ResMut<Arena>,
@@ -531,8 +930,10 @@ fn refresh_button(col: &mut ChildSpawnerCommands, fonts: &Fonts, price: u32) {
     );
 }
 
-fn claim_button(card: &mut ChildSpawnerCommands, fonts: &Fonts, label: &str) {
-    button(card, fonts, label, Look::Go).observe(
+fn claim_button(row: &mut ChildSpawnerCommands, fonts: &Fonts) {
+    let mut b = style::action_button(row, fonts, "Забрать", Look::Go, 40.0, 15.0);
+    pressable(&mut b);
+    b.observe(
         |_: On<PointerClick>,
          data: Res<ArenaData>,
          mut arena: ResMut<Arena>,

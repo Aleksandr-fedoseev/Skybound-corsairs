@@ -91,8 +91,15 @@ fn ranked(mut rows: Vec<Row>, mine: u32) -> Vec<Row> {
 }
 
 pub fn plugin(app: &mut App) {
+    let initial = if std::env::var_os("SKYBOUND_SCREENSHOT").is_some()
+        && std::env::var_os("SKYBOUND_LADDER").is_some()
+    {
+        Some(Tab::Arena)
+    } else {
+        None
+    };
     app.insert_resource(LadderData::bundled())
-        .init_resource::<LadderOpen>()
+        .insert_resource(LadderOpen(initial))
         .add_systems(Update, crate::power::track_best);
 }
 
@@ -125,7 +132,7 @@ pub fn button(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fon
     );
 }
 
-/// Панель таблицы поверх главной: вкладки, верхние места и место игрока.
+/// Панель таблицы поверх главной: затемнённый фон, витражное окно, подиум 1–3 и место игрока.
 pub fn panel(
     root: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -137,63 +144,100 @@ pub fn panel(
     root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            top: px(66),
-            left: px(16),
-            right: px(16),
-            padding: UiRect::axes(px(16), px(14)),
+            width: percent(100),
+            height: percent(100),
+            padding: UiRect::new(px(14), px(14), px(66), px(88)),
             flex_direction: FlexDirection::Column,
-            row_gap: px(6),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
+            align_items: AlignItems::Stretch,
             ..default()
         },
-        Skin(Look::Tile),
+        BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.56)),
         GlobalZIndex(12),
     ))
-    .with_children(|p| {
-        p.spawn(Node {
-            column_gap: px(8),
-            align_items: AlignItems::Center,
-            margin: UiRect::bottom(px(6)),
-            ..default()
-        })
-        .with_children(|row| {
-            tab_button(row, assets, fonts, Tab::Arena, tab);
-            tab_button(row, assets, fonts, Tab::Power, tab);
-            crate::help::button(row, fonts, "ladder");
-            row.spawn(Node {
-                flex_grow: 1.0,
-                ..default()
-            });
-            let mut close = row.spawn((
+    .with_children(|shade| {
+        shade
+            .spawn((
                 Node {
-                    width: px(40),
-                    height: px(36),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
+                    padding: UiRect::axes(px(14), px(14)),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(6),
                     ..default()
                 },
-                Skin(Look::Dark),
-            ));
-            close.with_child(style::heading(fonts, "×", 22.0, PARCHMENT));
-            pressable(&mut close);
-            close.observe(
-                |_: On<PointerClick>,
-                 mut open: ResMut<LadderOpen>,
-                 mut rebuild: ResMut<MenuRebuild>| {
-                    open.0 = None;
-                    rebuild.0 = true;
-                },
-            );
-        });
-        let me = rows.iter().position(|r| r.me).unwrap_or(0);
-        for (i, r) in rows.iter().enumerate().take(shown) {
-            line(p, assets, fonts, tab, i + 1, r);
-        }
-        if me >= shown {
-            p.spawn(style::heading(fonts, "···", 18.0, MUTED));
-            line(p, assets, fonts, tab, me + 1, &rows[me]);
-        }
+                Skin(Look::Tile),
+                style::UiPopIn::modal(),
+            ))
+            .with_children(|p| {
+                // Шапка: заголовок, справка и кнопка закрытия.
+                p.spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    column_gap: px(8),
+                    margin: UiRect::bottom(px(2)),
+                    ..default()
+                })
+                .with_children(|hdr| {
+                    hdr.spawn(Node {
+                        column_gap: px(8),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|left| {
+                        left.spawn(style::heading(
+                            fonts,
+                            "Таблица капитанов",
+                            19.5,
+                            style::GLASS_GOLD,
+                        ));
+                        crate::help::button(left, fonts, "ladder");
+                    });
+
+                    let mut close = hdr.spawn((
+                        Node {
+                            width: px(36),
+                            height: px(34),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        Skin(Look::Dark),
+                    ));
+                    close.with_child(style::heading(fonts, "×", 20.0, PARCHMENT));
+                    pressable(&mut close);
+                    close.observe(
+                        |_: On<PointerClick>,
+                         mut open: ResMut<LadderOpen>,
+                         mut rebuild: ResMut<MenuRebuild>| {
+                            open.0 = None;
+                            rebuild.0 = true;
+                        },
+                    );
+                });
+
+                // Вкладки «Арена» и «Мощь» — ровная пара во всю ширину.
+                p.spawn(Node {
+                    column_gap: px(8),
+                    margin: UiRect::bottom(px(4)),
+                    ..default()
+                })
+                .with_children(|row| {
+                    tab_button(row, assets, fonts, Tab::Arena, tab);
+                    tab_button(row, assets, fonts, Tab::Power, tab);
+                });
+
+                let me = rows.iter().position(|r| r.me).unwrap_or(0);
+                for (i, r) in rows.iter().enumerate().take(shown) {
+                    line(p, assets, fonts, tab, i + 1, r);
+                }
+                if me >= shown {
+                    p.spawn(Node {
+                        justify_content: JustifyContent::Center,
+                        padding: UiRect::vertical(px(1)),
+                        ..default()
+                    })
+                    .with_child(style::heading(fonts, "· · ·", 15.0, MUTED));
+                    line(p, assets, fonts, tab, me + 1, &rows[me]);
+                }
+            });
     });
 }
 
@@ -204,26 +248,32 @@ fn tab_button(
     tab: Tab,
     on: Tab,
 ) {
+    let active = tab == on;
     let mut b = row.spawn((
         Node {
-            height: px(42),
-            padding: UiRect::horizontal(px(14)),
-            column_gap: px(6),
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            height: px(40),
+            padding: UiRect::horizontal(px(12)),
+            column_gap: px(7),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
         },
-        Skin(if tab == on { Look::TabOn } else { Look::TabOff }),
+        Skin(if active { Look::TabOn } else { Look::TabOff }),
     ));
-    b.with_children(|c| match tab {
-        Tab::Arena => {
-            c.spawn(style::icon(assets, "ladder", 26.0));
-            c.spawn(style::heading(fonts, "Арена", 17.0, PARCHMENT));
-        }
-        // Вкладка силы — только иконка: число рядом с саблями понятно и так.
-        Tab::Power => {
-            c.spawn(style::icon(assets, "power", 30.0));
-        }
+    let (icon, label) = match tab {
+        Tab::Arena => ("ladder", "Арена"),
+        Tab::Power => ("power", "Мощь"),
+    };
+    b.with_children(|c| {
+        c.spawn(style::icon(assets, icon, 22.0));
+        c.spawn(style::heading(
+            fonts,
+            label,
+            15.5,
+            if active { Color::WHITE } else { PARCHMENT },
+        ));
     });
     pressable(&mut b);
     b.observe(
@@ -236,7 +286,7 @@ fn tab_button(
     );
 }
 
-/// Строка: место (первые три — медалью), имя, число с иконкой.
+/// Строка рейтинга: 1–3 места — подиум (золото/серебро/бронза), «Вы» — золотая рамка.
 pub fn line(
     parent: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -245,60 +295,107 @@ pub fn line(
     place: usize,
     r: &Row,
 ) {
-    let medal = match place {
-        1 => Color::srgb(0.85, 0.66, 0.2),
-        2 => Color::srgb(0.66, 0.68, 0.72),
-        3 => Color::srgb(0.7, 0.45, 0.25),
-        _ => Color::srgb(0.22, 0.18, 0.15),
+    let (medal_bg, medal_border, row_bg, row_border, rank_fg) = if r.me {
+        (
+            Color::srgba(0.68, 0.48, 0.14, 0.95),
+            style::GLASS_GOLD,
+            Color::srgba(0.42, 0.29, 0.08, 0.72),
+            style::GLASS_GOLD,
+            Color::WHITE,
+        )
+    } else {
+        match place {
+            1 => (
+                Color::srgb(0.84, 0.64, 0.18),
+                Color::srgb(1.0, 0.90, 0.56),
+                Color::srgba(0.26, 0.20, 0.07, 0.68),
+                Color::srgba(0.92, 0.74, 0.28, 0.62),
+                Color::WHITE,
+            ),
+            2 => (
+                Color::srgb(0.60, 0.66, 0.74),
+                Color::srgb(0.88, 0.92, 0.98),
+                Color::srgba(0.14, 0.18, 0.26, 0.74),
+                Color::srgba(0.72, 0.78, 0.88, 0.46),
+                Color::WHITE,
+            ),
+            3 => (
+                Color::srgb(0.68, 0.42, 0.22),
+                Color::srgb(0.90, 0.64, 0.40),
+                Color::srgba(0.22, 0.14, 0.10, 0.68),
+                Color::srgba(0.80, 0.52, 0.28, 0.48),
+                Color::WHITE,
+            ),
+            _ => (
+                Color::srgba(0.10, 0.14, 0.24, 0.95),
+                style::GLASS_BORDER_SOFT,
+                style::GLASS_SUB,
+                style::GLASS_BORDER_SOFT,
+                style::TEXT_DIM,
+            ),
+        }
     };
     parent
         .spawn((
             Node {
                 height: px(40),
-                padding: UiRect::horizontal(px(8)),
+                padding: UiRect::horizontal(px(10)),
                 column_gap: px(10),
                 align_items: AlignItems::Center,
-                border: UiRect::all(px(if r.me { 2 } else { 0 })),
+                border: UiRect::all(px(if r.me { 1.5 } else { 1.0 })),
                 border_radius: BorderRadius::all(px(10)),
                 ..default()
             },
-            BackgroundColor(if r.me {
-                Color::srgba(0.85, 0.6, 0.2, 0.25)
-            } else {
-                Color::srgba(1.0, 1.0, 1.0, 0.05)
-            }),
-            BorderColor::all(Color::srgb(1.0, 0.8, 0.4)),
+            BackgroundColor(row_bg),
+            BorderColor::all(row_border),
         ))
         .with_children(|row| {
             row.spawn((
                 Node {
-                    width: px(34),
-                    height: px(30),
+                    min_width: px(30),
+                    height: px(28),
+                    padding: UiRect::horizontal(px(6)),
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
-                    border_radius: BorderRadius::all(px(15)),
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::MAX,
+                    flex_shrink: 0.0,
                     ..default()
                 },
-                BackgroundColor(medal),
+                BackgroundColor(medal_bg),
+                BorderColor::all(medal_border),
             ))
-            .with_child(style::heading(fonts, place.to_string(), 15.0, Color::WHITE));
+            .with_child(style::heading(fonts, place.to_string(), 14.0, rank_fg));
             row.spawn((
                 Node {
                     flex_grow: 1.0,
                     ..default()
                 },
-                style::heading(fonts, r.name.clone(), 17.0, PARCHMENT),
+                style::heading(
+                    fonts,
+                    r.name.clone(),
+                    16.0,
+                    if r.me || place <= 3 {
+                        Color::WHITE
+                    } else {
+                        PARCHMENT
+                    },
+                ),
             ));
             let icon = match tab {
                 Tab::Arena => "ladder",
                 Tab::Power => "power",
             };
-            row.spawn(style::icon(assets, icon, 22.0));
+            row.spawn(style::icon(assets, icon, 20.0));
             row.spawn(style::heading(
                 fonts,
                 crate::power::format(r.value),
-                17.0,
-                Color::srgb(1.0, 0.85, 0.5),
+                16.0,
+                if r.me || place == 1 {
+                    style::GLASS_GOLD
+                } else {
+                    Color::srgb(0.98, 0.88, 0.62)
+                },
             ));
         });
 }

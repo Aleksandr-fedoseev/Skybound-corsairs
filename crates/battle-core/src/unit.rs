@@ -439,6 +439,57 @@ impl Ability {
     }
 }
 
+/// Боевые модификаторы от сетов снаряжения, реликвий и пробуждения.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UnitMods {
+    /// Доп. шанс крита (0.12 = +12%).
+    pub crit_bonus: f32,
+    /// Доп. множитель крита (0.25 = +25% к базовому CRIT_MULTIPLIER).
+    pub crit_dmg_bonus: f32,
+    /// Доля игнорируемой брони цели (0.20 = −20% DEF врага).
+    pub armor_pen: f32,
+    /// Вампиризм: доля прямого урона, возвращаемая как лечение.
+    pub lifesteal: f32,
+    /// Стартовый щит в начале боя (доля max_hp).
+    pub start_shield: f32,
+    /// Стартовая энергия ульты в начале боя.
+    pub start_energy: u32,
+    /// Снижение входящего прямого урона (0.12 = −12%).
+    pub dmg_cut: f32,
+    /// Бонус к исходящему лечению и щитам (0.15 = +15%).
+    pub heal_shield_bonus: f32,
+    /// Доп. энергия при добивании врага (реликвии).
+    pub kill_energy: u32,
+    /// Смена ветра в свою стихию при ульте (реликвия «Компас Ветров»).
+    pub ult_seize_wind: bool,
+    /// Раз за бой спасти себя от смертельного удара с щитом (доля max_hp).
+    pub cheat_death_shield: f32,
+    /// Доля отражения входящего урона обратно атакующему (реликвии/пробуждение).
+    pub reflect_bonus: f32,
+}
+
+impl UnitMods {
+    pub fn add(&mut self, other: &UnitMods) {
+        self.crit_bonus += other.crit_bonus;
+        self.crit_dmg_bonus += other.crit_dmg_bonus;
+        self.armor_pen += other.armor_pen;
+        self.lifesteal += other.lifesteal;
+        self.start_shield += other.start_shield;
+        self.start_energy = self.start_energy.saturating_add(other.start_energy);
+        self.dmg_cut = (self.dmg_cut + other.dmg_cut).min(0.6);
+        self.heal_shield_bonus += other.heal_shield_bonus;
+        self.kill_energy = self.kill_energy.saturating_add(other.kill_energy);
+        self.ult_seize_wind |= other.ult_seize_wind;
+        self.cheat_death_shield = self.cheat_death_shield.max(other.cheat_death_shield);
+        self.reflect_bonus += other.reflect_bonus;
+    }
+
+    pub fn is_zero(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// Готовый к бою боец: характеристики уже посчитаны с учётом уровня и снаряжения.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UnitDef {
@@ -455,6 +506,8 @@ pub struct UnitDef {
     pub ultimate: Option<Ability>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passive: Option<PassiveDef>,
+    #[serde(default, skip_serializing_if = "UnitMods::is_zero")]
+    pub mods: UnitMods,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -500,6 +553,9 @@ pub struct Unit {
     /// Пассивка «раз за бой» уже сработала.
     #[serde(default)]
     pub passive_spent: bool,
+    /// Спасение от смерти от реликвии уже сработало.
+    #[serde(default)]
+    pub cheat_death_spent: bool,
 }
 
 impl Unit {

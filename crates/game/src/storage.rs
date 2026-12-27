@@ -150,49 +150,62 @@ pub struct StorageView<'a> {
     pub data: &'a GameData,
 }
 
-/// Панель Склада поверх главной.
+/// Панель Склада поверх главной (витражное окно с затемнением).
 pub fn panel(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, v: StorageView) {
     root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            top: px(66),
-            left: px(12),
-            right: px(12),
-            padding: UiRect::axes(px(14), px(14)),
+            width: percent(100),
+            height: percent(100),
+            padding: UiRect::new(px(12), px(12), px(66), px(88)),
             flex_direction: FlexDirection::Column,
-            row_gap: px(8),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
+            align_items: AlignItems::Stretch,
             ..default()
         },
-        Skin(Look::Tile),
+        BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.56)),
         GlobalZIndex(12),
     ))
-    .with_children(|p| {
-        p.spawn(Node {
-            column_gap: px(6),
-            align_items: AlignItems::Center,
-            margin: UiRect::bottom(px(4)),
-            ..default()
-        })
-        .with_children(|row| {
-            let chests: u32 = v.profile.chests.values().sum();
-            tab_button(row, fonts, Tab::Chests, v.tab, "Сундуки", chests);
-            tab_button(row, fonts, Tab::Gear, v.tab, "Снаряжение", 0);
-            tab_button(row, fonts, Tab::Items, v.tab, "Предметы", 0);
-            tab_button(row, fonts, Tab::Resources, v.tab, "Ресурсы", 0);
-            row.spawn(Node {
-                flex_grow: 1.0,
-                ..default()
+    .with_children(|shade| {
+        shade
+            .spawn((
+                Node {
+                    padding: UiRect::axes(px(14), px(14)),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(10),
+                    ..default()
+                },
+                Skin(Look::Tile),
+                style::UiPopIn::modal(),
+            ))
+            .with_children(|p| {
+                p.spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|hdr| {
+                    hdr.spawn(style::heading(fonts, "Склад", 20.0, style::GLASS_GOLD));
+                    close_button(hdr, fonts);
+                });
+                p.spawn(Node {
+                    column_gap: px(6),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|row| {
+                    let chests: u32 = v.profile.chests.values().sum();
+                    tab_button(row, fonts, Tab::Chests, v.tab, "Сундуки", chests);
+                    tab_button(row, fonts, Tab::Gear, v.tab, "Снаряж.", 0);
+                    tab_button(row, fonts, Tab::Items, v.tab, "Предметы", 0);
+                    tab_button(row, fonts, Tab::Resources, v.tab, "Ресурсы", 0);
+                });
+                match v.tab {
+                    Tab::Chests => chests_tab(p, assets, fonts, &v),
+                    Tab::Gear => gear_tab(p, assets, fonts, &v),
+                    Tab::Items => items_tab(p, assets, fonts, v.profile),
+                    Tab::Resources => resources_tab(p, assets, fonts, v.profile, v.cap),
+                }
             });
-            close_button(row, fonts);
-        });
-        match v.tab {
-            Tab::Chests => chests_tab(p, assets, fonts, &v),
-            Tab::Gear => gear_tab(p, assets, fonts, &v),
-            Tab::Items => items_tab(p, assets, fonts, v.profile),
-            Tab::Resources => resources_tab(p, assets, fonts, v.profile, v.cap),
-        }
     });
 }
 
@@ -204,24 +217,32 @@ fn tab_button(
     label: &str,
     badge: u32,
 ) {
+    let active = tab == on;
     let mut b = row.spawn((
         Node {
-            height: px(40),
-            padding: UiRect::horizontal(px(9)),
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            height: px(38),
+            padding: UiRect::horizontal(px(6)),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
         },
-        Skin(if tab == on { Look::TabOn } else { Look::TabOff }),
+        Skin(if active { Look::TabOn } else { Look::TabOff }),
     ));
     b.with_children(|c| {
-        c.spawn(style::heading(fonts, label, 14.0, PARCHMENT));
+        c.spawn(style::heading(
+            fonts,
+            label,
+            13.5,
+            if active { Color::WHITE } else { PARCHMENT },
+        ));
         if badge > 0 {
             c.spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    top: px(-6),
-                    right: px(-6),
+                    top: px(-5),
+                    right: px(-4),
                     width: px(12),
                     height: px(12),
                     border_radius: BorderRadius::MAX,
@@ -246,15 +267,15 @@ fn tab_button(
 fn close_button(row: &mut ChildSpawnerCommands, fonts: &Fonts) {
     let mut close = row.spawn((
         Node {
-            width: px(40),
-            height: px(36),
+            width: px(36),
+            height: px(34),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
         },
         Skin(Look::Dark),
     ));
-    close.with_child(style::heading(fonts, "×", 22.0, PARCHMENT));
+    close.with_child(style::heading(fonts, "×", 20.0, PARCHMENT));
     pressable(&mut close);
     close.observe(
         |_: On<PointerClick>, mut open: ResMut<StorageOpen>, mut rebuild: ResMut<MenuRebuild>| {
@@ -303,7 +324,7 @@ fn chests_tab(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts,
     chest_details(p, assets, fonts, v.chests, pick, have);
 }
 
-/// Клетка сундука: иконка и сколько их; выбранная — в золотой рамке.
+/// Клетка сундука на рисованной гача-карточке; выбранная — в золотом свечении.
 fn chest_cell(
     grid: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -312,41 +333,72 @@ fn chest_cell(
     n: u32,
     picked: bool,
 ) {
+    let tier = if picked {
+        style::CardTier::Legendary
+    } else {
+        match kind {
+            Chest::Event | Chest::Abyss | Chest::Ruins => style::CardTier::Epic,
+            _ => style::CardTier::Rare,
+        }
+    };
     let mut cell = grid.spawn((
         Node {
             width: px(108),
-            height: px(108),
+            height: px(124),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            border: UiRect::all(px(3)),
-            border_radius: BorderRadius::all(px(14)),
+            border: UiRect::all(px(if picked { 2.0 } else { 0.0 })),
+            border_radius: BorderRadius::all(px(12)),
             ..default()
         },
-        BackgroundColor(Color::srgba(
-            0.0,
-            0.0,
-            0.0,
-            if picked { 0.35 } else { 0.22 },
-        )),
-        BorderColor::all(if picked {
-            Color::srgb(1.0, 0.82, 0.4)
-        } else {
-            Color::srgba(1.0, 1.0, 1.0, 0.1)
-        }),
+        ImageNode {
+            image: assets.load(tier.file()),
+            image_mode: NodeImageMode::Stretch,
+            ..default()
+        },
+        BorderColor::all(if picked { style::GLASS_GOLD } else { Color::NONE }),
     ));
     cell.with_children(|c| {
-        c.spawn(style::icon(assets, kind.icon(), 88.0));
+        if picked {
+            c.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: px(96),
+                    height: px(96),
+                    ..default()
+                },
+                ImageNode::new(assets.load("fx/glow.png"))
+                    .with_color(style::GLASS_GOLD.with_alpha(0.55)),
+                style::UiGlowPulse::new(0.4),
+                Pickable::IGNORE,
+            ));
+        }
+        let mut icon = c.spawn(style::icon(assets, kind.icon(), 82.0));
+        if picked {
+            icon.insert(style::UiFloat::new(0.0, 2.8));
+        }
         c.spawn((
             Node {
                 position_type: PositionType::Absolute,
-                bottom: px(2),
-                right: px(7),
+                bottom: px(5),
+                right: px(6),
+                padding: UiRect::axes(px(6), px(1)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(7)),
                 ..default()
             },
-            style::heading(fonts, format!("×{n}"), 18.0, Color::WHITE),
-        ));
+            BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.90)),
+            BorderColor::all(if picked {
+                style::GLASS_GOLD
+            } else {
+                style::GLASS_BORDER_SOFT
+            }),
+            Pickable::IGNORE,
+        ))
+        .with_child(style::heading(fonts, format!("×{n}"), 13.5, Color::WHITE));
     });
     pressable(&mut cell);
+    style::hover_lift(&mut cell);
     cell.observe(
         move |_: On<PointerClick>,
               mut pick: ResMut<StoragePick>,
@@ -357,7 +409,7 @@ fn chest_cell(
     );
 }
 
-/// Выбранный сундук: имя, откуда, что внутри (снаряжение, шансы редкого, ресурсы) и кнопки.
+/// Выбранный сундук: имя, источник, цветные шансы редкостей, бонусы и кнопки открытия.
 fn chest_details(
     p: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -368,62 +420,104 @@ fn chest_details(
 ) {
     let def = data.def(kind);
     let total: u32 = def.rarity.iter().sum::<u32>().max(1);
+    let short_names = ["Обыч.", "Ред.", "Эпич.", "Лег."];
     p.spawn((
         Node {
             margin: UiRect::top(px(4)),
             padding: UiRect::all(px(12)),
             flex_direction: FlexDirection::Column,
-            row_gap: px(8),
+            row_gap: px(9),
+            border: UiRect::all(px(1.5)),
             border_radius: BorderRadius::all(px(12)),
             ..default()
         },
-        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.08)),
+        BackgroundColor(style::GLASS_SUB),
+        BorderColor::all(style::GLASS_BORDER),
     ))
     .with_children(|card| {
-        card.spawn(style::heading(fonts, def.name.clone(), 19.0, PARCHMENT));
-        card.spawn(text(fonts, def.from.clone(), false, 12.0, MUTED));
-        // Внутри: предметы снаряжения, шанс эпического, ресурсы.
+        card.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            column_gap: px(8),
+            ..default()
+        })
+        .with_children(|hdr| {
+            hdr.spawn(style::heading(
+                fonts,
+                def.name.clone(),
+                18.0,
+                style::GLASS_GOLD,
+            ));
+            hdr.spawn((
+                Node {
+                    padding: UiRect::axes(px(8), px(3)),
+                    column_gap: px(4),
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(8)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.06, 0.10, 0.18, 0.85)),
+                BorderColor::all(style::GLASS_BORDER_SOFT),
+            ))
+            .with_children(|g| {
+                g.spawn(style::icon(assets, "gear_weapon", 20.0));
+                g.spawn(style::heading(
+                    fonts,
+                    format!("×{}", def.gear),
+                    13.5,
+                    Color::WHITE,
+                ));
+            });
+        });
+        card.spawn(text(fonts, def.from.clone(), false, 12.0, style::TEXT_DIM));
+
+        // Шансы редкостей наглядными цветными тегами.
         card.spawn(Node {
             column_gap: px(6),
+            row_gap: px(5),
+            flex_wrap: FlexWrap::Wrap,
             align_items: AlignItems::Center,
             ..default()
         })
-        .with_children(|line| {
-            line.spawn(style::icon(assets, "gear_weapon", 24.0));
-            line.spawn(style::heading(
-                fonts,
-                format!("×{}", def.gear),
-                15.0,
-                PARCHMENT,
-            ));
-            // Шансы эпического и легендарного — точками цвета редкости.
-            for (rarity, weight) in def.rarity.iter().enumerate().skip(2) {
+        .with_children(|odds| {
+            for (rarity, weight) in def.rarity.iter().enumerate() {
                 if *weight == 0 {
                     continue;
                 }
-                line.spawn((
-                    Node {
-                        margin: UiRect::left(px(8)),
-                        width: px(12),
-                        height: px(12),
-                        border_radius: BorderRadius::MAX,
-                        ..default()
-                    },
-                    BackgroundColor(rarity_color(rarity)),
-                ));
-                line.spawn(style::heading(
+                let rc = rarity_color(rarity);
+                let pct = (*weight * 100 / total).max(1);
+                let label = short_names.get(rarity).copied().unwrap_or("");
+                style::tag(
+                    odds,
                     fonts,
-                    format!("{}%", weight * 100 / total),
-                    15.0,
-                    PARCHMENT,
-                ));
+                    format!("{label} {pct}%"),
+                    rc.with_alpha(0.20),
+                    rc.with_alpha(0.75),
+                    Color::WHITE,
+                );
             }
-            line.spawn(Node {
-                width: px(10),
-                ..default()
-            });
-            style::costs(line, assets, fonts, &def.bonus.items(), 13.0, PARCHMENT);
         });
+
+        // Гарантированные бонусные ресурсы.
+        let bonus_items = def.bonus.items();
+        if !bonus_items.is_empty() {
+            card.spawn((
+                Node {
+                    padding: UiRect::axes(px(10), px(5)),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(8)),
+                    align_self: AlignSelf::FlexStart,
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.05, 0.08, 0.15, 0.82)),
+                BorderColor::all(style::GLASS_BORDER_SOFT),
+            ))
+            .with_children(|row| {
+                style::costs(row, assets, fonts, &bonus_items, 13.5, PARCHMENT);
+            });
+        }
+
         card.spawn(Node {
             column_gap: px(10),
             ..default()
@@ -434,7 +528,7 @@ fn chest_details(
                 open_button(
                     row,
                     fonts,
-                    format!("Открыть все · {have}"),
+                    "Открыть все".into(),
                     kind,
                     have,
                     Look::Dark,
@@ -465,6 +559,7 @@ fn open_button(
     ));
     b.with_child(style::heading(fonts, label, 17.0, Color::WHITE));
     pressable(&mut b);
+    style::hover_lift(&mut b);
     b.observe(move |_: On<PointerClick>, mut commands: Commands| {
         commands.run_system_cached_with(open_chests, (kind, count));
     });
@@ -512,7 +607,7 @@ pub fn main_stat(gear_data: &GearData, item: &Item) -> (&'static str, u32) {
     }
 }
 
-/// Карточка предмета: иконка слота на цвете редкости, усиление, кто носит.
+/// Карточка предмета на рисованной гача-подложке редкости с иконкой слота, усилением и владельцем.
 fn item_card(
     row: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -522,71 +617,113 @@ fn item_card(
 ) {
     let wearer = v.gear.wearer(item.id).map(str::to_string);
     let line = describe(v, item, wearer.as_deref());
+    let tier = match item.rarity {
+        0 => style::CardTier::Common,
+        1 => style::CardTier::Rare,
+        2 => style::CardTier::Epic,
+        _ => style::CardTier::Legendary,
+    };
     let mut card = row.spawn((
         Node {
-            width: px(86),
-            height: px(86),
-            border: UiRect::all(px(3)),
-            border_radius: BorderRadius::all(px(12)),
+            width: px(88),
+            height: px(104),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
+            overflow: Overflow::clip(),
             ..default()
         },
-        BackgroundColor(rarity_color(item.rarity).with_alpha(0.45)),
-        BorderColor::all(rarity_color(item.rarity)),
+        ImageNode {
+            image: assets.load(tier.file()),
+            image_mode: NodeImageMode::Stretch,
+            ..default()
+        },
     ));
     card.with_children(|c| {
         c.spawn(style::icon(
             assets,
             SLOT_ICONS[item.slot.min(SLOT_ICONS.len() - 1)],
-            58.0,
+            56.0,
         ));
-        // Основная характеристика внизу.
+        // Основная характеристика в компактной нижней плашке.
         let main = main_stat(v.gear_data, item);
         c.spawn((
             Node {
                 position_type: PositionType::Absolute,
-                bottom: px(1),
-                left: px(3),
+                bottom: px(5),
+                left: px(6),
+                padding: UiRect::axes(px(4), px(1)),
                 column_gap: px(2),
                 align_items: AlignItems::Center,
+                border_radius: BorderRadius::all(px(5)),
                 ..default()
             },
+            BackgroundColor(Color::srgba(0.03, 0.05, 0.10, 0.85)),
             Pickable::IGNORE,
         ))
         .with_children(|l| {
             l.spawn((
                 Node {
-                    width: px(16),
-                    height: px(16),
+                    width: px(14),
+                    height: px(14),
                     ..default()
                 },
                 ImageNode::new(assets.load(format!("ui/stat_{}.png", main.0))),
             ));
-            l.spawn(text(fonts, main.1.to_string(), true, 12.0, Color::WHITE));
+            l.spawn(style::heading(fonts, main.1.to_string(), 11.5, Color::WHITE));
         });
         if item.level > 0 {
             c.spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    top: px(1),
+                    top: px(5),
                     left: px(4),
+                    padding: UiRect::axes(px(4), px(0)),
+                    border_radius: BorderRadius::all(px(5)),
                     ..default()
                 },
-                text(fonts, format!("+{}", item.level), true, 13.0, Color::WHITE),
+                BackgroundColor(Color::srgba(0.03, 0.05, 0.10, 0.85)),
+                Pickable::IGNORE,
+            ))
+            .with_child(style::heading(
+                fonts,
+                format!("+{}", item.level),
+                11.0,
+                style::GLASS_GOLD,
+            ));
+        }
+        if let Some(set_id) = item.set.as_deref()
+            && let Some(set) = v.gear_data.set_def(set_id)
+        {
+            c.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: px(22),
+                    left: px(4),
+                    padding: UiRect::axes(px(4), px(0)),
+                    border_radius: BorderRadius::all(px(4)),
+                    ..default()
+                },
+                BackgroundColor(set.bevy_color().with_alpha(0.88)),
+                Pickable::IGNORE,
+            ))
+            .with_child(style::heading(
+                fonts,
+                set.name.chars().take(3).collect::<String>(),
+                9.5,
+                Color::srgb(0.05, 0.08, 0.14),
             ));
         }
         if let Some(hero) = &wearer {
             c.spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    top: px(-4),
-                    right: px(-4),
+                    top: px(3),
+                    right: px(3),
                     ..default()
                 },
                 Pickable::IGNORE,
             ))
-            .with_child(style::medallion(assets, hero, 30.0, false));
+            .with_child(style::medallion(assets, hero, 26.0, false));
         }
     });
     pressable(&mut card);
@@ -609,7 +746,7 @@ fn describe(v: &StorageView, item: &Item, wearer: Option<&str>) -> String {
     line
 }
 
-/// Снаряжение: всё со склада карточками (сначала редкое), разбор лишнего.
+/// Снаряжение: кнопка «Слить всё» (открывает предпросмотр слияния), разбор лишнего и сетка.
 fn gear_tab(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, v: &StorageView) {
     let worn = v
         .gear
@@ -617,51 +754,90 @@ fn gear_tab(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, v
         .iter()
         .filter(|i| v.gear.wearer(i.id).is_some())
         .count();
+    let preview = v.gear.preview_merge_all(v.gear_data);
+    let merge_count = preview.total_created;
+
     p.spawn(Node {
-        column_gap: px(10),
+        justify_content: JustifyContent::SpaceBetween,
         align_items: AlignItems::Center,
+        column_gap: px(8),
         ..default()
     })
     .with_children(|row| {
         row.spawn(style::heading(
             fonts,
             format!("Предметов {} · надето {worn}", v.gear.items.len()),
-            15.0,
+            14.5,
             PARCHMENT,
         ));
-        row.spawn(Node {
-            flex_grow: 1.0,
-            ..default()
-        });
         style::costs(
             row,
             assets,
             fonts,
             &[("details", v.profile.details)],
-            13.0,
+            13.5,
             PARCHMENT,
         );
-        let mut b = row.spawn((
+    });
+
+    // Кнопки «Слить всё» (открывает окно предпросмотра) и «Разобрать лишнее».
+    p.spawn(Node {
+        column_gap: px(8),
+        ..default()
+    })
+    .with_children(|row| {
+        let can_merge = merge_count > 0;
+        let label = if can_merge {
+            format!("Слить всё · {merge_count}")
+        } else {
+            "Слить всё".to_string()
+        };
+        let mut merge_btn = row.spawn((
             Node {
-                height: px(36),
-                padding: UiRect::horizontal(px(10)),
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                height: px(40),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Skin(if can_merge { Look::Go } else { Look::Off }),
+        ));
+        merge_btn.with_child(style::heading(
+            fonts,
+            label,
+            14.0,
+            if can_merge {
+                Color::WHITE
+            } else {
+                style::TEXT_DIM
+            },
+        ));
+        if can_merge {
+            pressable(&mut merge_btn);
+            merge_btn.observe(|_: On<PointerClick>, mut commands: Commands| {
+                commands.run_system_cached(open_merge_modal);
+            });
+        }
+
+        let mut dis = row.spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                height: px(40),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..default()
             },
             Skin(Look::Dark),
         ));
-        b.with_child(style::heading(
-            fonts,
-            "Разобрать лишнее",
-            13.0,
-            Color::WHITE,
-        ));
-        pressable(&mut b);
-        b.observe(|_: On<PointerClick>, mut commands: Commands| {
+        dis.with_child(style::heading(fonts, "Разобрать лишнее", 13.5, Color::WHITE));
+        pressable(&mut dis);
+        dis.observe(|_: On<PointerClick>, mut commands: Commands| {
             commands.run_system_cached(dismantle);
         });
     });
+
     if v.gear.items.is_empty() {
         p.spawn(text(
             fonts,
@@ -695,7 +871,7 @@ fn gear_tab(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, v
         p.spawn(text(
             fonts,
             format!(
-                "и ещё {} — разберите лишнее, чтобы освободить место",
+                "и ещё {} — слейте тройки или разберите лишнее",
                 items.len() - GEAR_SHOWN
             ),
             false,
@@ -710,6 +886,321 @@ fn gear_tab(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, v
         12.0,
         MUTED,
     ));
+}
+
+#[derive(Component)]
+struct MergeOverlay;
+
+/// Окно предпросмотра слияния: наглядно показывает, какие предметы сольются и что получится.
+fn open_merge_modal(
+    mut commands: Commands,
+    existing: Query<Entity, With<MergeOverlay>>,
+    assets: Res<AssetServer>,
+    fonts: Res<Fonts>,
+    data: Res<GearData>,
+    gear: Res<Gear>,
+) {
+    for e in &existing {
+        commands.entity(e).despawn();
+    }
+    let preview = gear.preview_merge_all(&data);
+    if preview.steps.is_empty() {
+        return;
+    }
+
+    let mut overlay = commands.spawn((
+        MergeOverlay,
+        DespawnOnExit(crate::Screen::Menu),
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.62)),
+        GlobalZIndex(25),
+    ));
+    overlay.observe(
+        |_: On<PointerClick>, mut commands: Commands, all: Query<Entity, With<MergeOverlay>>| {
+            for e in &all {
+                commands.entity(e).despawn();
+            }
+        },
+    );
+    overlay.with_children(|shade| {
+        let mut panel = shade.spawn((
+            Node {
+                width: px(460),
+                padding: UiRect::axes(px(18), px(16)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(10),
+                ..default()
+            },
+            Skin(Look::Tile),
+        ));
+        panel.observe(|mut ev: On<PointerClick>| ev.propagate(false));
+        panel.with_children(|p| {
+            // Шапка.
+            p.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|hdr| {
+                hdr.spawn(style::heading(
+                    &fonts,
+                    "Слияние снаряжения",
+                    19.5,
+                    style::GLASS_GOLD,
+                ));
+                let mut close = hdr.spawn((
+                    Node {
+                        width: px(34),
+                        height: px(32),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    Skin(Look::Dark),
+                ));
+                close.with_child(style::heading(&fonts, "×", 19.0, PARCHMENT));
+                pressable(&mut close);
+                close.observe(
+                    |_: On<PointerClick>,
+                     mut commands: Commands,
+                     all: Query<Entity, With<MergeOverlay>>| {
+                        for e in &all {
+                            commands.entity(e).despawn();
+                        }
+                    },
+                );
+            });
+
+            p.spawn(text(
+                &fonts,
+                "3 свободных предмета одного слота и редкости » 1 следующей редкости",
+                false,
+                12.5,
+                style::TEXT_DIM,
+            ));
+
+            // Список слияний: что уйдёт и что получится.
+            p.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: px(7),
+                ..default()
+            })
+            .with_children(|list| {
+                for step in &preview.steps {
+                    let from_c = rarity_color(step.from_rarity);
+                    let to_c = rarity_color(step.from_rarity + 1);
+                    let icon_name = SLOT_ICONS[step.slot.min(SLOT_ICONS.len() - 1)];
+                    list.spawn((
+                        Node {
+                            padding: UiRect::axes(px(10), px(7)),
+                            column_gap: px(10),
+                            align_items: AlignItems::Center,
+                            border: UiRect::all(px(1)),
+                            border_radius: BorderRadius::all(px(10)),
+                            ..default()
+                        },
+                        BackgroundColor(style::GLASS_SUB),
+                        BorderColor::all(to_c.with_alpha(0.55)),
+                    ))
+                    .with_children(|row| {
+                        // Исходные предметы.
+                        merge_tile(row, &assets, &fonts, icon_name, from_c, step.consumed);
+                        row.spawn(style::heading(&fonts, "»", 18.0, style::GLASS_GOLD));
+                        // Итоговые предметы.
+                        merge_tile(row, &assets, &fonts, icon_name, to_c, step.created);
+                        row.spawn(Node {
+                            flex_grow: 1.0,
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(1),
+                            ..default()
+                        })
+                        .with_children(|info| {
+                            info.spawn(style::heading(
+                                &fonts,
+                                data.slots[step.slot].name.clone(),
+                                14.5,
+                                Color::WHITE,
+                            ));
+                            info.spawn(text(
+                                &fonts,
+                                format!(
+                                    "{} » {}",
+                                    data.rarities[step.from_rarity].name,
+                                    data.rarities[step.from_rarity + 1].name
+                                ),
+                                false,
+                                12.0,
+                                to_c.lighter(0.2),
+                            ));
+                        });
+                    });
+                }
+            });
+
+            // Возврат вложенного усиления, если есть.
+            let refund: Vec<(&str, u32)> = [
+                ("details", preview.refund_details),
+                ("silver", preview.refund_silver),
+            ]
+            .into_iter()
+            .filter(|(_, n)| *n > 0)
+            .collect();
+            if !refund.is_empty() {
+                p.spawn((
+                    Node {
+                        padding: UiRect::axes(px(10), px(6)),
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(9)),
+                        ..default()
+                    },
+                    BackgroundColor(style::GLASS_SUB),
+                    BorderColor::all(style::GLASS_BORDER_SOFT),
+                ))
+                .with_children(|row| {
+                    row.spawn(text(&fonts, "Возврат за усиление", false, 12.5, style::TEXT_DIM));
+                    style::costs(row, &assets, &fonts, &refund, 13.5, style::GLASS_GOLD);
+                });
+            }
+
+            // Кнопки подтверждения.
+            p.spawn(Node {
+                margin: UiRect::top(px(4)),
+                column_gap: px(10),
+                ..default()
+            })
+            .with_children(|row| {
+                let mut cancel = row.spawn((
+                    Node {
+                        flex_grow: 1.0,
+                        flex_basis: px(0),
+                        height: px(44),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    Skin(Look::Dark),
+                ));
+                cancel.with_child(style::heading(&fonts, "Отмена", 15.5, PARCHMENT));
+                pressable(&mut cancel);
+                cancel.observe(
+                    |_: On<PointerClick>,
+                     mut commands: Commands,
+                     all: Query<Entity, With<MergeOverlay>>| {
+                        for e in &all {
+                            commands.entity(e).despawn();
+                        }
+                    },
+                );
+
+                let mut confirm = row.spawn((
+                    Node {
+                        flex_grow: 1.3,
+                        flex_basis: px(0),
+                        height: px(44),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    Skin(Look::Go),
+                ));
+                confirm.with_child(style::heading(&fonts, "Слить всё", 16.5, Color::WHITE));
+                pressable(&mut confirm);
+                confirm.observe(|_: On<PointerClick>, mut commands: Commands| {
+                    commands.run_system_cached(merge_all_gear);
+                });
+            });
+        });
+    });
+}
+
+fn merge_tile(
+    row: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    icon_name: &str,
+    color: Color,
+    count: usize,
+) {
+    row.spawn((
+        Node {
+            width: px(46),
+            height: px(46),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px(9)),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        BackgroundColor(color.with_alpha(0.22)),
+        BorderColor::all(color),
+    ))
+    .with_children(|box_| {
+        box_.spawn(style::icon(assets, icon_name, 34.0));
+        box_.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                bottom: px(-3),
+                right: px(-4),
+                padding: UiRect::axes(px(4), px(0)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(6)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.95)),
+            BorderColor::all(color),
+        ))
+        .with_child(style::heading(fonts, format!("×{count}"), 11.0, Color::WHITE));
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn merge_all_gear(
+    mut commands: Commands,
+    existing: Query<Entity, With<MergeOverlay>>,
+    data: Res<GearData>,
+    mut gear: ResMut<Gear>,
+    mut profile: ResMut<Profile>,
+    mut toast: ResMut<Toast>,
+    mut rebuild: ResMut<MenuRebuild>,
+    mut sfx: MessageWriter<Sfx>,
+    mut deeds: MessageWriter<crate::contracts::Deed>,
+) {
+    for e in &existing {
+        commands.entity(e).despawn();
+    }
+    let mut rng = Rng::new(now() ^ ((gear.next_id as u64) << 12));
+    let batch = gear.merge_all(&data, &mut rng);
+    if batch.created.is_empty() {
+        toast.show("Нет троек свободных предметов для слияния");
+        return;
+    }
+    profile.details += batch.refund_details;
+    profile.silver += batch.refund_silver;
+    for _ in 0..batch.created.len() {
+        deeds.write(crate::contracts::Deed("merge_gear"));
+    }
+    let best = batch.created.iter().map(|i| i.rarity).max().unwrap_or(0);
+    let mut msg = format!(
+        "Слито предметов: {} · лучшее: {}",
+        batch.created.len(),
+        data.rarities[best].name
+    );
+    if batch.refund_details > 0 {
+        msg.push_str(&format!(" · возврат +{} дет.", batch.refund_details));
+    }
+    toast.show(&msg);
+    sfx.write(Sfx(if best >= 2 { "ssr" } else { "done" }));
+    rebuild.0 = true;
 }
 
 fn dismantle(
@@ -831,13 +1322,15 @@ fn thing_row(
     p.spawn((
         Node {
             height: px(66),
-            padding: UiRect::horizontal(px(10)),
+            padding: UiRect::horizontal(px(12)),
             column_gap: px(12),
             align_items: AlignItems::Center,
+            border: UiRect::all(px(1)),
             border_radius: BorderRadius::all(px(10)),
             ..default()
         },
-        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.07)),
+        BackgroundColor(style::GLASS_SUB),
+        BorderColor::all(style::GLASS_BORDER_SOFT),
     ))
     .with_children(|row| {
         row.spawn(style::icon(assets, icon, 50.0));

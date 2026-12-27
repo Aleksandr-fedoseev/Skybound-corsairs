@@ -81,11 +81,22 @@ impl SupplyData {
 
     /// Восстановление и Камбуз за `seconds` (в игре и пока игрока не было).
     pub fn pass(&self, profile: &mut Profile, galley_per_hour: u32, seconds: f32) {
-        if profile.supplies < self.cap {
+        self.pass_with_bonus(profile, galley_per_hour, seconds, 0);
+    }
+
+    pub fn pass_with_bonus(
+        &self,
+        profile: &mut Profile,
+        galley_per_hour: u32,
+        seconds: f32,
+        cap_bonus: u32,
+    ) {
+        let cap = self.cap + cap_bonus;
+        if profile.supplies < cap {
             profile.supplies_regen += seconds / (self.regen_minutes * 60.0);
             let whole = profile.supplies_regen.floor();
             profile.supplies_regen -= whole;
-            profile.supplies = (profile.supplies + whole as u32).min(self.cap);
+            profile.supplies = (profile.supplies + whole as u32).min(cap);
         } else {
             profile.supplies_regen = 0.0;
         }
@@ -191,10 +202,13 @@ fn tick(
     data: Res<SupplyData>,
     ship: Res<Ship>,
     ship_data: Res<ShipData>,
+    captain: Res<crate::captain::Captain>,
+    captain_data: Res<crate::captain::CaptainData>,
     mut profile: ResMut<Profile>,
 ) {
     let galley = ship.supplies_per_hour(&ship_data);
-    data.pass(&mut profile, galley, time.delta_secs());
+    let cap_bonus = captain.perks(&captain_data).supply_cap;
+    data.pass_with_bonus(&mut profile, galley, time.delta_secs(), cap_bonus);
 }
 
 #[cfg(test)]

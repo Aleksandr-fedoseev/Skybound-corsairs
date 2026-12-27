@@ -8,11 +8,12 @@
 
 use std::collections::HashMap;
 
-use battle_core::{Rng, Stats};
+use battle_core::{Rng, Stats, UnitMods};
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::audio::Sfx;
+use crate::contracts::Deed;
 use crate::menu::{MenuRebuild, PARCHMENT, Profile, Toast, pressable, text};
 use crate::save::now;
 use crate::storage::{SLOT_ICONS, rarity_color};
@@ -29,8 +30,99 @@ pub struct GearData {
     /// Цена легендарного предмета: главный расход буревых ядер.
     pub forge: CraftCost,
     pub enhance: EnhanceRules,
+    /// Правила слияния снаряжения: 3 одинаковых по слоту и редкости » 1 следующей редкости.
+    #[serde(default)]
+    pub merge: MergeRules,
     /// Сколько деталей даёт разбор по редкости.
     pub dismantle_details: Vec<u32>,
+    /// Сеты снаряжения (2/4 предмета).
+    #[serde(default)]
+    pub sets: Vec<GearSetDef>,
+}
+
+/// Процентные бонусы характеристик от сетов снаряжения.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct StatPct {
+    pub hp: f32,
+    pub atk: f32,
+    pub def: f32,
+    pub spd: f32,
+}
+
+impl StatPct {
+    pub fn add(&mut self, other: &StatPct) {
+        self.hp += other.hp;
+        self.atk += other.atk;
+        self.def += other.def;
+        self.spd += other.spd;
+    }
+
+    pub fn apply(&self, stats: &mut Stats) {
+        let up = |v: u32, p: f32| (v as f32 * (1.0 + p)).round() as u32;
+        stats.max_hp = up(stats.max_hp, self.hp);
+        stats.atk = up(stats.atk, self.atk);
+        stats.def = up(stats.def, self.def);
+        stats.spd = up(stats.spd, self.spd);
+    }
+}
+
+/// Описание сета снаряжения из `data/gear.json`.
+#[derive(Clone, Debug, Deserialize)]
+pub struct GearSetDef {
+    pub id: String,
+    pub name: String,
+    pub color: [f32; 3],
+    pub two_desc: String,
+    pub four_desc: String,
+    #[serde(default)]
+    pub two_pct: StatPct,
+    #[serde(default)]
+    pub two_mods: UnitMods,
+    #[serde(default)]
+    pub four_mods: UnitMods,
+}
+
+impl GearSetDef {
+    pub fn bevy_color(&self) -> Color {
+        Color::srgb(self.color[0], self.color[1], self.color[2])
+    }
+}
+
+/// Строка активного/частичного сета на герое (для отображения в UI).
+#[derive(Clone, Debug)]
+pub struct ActiveSetBonus {
+    pub name: String,
+    pub color: Color,
+    pub count: usize,
+    pub two_desc: String,
+    pub four_desc: String,
+}
+
+/// Сводка всех сетовых бонусов героя.
+#[derive(Clone, Debug, Default)]
+pub struct SetBonusSummary {
+    pub pct: StatPct,
+    pub mods: UnitMods,
+    pub active: Vec<ActiveSetBonus>,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(default)]
+pub struct MergeRules {
+    /// Сколько предметов одного слота и редкости нужно для слияния.
+    pub need: usize,
+    /// Сколько буревых ядер требуется при слиянии в легендарное (0 — без ядер).
+    pub legendary_cores: u32,
+}
+
+impl Default for MergeRules {
+    fn default() -> Self {
+        Self {
+            need: 3,
+            legendary_cores: 0,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -140,7 +232,17 @@ impl GearData {
         self.make(slot, rarity, rng)
     }
 
-    fn make(&self, slot: usize, rarity: usize, rng: &mut Rng) -> Item {
+    pub fn set_def(&self, id: &str) -> Option<&GearSetDef> {
+        self.sets.iter().find(|s| s.id == id)
+    }
+
+    pub fn make_with_set(
+        &self,
+        slot: usize,
+        rarity: usize,
+        set: Option<String>,
+        rng: &mut Rng,
+    ) -> Item {
         let main = &self.slots[slot].main;
         let pool: Vec<&str> = STATS.iter().copied().filter(|s| s != main).collect();
         let extras = (0..self.rarities[rarity].extras)
@@ -151,13 +253,24 @@ impl GearData {
                 )
             })
             .collect();
+        let set = set.or_else(|| {
+            (!self.sets.is_empty()).then(|| {
+                let i = (rng.next_f32() * self.sets.len() as f32) as usize % self.sets.len();
+                self.sets[i].id.clone()
+            })
+        });
         Item {
             id: 0,
             slot,
             rarity,
             level: 0,
             extras,
+            set,
         }
+    }
+
+    pub fn make(&self, slot: usize, rarity: usize, rng: &mut Rng) -> Item {
+        self.make_with_set(slot, rarity, None, rng)
     }
 
     /// Что даёт предмет: основная характеристика и доп. свойства.
@@ -187,18 +300,42 @@ impl GearData {
         out
     }
 
+    #[allow(dead_code)]
     pub fn enhance_cost(&self, item: &Item) -> (u32, u32) {
+        self.enhance_cost_discounted(item, 0.0)
+    }
+
+    pub fn enhance_cost_discounted(&self, item: &Item, discount: f32) -> (u32, u32) {
         let next = item.level + 1;
+        let k = (1.0 - discount).clamp(0.5, 1.0);
         (
-            self.enhance.silver_per_level * next,
-            self.enhance.details_per_level * next,
+            ((self.enhance.silver_per_level * next) as f32 * k).round() as u32,
+            ((self.enhance.details_per_level * next) as f32 * k)
+                .round()
+                .max(1.0) as u32,
         )
     }
 
-    /// Строка предмета: «Редкая · атака +18 · защита +5 · ур. +3».
+    /// Сколько деталей вложено в усиление предмета до его текущего уровня.
+    pub fn invested_details(&self, item: &Item) -> u32 {
+        self.enhance.details_per_level * item.level * (item.level + 1) / 2
+    }
+
+    /// Сколько серебра вложено в усиление предмета до его текущего уровня.
+    pub fn invested_silver(&self, item: &Item) -> u32 {
+        self.enhance.silver_per_level * item.level * (item.level + 1) / 2
+    }
+
+    /// Строка предмета: «Шторм · Редкая · атака +18 · защита +5 · +3».
     pub fn describe(&self, item: &Item) -> String {
         let s = self.stats(item);
-        let mut parts = vec![self.rarities[item.rarity].name.clone()];
+        let mut parts = Vec::new();
+        if let Some(set_id) = item.set.as_deref()
+            && let Some(set) = self.set_def(set_id)
+        {
+            parts.push(set.name.clone());
+        }
+        parts.push(self.rarities[item.rarity].name.clone());
         for (v, name) in [
             (s.atk, "атака"),
             (s.max_hp, "здоровье"),
@@ -225,6 +362,9 @@ pub struct Item {
     pub level: u32,
     /// Доп. свойства: характеристика и её ранг (растёт при усилении).
     pub extras: Vec<(String, u32)>,
+    /// Принадлежность сету (`storm`, `corsair`, `aether`, `powder`, `bastion`).
+    #[serde(default)]
+    pub set: Option<String>,
 }
 
 /// Склад снаряжения и кто что носит (сохраняется).
@@ -309,6 +449,41 @@ impl Gear {
         out
     }
 
+    /// Бонусы сетов (2 и 4 предмета) на герое.
+    pub fn set_summary(&self, hero: &str, data: &GearData) -> SetBonusSummary {
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for id in self.worn_by(hero).into_iter().flatten() {
+            if let Some(item) = self.item(id)
+                && let Some(set_id) = item.set.as_deref()
+            {
+                *counts.entry(set_id).or_default() += 1;
+            }
+        }
+        let mut out = SetBonusSummary::default();
+        for def in &data.sets {
+            let count = counts.get(def.id.as_str()).copied().unwrap_or(0);
+            if count == 0 {
+                continue;
+            }
+            if count >= 2 {
+                out.pct.add(&def.two_pct);
+                out.mods.add(&def.two_mods);
+            }
+            if count >= 4 {
+                out.mods.add(&def.four_mods);
+            }
+            out.active.push(ActiveSetBonus {
+                name: def.name.clone(),
+                color: def.bevy_color(),
+                count,
+                two_desc: def.two_desc.clone(),
+                four_desc: def.four_desc.clone(),
+            });
+        }
+        out.active.sort_by(|a, b| b.count.cmp(&a.count));
+        out
+    }
+
     /// Усилить на +1; каждые `extra_every` уровней растёт одно доп. свойство.
     pub fn enhance(&mut self, id: u32, data: &GearData) -> bool {
         let Some(item) = self.items.iter_mut().find(|i| i.id == id) else {
@@ -340,12 +515,220 @@ impl Gear {
                 return true;
             }
             details += data.dismantle_details.get(i.rarity).copied().unwrap_or(0);
-            details += data.enhance.details_per_level * i.level * (i.level + 1) / 2;
+            details += data.invested_details(i);
             count += 1;
             false
         });
         (details, count)
     }
+
+    /// Свободные (не надетые) предметы, готовые к слиянию: `(слот, редкость, количество)`.
+    pub fn mergeable_groups(&self, data: &GearData) -> Vec<(usize, usize, usize)> {
+        let need = data.merge.need.max(2);
+        let max_r = data.rarities.len().saturating_sub(1);
+        let mut groups = Vec::new();
+        for rarity in 0..max_r {
+            for slot in 0..data.slots.len() {
+                let count = self
+                    .items
+                    .iter()
+                    .filter(|i| i.slot == slot && i.rarity == rarity && self.wearer(i.id).is_none())
+                    .count();
+                if count >= need {
+                    groups.push((slot, rarity, count));
+                }
+            }
+        }
+        groups
+    }
+
+    /// Слить `need` свободных предметов одного `slot` и `rarity` в 1 предмет следующей редкости.
+    /// Сохраняет максимальный уровень усиления среди слитых (остальные вложенные детали и серебро
+    /// возвращаются целиком).
+    pub fn merge_one(
+        &mut self,
+        slot: usize,
+        rarity: usize,
+        data: &GearData,
+        rng: &mut Rng,
+    ) -> Option<MergeResult> {
+        let need = data.merge.need.max(2);
+        if rarity + 1 >= data.rarities.len() {
+            return None;
+        }
+        let mut candidates: Vec<(usize, u32)> = self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| i.slot == slot && i.rarity == rarity && self.wearer(i.id).is_none())
+            .map(|(idx, i)| (idx, i.level))
+            .collect();
+        if candidates.len() < need {
+            return None;
+        }
+        candidates.sort_by_key(|&(_, lvl)| lvl);
+        let mut sorted_idx: Vec<usize> = candidates[..need].iter().map(|&(idx, _)| idx).collect();
+        sorted_idx.sort_unstable_by(|a, b| b.cmp(a));
+        let mut removed = Vec::with_capacity(need);
+        for idx in sorted_idx {
+            removed.push(self.items.remove(idx));
+        }
+
+        let keep_level = removed.iter().map(|i| i.level).max().unwrap_or(0);
+        let mut refund_details = 0u32;
+        let mut refund_silver = 0u32;
+        let mut kept_used = false;
+        for item in &removed {
+            if !kept_used && item.level == keep_level {
+                kept_used = true;
+            } else {
+                refund_details += data.invested_details(item);
+                refund_silver += data.invested_silver(item);
+            }
+        }
+
+        // Сохраняем преобладающий сет среди слитых предметов (удобно собирать нужный сет).
+        let mut set_counts: HashMap<String, usize> = HashMap::new();
+        for item in &removed {
+            if let Some(s) = &item.set {
+                *set_counts.entry(s.clone()).or_default() += 1;
+            }
+        }
+        let majority_set = set_counts
+            .into_iter()
+            .max_by_key(|(_, c)| *c)
+            .map(|(s, _)| s);
+
+        let mut forged = data.make_with_set(slot, rarity + 1, majority_set, rng);
+        let id = self.add(forged.clone());
+        for _ in 0..keep_level {
+            self.enhance(id, data);
+        }
+        if let Some(updated) = self.item(id) {
+            forged = updated.clone();
+        }
+        Some(MergeResult {
+            item: forged,
+            refund_details,
+            refund_silver,
+        })
+    }
+
+    /// «Слить всё»: последовательно сливает все доступные тройки свободных предметов (включая каскад).
+    pub fn merge_all(&mut self, data: &GearData, rng: &mut Rng) -> MergeBatch {
+        let mut batch = MergeBatch::default();
+        loop {
+            let groups = self.mergeable_groups(data);
+            let Some(&(slot, rarity, _)) = groups.first() else {
+                break;
+            };
+            if rarity + 1 >= LEGENDARY && data.merge.legendary_cores > 0 {
+                if let Some(&(s, r, _)) = groups.iter().find(|&&(_, r, _)| r + 1 < LEGENDARY)
+                    && let Some(res) = self.merge_one(s, r, data, rng)
+                {
+                    batch.push(res);
+                    continue;
+                }
+                break;
+            }
+            if let Some(res) = self.merge_one(slot, rarity, data, rng) {
+                batch.push(res);
+            } else {
+                break;
+            }
+        }
+        batch
+    }
+
+    /// Предпросмотр каскадного «Слить всё» без изменения `self`: шаги по `(слот, редкость)` и возврат.
+    pub fn preview_merge_all(&self, data: &GearData) -> MergePreview {
+        let mut sim = self.clone();
+        let mut rng = Rng::new(1);
+        let need = data.merge.need.max(2);
+        let mut counts: Vec<(usize, usize, usize)> = Vec::new();
+        let mut refund_details = 0u32;
+        let mut refund_silver = 0u32;
+        let mut total_created = 0usize;
+        loop {
+            let groups = sim.mergeable_groups(data);
+            let Some(&(mut slot, mut rarity, _)) = groups.first() else {
+                break;
+            };
+            if rarity + 1 >= LEGENDARY && data.merge.legendary_cores > 0 {
+                if let Some(&(s, r, _)) = groups.iter().find(|&&(_, r, _)| r + 1 < LEGENDARY) {
+                    slot = s;
+                    rarity = r;
+                } else {
+                    break;
+                }
+            }
+            let Some(res) = sim.merge_one(slot, rarity, data, &mut rng) else {
+                break;
+            };
+            total_created += 1;
+            refund_details += res.refund_details;
+            refund_silver += res.refund_silver;
+            if let Some(entry) = counts.iter_mut().find(|(s, r, _)| *s == slot && *r == rarity) {
+                entry.2 += 1;
+            } else {
+                counts.push((slot, rarity, 1));
+            }
+        }
+        let steps = counts
+            .into_iter()
+            .map(|(slot, from_rarity, merges)| MergeStep {
+                slot,
+                from_rarity,
+                consumed: merges * need,
+                created: merges,
+            })
+            .collect();
+        MergePreview {
+            steps,
+            total_created,
+            refund_details,
+            refund_silver,
+        }
+    }
+}
+
+/// Итог одного слияния.
+pub struct MergeResult {
+    pub item: Item,
+    pub refund_details: u32,
+    pub refund_silver: u32,
+}
+
+/// Итог массового «Слить всё».
+#[derive(Default)]
+pub struct MergeBatch {
+    pub created: Vec<Item>,
+    pub refund_details: u32,
+    pub refund_silver: u32,
+}
+
+impl MergeBatch {
+    fn push(&mut self, res: MergeResult) {
+        self.created.push(res.item);
+        self.refund_details += res.refund_details;
+        self.refund_silver += res.refund_silver;
+    }
+}
+
+/// Один шаг предпросмотра слияния: `consumed` предметов `from_rarity` » `created` следующей.
+pub struct MergeStep {
+    pub slot: usize,
+    pub from_rarity: usize,
+    pub consumed: usize,
+    pub created: usize,
+}
+
+/// Предпросмотр того, что именно сольётся при нажатии «Слить всё».
+pub struct MergePreview {
+    pub steps: Vec<MergeStep>,
+    pub total_created: usize,
+    pub refund_details: u32,
+    pub refund_silver: u32,
 }
 
 pub fn plugin(app: &mut App) {
@@ -475,6 +858,7 @@ fn gear_act(
     mut toast: ResMut<Toast>,
     mut rebuild: ResMut<MenuRebuild>,
     mut sfx: MessageWriter<Sfx>,
+    mut deeds: MessageWriter<Deed>,
 ) {
     match act {
         GearAct::Craft(..) | GearAct::Forge(_) => {
@@ -495,6 +879,7 @@ fn gear_act(
                 data.describe(&item)
             ));
             gear.add(item);
+            deeds.write(Deed("craft"));
             sfx.write(Sfx(if epic { "ssr" } else { "done" }));
         }
         GearAct::Dismantle => {
@@ -569,5 +954,82 @@ mod tests {
         let mut gear = Gear::default();
         gear.add(legend);
         assert_eq!(gear.dismantle_spare(&data), (0, 0));
+    }
+
+    #[test]
+    fn merge_three_same_slot_and_rarity_preserves_level_and_refunds() {
+        let data = GearData::bundled();
+        let mut gear = Gear::default();
+        let mut rng = Rng::new(7);
+        let a = gear.add(data.make(0, 0, &mut rng));
+        let b = gear.add(data.make(0, 0, &mut rng));
+        let c = gear.add(data.make(0, 0, &mut rng));
+        gear.enhance(a, &data);
+        gear.enhance(a, &data);
+        gear.enhance(a, &data); // +3
+        gear.enhance(b, &data); // +1
+        let _ = c;
+        let expected_refund_details = data.invested_details(gear.item(b).unwrap());
+        let expected_refund_silver = data.invested_silver(gear.item(b).unwrap());
+
+        let res = gear
+            .merge_one(0, 0, &data, &mut rng)
+            .expect("3 обычных сливаются");
+        assert_eq!(res.item.slot, 0);
+        assert_eq!(res.item.rarity, 1);
+        assert_eq!(res.item.level, 3);
+        assert_eq!(res.refund_details, expected_refund_details);
+        assert_eq!(res.refund_silver, expected_refund_silver);
+        assert_eq!(gear.items.len(), 1);
+    }
+
+    #[test]
+    fn merge_all_cascades_up_to_legendary_and_skips_worn() {
+        let data = GearData::bundled();
+        let mut gear = Gear::default();
+        let mut rng = Rng::new(9);
+        for _ in 0..9 {
+            gear.add(data.make(1, 0, &mut rng));
+        }
+        for _ in 0..2 {
+            gear.add(data.make(1, 2, &mut rng));
+        }
+        let worn_id = gear.add(data.make(1, 0, &mut rng));
+        gear.worn
+            .insert("ren".into(), [None, Some(worn_id), None, None]);
+
+        let preview = gear.preview_merge_all(&data);
+        assert!(preview.total_created >= 5);
+        assert!(!preview.steps.is_empty());
+
+        let batch = gear.merge_all(&data, &mut rng);
+        assert_eq!(batch.created.len(), preview.total_created);
+        assert!(batch.created.iter().any(|i| i.rarity == LEGENDARY));
+        assert!(gear.item(worn_id).is_some(), "надетый предмет не тронут");
+        assert_eq!(gear.items.len(), 2, "остались надетый и 1 легендарный");
+    }
+
+    #[test]
+    fn gear_sets_activate_two_and_four_piece_and_keep_majority_on_merge() {
+        let data = GearData::bundled();
+        let mut gear = Gear::default();
+        let mut rng = Rng::new(11);
+        let mut ids = [None; 4];
+        for slot in 0..4 {
+            let item = data.make_with_set(slot, 1, Some("corsair".into()), &mut rng);
+            ids[slot] = Some(gear.add(item));
+        }
+        gear.worn.insert("ren".into(), ids);
+        let summary = gear.set_summary("ren", &data);
+        assert!((summary.pct.atk - 0.15).abs() < 1e-5);
+        assert!((summary.mods.lifesteal - 0.15).abs() < 1e-5);
+
+        // Слияние 2 «Шторм» + 1 «Эфир» сохраняет сет «Шторм».
+        let mut g2 = Gear::default();
+        g2.add(data.make_with_set(0, 0, Some("storm".into()), &mut rng));
+        g2.add(data.make_with_set(0, 0, Some("storm".into()), &mut rng));
+        g2.add(data.make_with_set(0, 0, Some("aether".into()), &mut rng));
+        let merged = g2.merge_one(0, 0, &data, &mut rng).unwrap();
+        assert_eq!(merged.item.set.as_deref(), Some("storm"));
     }
 }

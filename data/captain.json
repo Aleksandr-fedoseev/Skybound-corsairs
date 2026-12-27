@@ -1,0 +1,49 @@
+{
+  "max_rank": 30,
+  "base_xp": 120,
+  "xp_per_rank": 55,
+  "perks": [
+    { "rank": 2, "title": "Юнга ветров", "desc": "+10 к лимиту припасов", "supply_cap": 10 },
+    { "rank": 4, "title": "Боцман палубы", "desc": "+10% серебра с боёв и конвоев", "silver_pct": 0.10 },
+    { "rank": 6, "title": "Штурман проливов", "desc": "+15% журналов с боёв", "journals_pct": 0.15 },
+    { "rank": 8, "title": "Корабельный мастер", "desc": "−10% цены усиления снаряжения", "enhance_discount": 0.10 },
+    { "rank": 10, "title": "Капитан брига", "desc": "+20 к лимиту припасов", "supply_cap": 20 },
+    { "rank": 12, "title": "Гроза конвоев", "desc": "+10% серебра и +5% к силе залпа", "silver_pct": 0.10, "broadside_pct": 0.05 },
+    { "rank": 15, "title": "Командор облаков", "desc": "+5% ко всем статам отряда в бою", "team_stat_pct": 0.05 },
+    { "rank": 20, "title": "Адмирал шторма", "desc": "+30 припасов и +10% к силе залпа", "supply_cap": 30, "broadside_pct": 0.10 },
+    { "rank": 25, "title": "Повелитель эфира", "desc": "+5% ко всем статам отряда в бою", "team_stat_pct": 0.05 },
+    { "rank": 30, "title": "Легенда Облаков", "desc": "+50 припасов и +15% к силе залпа", "supply_cap": 50, "broadside_pct": 0.15 }
+  ],
+  "rank_reward": {
+    "doubloons_base": 40,
+    "doubloons_step": 10,
+    "supplies": 25,
+    "letter_every": 5
+  },
+  "achievements": [
+    { "id": "stages_10", "cat": "Поход", "name": "Первый горизонт", "desc": "Пройти 10 этапов кампании", "metric": "stages_cleared", "need": 10, "xp": 100, "doubloons": 80, "letters": 1 },
+    { "id": "stages_30", "cat": "Поход", "name": "Под облаками", "desc": "Пройти 30 этапов кампании", "metric": "stages_cleared", "need": 30, "xp": 200, "doubloons": 150, "letters": 2 },
+    { "id": "stages_60", "cat": "Поход", "name": "Покоритель Сердца Бури", "desc": "Пройти все 60 этапов кампании", "metric": "stages_cleared", "need": 60, "xp": 400, "doubloons": 350, "letters": 5 },
+    { "id": "stars_30", "cat": "Поход", "name": "Звёздный навигатор", "desc": "Собрать 30 звёзд на этапах", "metric": "total_stars", "need": 30, "xp": 120, "doubloons": 100, "letters": 1 },
+    { "id": "stars_100", "cat": "Поход", "name": "Безупречный курс", "desc": "Собрать 100 звёзд на этапах", "metric": "total_stars", "need": 100, "xp": 260, "doubloons": 220, "letters": 3 },
+    { "id": "abyss_10", "cat": "Поход", "name": "Вглубь облаков", "desc": "Пройти 10-й этаж Бездны", "metric": "abyss_best", "need": 10, "xp": 120, "doubloons": 100, "letters": 1 },
+    { "id": "abyss_40", "cat": "Поход", "name": "Охотник Бездны", "desc": "Пройти 40-й этаж Бездны", "metric": "abyss_best", "need": 40, "xp": 280, "doubloons": 250, "letters": 3 },
+    { "id": "wins_25", "cat": "Поход", "name": "Закалённый в абордаже", "desc": "Одержать 25 побед в боях", "metric": "battles_won", "need": 25, "xp": 120, "doubloons": 80, "letters": 1 },
+    { "id": "wins_150", "cat": "Поход", "name": "Гроза небес", "desc": "Одержать 150 побед в боях", "metric": "battles_won", "need": 150, "xp": 300, "doubloons": 200, "letters": 3 },
+    { "id": "heroes_6", "cat": "Экипаж", "name": "Полная палуба", "desc": "Собрать 6 героев в экипаже", "metric": "heroes_owned", "need": 6, "xp": 120, "doubloons": 100, "letters": 1 },
+    { "id": "heroes_10", "cat": "Экипаж", "name": "Братство корсаров", "desc": "Собрать 10 героев в экипаже", "metric": "heroes_owned", "need": 10, "xp": 220, "doubloons": 200, "letters": 2 },
+    { "id": "heroes_13", "cat": "Экипаж", "name": "Легендарная команда", "desc": "Собрать всех 13 героев", "metric": "heroes_owned", "need": 13, "xp": 360, "doubloons": 350, "letters": 4 },
+    { "id": "star_3", "cat": "Экипаж", "name": "Закалённый офицер", "desc": "Поднять любого героя до 3★", "metric": "max_hero_stars", "need": 3, "xp": 140, "doubloons": 120, "letters": 1 },
+    { "id": "star_6", "cat": "Экипаж", "name": "Звезда флотилии", "desc": "Поднять любого героя до 6★", "metric": "max_hero_stars", "need": 6, "xp": 350, "doubloons": 300, "letters": 4 },
+    { "id": "ships_2", "cat": "Экипаж", "name": "Расширение флота", "desc": "Владеть 2 кораблями на Верфи", "metric": "ships_owned", "need": 2, "xp": 140, "doubloons": 120, "letters": 1 },
+    { "id": "ships_4", "cat": "Экипаж", "name": "Флагманский арсенал", "desc": "Собрать все 4 корабля", "metric": "ships_owned", "need": 4, "xp": 320, "doubloons": 300, "letters": 3 },
+    { "id": "legend_1", "cat": "Мастерство", "name": "Мастер кузни", "desc": "Получить 1 легендарный предмет", "metric": "legendary_gear", "need": 1, "xp": 160, "doubloons": 120, "letters": 1 },
+    { "id": "legend_4", "cat": "Мастерство", "name": "Полный доспех", "desc": "Владеть 4 легендарными предметами", "metric": "legendary_gear", "need": 4, "xp": 280, "doubloons": 250, "letters": 3 },
+    { "id": "gear_15", "cat": "Мастерство", "name": "Предел заточки", "desc": "Усилить любой предмет до +15", "metric": "max_gear_level", "need": 15, "xp": 200, "doubloons": 150, "letters": 2 },
+    { "id": "arena_10", "cat": "Мастерство", "name": "Дуэлянт Арены", "desc": "Выиграть 10 боёв на Арене", "metric": "arena_wins", "need": 10, "xp": 150, "doubloons": 120, "letters": 1 },
+    { "id": "boss_10", "cat": "Мастерство", "name": "Охотник на чудовищ", "desc": "Атаковать Босса недели 10 раз", "metric": "boss_fights", "need": 10, "xp": 160, "doubloons": 120, "letters": 1 },
+    { "id": "contracts_15", "cat": "Экономика", "name": "Деловой капитан", "desc": "Выполнить 15 контрактов", "metric": "contracts_done", "need": 15, "xp": 140, "doubloons": 100, "letters": 1 },
+    { "id": "market_10", "cat": "Экономика", "name": "Завсегдатай рынка", "desc": "Совершить 10 покупок на Рынке", "metric": "shop_buys", "need": 10, "xp": 140, "doubloons": 100, "letters": 1 },
+    { "id": "merges_5", "cat": "Экономика", "name": "Алхимия стали", "desc": "Провести 5 слияний снаряжения", "metric": "gear_merged", "need": 5, "xp": 160, "doubloons": 120, "letters": 1 }
+  ]
+}

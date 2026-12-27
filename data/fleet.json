@@ -1,0 +1,50 @@
+{
+  "hard_unlock_cleared": 20,
+  "raid_unlock_cleared": 30,
+  "hard_routes": [
+    { "id": "h1", "name": "Штормовой Левиафан", "wind": "lightning", "enemy_hp": 1.35, "enemies": [["storm_leviathan", 34], ["storm_ray", 30], ["thunder_eel", 30]], "doubloons": 180, "cores": 2 },
+    { "id": "h2", "name": "Запретный Архив", "wind": "steel", "enemy_hp": 1.40, "enemies": [["archive_guardian", 42], ["silver_guard", 38], ["imperial_alchemist", 38]], "doubloons": 200, "cores": 2 },
+    { "id": "h3", "name": "Ярость Глубин", "wind": "mist", "enemy_hp": 1.45, "enemies": [["mother_of_depths", 50], ["kraken_tentacle", 46], ["deep_eel", 46]], "doubloons": 220, "cores": 2 },
+    { "id": "h4", "name": "Кровавый Закат Северина", "wind": "powder", "enemy_hp": 1.45, "enemies": [["severin", 58], ["clan_raider", 54], ["clan_gunner", 54]], "doubloons": 250, "cores": 3 },
+    { "id": "h5", "name": "Штормовая Гидра", "wind": "wind", "enemy_hp": 1.50, "enemies": [["storm_hydra", 66], ["hydra_head", 62], ["storm_wisp", 62]], "doubloons": 280, "cores": 3 },
+    { "id": "h6", "name": "Флагман Вейла (Шторм)", "wind": "steel", "enemy_hp": 1.55, "enemies": [["vale", 74], ["vale_marine", 70], ["flagship_gunner", 70], ["heart_spark", 70]], "doubloons": 350, "cores": 4 }
+  ],
+  "fleet_raids": [
+    {
+      "id": "r1",
+      "name": "Авангард Империи",
+      "ship_a": [["imperial_marine", 28], ["imperial_gunner", 28], ["silver_guard", 30]],
+      "ship_b": [["imperial_duelist", 30], ["imperial_alchemist", 28], ["war_automaton", 30]],
+      "doubloons": 240,
+      "cores": 2,
+      "shards": 100
+    },
+    {
+      "id": "r2",
+      "name": "Конвой Кланов",
+      "ship_a": [["clan_raider", 38], ["clan_gunner", 38], ["severin", 40]],
+      "ship_b": [["scavenger", 38], ["rust_automaton", 40], ["war_automaton", 40]],
+      "doubloons": 280,
+      "cores": 2,
+      "shards": 120
+    },
+    {
+      "id": "r3",
+      "name": "Эскадра Гнезда Бури",
+      "ship_a": [["storm_hound", 48], ["thunder_eel", 48], ["storm_hydra", 50]],
+      "ship_b": [["storm_wisp", 48], ["cloud_wraith", 48], ["aeromancer", 50]],
+      "doubloons": 320,
+      "cores": 3,
+      "shards": 150
+    },
+    {
+      "id": "r4",
+      "name": "Чёрный Флот Вейла",
+      "ship_a": [["vale_marine", 58], ["flagship_gunner", 58], ["vale", 60]],
+      "ship_b": [["heart_guardian", 60], ["heart_spark", 58], ["war_automaton", 58]],
+      "doubloons": 400,
+      "cores": 4,
+      "shards": 200
+    }
+  ]
+}

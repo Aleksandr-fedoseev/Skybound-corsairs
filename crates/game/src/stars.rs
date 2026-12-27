@@ -146,7 +146,8 @@ fn star(assets: &AssetServer, lit: bool, size: f32) -> impl Bundle {
     )
 }
 
-/// Значок цели: картинка и (если есть) число поверх, у построения — схема рядов.
+/// Значок цели в едином витражном стиле (navy-glass плитка с цветом статуса и чистым символом).
+#[allow(clippy::too_many_arguments)]
 fn goal_icon(
     parent: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -154,20 +155,39 @@ fn goal_icon(
     goal: &Goal,
     size: f32,
     numbered: bool,
+    fit: Option<bool>,
+    lit: bool,
 ) {
-    let (path, label): (String, Option<String>) = match goal {
-        Goal::Win => ("ui/goal_win.png".into(), None),
-        Goal::NoLosses => ("ui/goal_alive.png".into(), None),
-        Goal::Turns { n } => ("ui/goal_turns.png".into(), Some(n.to_string())),
+    let (bg, border) = match fit {
+        Some(true) => (
+            Color::srgba(0.08, 0.28, 0.16, 0.90),
+            Color::srgb(0.32, 0.84, 0.48),
+        ),
+        Some(false) => (
+            Color::srgba(0.34, 0.10, 0.12, 0.90),
+            Color::srgb(0.92, 0.36, 0.34),
+        ),
+        None if lit => (
+            Color::srgba(0.28, 0.20, 0.06, 0.90),
+            style::GLASS_GOLD,
+        ),
+        None => (style::GLASS_SUB, style::GLASS_BORDER),
+    };
+
+    let (path, label): (Option<String>, Option<String>) = match goal {
+        Goal::Win => (Some("ui/goal_win.png".into()), None),
+        Goal::NoLosses => (Some("ui/goal_alive.png".into()), None),
+        Goal::Turns { n } => (Some("ui/goal_turns.png".into()), Some(n.to_string())),
         Goal::Element { element, n } => (
-            format!("ui/goal_{}.png", crate::crew::element_id(*element)),
+            Some(format!("ui/element_{}.png", crate::crew::element_id(*element))),
             Some(n.to_string()),
         ),
-        Goal::Without { class } => (format!("ui/goal_{}.png", class.id()), None),
-        Goal::MaxHeroes { n } => ("ui/goal_squad.png".into(), Some(n.to_string())),
-        Goal::Formation { .. } => ("ui/goal_formation.png".into(), None),
-        Goal::Hero { .. } => ("ui/goal_frame.png".into(), None),
+        Goal::Without { class } => (Some(format!("ui/class_{}.png", class.id())), None),
+        Goal::MaxHeroes { n } => (Some("ui/goal_squad.png".into()), Some(n.to_string())),
+        Goal::Formation { .. } => (None, None),
+        Goal::Hero { id } => (Some(format!("ui/hero_{id}.png")), None),
     };
+
     parent
         .spawn((
             Node {
@@ -176,78 +196,67 @@ fn goal_icon(
                 flex_shrink: 0.0,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
+                border: UiRect::all(px(if fit.is_some() || lit { 2.0 } else { 1.5 })),
+                border_radius: BorderRadius::all(px((size * 0.22).clamp(8.0, 12.0))),
                 ..default()
             },
+            BackgroundColor(bg),
+            BorderColor::all(border),
             Pickable::IGNORE,
         ))
         .with_children(|c| {
             if let Goal::Formation { front } = goal {
-                // Пустой медальон, на нём — схема рядов.
-                c.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: px(size),
-                        height: px(size),
-                        ..default()
-                    },
-                    ImageNode::new(assets.load(path)),
-                    Pickable::IGNORE,
-                ));
                 crate::crew::shape_dots(c, *front);
-                return;
+            } else if let Some(path) = path {
+                let inner = match goal {
+                    Goal::Hero { .. } => size * 0.80,
+                    _ => size * 0.72,
+                };
+                c.spawn(image(assets, path, inner));
+                if let Goal::Without { .. } = goal {
+                    c.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: px(size * 0.76),
+                            height: px(size * 0.76),
+                            ..default()
+                        },
+                        ImageNode::new(assets.load("ui/goal_no.png")),
+                        Pickable::IGNORE,
+                    ));
+                }
             }
-            // Картинка доли `k` от медальона, по его середине.
-            let inside = |path: String, k: f32| {
-                (
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: px(size * (1.0 - k) / 2.0),
-                        top: px(size * (1.0 - k) / 2.0),
-                        width: px(size * k),
-                        height: px(size * k),
-                        ..default()
-                    },
-                    ImageNode::new(assets.load(path)),
-                    Pickable::IGNORE,
-                )
-            };
-            if let Goal::Hero { id } = goal {
-                // Портрет — под рамкой: своё кольцо портрета она закрывает.
-                c.spawn(inside(format!("ui/hero_{id}.png"), 0.86));
-            }
-            c.spawn(image(assets, path, size));
-            if let Goal::Without { .. } = goal {
-                c.spawn(inside("ui/goal_no.png".into(), 0.74));
-            }
-            // Число — плашкой в нижнем левом углу, а не поверх рисунка.
+            // Число — компактной капсулой в верхнем левом углу, чтобы не сталкиваться со звездой внизу справа.
             if let Some(label) = label.filter(|_| numbered) {
                 c.spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: px(-6),
-                        bottom: px(-5),
-                        padding: UiRect::axes(px(4), px(0)),
+                        left: px(-5),
+                        top: px(-5),
+                        min_width: px(20),
+                        height: px(18),
+                        padding: UiRect::horizontal(px(4)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
                         border: UiRect::all(px(1)),
-                        border_radius: BorderRadius::all(px(7)),
+                        border_radius: BorderRadius::all(px(6)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgb(0.12, 0.08, 0.05)),
-                    BorderColor::all(GOLD),
+                    BackgroundColor(Color::srgba(0.06, 0.10, 0.18, 0.96)),
+                    BorderColor::all(border),
                     Pickable::IGNORE,
                 ))
                 .with_child(style::heading(
                     fonts,
                     label,
-                    (size * 0.3).max(12.0),
+                    (size * 0.26).clamp(11.0, 13.0),
                     Color::WHITE,
                 ));
             }
         });
 }
 
-/// Цели этапа в ряд: медальон цели и звезда в углу (горит — взята). `fresh` — взятые только что
-/// (звезда крупнее). `fit` — как цели на состав подходят нынешнему отряду: зелёное или красное
-/// сияние.
+/// Цели этапа в ряд: витражная плитка цели и звезда в нижнем правом углу.
 pub fn goal_row(
     parent: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -259,7 +268,7 @@ pub fn goal_row(
 ) {
     parent
         .spawn(Node {
-            column_gap: px(size * 0.36),
+            column_gap: px((size * 0.26).max(10.0)),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
             ..default()
@@ -267,35 +276,22 @@ pub fn goal_row(
         .with_children(|row| {
             for (i, goal) in goals.iter().enumerate() {
                 let lit = have & (1 << i) != 0;
-                // Сияние вокруг медальона: цель на состав подходит отряду или нет; у прочих — тень.
-                let (glow, spread) = match fit.and_then(|s| fits(goal, s)) {
-                    Some(true) => (GOOD.with_alpha(0.85), 1.0),
-                    Some(false) => (BAD.with_alpha(0.85), 1.0),
-                    None => (Color::srgba(0.0, 0.0, 0.0, 0.45), 0.0),
-                };
-                row.spawn((
-                    Node {
-                        border_radius: BorderRadius::MAX,
-                        ..default()
-                    },
-                    BoxShadow::new(glow, px(0), px(0), px(spread), px(4)),
-                    Pickable::IGNORE,
-                ))
-                .with_children(|cell| {
-                    goal_icon(cell, assets, fonts, goal, size, true);
-                    let size = size * if fresh & (1 << i) != 0 { 0.5 } else { 0.38 };
-                    cell.spawn((
-                        Node {
-                            position_type: PositionType::Absolute,
-                            // Звезда — в нижнем правом углу: вверх, на ряд врагов, не лезет.
-                            right: px(-8),
-                            bottom: px(-6),
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ))
-                    .with_child(star(assets, lit, size));
-                });
+                let state = fit.and_then(|s| fits(goal, s));
+                row.spawn((Node::default(), Pickable::IGNORE))
+                    .with_children(|cell| {
+                        goal_icon(cell, assets, fonts, goal, size, true, state, lit);
+                        let star_sz = size * if fresh & (1 << i) != 0 { 0.48 } else { 0.38 };
+                        cell.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                right: px(-6),
+                                bottom: px(-5),
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ))
+                        .with_child(star(assets, lit, star_sz));
+                    });
             }
         });
 }
@@ -370,17 +366,31 @@ pub fn open_goals(
         ));
         panel.observe(|mut ev: On<PointerClick>| ev.propagate(false));
         panel.with_children(|p| {
+            p.spawn(style::heading(fonts, "Цели этапа", 20.0, style::GLASS_GOLD));
             for (i, goal) in goals.iter().enumerate() {
                 let lit = have & (1 << i) != 0;
-                p.spawn(Node {
-                    column_gap: px(12),
-                    align_items: AlignItems::Center,
-                    ..default()
-                })
+                let state = fits(goal, squad);
+                p.spawn((
+                    Node {
+                        padding: UiRect::axes(px(10), px(8)),
+                        column_gap: px(12),
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(10)),
+                        ..default()
+                    },
+                    BackgroundColor(style::GLASS_SUB),
+                    BorderColor::all(match state {
+                        Some(true) => Color::srgba(0.32, 0.84, 0.48, 0.55),
+                        Some(false) => Color::srgba(0.92, 0.36, 0.34, 0.55),
+                        None if lit => style::GLASS_BORDER,
+                        None => style::GLASS_BORDER_SOFT,
+                    }),
+                ))
                 .with_children(|row| {
                     // Число уже в тексте рядом — на значке его нет.
-                    goal_icon(row, assets, fonts, goal, 56.0, false);
-                    let color = match fits(goal, squad) {
+                    goal_icon(row, assets, fonts, goal, 48.0, false, state, lit);
+                    let color = match state {
                         Some(true) => GOOD,
                         Some(false) => BAD,
                         None => PARCHMENT,
@@ -391,9 +401,9 @@ pub fn open_goals(
                             flex_shrink: 1.0,
                             ..default()
                         },
-                        text(fonts, describe(goal, data), false, 16.0, color),
+                        text(fonts, describe(goal, data), false, 15.5, color),
                     ));
-                    row.spawn(star(assets, lit, 28.0));
+                    row.spawn(star(assets, lit, 26.0));
                 });
             }
             let mut team = p.spawn((
@@ -588,6 +598,7 @@ fn open_chest(
                 ..default()
             },
             Skin(Look::Tile),
+            style::UiPopIn::modal(),
         ));
         panel.observe(|mut ev: On<PointerClick>| ev.propagate(false));
         panel.with_children(|p| {
@@ -642,20 +653,25 @@ fn open_chest(
             ));
             go.with_child(style::heading(fonts, "Открыть", 20.0, Color::WHITE));
             pressable(&mut go);
+            style::hover_lift(&mut go);
             go.observe(
                 move |_: On<PointerClick>,
                       mut commands: Commands,
                       mut progress: ResMut<Progress>,
                       mut profile: ResMut<Profile>,
                       mut dirty: ResMut<crate::map::MapDirty>,
-                      mut sfx: MessageWriter<crate::audio::Sfx>,
+                      mut reveal: ResMut<crate::chest_reveal::ChestReveal>,
                       all: Query<Entity, With<ChestOverlay>>| {
                     if progress.star_chests.contains(&key) {
                         return;
                     }
                     progress.star_chests.push(key.clone());
                     chest.reward.put(&mut profile);
-                    sfx.write(crate::audio::Sfx("done"));
+                    reveal.start_rewards(
+                        crate::chests::Chest::Voyage,
+                        format!("Сундук главы · {} зв.", chest.stars),
+                        chest.reward.items(),
+                    );
                     dirty.0 = true;
                     for o in &all {
                         commands.entity(o).despawn();

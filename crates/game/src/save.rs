@@ -19,7 +19,7 @@ use crate::crew::Roster;
 use crate::events::WeekEvents;
 use crate::expeditions::Expeditions;
 use crate::gear::Gear;
-use crate::menu::{Profile, Progress, Toast};
+use crate::menu::{Profile, Progress};
 use crate::ruins::Ruins;
 use crate::ship::{Ship, ShipData};
 use crate::tavern::TavernState;
@@ -60,6 +60,26 @@ pub struct SaveData {
     pub calendar: crate::calendar::Calendar,
     #[serde(default)]
     pub settings: crate::settings::Settings,
+    #[serde(default)]
+    pub shop: crate::shop::ShopState,
+    #[serde(default)]
+    pub captain: crate::captain::Captain,
+    #[serde(default)]
+    pub relics: crate::relics::Relics,
+    #[serde(default)]
+    pub pass: crate::pass::CorsairPass,
+    #[serde(default)]
+    pub trials: crate::trials::Trials,
+    #[serde(default)]
+    pub codex: crate::codex::Codex,
+    #[serde(default)]
+    pub drift: crate::drift::StormDrift,
+    #[serde(default)]
+    pub puzzles: crate::puzzles::Puzzles,
+    #[serde(default)]
+    pub fleet: crate::fleet::FleetProgress,
+    #[serde(default)]
+    pub deck_life: crate::deck_life::DeckLife,
 }
 
 pub fn now() -> u64 {
@@ -182,7 +202,7 @@ pub fn apply(app: &mut App, mut save: SaveData) {
         save.roster.forget_removed(&game);
     }
     let away = now().saturating_sub(save.saved_at);
-    let report = offline(&mut save, &data, &ConvoyData::bundled(), away);
+    let _report = offline(&mut save, &data, &ConvoyData::bundled(), away);
     app.insert_resource(save.profile)
         .insert_resource(save.progress)
         .insert_resource(save.roster)
@@ -198,10 +218,17 @@ pub fn apply(app: &mut App, mut save: SaveData) {
         .insert_resource(save.ruins)
         .insert_resource(save.arena)
         .insert_resource(save.calendar)
-        .insert_resource(save.settings);
-    if !report.is_empty() {
-        app.world_mut().resource_mut::<Toast>().show_long(&report);
-    }
+        .insert_resource(save.settings)
+        .insert_resource(save.shop)
+        .insert_resource(save.captain)
+        .insert_resource(save.relics)
+        .insert_resource(save.pass)
+        .insert_resource(save.trials)
+        .insert_resource(save.codex)
+        .insert_resource(save.drift)
+        .insert_resource(save.puzzles)
+        .insert_resource(save.fleet)
+        .insert_resource(save.deck_life);
 }
 
 pub fn plugin(app: &mut App) {
@@ -227,6 +254,16 @@ struct State<'w> {
     arena: Res<'w, Arena>,
     calendar: Res<'w, crate::calendar::Calendar>,
     settings: Res<'w, crate::settings::Settings>,
+    shop: Res<'w, crate::shop::ShopState>,
+    captain: Res<'w, crate::captain::Captain>,
+    relics: Res<'w, crate::relics::Relics>,
+    pass: Res<'w, crate::pass::CorsairPass>,
+    trials: Res<'w, crate::trials::Trials>,
+    codex: Res<'w, crate::codex::Codex>,
+    drift: Res<'w, crate::drift::StormDrift>,
+    puzzles: Res<'w, crate::puzzles::Puzzles>,
+    fleet: Res<'w, crate::fleet::FleetProgress>,
+    deck_life: Res<'w, crate::deck_life::DeckLife>,
 }
 
 impl State<'_> {
@@ -250,6 +287,16 @@ impl State<'_> {
             arena: self.arena.clone(),
             calendar: self.calendar.clone(),
             settings: self.settings.clone(),
+            shop: self.shop.clone(),
+            captain: self.captain.clone(),
+            relics: self.relics.clone(),
+            pass: self.pass.clone(),
+            trials: self.trials.clone(),
+            codex: self.codex.clone(),
+            drift: self.drift.clone(),
+            puzzles: self.puzzles.clone(),
+            fleet: self.fleet.clone(),
+            deck_life: self.deck_life.clone(),
         }
     }
 }
@@ -300,6 +347,16 @@ mod tests {
             arena: Arena::default(),
             calendar: Default::default(),
             settings: Default::default(),
+            shop: Default::default(),
+            captain: Default::default(),
+            relics: Default::default(),
+            pass: Default::default(),
+            trials: Default::default(),
+            codex: Default::default(),
+            drift: Default::default(),
+            puzzles: Default::default(),
+            fleet: Default::default(),
+            deck_life: Default::default(),
         }
     }
 
