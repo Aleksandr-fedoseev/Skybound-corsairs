@@ -501,7 +501,7 @@ pub fn section(
         });
     }
 
-    if cleared < data.unlock_cleared {
+    if cleared < data.unlock_cleared && std::env::var_os("SKYBOUND_ARENA_PREVIEW").is_none() {
         style::locked_card(
             col,
             assets,
@@ -512,49 +512,57 @@ pub fn section(
         return;
     }
 
-    // 3. Три витражные карточки соперников с цветным акцентом сложности слева.
+    // 3. Три витражные карточки соперников с портретными гача-карточками героев (Honkai-стиль).
     let rivals = data.rivals(view.week, view.refresh, heroes, level);
     let tiers_palette = [
         (
-            Color::srgb(0.24, 0.72, 0.42),
-            Color::srgba(0.14, 0.40, 0.22, 0.80),
-            Color::srgba(0.32, 0.80, 0.48, 0.75),
-            Color::srgb(0.76, 1.0, 0.82),
+            Color::srgb(0.26, 0.78, 0.46),
+            Color::srgba(0.14, 0.40, 0.22, 0.85),
+            Color::srgba(0.32, 0.82, 0.50, 0.80),
+            Color::srgb(0.80, 1.0, 0.86),
+            style::CardTier::Rare,
         ),
         (
-            Color::srgb(0.86, 0.64, 0.20),
-            Color::srgba(0.46, 0.33, 0.10, 0.80),
-            Color::srgba(0.92, 0.72, 0.28, 0.75),
-            Color::srgb(1.0, 0.93, 0.74),
+            Color::srgb(0.92, 0.70, 0.22),
+            Color::srgba(0.46, 0.33, 0.10, 0.85),
+            Color::srgba(0.96, 0.76, 0.30, 0.80),
+            Color::srgb(1.0, 0.94, 0.76),
+            style::CardTier::Epic,
         ),
         (
-            Color::srgb(0.84, 0.28, 0.26),
-            Color::srgba(0.46, 0.14, 0.14, 0.82),
-            Color::srgba(0.88, 0.34, 0.30, 0.78),
-            Color::srgb(1.0, 0.82, 0.80),
+            Color::srgb(0.90, 0.30, 0.28),
+            Color::srgba(0.50, 0.14, 0.14, 0.88),
+            Color::srgba(0.95, 0.38, 0.34, 0.84),
+            Color::srgb(1.0, 0.84, 0.82),
+            style::CardTier::Legendary,
         ),
     ];
 
     for (tier, rival) in rivals.iter().enumerate() {
         let t = &data.rivals[tier];
-        let (stripe, pill_bg, pill_border, pill_fg) = tiers_palette[tier.min(2)];
+        let (stripe, pill_bg, pill_border, pill_fg, card_tier) = tiers_palette[tier.min(2)];
         col.spawn((
             Node {
                 flex_direction: FlexDirection::Row,
                 border: UiRect::all(px(1.5)),
-                border_radius: BorderRadius::all(px(12)),
+                border_radius: BorderRadius::all(px(13)),
                 overflow: Overflow::clip(),
                 ..default()
             },
             BackgroundColor(style::GLASS_BG),
-            BorderColor::all(style::GLASS_BORDER),
+            BorderColor::all(if tier == 2 {
+                pill_border
+            } else {
+                style::GLASS_BORDER
+            }),
             BoxShadow::new(
-                Color::srgba(0.0, 0.0, 0.0, 0.42),
+                stripe.with_alpha(0.24),
                 px(0),
-                px(3),
-                px(0),
-                px(10),
+                px(4),
+                px(1),
+                px(12),
             ),
+            style::UiPopIn::staggered(0.08 + tier as f32 * 0.06, 0.0, 16.0, 0.96, 0.28),
         ))
         .with_children(|shell| {
             // Цветная вертикальная полоса сложности слева.
@@ -571,7 +579,7 @@ pub fn section(
             shell
                 .spawn(Node {
                     flex_grow: 1.0,
-                    padding: UiRect::new(px(12), px(12), px(10), px(11)),
+                    padding: UiRect::new(px(11), px(11), px(10), px(11)),
                     flex_direction: FlexDirection::Column,
                     row_gap: px(9),
                     ..default()
@@ -608,7 +616,7 @@ pub fn section(
                                     fonts,
                                     rival.ship.clone(),
                                     false,
-                                    12.5,
+                                    12.0,
                                     style::TEXT_DIM,
                                 ));
                                 let theirs: u32 = rival
@@ -627,9 +635,9 @@ pub fn section(
                                         ..default()
                                     },
                                     BackgroundColor(if stronger {
-                                        Color::srgba(0.55, 0.16, 0.14, 0.55)
+                                        Color::srgba(0.55, 0.16, 0.14, 0.58)
                                     } else {
-                                        Color::srgba(0.14, 0.44, 0.24, 0.55)
+                                        Color::srgba(0.14, 0.44, 0.24, 0.58)
                                     }),
                                 ))
                                 .with_children(|p| {
@@ -638,7 +646,7 @@ pub fn section(
                                         assets,
                                         fonts,
                                         theirs,
-                                        13.0,
+                                        12.5,
                                         if stronger {
                                             style::COST_RED
                                         } else {
@@ -658,18 +666,31 @@ pub fn section(
                         );
                     });
 
-                    // Низ: 4 медальона с мини-кружками уровня на уголке + кнопка «В бой».
+                    // Низ: 4 вертикальные портретные карточки героев соперника + кнопка «В бой».
                     card.spawn(Node {
-                        column_gap: px(8),
+                        column_gap: px(6),
                         align_items: AlignItems::Center,
                         ..default()
                     })
                     .with_children(|row| {
                         for (id, lvl) in &rival.team {
-                            style::medallion_level(row, assets, fonts, id, 54.0, *lvl);
+                            let elem = game
+                                .hero(id)
+                                .map(|h| crate::crew::element_id(h.element));
+                            rival_hero_card(
+                                row,
+                                assets,
+                                fonts,
+                                id,
+                                elem,
+                                *lvl,
+                                card_tier,
+                                stripe,
+                            );
                         }
                         row.spawn(Node {
-                            flex_grow: 1.0,
+                            width: px(4),
+                            flex_shrink: 0.0,
                             ..default()
                         });
                         fight_button(row, fonts, tier);
@@ -682,11 +703,144 @@ pub fn section(
     refresh_button(col, assets, fonts, data.refresh_silver, silver >= data.refresh_silver);
 }
 
+/// Портретная гача-карточка героя соперника на Арене (поясной аниме-арт, стихия и уровень).
+#[allow(clippy::too_many_arguments)]
+fn rival_hero_card(
+    row: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    id: &str,
+    element: Option<&str>,
+    level: u32,
+    tier: style::CardTier,
+    accent: Color,
+) {
+    row.spawn((
+        Node {
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            max_width: px(92),
+            height: px(96),
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px(10)),
+            overflow: Overflow::clip(),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.05, 0.08, 0.15, 0.96)),
+        BorderColor::all(accent.with_alpha(0.75)),
+    ))
+    .with_children(|card| {
+        // Рисованная гача-подложка.
+        card.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                ..default()
+            },
+            ImageNode {
+                image: assets.load(tier.file()),
+                color: Color::srgba(0.88, 0.92, 1.0, 0.92),
+                image_mode: NodeImageMode::Stretch,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
+
+        // Мягкое свечение позади героя.
+        card.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(-4),
+                right: px(-4),
+                top: px(-4),
+                height: px(92),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Node {
+                width: px(90),
+                height: px(90),
+                ..default()
+            },
+            ImageNode::new(assets.load("fx/glow.png")).with_color(accent.with_alpha(0.36)),
+            Pickable::IGNORE,
+        ));
+
+        // Поясной портрет героя из `ui/full_<id>.png` в родных пропорциях.
+        card.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                right: px(0),
+                top: px(2),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::FlexStart,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Node {
+                height: px(182),
+                width: Val::Auto,
+                ..default()
+            },
+            ImageNode::new(assets.load(format!("ui/full_{id}.png"))),
+            Pickable::IGNORE,
+        ));
+
+        // Значок стихии в верхнем левом углу.
+        if let Some(el) = element {
+            card.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(3),
+                    left: px(3),
+                    width: px(18),
+                    height: px(18),
+                    ..default()
+                },
+                ImageNode::new(assets.load(format!("ui/element_{el}.png"))),
+                Pickable::IGNORE,
+            ));
+        }
+
+        // Тёмная нижняя плашка с уровнем.
+        card.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                right: px(0),
+                bottom: px(0),
+                padding: UiRect::vertical(px(2)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border: UiRect::top(px(1)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.03, 0.05, 0.11, 0.88)),
+            BorderColor::all(accent.with_alpha(0.45)),
+            Pickable::IGNORE,
+        ))
+        .with_child(style::heading(
+            fonts,
+            format!("Ур. {level}"),
+            11.0,
+            style::GLASS_GOLD,
+        ));
+    });
+}
+
 fn fight_button(row: &mut ChildSpawnerCommands, fonts: &Fonts, tier: usize) {
     let mut b = row.spawn((
         Node {
-            width: px(98),
-            height: px(42),
+            width: px(92),
+            height: px(50),
             flex_shrink: 0.0,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
@@ -696,6 +850,7 @@ fn fight_button(row: &mut ChildSpawnerCommands, fonts: &Fonts, tier: usize) {
     ));
     b.with_child(style::heading(fonts, "В бой", 16.0, Color::WHITE));
     pressable(&mut b);
+    style::hover_lift(&mut b);
     b.observe(
         move |_: On<PointerClick>,
               data: Res<ArenaData>,
