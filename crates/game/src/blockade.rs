@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::Screen;
 use crate::battle_screen::{Boost, CustomFight, FightKind};
 use crate::events::{Bundle, WeekEvents, days_left, week, week_left};
-use crate::menu::{GOLD, PARCHMENT, Profile, Voyage, pressable, text};
+use crate::menu::{GOLD, PARCHMENT, Profile, Voyage, pressable};
 use crate::story::VoyageRequest;
 use crate::style::{self, Look, Skin};
 use crate::summary::{Summary, Tone};
@@ -256,7 +256,7 @@ impl WeekEvents {
     }
 }
 
-/// Карточка Блокады в Активностях (единый витражный стиль поверх живого неба).
+/// Карточка Блокады в стиле полноэкранного Honkai-ивента поверх арта `bg_event_blockade.jpg`.
 pub fn card(
     col: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -280,59 +280,128 @@ pub fn card(
         format!("Волна {} / {total}", wave + 1)
     };
 
-    // 0. Парящий остров ивента над карточкой обороны
-    col.spawn(Node {
-        justify_content: JustifyContent::Center,
-        align_items: AlignItems::Center,
-        margin: UiRect::bottom(px(-6)),
-        ..default()
-    })
-    .with_child((
+    // 0. Полноэкранная постер-зона: оставляем верх иллюстрации дредноута открытым и дышащим!
+    col.spawn((
         Node {
-            width: px(164),
-            height: px(166),
+            height: px(282),
+            padding: UiRect::new(px(6), px(6), px(0), px(8)),
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::FlexEnd,
+            row_gap: px(6),
             ..default()
         },
-        ImageNode::new(assets.load("ui/island_event.png")),
-        style::UiFloat::new(0.2, 5.0),
         Pickable::IGNORE,
-    ));
-
-    // 1. Компактная шапка обороны: трек из 15 волн, встроенный HP отряда и взятые усиления.
-    style::glass_card(col).with_children(|card| {
-        card.spawn(Node {
+    ))
+    .with_children(|hero| {
+        hero.spawn(Node {
             justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            column_gap: px(8),
+            align_items: AlignItems::FlexEnd,
+            column_gap: px(10),
             ..default()
         })
-        .with_children(|row| {
-            row.spawn(style::heading(fonts, headline, 18.0, style::GLASS_GOLD));
-            row.spawn(Node {
-                column_gap: px(6),
-                align_items: AlignItems::Center,
-                ..default()
-            })
-            .with_children(|tags| {
-                style::tag(
-                    tags,
-                    fonts,
-                    format!("Рекорд: {best}"),
-                    style::GLASS_SUB,
-                    style::GLASS_BORDER_SOFT,
-                    PARCHMENT,
-                );
-                style::tag(
-                    tags,
-                    fonts,
-                    days_left(week_left()),
-                    Color::srgba(0.45, 0.15, 0.15, 0.78),
-                    Color::srgba(0.86, 0.36, 0.32, 0.72),
-                    Color::srgb(1.0, 0.86, 0.82),
-                );
-            });
-        });
+        .with_children(|bottom| {
+            // Левая часть постера: бейдж ивента, крупный заголовок и счётчик времени.
+            bottom
+                .spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(5),
+                    flex_shrink: 1.0,
+                    ..default()
+                })
+                .with_children(|left| {
+                    left.spawn(Node {
+                        column_gap: px(6),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|tags| {
+                        style::tag(
+                            tags,
+                            fonts,
+                            "ИВЕНТ НЕДЕЛИ",
+                            Color::srgba(0.66, 0.16, 0.14, 0.92),
+                            Color::srgb(0.98, 0.50, 0.36),
+                            Color::WHITE,
+                        );
+                        style::tag(
+                            tags,
+                            fonts,
+                            days_left(week_left()),
+                            Color::srgba(0.06, 0.10, 0.18, 0.88),
+                            style::GLASS_BORDER,
+                            style::GLASS_GOLD,
+                        );
+                    });
+                    left.spawn(style::heading(
+                        fonts,
+                        data.name.to_uppercase(),
+                        27.0,
+                        Color::WHITE,
+                    ));
+                    left.spawn(Node {
+                        column_gap: px(8),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|sub| {
+                        sub.spawn(style::heading(fonts, headline, 15.5, style::GLASS_GOLD));
+                        style::tag(
+                            sub,
+                            fonts,
+                            format!("Рекорд {best}/{total}"),
+                            Color::srgba(0.06, 0.10, 0.18, 0.85),
+                            style::GLASS_BORDER_SOFT,
+                            PARCHMENT,
+                        );
+                    });
+                });
 
+            // Правая часть постера: парящая главная награда — Сундук ивента с ореолом.
+            bottom
+                .spawn((
+                    Node {
+                        width: px(78),
+                        height: px(86),
+                        flex_direction: FlexDirection::Column,
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(1.5)),
+                        border_radius: BorderRadius::all(px(12)),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    ImageNode {
+                        image: assets.load(style::CardTier::Legendary.file()),
+                        image_mode: NodeImageMode::Stretch,
+                        ..default()
+                    },
+                    BorderColor::all(style::GLASS_GOLD),
+                    BoxShadow::new(GOLD.with_alpha(0.45), px(0), px(2), px(1), px(14)),
+                    style::UiFloat::new(0.2, 3.2),
+                ))
+                .with_children(|prize| {
+                    prize.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: px(74),
+                            height: px(74),
+                            ..default()
+                        },
+                        ImageNode::new(assets.load("fx/glow.png"))
+                            .with_color(GOLD.with_alpha(0.65)),
+                        style::UiGlowPulse::new(0.0),
+                        Pickable::IGNORE,
+                    ));
+                    prize.spawn(style::icon(assets, "chest_event", 54.0));
+                    prize.spawn(style::heading(fonts, "15 волн", 10.5, Color::WHITE));
+                });
+        });
+    });
+
+    // 1. Компактный командный док: 15-узловой трек волн, HP отряда и взятые усиления.
+    let mut dock = style::glass_card(col);
+    dock.insert(style::UiPopIn::staggered(0.04, 0.0, 16.0, 0.96, 0.28));
+    dock.with_children(|card| {
         // 15-узловой трек волн (флагманы на 5, 10, 15).
         card.spawn(Node {
             align_items: AlignItems::Center,
@@ -344,15 +413,15 @@ pub fn card(
                 let is_flagship = data.waves[i].flagship.is_some();
                 let passed = i < wave || (run.is_none() && i < best);
                 let current = run.is_some() && i == wave;
-                let sz = if is_flagship { 18.0 } else { 11.0 };
+                let sz = if is_flagship { 20.0 } else { 11.0 };
                 let (bg, border) = if current {
                     (style::GLASS_GOLD, Color::WHITE)
                 } else if passed {
                     (Color::srgb(0.76, 0.56, 0.18), style::GLASS_GOLD)
                 } else if is_flagship {
                     (
-                        Color::srgba(0.58, 0.16, 0.16, 0.92),
-                        Color::srgb(0.92, 0.42, 0.34),
+                        Color::srgba(0.64, 0.16, 0.16, 0.95),
+                        Color::srgb(0.98, 0.48, 0.36),
                     )
                 } else {
                     (style::GLASS_SUB, style::GLASS_BORDER_SOFT)
@@ -374,7 +443,7 @@ pub fn card(
                     ))
                     .with_children(|dot| {
                         if is_flagship {
-                            dot.spawn(style::heading(fonts, (i + 1).to_string(), 9.5, Color::WHITE));
+                            dot.spawn(style::heading(fonts, (i + 1).to_string(), 10.0, Color::WHITE));
                         }
                     });
                 if i + 1 < total {
@@ -385,7 +454,7 @@ pub fn card(
                             ..default()
                         },
                         BackgroundColor(if passed {
-                            Color::srgba(0.90, 0.72, 0.28, 0.85)
+                            Color::srgba(0.95, 0.74, 0.28, 0.90)
                         } else {
                             Color::srgba(0.55, 0.62, 0.76, 0.28)
                         }),
@@ -408,7 +477,7 @@ pub fn card(
         };
         crate::ruins::team_hp(card, assets, fonts, &hp);
 
-        // Взятые усиления — компактная лента тегов прямо в шапке.
+        // Взятые усиления — компактная лента тегов.
         if let Some(r) = run.as_ref().filter(|r| !r.boons.is_empty()) {
             card.spawn(Node {
                 column_gap: px(6),
@@ -431,20 +500,27 @@ pub fn card(
         }
     });
 
-    // 2. Выбор усиления (3 витражные карточки вместо пергамента) или следующая волна.
+    // 2. Выбор усиления — 3 вертикальные карты благословений в ряд (Honkai Simulated Universe), или следующая волна.
     if let Some(r) = run.as_ref().filter(|r| !r.offer.is_empty()) {
         col.spawn((
             Node {
                 margin: UiRect::new(px(4), px(0), px(4), px(0)),
                 ..default()
             },
-            style::heading(fonts, "Выберите усиление", 17.0, style::GLASS_GOLD),
+            style::heading(fonts, "Выберите усиление", 17.5, style::GLASS_GOLD),
         ));
-        for id in &r.offer {
-            if let Some(boon) = data.boon(id) {
-                boon_card(col, assets, fonts, boon);
+        col.spawn(Node {
+            column_gap: px(8),
+            align_items: AlignItems::Stretch,
+            ..default()
+        })
+        .with_children(|row| {
+            for (idx, id) in r.offer.iter().enumerate() {
+                if let Some(boon) = data.boon(id) {
+                    boon_card(row, assets, fonts, boon, idx);
+                }
             }
-        }
+        });
     } else if let Some(w) = data.waves.get(wave) {
         wave_card(
             col,
@@ -460,7 +536,7 @@ pub fn card(
     }
 }
 
-/// Следующая волна: враги, ветер, флагман, награда и «В бой».
+/// Следующая волна: враги, рисованные гача-карточки наград и «В бой».
 #[allow(clippy::too_many_arguments)]
 fn wave_card(
     col: &mut ChildSpawnerCommands,
@@ -476,13 +552,15 @@ fn wave_card(
     let flagship = w.flagship.is_some();
     let (border, shadow) = if flagship {
         (
-            Color::srgb(0.90, 0.38, 0.32),
-            Color::srgba(0.84, 0.24, 0.20, 0.35),
+            Color::srgb(0.95, 0.42, 0.34),
+            Color::srgba(0.88, 0.24, 0.20, 0.42),
         )
     } else {
-        (style::GLASS_BORDER, Color::srgba(0.0, 0.0, 0.0, 0.42))
+        (style::GLASS_BORDER, Color::srgba(0.0, 0.0, 0.0, 0.48))
     };
-    style::glass_card_styled(col, border, shadow).with_children(|card| {
+    let mut stage = style::glass_card_styled(col, border, shadow);
+    stage.insert(style::UiPopIn::staggered(0.10, 0.0, 18.0, 0.96, 0.30));
+    stage.with_children(|card| {
         card.spawn(Node {
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
@@ -499,7 +577,7 @@ fn wave_card(
                 left.spawn(style::heading(
                     fonts,
                     format!("Волна {}", wave + 1),
-                    18.5,
+                    19.0,
                     GOLD,
                 ));
                 if let Some(name) = &w.flagship {
@@ -507,28 +585,21 @@ fn wave_card(
                         left,
                         fonts,
                         name.clone(),
-                        Color::srgba(0.62, 0.16, 0.16, 0.90),
-                        Color::srgb(0.95, 0.46, 0.38),
+                        Color::srgba(0.66, 0.16, 0.16, 0.94),
+                        Color::srgb(0.98, 0.48, 0.38),
                         Color::WHITE,
                     );
                 }
             });
-            if wave >= best {
-                let taken = run.map(|r| r.boons.clone()).unwrap_or_default();
-                let reward = w.reward.scaled(data.plunder(&taken));
-                row.spawn((
-                    Node {
-                        padding: UiRect::axes(px(9), px(4)),
-                        border: UiRect::all(px(1)),
-                        border_radius: BorderRadius::all(px(8)),
-                        ..default()
-                    },
-                    BackgroundColor(style::GLASS_SUB),
-                    BorderColor::all(style::GLASS_BORDER_SOFT),
-                ))
-                .with_children(|box_| {
-                    style::costs(box_, assets, fonts, &reward.items(), 13.5, Color::WHITE);
-                });
+            if wave < best {
+                style::tag(
+                    row,
+                    fonts,
+                    "Награда получена",
+                    style::GLASS_SUB,
+                    style::GLASS_BORDER_SOFT,
+                    style::TEXT_DIM,
+                );
             }
         });
 
@@ -537,7 +608,42 @@ fn wave_card(
             .into_iter()
             .map(|(id, _)| id)
             .collect();
-        crate::map::enemies_row(card, assets, fonts, &ids, w.wind, PARCHMENT);
+        // Слева — враги волны, справа — рисованные гача-карточки наград (плотная композиция без пустот).
+        card.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            column_gap: px(10),
+            ..default()
+        })
+        .with_children(|mid| {
+            mid.spawn(Node {
+                flex_grow: 1.0,
+                flex_direction: FlexDirection::Column,
+                row_gap: px(4),
+                ..default()
+            })
+            .with_children(|left| {
+                crate::map::enemies_row(left, assets, fonts, &ids, w.wind, PARCHMENT);
+            });
+            if wave >= best {
+                let taken = run.map(|r| r.boons.clone()).unwrap_or_default();
+                let reward = w.reward.scaled(data.plunder(&taken));
+                let items = reward.items();
+                if !items.is_empty() {
+                    mid.spawn(Node {
+                        column_gap: px(6),
+                        align_items: AlignItems::Center,
+                        flex_shrink: 0.0,
+                        ..default()
+                    })
+                    .with_children(|right| {
+                        for (kind, qty) in items {
+                            crate::events::reward_mini_card(right, assets, fonts, kind, qty);
+                        }
+                    });
+                }
+            }
+        });
 
         let label = if run.is_some() {
             format!("В бой · волна {}", wave + 1)
@@ -566,87 +672,122 @@ fn boon_icon(boon: &Boon) -> &'static str {
     }
 }
 
-/// Усиление на выбор: витражная карточка с иконкой, именем, эффектом и «Взять».
+/// Вертикальная гача-карта благословения (Honkai Simulated Universe): клик по всей карте.
 fn boon_card(
-    col: &mut ChildSpawnerCommands,
+    row: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
     boon: &Boon,
+    idx: usize,
 ) {
-    style::glass_card(col).with_children(|card| {
-        card.spawn(Node {
-            column_gap: px(10),
+    let tier = if boon.revive > 0.0 || boon.energy > 1 || boon.plunder > 0.0 {
+        style::CardTier::Legendary
+    } else if boon.atk > 0.0 || boon.broadside > 0.0 {
+        style::CardTier::Epic
+    } else {
+        style::CardTier::Rare
+    };
+    let id = boon.id.clone();
+    let mut card = row.spawn((
+        Node {
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            min_height: px(208),
+            padding: UiRect::new(px(10), px(10), px(14), px(12)),
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            row_gap: px(8),
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px(13)),
+            overflow: Overflow::clip(),
+            ..default()
+        },
+        ImageNode {
+            image: assets.load(tier.file()),
+            image_mode: NodeImageMode::Stretch,
+            ..default()
+        },
+        BorderColor::all(tier.glow()),
+        BoxShadow::new(tier.glow().with_alpha(0.35), px(0), px(4), px(1), px(12)),
+        style::UiPopIn::card(0.04 + idx as f32 * 0.06),
+    ));
+    card.with_children(|c| {
+        c.spawn(Node {
+            width: px(58),
+            height: px(58),
+            justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
         })
-        .with_children(|row| {
-            row.spawn((
+        .with_children(|em| {
+            em.spawn((
                 Node {
-                    width: px(44),
-                    height: px(44),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    border: UiRect::all(px(1.5)),
-                    border_radius: BorderRadius::all(px(10)),
-                    flex_shrink: 0.0,
+                    position_type: PositionType::Absolute,
+                    width: px(66),
+                    height: px(66),
                     ..default()
                 },
-                BackgroundColor(style::GLASS_SUB),
-                BorderColor::all(style::GLASS_BORDER),
-            ))
-            .with_child((
+                ImageNode::new(assets.load("fx/glow.png"))
+                    .with_color(tier.glow().with_alpha(0.65)),
+                style::UiGlowPulse::new(idx as f32 * 1.1),
+                Pickable::IGNORE,
+            ));
+            em.spawn((
                 Node {
-                    width: px(28),
-                    height: px(28),
+                    width: px(42),
+                    height: px(42),
                     ..default()
                 },
                 ImageNode::new(assets.load(boon_icon(boon))),
                 Pickable::IGNORE,
             ));
-
-            row.spawn(Node {
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                flex_direction: FlexDirection::Column,
-                row_gap: px(2),
-                ..default()
-            })
-            .with_children(|c| {
-                c.spawn(style::heading(fonts, boon.name.clone(), 16.0, Color::WHITE));
-                c.spawn(text(fonts, boon.about.clone(), false, 12.5, style::TEXT_DIM));
-            });
-
-            let id = boon.id.clone();
-            let mut take = row.spawn((
-                Node {
-                    width: px(92),
-                    height: px(42),
-                    flex_shrink: 0.0,
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    ..default()
-                },
-                Skin(Look::Go),
-            ));
-            take.with_child(style::heading(fonts, "Взять", 15.5, Color::WHITE));
-            pressable(&mut take);
-            take.observe(
-                move |_: On<PointerClick>,
-                      data: Res<crate::events::EventData>,
-                      mut week_events: ResMut<WeekEvents>,
-                      mut dirty: ResMut<crate::abyss::ActivitiesDirty>| {
-                    week_events.choose_boon(&id, &data.blockade);
-                    dirty.0 = true;
-                },
-            );
         });
+
+        c.spawn((
+            style::heading(fonts, boon.name.clone(), 14.5, Color::WHITE),
+            TextLayout::justify(Justify::Center),
+        ));
+
+        c.spawn((
+            Text::new(boon.about.clone()),
+            fonts.text(false, 11.5),
+            TextColor(PARCHMENT),
+            TextLayout::justify(Justify::Center),
+            Pickable::IGNORE,
+        ));
+
+        c.spawn((
+            Node {
+                width: percent(100),
+                height: px(32),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Skin(Look::Go),
+            Pickable::IGNORE,
+        ))
+        .with_child(style::heading(fonts, "Взять", 13.5, Color::WHITE));
     });
+    pressable(&mut card);
+    style::hover_lift(&mut card);
+    card.observe(
+        move |_: On<PointerClick>,
+              data: Res<crate::events::EventData>,
+              mut week_events: ResMut<WeekEvents>,
+              mut dirty: ResMut<crate::abyss::ActivitiesDirty>| {
+            week_events.choose_boon(&id, &data.blockade);
+            dirty.0 = true;
+        },
+    );
 }
 
 /// «Начать оборону» (весь отряд, полное здоровье) или «В бой · волна N».
 fn go_button(card: &mut ChildSpawnerCommands, fonts: &Fonts, label: &str, cleared: usize) {
     let mut go = style::action_button(card, fonts, label, Look::Go, 48.0, 17.5);
     pressable(&mut go);
+    style::hover_lift(&mut go);
     go.observe(
         move |_: On<PointerClick>,
               data: Res<crate::events::EventData>,

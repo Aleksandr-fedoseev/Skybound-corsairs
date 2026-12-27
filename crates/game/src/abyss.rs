@@ -152,6 +152,17 @@ struct FloatingIsland {
     phase: f32,
 }
 
+/// Живые светящиеся частицы поверх полноэкранных постеров ивентов и Арены.
+#[derive(Component)]
+struct ActivityMote {
+    base_x: f32,
+    base_y: f32,
+    speed: f32,
+    sway: f32,
+    phase: f32,
+    alpha: f32,
+}
+
 /// Где прокручен список — чтобы пересборка экрана раз в секунду не сбрасывала его.
 #[derive(Resource, Default)]
 struct ScrollY(f32);
@@ -282,12 +293,27 @@ fn tick_timers(
     }
 }
 
-/// Плавное парение островов архипелага в небе.
-fn animate_islands(time: Res<Time>, mut islands: Query<(&FloatingIsland, &mut Node)>) {
+/// Плавное парение островов архипелага и живые искры поверх постеров ивентов.
+fn animate_islands(
+    time: Res<Time>,
+    mut islands: Query<(&FloatingIsland, &mut Node), Without<ActivityMote>>,
+    mut motes: Query<(&ActivityMote, &mut Node, &mut ImageNode), Without<FloatingIsland>>,
+) {
     let t = time.elapsed_secs();
     for (island, mut node) in &mut islands {
         let dy = (t * 1.35 + island.phase).sin() * 3.5;
         node.top = px(island.base_top + dy);
+    }
+    for (m, mut node, mut img) in &mut motes {
+        let cycle = (m.base_y - t * m.speed).rem_euclid(540.0);
+        let y = 70.0 + cycle;
+        let x = m.base_x + (t * 1.2 + m.phase).sin() * m.sway;
+        let fade_bottom = ((540.0 - cycle) / 80.0).clamp(0.0, 1.0);
+        let fade_top = (cycle / 90.0).clamp(0.0, 1.0);
+        let twinkle = 0.60 + 0.40 * (t * 3.4 + m.phase).sin();
+        node.left = px(x);
+        node.top = px(y);
+        img.color = img.color.with_alpha(m.alpha * fade_bottom * fade_top * twinkle);
     }
 }
 
@@ -328,8 +354,19 @@ fn build(commands: &mut Commands, view: &View) {
             },
         ))
         .with_children(|root| {
-            // Уникальный ночной штормовой фон для «Штормового дрейфа» и «Босса недели»!
-            if matches!(view.page.0, Some(Page::Drift | Page::Boss)) {
+            // Уникальный полноэкранный арт-постер для ивентов недели, Арены, Дрейфа и Босса!
+            let full_bg: Option<(&'static str, Color)> = match view.page.0 {
+                Some(Page::Event) => match view.event_data.current() {
+                    "blockade" => Some(("ui/bg_event_blockade.jpg", Color::srgb(1.0, 0.56, 0.28))),
+                    "regatta" => Some(("ui/bg_event_regatta.jpg", style::GLASS_CYAN)),
+                    "fair" => Some(("ui/bg_event_fair.jpg", GOLD)),
+                    _ => None,
+                },
+                Some(Page::Arena) => Some(("ui/bg_arena.jpg", GOLD)),
+                Some(Page::Drift | Page::Boss) => Some(("ui/bg_drift_storm.jpg", style::GLASS_CYAN)),
+                _ => None,
+            };
+            if let Some((bg_path, mote_color)) = full_bg {
                 root.spawn((
                     Node {
                         position_type: PositionType::Absolute,
@@ -338,12 +375,40 @@ fn build(commands: &mut Commands, view: &View) {
                         ..default()
                     },
                     ImageNode {
-                        image: assets.load("ui/bg_drift_storm.jpg"),
+                        image: assets.load(bg_path),
                         image_mode: NodeImageMode::Stretch,
                         ..default()
                     },
                     Pickable::IGNORE,
                 ));
+                // Живые атмосферные искры поверх иллюстрации ивента/Арены.
+                for i in 0..12 {
+                    let f = i as f32;
+                    let sz = 12.0 + (i % 4) as f32 * 5.0;
+                    let bx = 24.0 + ((i * 73) % 492) as f32;
+                    let by = ((i * 97) % 540) as f32;
+                    let col = if i % 3 == 0 { GOLD } else { mote_color };
+                    root.spawn((
+                        ActivityMote {
+                            base_x: bx,
+                            base_y: by,
+                            speed: 20.0 + (i % 4) as f32 * 8.0,
+                            sway: 10.0 + (i % 3) as f32 * 7.0,
+                            phase: f * 0.85,
+                            alpha: 0.42 + (i % 3) as f32 * 0.14,
+                        },
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: px(bx),
+                            top: px(70.0 + by),
+                            width: px(sz),
+                            height: px(sz),
+                            ..default()
+                        },
+                        ImageNode::new(assets.load("fx/glow.png")).with_color(col.with_alpha(0.4)),
+                        Pickable::IGNORE,
+                    ));
+                }
             }
             style::top_bar(
                 root,
@@ -356,19 +421,22 @@ fn build(commands: &mut Commands, view: &View) {
                 ],
             );
             if let Some(page) = view.page.0 {
-                let title = match page {
-                    Page::Event => view.event_data.current_name().to_string(),
-                    Page::Boss => view.boss.0.name.clone(),
-                    Page::Abyss => "Бездна облаков".to_string(),
-                    Page::Ruins => view.ruins.0.name.clone(),
-                    Page::Arena => view.arena.0.name.clone(),
-                    Page::Expeditions => "Экспедиции".to_string(),
-                    Page::Trials => "Стихийные башни".to_string(),
-                    Page::Drift => "Штормовой дрейф".to_string(),
-                    Page::Puzzles => "Испытания тактика".to_string(),
-                    Page::Fleet => "Шторм и Флотилия".to_string(),
-                };
-                style::title(root, fonts, &title, 56.0);
+                let is_poster_page = matches!(page, Page::Event | Page::Arena);
+                if !is_poster_page {
+                    let title = match page {
+                        Page::Event => view.event_data.current_name().to_string(),
+                        Page::Boss => view.boss.0.name.clone(),
+                        Page::Abyss => "Бездна облаков".to_string(),
+                        Page::Ruins => view.ruins.0.name.clone(),
+                        Page::Arena => view.arena.0.name.clone(),
+                        Page::Expeditions => "Экспедиции".to_string(),
+                        Page::Trials => "Стихийные башни".to_string(),
+                        Page::Drift => "Штормовой дрейф".to_string(),
+                        Page::Puzzles => "Испытания тактика".to_string(),
+                        Page::Fleet => "Шторм и Флотилия".to_string(),
+                    };
+                    style::title(root, fonts, &title, 56.0);
+                }
                 let id = match page {
                     Page::Event => view.event_data.current(),
                     Page::Boss => "boss",
@@ -1018,12 +1086,17 @@ fn back_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
 /// Открытый раздел: прокручиваемый список с одной секцией.
 fn section_page(root: &mut ChildSpawnerCommands, view: &View, page: Page, floor: u32, boats: u32) {
     let (fonts, data, screen) = (&*view.fonts, &*view.data, &*view.screen);
-    // Список прокручивается колесом и пальцем: разделы бывают длинными.
+    // Список прокручивается колесом и пальцем: на постер-экранах начинается чуть выше, открывая арт.
+    let top_y = if matches!(page, Page::Event | Page::Arena) {
+        98.0
+    } else {
+        108.0
+    };
     let mut list = root.spawn((
         ActivitiesScroll,
         Node {
             position_type: PositionType::Absolute,
-            top: px(108),
+            top: px(top_y),
             left: px(10),
             right: px(10),
             bottom: px(88),

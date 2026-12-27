@@ -528,7 +528,7 @@ fn chest_details(
                 open_button(
                     row,
                     fonts,
-                    format!("Открыть все · {have}"),
+                    "Открыть все".into(),
                     kind,
                     have,
                     Look::Dark,

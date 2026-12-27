@@ -247,61 +247,131 @@ pub fn section(
     view.roll(data, crate::save::today());
     let league = data.league(view.rating);
 
-    // 1. Компактная шапка лиги: ранг, шкала с цифрами, таймер + 2 ячейки наград.
-    style::glass_card(col).with_children(|card| {
+    // 0. Открытая постер-зона Небесного Колизея: заголовок, лига, таймер и главный сундук Арены.
+    col.spawn((
+        Node {
+            height: px(266),
+            padding: UiRect::new(px(6), px(6), px(0), px(6)),
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::FlexEnd,
+            row_gap: px(5),
+            ..default()
+        },
+        Pickable::IGNORE,
+    ))
+    .with_children(|hero| {
+        hero.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::FlexEnd,
+            column_gap: px(10),
+            ..default()
+        })
+        .with_children(|bottom| {
+            bottom
+                .spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(4),
+                    ..default()
+                })
+                .with_children(|left| {
+                    left.spawn(Node {
+                        column_gap: px(6),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|tags| {
+                        style::tag(
+                            tags,
+                            fonts,
+                            data.leagues[league].name.clone(),
+                            Color::srgba(0.56, 0.36, 0.10, 0.94),
+                            style::GLASS_GOLD,
+                            Color::WHITE,
+                        );
+                        style::tag(
+                            tags,
+                            fonts,
+                            days_left(week_left()),
+                            Color::srgba(0.06, 0.10, 0.18, 0.88),
+                            style::GLASS_BORDER,
+                            style::GLASS_GOLD,
+                        );
+                    });
+                    left.spawn(style::heading(
+                        fonts,
+                        data.name.to_uppercase(),
+                        28.0,
+                        Color::WHITE,
+                    ));
+                });
+
+            if data.leagues[league].chests > 0 {
+                bottom
+                    .spawn((
+                        Node {
+                            width: px(74),
+                            height: px(82),
+                            flex_direction: FlexDirection::Column,
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            border: UiRect::all(px(1.5)),
+                            border_radius: BorderRadius::all(px(12)),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        ImageNode {
+                            image: assets.load(style::CardTier::Legendary.file()),
+                            image_mode: NodeImageMode::Stretch,
+                            ..default()
+                        },
+                        BorderColor::all(style::GLASS_GOLD),
+                        BoxShadow::new(GOLD.with_alpha(0.45), px(0), px(2), px(1), px(14)),
+                        style::UiFloat::new(0.2, 3.0),
+                    ))
+                    .with_children(|prize| {
+                        prize.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                width: px(70),
+                                height: px(70),
+                                ..default()
+                            },
+                            ImageNode::new(assets.load("fx/glow.png"))
+                                .with_color(GOLD.with_alpha(0.65)),
+                            style::UiGlowPulse::new(0.0),
+                            Pickable::IGNORE,
+                        ));
+                        prize.spawn(style::icon(assets, "chest_arena", 50.0));
+                        prize.spawn(style::heading(
+                            fonts,
+                            format!("×{}", data.leagues[league].chests),
+                            11.0,
+                            Color::WHITE,
+                        ));
+                    });
+            }
+        });
+    });
+
+    // 1. Компактная шапка лиги: широкая шкала рейтинга + 2 ячейки наград (без дубля бейджа и таймера).
+    let mut header = style::glass_card(col);
+    header.insert(style::UiPopIn::staggered(0.04, 0.0, 16.0, 0.96, 0.28));
+    header.with_children(|card| {
         card.spawn(Node {
             column_gap: px(8),
             align_items: AlignItems::Center,
             ..default()
         })
         .with_children(|row| {
-            let league_styles = [
-                (
-                    Color::srgba(0.52, 0.31, 0.16, 0.90),
-                    Color::srgb(0.84, 0.56, 0.30),
-                ),
-                (
-                    Color::srgba(0.34, 0.40, 0.48, 0.90),
-                    Color::srgb(0.76, 0.82, 0.90),
-                ),
-                (
-                    Color::srgba(0.62, 0.44, 0.12, 0.92),
-                    Color::srgb(0.98, 0.82, 0.38),
-                ),
-                (
-                    Color::srgba(0.34, 0.20, 0.62, 0.92),
-                    Color::srgb(0.74, 0.56, 1.0),
-                ),
-            ];
-            let (lbg, lborder) = league_styles[league.min(league_styles.len() - 1)];
-            row.spawn((
-                Node {
-                    padding: UiRect::axes(px(11), px(4)),
-                    align_items: AlignItems::Center,
-                    border: UiRect::all(px(1.5)),
-                    border_radius: BorderRadius::all(px(8)),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                BackgroundColor(lbg),
-                BorderColor::all(lborder),
-            ))
-            .with_child(style::heading(
-                fonts,
-                data.leagues[league].name.clone(),
-                13.5,
-                Color::WHITE,
-            ));
-
             let (frac, bar_label) = match data.leagues.get(league + 1) {
                 Some(next) => {
                     let from = data.leagues[league].from;
                     (
                         (view.rating - from) as f32 / (next.from - from).max(1) as f32,
-                        format!("{} / {}", view.rating, next.from),
+                        format!("Рейтинг  {} / {}", view.rating, next.from),
                     )
                 }
-                None => (1.0, format!("{}", view.rating)),
+                None => (1.0, format!("Рейтинг  {}", view.rating)),
             };
             row.spawn(Node {
                 flex_grow: 1.0,
@@ -318,15 +388,6 @@ pub fn section(
                     24.0,
                 );
             });
-
-            style::tag(
-                row,
-                fonts,
-                days_left(week_left()),
-                Color::srgba(0.42, 0.14, 0.14, 0.78),
-                Color::srgba(0.86, 0.36, 0.32, 0.72),
-                Color::srgb(1.0, 0.86, 0.82),
-            );
         });
 
         // Две ровные тёмные ячейки: награда лиги | дневные победы.
@@ -441,22 +502,6 @@ pub fn section(
     }
 
     if cleared < data.unlock_cleared {
-        col.spawn(Node {
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            margin: UiRect::top(px(16)),
-            ..default()
-        })
-        .with_child((
-            Node {
-                width: px(244),
-                height: px(222),
-                ..default()
-            },
-            ImageNode::new(assets.load("ui/island_arena.png")),
-            style::UiFloat::new(0.3, 5.5),
-            Pickable::IGNORE,
-        ));
         style::locked_card(
             col,
             assets,
