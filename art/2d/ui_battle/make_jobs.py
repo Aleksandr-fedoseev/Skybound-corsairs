@@ -59,5 +59,34 @@ STATUS = ["a burning flame", "a blindfolded eye in dark smoke", "a red hunter ta
 job("icons/status", PAINT + "A sheet of 16 small status effect icons in an exact grid of 4 columns and 4 rows, all cells equal, separated by thin straight black lines. Every icon is one big bold simple glowing emblem filling the cell on a very dark navy background, clearly readable when tiny. In reading order: " + "; ".join(f"({i + 1}) {w}" for i, w in enumerate(STATUS)) + ". No frames, no text, no numbers.", "1:1")
 for h, (ref, element, mood) in HEROES.items():
     job(f"portraits/{h}", PAINT + "Portrait card of the character from the attached picture: exactly the same person, face, hair, clothes and colors, a dynamic bust from the chest up, the head in the upper middle, the face large and clearly lit, three-quarter view, " + mood + ". Background: " + SKY[element] + ", painted out of focus. Tasteful, fully clothed as in the picture. Full-bleed picture up to all edges, no frame, no border, no text.", "3:4", f"art/2d/{ref}")
+# Враги: листы 3×3 по образцу-листу из нынешних рисунков (refs собирает этот же скрипт).
+FOES = [["imperial_marine", "imperial_gunner", "aeromancer", "archive_guardian", "scavenger", "rust_automaton", "diver_marine", "mist_hound", "cloud_jelly"],
+        ["storm_ray", "storm_leviathan", "deep_eel", "kraken_tentacle", "mother_of_depths", "clan_raider", "clan_gunner", "silver_guard", "imperial_duelist"],
+        ["severin", "vale", "war_automaton", "vale_marine", "flagship_gunner", "imperial_alchemist", "heart_guardian", "heart_spark", "storm_wisp"],
+        ["thunder_eel", "storm_hound", "cloud_wraith", "hydra_head", "storm_hydra"]]
+
+
+def foe_sheet(n, team):
+    from PIL import Image
+    root = here.parents[2]
+    out = Image.new("RGB", (1200, 1200), (150, 156, 168))
+    for i, name in enumerate(team):
+        art = root / f"art/2d/{name}/idle.png"
+        im = Image.open(art if art.exists() else root / f"crates/game/assets/ui/unit_{name}.png").convert("RGBA")
+        im = im.crop(im.getbbox())
+        im.thumbnail((380, 380), Image.Resampling.LANCZOS)
+        out.paste(im, (i % 3 * 400 + (400 - im.width) // 2, i // 3 * 400 + (400 - im.height) // 2), im)
+    out.save(here / f"enemies/ref_{n}.png")
+
+
+job("kit/turns", KIT + "A sheet of separate empty elements with wide gaps between them. Top row: one very long slim horizontal rail, proportions 9 wide by 1 high, a dark navy enamel bar with thin carved gold edges, small gold scroll ornaments on both pointed ends, empty and plain in the middle. "
+    "Middle row, three round empty portrait rings with an empty magenta hole: left - a big luxurious gold ring with four pale blue crystals and a small gold crown ornament on top; center - a smaller slim gold ring with a blue enamel band; right - a smaller slim dark iron ring with a glowing deep red enamel band and four tiny sharp spikes. "
+    "Bottom row: one ornate gold filigree end cap shaped like a slanted arrow head with a pale blue crystal, pointing to the right." + FLAT.format(" and inside the ring holes"), "1:1")
+for n, team in enumerate(FOES):
+    foe_sheet(n, team)
+    rows = "3 columns and 3 rows" if len(team) == 9 else "3 columns and 2 rows, the last cell of the second row is plain dark blue"
+    job(f"enemies/{n}", PAINT + f"Redraw the {len(team)} characters and creatures from the attached sheet as villain portrait icons in an exact grid of {rows}, all cells equal squares, separated by thin straight black lines, in exactly the same order as in the attached sheet. "
+        "Every portrait is a dramatic close-up of the head and shoulders (for creatures and machines - of the head or the most expressive part), the subject is big, fills the cell and is brightly lit against a dark moody background with a deep red rim light. Keep each design, colors and clothes recognizable. No frames, no text, no numbers.",
+        "1:1" if len(team) == 9 else "3:2", f"art/2d/ui_battle/enemies/ref_{n}.png")
 (here / "jobs.tsv").write_text("\n".join(jobs) + "\n")
 print(len(jobs), "рисунков")

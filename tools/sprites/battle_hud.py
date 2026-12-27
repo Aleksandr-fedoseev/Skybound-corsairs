@@ -16,6 +16,20 @@ OUT = UI / "battle"
 HEROES = "drake taras ren kaya mei borg lira sora tess iva yuna zara yarosh".split()
 STATUS = "burn blind mark knocked regen empower fortify poison sunder taunt ward grabbed haste slow skip freed".split()
 FACE = {}  # герой: (середина лица x, y, поперечник) в долях ширины портрета — для медальона
+FOES = [["imperial_marine", "imperial_gunner", "aeromancer", "archive_guardian", "scavenger", "rust_automaton", "diver_marine", "mist_hound", "cloud_jelly"],
+        ["storm_ray", "storm_leviathan", "deep_eel", "kraken_tentacle", "mother_of_depths", "clan_raider", "clan_gunner", "silver_guard", "imperial_duelist"],
+        ["severin", "vale", "war_automaton", "vale_marine", "flagship_gunner", "imperial_alchemist", "heart_guardian", "heart_spark", "storm_wisp"],
+        ["thunder_eel", "storm_hound", "cloud_wraith", "hydra_head", "storm_hydra"]]
+# Лицо врага в клетке листа: середина x, y и поперечник (доли клетки).
+FOCUS = {"imperial_marine": (0.54, 0.47, 0.66), "imperial_gunner": (0.55, 0.40, 0.66), "aeromancer": (0.52, 0.38, 0.62), "archive_guardian": (0.66, 0.36, 0.56),
+         "scavenger": (0.66, 0.40, 0.60), "rust_automaton": (0.54, 0.34, 0.62), "diver_marine": (0.53, 0.42, 0.78), "mist_hound": (0.72, 0.46, 0.56), "cloud_jelly": (0.55, 0.42, 0.82),
+         "storm_ray": (0.70, 0.62, 0.60), "storm_leviathan": (0.70, 0.55, 0.60), "deep_eel": (0.69, 0.45, 0.62), "kraken_tentacle": (0.50, 0.50, 0.90), "mother_of_depths": (0.55, 0.45, 0.70),
+         "clan_raider": (0.66, 0.32, 0.60), "clan_gunner": (0.40, 0.42, 0.66), "silver_guard": (0.55, 0.42, 0.66), "imperial_duelist": (0.50, 0.42, 0.62),
+         "severin": (0.48, 0.38, 0.66), "vale": (0.50, 0.36, 0.64), "war_automaton": (0.56, 0.40, 0.72), "vale_marine": (0.50, 0.42, 0.66), "flagship_gunner": (0.48, 0.34, 0.66),
+         "imperial_alchemist": (0.60, 0.36, 0.68), "heart_guardian": (0.52, 0.34, 0.62), "heart_spark": (0.52, 0.50, 0.72), "storm_wisp": (0.55, 0.40, 0.80),
+         "thunder_eel": (0.62, 0.46, 0.70), "storm_hound": (0.62, 0.52, 0.72), "cloud_wraith": (0.60, 0.34, 0.60), "hydra_head": (0.58, 0.50, 0.74), "storm_hydra": (0.50, 0.38, 0.76)}
+# Кольца очереди ходов на листе kit/turns: середина просвета и половина рамки (доли листа), ширина в игре.
+RINGS = {"ring_now": (0.1967, 0.5005, 0.1915, 260), "ring_ally": (0.5114, 0.5005, 0.1420, 150), "ring_foe": (0.8121, 0.5005, 0.1420, 150)}
 ZOOM = {}  # герой: какую долю ширины портрета берёт карточка
 RING = 0.80  # внутренний край золотого кольца медальона (доля радиуса)
 
@@ -65,7 +79,7 @@ def cut(im):
 
 
 def main():
-    for d in ("portraits", "skills", "status"):
+    for d in ("portraits", "skills", "status", "faces"):
         (OUT / d).mkdir(parents=True, exist_ok=True)
     for h in HEROES:
         src = SRC / f"portraits/{h}.png"
@@ -76,6 +90,7 @@ def main():
             w = art.width
             face = art.crop(tuple(round(v) for v in ((x - d / 2) * w, (y - d / 2) * w, (x + d / 2) * w, (y + d / 2) * w)))
             medal(face, old).save(UI / f"hero_{h}.png", optimize=True)
+            cover(face, 144, 144, 0.0).save(OUT / f"faces/{h}.jpg", quality=90)
         else:
             print("нет портрета:", h)
             fig = Image.open(UI / f"full_{h}.png").convert("RGBA")
@@ -107,6 +122,39 @@ def main():
             c = cover(c, 192, 192, 0.5)
             c.save(OUT / f"skills/{name}.jpg", quality=90)
             medal(c.resize((128, 128), Image.Resampling.LANCZOS), Image.open(UI / "skill_borg_0.png").convert("RGBA").resize((128, 128))).save(UI / f"skill_{name}.png", optimize=True)
+    for n, team in enumerate(FOES):  # враги: лица для очереди ходов и медальоны для карт и книг
+        sheet = SRC / f"enemies/{n}.png"
+        grid = cells(Image.open(sheet).convert("RGB"), 3, 3 if len(team) == 9 else 2) if sheet.exists() else []
+        for i, foe in enumerate(team):
+            old = Image.open(UI / f"unit_{foe}.png").convert("RGBA")
+            face = grid[i] if grid else old.convert("RGB").crop((22, 22, old.width - 22, old.height - 22))
+            if grid:
+                x, y, d = FOCUS.get(foe, (0.5, 0.42, 0.72))
+                w, h = face.size
+                x, y = (min(max(v, d / 2), 1 - d / 2) for v in (x, y))
+                face = face.crop((round((x - d / 2) * w), round((y - d / 2) * h), round((x + d / 2) * w), round((y + d / 2) * h)))
+            face = face.point(lambda v: round(255 * (v / 255) ** 0.72))  # тёмный фон врагов: в мелком кружке лицо светлее
+            cover(face, 144, 144, 0.3).save(OUT / f"faces/{foe}.jpg", quality=90)
+            if grid:
+                medal(face, old).save(UI / f"unit_{foe}.png", optimize=True)
+    if (SRC / "kit/turns.png").exists():
+        turns = cut(Image.open(SRC / "kit/turns.png"))
+        rail = turns.crop((0, 0, turns.width, round(turns.height * 0.28)))
+        rail = rail.crop(rail.getchannel("A").point(lambda v: 255 * (v > 40)).getbbox())
+        rail.resize((960, round(rail.height * 960 / rail.width)), Image.Resampling.LANCZOS).save(OUT / "rail.png", optimize=True)
+        for name, (x, y, half, width) in RINGS.items():
+            im = turns.crop(tuple(round(v * turns.width) for v in (x - half, y - half, x + half, y + half)))
+            if name == "ring_now":  # соседнее кольцо попадает в рамку справа
+                im.paste((0, 0, 0, 0), (round(im.width * 0.90), 0, im.width, im.height))
+            im = im.resize((width, width), Image.Resampling.LANCZOS)
+            im.save(OUT / f"{name}.png", optimize=True)
+            if name == "ring_now":  # ход врага: золото — в тёмное железо, кристаллы — красные
+                a = np.asarray(im).astype(float)
+                light = a[..., :3].mean(-1, keepdims=True)
+                gem = np.clip((a[..., 2:3] - a[..., 0:1]) / 40, 0, 1)
+                iron = light * np.array([0.78, 0.56, 0.60])
+                a[..., :3] = iron * (1 - gem) + np.stack([light[..., 0] * 1.25, light[..., 0] * 0.28, light[..., 0] * 0.25], -1) * gem
+                Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA").save(OUT / "ring_now_foe.png", optimize=True)
     for kit in ("card", "plate"):
         if (SRC / f"kit/{kit}.png").exists():
             im = cut(Image.open(SRC / f"kit/{kit}.png"))

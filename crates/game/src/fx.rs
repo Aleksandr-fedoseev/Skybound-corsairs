@@ -251,7 +251,7 @@ pub fn spawn_effects(
         |at: Vec2, height: f32, dx: f32| Vec3::new(at.x + dx, at.y + height * 0.95, Z_FLOATING);
     // Врезка события: значок, крупное слово и строка помельче.
     let notice = |calls: &mut Callouts, icon: Option<String>, title: String, sub: String, color: Color, seconds: f32| {
-        calls.band(Callout { art: None, icon, title, sub, color, seconds });
+        calls.band(Callout { art: None, icon, crystal: None, title, sub, color, seconds });
     };
     // Значок состояния выскакивает над бойцом вместо слова.
     let pop = |commands: &mut Commands, at: Vec2, height: f32, image: &str, slot: f32| {
@@ -298,6 +298,7 @@ pub fn spawn_effects(
                         calls.band(Callout {
                             art: hero.then(|| format!("ui/battle/portraits/{id}.jpg")),
                             icon: (!hero).then(|| format!("ui/unit_{id}.png")),
+                            crystal: Some(crate::view::crystal(actor.def.element)),
                             title: name.clone(),
                             sub: who.clone(),
                             color: crate::view::element_glow(actor.def.element),
@@ -318,6 +319,7 @@ pub fn spawn_effects(
                             } else {
                                 format!("ui/unit_{id}.png")
                             }),
+                            crystal: None,
                             title: name.clone(),
                             sub: String::new(),
                             color: if ally { SKILL_LABEL } else { FOE_LABEL },

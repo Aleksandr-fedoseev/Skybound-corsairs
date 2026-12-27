@@ -46,7 +46,15 @@ const EMBLEM_ASPECT: f32 = 469.0 / 512.0;
 const EMBLEM_OVERLAP: f32 = 0.22;
 const BRIGHT: Color = Color::srgb(1.0, 0.93, 0.78);
 const TURN_CHIPS: usize = 8;
-const CHIP: f32 = 50.0;
+/// Очередь ходов: рельс, кольцо ходящего и следующих, шаг между ними; просвет кольца — доля его поперечника.
+const RAIL_W: f32 = 506.0;
+const RAIL_H: f32 = 52.0;
+const CHIP_NOW: f32 = 112.0;
+const PANEL_H: f32 = 74.0;
+const CHIP: f32 = 58.0;
+const CHIP_STEP: f32 = 55.0;
+const RING_NOW: f32 = 0.57;
+const RING_HOLE: f32 = 0.67;
 /// Значок умения в углу карточки.
 const SKILL_BADGE: f32 = 46.0;
 /// Готовая ульта: портрет пульсирует.
@@ -148,6 +156,13 @@ pub struct TurnBadge;
 
 #[derive(Component, Clone, Copy)]
 pub struct TurnChip(pub usize);
+
+/// Лицо и кольцо внутри места в очереди.
+#[derive(Component)]
+pub struct TurnFace;
+
+#[derive(Component)]
+pub struct TurnRing;
 
 /// Портрет героя внизу: тап — ульта, даже вне его хода.
 #[derive(Component, Clone, Copy)]
@@ -343,7 +358,7 @@ fn spawn_hud(
                     ));
                     line.spawn((BattleTitle, Text::new(screen.title()), fonts.fancy(21.0), TextColor(BRIGHT), shadow()));
                 });
-                spawn_turn_order(top);
+                spawn_turn_order(top, assets);
             });
             spawn_bottom(root, assets, &heroes, screen, fonts);
         });
@@ -646,29 +661,52 @@ fn spawn_squads(top: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fo
     });
 }
 
-/// Очередь ходов: кружки с первой буквой, рамка — цвет стороны, первый — крупнее.
-fn spawn_turn_order(top: &mut ChildSpawnerCommands) {
-    top.spawn(Node {
-        flex_direction: FlexDirection::Row,
-        align_items: AlignItems::Center,
-        column_gap: px(5),
-        ..default()
-    })
-    .with_children(|row| {
+/// Очередь ходов: золотой рельс, слева крупно — кто ходит сейчас, дальше следующие; свои — в золоте, враги — в красном.
+fn spawn_turn_order(top: &mut ChildSpawnerCommands, assets: &AssetServer) {
+    top.spawn(Node { width: px(RAIL_W), height: px(PANEL_H), margin: UiRect::top(px(-2)), ..default() }).with_children(|panel| {
+        panel.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(CHIP_NOW * 0.42),
+                right: px(0),
+                top: px((PANEL_H - RAIL_H) / 2.0),
+                height: px(RAIL_H),
+                ..default()
+            },
+            ImageNode::new(assets.load("ui/battle/rail.png")),
+        ));
         for i in 0..TURN_CHIPS {
-            let size = if i == 0 { CHIP * 1.25 } else { CHIP };
-            row.spawn((
-                TurnChip(i),
-                Node {
-                    width: px(size),
-                    height: px(size),
-                    ..default()
-                },
-                ImageNode {
-                    color: Color::NONE,
-                    ..default()
-                },
-            ));
+            let size = if i == 0 { CHIP_NOW } else { CHIP };
+            let x = if i == 0 { -10.0 } else { CHIP_NOW - 20.0 + (i as f32 - 1.0) * CHIP_STEP };
+            let hole = size * if i == 0 { RING_NOW } else { RING_HOLE };
+            panel
+                .spawn((
+                    TurnChip(i),
+                    Node { position_type: PositionType::Absolute, left: px(x), top: px((PANEL_H - size) / 2.0), width: px(size), height: px(size), ..default() },
+                    UiTransform::default(),
+                    Visibility::Hidden,
+                ))
+                .with_children(|chip| {
+                    let mid = (size - hole) / 2.0;
+                    chip.spawn((
+                        TurnFace,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: px(mid),
+                            top: px(mid),
+                            width: px(hole),
+                            height: px(hole),
+                            border_radius: BorderRadius::all(px(hole / 2.0)),
+                            ..default()
+                        },
+                        ImageNode::default(),
+                    ));
+                    chip.spawn((
+                        TurnRing,
+                        Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
+                        ImageNode::default(),
+                    ));
+                });
         }
     });
 }
@@ -982,15 +1020,13 @@ pub fn refresh_ult_buttons(
     }
 }
 
-/// Кнопки сбоку (включённая — золотое стекло) и кружки очереди ходов.
+/// Кнопки сбоку: включённая — золотое стекло.
 pub fn refresh_controls(
     screen: Res<BattleScreen>,
     assets: Res<AssetServer>,
-    mut buttons: Query<(&ButtonKind, &Children, &mut ImageNode), Without<TurnChip>>,
-    mut chips: Query<(&TurnChip, &mut ImageNode), Without<ButtonKind>>,
+    mut buttons: Query<(&ButtonKind, &Children, &mut ImageNode)>,
     mut texts: Query<&mut Text>,
 ) {
-    let battle = &screen.battle;
     for (kind, children, mut image) in &mut buttons {
         let (label, on) = button_label(&screen, *kind);
         let handle = assets.load(if on {
@@ -1005,31 +1041,51 @@ pub fn refresh_controls(
             text.0 = label;
         }
     }
-    let order = if screen.shown_outcome.is_some() {
-        Vec::new()
-    } else {
-        battle.turn_order_preview(TURN_CHIPS)
-    };
-    // Очередь ходов — медальоны: у героев кольцо редкости, у врагов — красное.
-    for (TurnChip(i), mut image) in &mut chips {
+}
+
+/// Очередь ходов: лица и кольца по сторонам; сменился ход — ряд съезжает на место влево.
+pub fn refresh_turns(
+    time: Res<Time>,
+    screen: Res<BattleScreen>,
+    assets: Res<AssetServer>,
+    mut shown: Local<Vec<UnitId>>,
+    mut slide: Local<f32>,
+    mut chips: Query<(&TurnChip, &Children, &mut UiTransform, &mut Visibility)>,
+    mut images: Query<(&mut ImageNode, Has<TurnFace>)>,
+) {
+    let battle = &screen.battle;
+    let order = if screen.shown_outcome.is_some() { Vec::new() } else { battle.turn_order_preview(TURN_CHIPS) };
+    if order.first() != shown.first() && !shown.is_empty() {
+        *slide = 1.0;
+    }
+    if *shown != order {
+        shown.clone_from(&order);
+    }
+    *slide = (*slide - time.delta_secs() * screen.speed as f32 / 0.24).max(0.0);
+    let ease = *slide * *slide;
+    for (TurnChip(i), children, mut tf, mut vis) in &mut chips {
         let Some(unit) = order.get(*i).map(|&id| battle.unit(id)) else {
-            image.color = Color::NONE;
+            *vis = Visibility::Hidden;
             continue;
         };
-        let path = match unit.side {
-            Side::Ally => format!("ui/hero_{}.png", unit.def.id),
-            // Герои соперника на Арене — со своими портретами.
-            Side::Enemy if screen.data.hero(&unit.def.id).is_some() => {
-                format!("ui/hero_{}.png", unit.def.id)
-            }
-            Side::Enemy => format!("ui/unit_{}.png", unit.def.id),
+        *vis = Visibility::Inherited;
+        // Ходящий вырастает из первого места ряда, остальные подвигаются на шаг.
+        tf.translation = Val2::px(ease * if *i == 0 { CHIP_NOW * 0.5 } else { CHIP_STEP }, 0.0);
+        tf.scale = Vec2::splat(if *i == 0 { 1.0 - 0.42 * ease } else { 1.0 });
+        let ring = match (*i, unit.side) {
+            (0, Side::Ally) => "ring_now",
+            (0, Side::Enemy) => "ring_now_foe",
+            (_, Side::Ally) => "ring_ally",
+            (_, Side::Enemy) => "ring_foe",
         };
-        let handle = assets.load(path);
-        if image.image != handle {
-            image.image = handle;
-        }
-        if image.color != Color::WHITE {
-            image.color = Color::WHITE;
+        for &child in children {
+            let Ok((mut image, face)) = images.get_mut(child) else {
+                continue;
+            };
+            let picture = assets.load(if face { format!("ui/battle/faces/{}.jpg", unit.def.id) } else { format!("ui/battle/{ring}.png") });
+            if image.image != picture {
+                image.image = picture;
+            }
         }
     }
 }

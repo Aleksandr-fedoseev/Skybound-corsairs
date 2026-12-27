@@ -13,10 +13,10 @@ use crate::view::{Fonts, ScreenRoot};
 const GOLD: Color = Color::srgb(1.0, 0.87, 0.56);
 const PALE: Color = Color::srgb(0.86, 0.93, 1.0);
 /// Врезка: высота с портретом и без, верх (доля экрана).
-const ULT_H: f32 = 168.0;
+const ULT_H: f32 = 214.0;
 const NOTICE_H: f32 = 88.0;
 /// Ульта — на пустой палубе под отрядом: само действие остаётся на виду.
-const BAND_TOP: f32 = 56.5;
+const BAND_TOP: f32 = 51.2;
 /// Событие — выше, над палубой врага: героев не закрывает.
 const NOTICE_TOP: f32 = 18.5;
 const SCREEN_W: f32 = 540.0;
@@ -31,6 +31,8 @@ pub struct Callout {
     /// Портрет во врезке ульты.
     pub art: Option<String>,
     pub icon: Option<String>,
+    /// Кристалл стихии на острие полосы.
+    pub crystal: Option<String>,
     pub title: String,
     pub sub: String,
     pub color: Color,
@@ -157,8 +159,8 @@ pub fn show_callouts(
             high,
             art: c.art.map(|p| assets.load(p)),
         });
-        let left = if hero { SCREEN_W * 0.43 } else { 0.0 };
-        let room = SCREEN_W - left - if c.icon.is_some() { 120.0 } else { 34.0 };
+        let left = if hero { ULT_H * 0.95 } else { 0.0 };
+        let room = SCREEN_W - left - if hero { 74.0 } else if c.icon.is_some() { 170.0 } else { 90.0 };
         commands
             .spawn((
                 ScreenRoot,
@@ -168,7 +170,8 @@ pub fn show_callouts(
                     width: percent(100),
                     height: px(height),
                     top: percent(if hero { BAND_TOP } else { NOTICE_TOP }),
-                    padding: UiRect::left(px(left)),
+                    // Полоса ульты — в нижней части врезки, портрет выше неё.
+                    padding: UiRect { left: px(left), top: px(if hero { height * 0.21 } else { 0.0 }), ..default() },
                     align_items: AlignItems::Center,
                     justify_content: if hero { JustifyContent::FlexStart } else { JustifyContent::Center },
                     column_gap: px(12),
@@ -178,6 +181,14 @@ pub fn show_callouts(
                 Pickable::IGNORE,
             ))
             .with_children(|b| {
+                if let Some(crystal) = c.crystal {
+                    b.spawn((
+                        Fades,
+                        Node { position_type: PositionType::Absolute, right: px(6), top: px(height * 0.33), height: px(height * 0.42), ..default() },
+                        ImageNode::new(assets.load(crystal)),
+                        Pickable::IGNORE,
+                    ));
+                }
                 if let Some(icon) = c.icon {
                     b.spawn((
                         Fades,
@@ -189,16 +200,16 @@ pub fn show_callouts(
                 b.spawn((
                     Node { flex_direction: FlexDirection::Column, ..default() },
                     // Строки лежат вдоль косой полосы.
-                    UiTransform { rotation: Rot2::degrees(if hero { -3.2 } else { -1.9 }), ..default() },
+                    UiTransform { rotation: Rot2::degrees(if hero { -4.0 } else { -1.1 }), ..default() },
                     Pickable::IGNORE,
                 ))
                 .with_children(|t| {
                     if !c.sub.is_empty() {
-                        t.spawn(title(&fonts, &c.sub, if hero { 21.0 } else { 17.0 }, PALE));
+                        t.spawn(title(&fonts, &c.sub, if hero { 19.0 } else { 16.0 }, PALE));
                     }
                     // Длинное имя ульты — в две строки: крупнее и по форме полосы.
                     let lines: Vec<&str> = if hero { c.title.split_whitespace().collect() } else { vec![&c.title] };
-                    let size = lines.iter().map(|l| fit(l, room, 46.0)).fold(if hero { 46.0 } else { 38.0 }, f32::min);
+                    let size = lines.iter().map(|l| fit(l, room, 39.0)).fold(if hero { 39.0 } else { 36.0 }, f32::min);
                     for line in lines {
                         t.spawn((title(&fonts, line, size, GOLD), LineHeight::RelativeToFont(0.92)));
                     }
