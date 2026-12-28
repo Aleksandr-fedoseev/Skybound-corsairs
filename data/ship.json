@@ -171,7 +171,7 @@
       "bounds": [14, 109, 1013, 823],
       "bubble": [253, -121],
       "propellers": [{ "at": [108, 692], "size": 92 }, { "at": [130, 770], "size": 92 }],
-      "bonus": { "title": "Быстрый натиск", "elements": ["wind", "lightning"], "boost": { "spd": 0.15 } },
+      "bonus": { "title": "Быстрый натиск", "boost": { "spd": 0.10 } },
       "rooms": [
         { "id": "navigation", "rect": [602, 505, 144, 92] },
         { "id": "tavern", "rect": [464, 505, 132, 92] },
@@ -200,7 +200,7 @@
       "bounds": [36, 102, 1007, 885],
       "bubble": [262, -128],
       "propellers": [{ "at": [78, 530], "size": 108 }, { "at": [106, 662], "size": 108 }, { "at": [178, 782], "size": 108 }],
-      "bonus": { "title": "Броненосец", "elements": ["steel", "powder"], "boost": { "hp": 0.15, "def": 0.15 }, "broadside": 1.5 },
+      "bonus": { "title": "Броненосец", "boost": { "hp": 0.08, "def": 0.08 }, "broadside": 1.5 },
       "rooms": [
         { "id": "navigation", "rect": [100, 448, 122, 62] },
         { "id": "lookout", "rect": [226, 448, 136, 62] },
@@ -235,7 +235,7 @@
       "bounds": [57, 62, 1002, 872],
       "bubble": [269, -168],
       "propellers": [{ "at": [88, 580], "size": 240 }],
-      "bonus": { "title": "Тайный рейдер", "elements": ["mist"], "boost": { "atk": 0.15 }, "silver": 0.2 },
+      "bonus": { "title": "Тайный рейдер", "boost": { "atk": 0.10 }, "silver": 0.2 },
       "rooms": [
         { "id": "navigation", "rect": [619, 495, 130, 85] },
         { "id": "throne", "rect": [469, 495, 145, 85] },

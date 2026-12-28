@@ -534,7 +534,6 @@ fn build(commands: &mut Commands, view: &MenuView) {
                     ship,
                     profile,
                     crate::ship::chapters_done(stages, progress.cleared),
-                    &screen.data.heroes,
                     view.yard_pick.0,
                     *view.yard_tab,
                 );

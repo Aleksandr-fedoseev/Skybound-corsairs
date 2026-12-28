@@ -745,7 +745,7 @@ pub fn enter(
         m.mods.add(&extra_mods);
         if let Some(hero) = data.hero(&m.id) {
             m.mods.add(&crate::relics::awakening_mods(hero.role, m.stars));
-            m.ship_boost = bonus.boost_for(hero.element);
+            m.ship_boost = bonus.boost;
         }
     }
     screen.broadside_power = (ship.broadside(&ship_data) as f32

@@ -87,13 +87,11 @@ pub struct ShipDef {
     pub bonus: ShipBonus,
 }
 
-/// Специализация корабля в бою: прибавки героям своих стихий (пусто — всем), залп, серебро.
+/// Характер корабля в бою: прибавка всему отряду, залп, серебро. Героев под корабль не подбирают (решение №250).
 #[derive(Deserialize, Clone)]
 pub struct ShipBonus {
     /// Короткое имя специализации: «Быстрый натиск».
     pub title: String,
-    #[serde(default)]
-    pub elements: Vec<battle_core::Element>,
     #[serde(default)]
     pub boost: Boost,
     /// Множитель силы залпа.
@@ -112,7 +110,6 @@ impl Default for ShipBonus {
     fn default() -> Self {
         Self {
             title: String::new(),
-            elements: Vec::new(),
             boost: Boost::default(),
             broadside: 1.0,
             silver: 0.0,
@@ -145,32 +142,6 @@ impl Boost {
 }
 
 impl ShipBonus {
-    /// Прибавка герою этой стихии.
-    pub fn boost_for(&self, element: battle_core::Element) -> Boost {
-        if self.elements.is_empty() || self.elements.contains(&element) {
-            self.boost
-        } else {
-            Boost::default()
-        }
-    }
-
-    /// Кому достаётся прибавка: «всем героям» или «ветер и молния».
-    pub fn who(&self) -> String {
-        if self.elements.is_empty() {
-            return "Всем героям".to_string();
-        }
-        let names: Vec<&str> = self
-            .elements
-            .iter()
-            .map(|e| crate::crew::element_label(*e))
-            .collect();
-        let mut line = names.join(" и ");
-        if let Some(first) = line.get(..line.chars().next().map_or(0, char::len_utf8)) {
-            line = first.to_uppercase() + &line[first.len()..];
-        }
-        line
-    }
-
     /// Что даёт корабль — по строке: «+15% скорости», «залп ×1,5», «+20% серебра за бои».
     pub fn lines(&self) -> Vec<String> {
         let pct = |k: f32| (k * 100.0).round() as i32;
@@ -1247,7 +1218,6 @@ pub fn shipyard(
     ship: &Ship,
     profile: &Profile,
     chapters: u32,
-    heroes: &[game_data::HeroDef],
     pick: usize,
     yard_tab: ShipyardTab,
 ) {
@@ -1470,24 +1440,11 @@ pub fn shipyard(
             card.spawn(heading(fonts, "В бою", 18.0, BRIGHT));
             card.spawn(text(
                 fonts,
-                format!("{}: {}", def.bonus.who(), def.bonus.lines().join(" · ")),
+                def.bonus.lines().join(" · "),
                 true,
                 15.0,
                 GOLD,
             ));
-            let suits: Vec<&str> = heroes
-                .iter()
-                .filter(|h| def.bonus.elements.contains(&h.element))
-                .map(|h| h.name.as_str())
-                .collect();
-            let suits = if def.bonus.elements.is_empty() {
-                "Подходит любой отряд".to_string()
-            } else if suits.is_empty() {
-                "Подходящих героев пока нет".to_string()
-            } else {
-                format!("Подходит: {}", suits.join(", "))
-            };
-            card.spawn(text(fonts, suits, false, 13.0, PARCHMENT));
             card.spawn(Node {
                 height: px(6),
                 ..default()
@@ -2217,23 +2174,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ship_bonus_goes_to_its_elements() {
-        use battle_core::Element;
+    fn ship_bonus_goes_to_whole_squad() {
         let data = ShipData::bundled();
-        let petrel = &data.ship("petrel").unwrap().bonus;
-        assert!(petrel.boost_for(Element::Wind).spd > 0.0);
-        assert_eq!(petrel.boost_for(Element::Steel), Boost::default());
-        // Универсал — всем.
-        let lastochka = &data.ship("lastochka").unwrap().bonus;
-        assert!(lastochka.boost_for(Element::Mist).atk > 0.0);
-        let mut stats = battle_core::Stats {
-            max_hp: 1000,
-            atk: 100,
-            def: 50,
-            spd: 100,
-        };
-        petrel.boost_for(Element::Lightning).apply(&mut stats);
-        assert_eq!((stats.max_hp, stats.spd), (1000, 115));
+        let mut stats = battle_core::Stats { max_hp: 1000, atk: 100, def: 50, spd: 100 };
+        data.ship("petrel").unwrap().bonus.boost.apply(&mut stats);
+        assert_eq!((stats.max_hp, stats.atk, stats.spd), (1000, 100, 110));
     }
 
     #[test]

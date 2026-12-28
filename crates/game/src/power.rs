@@ -71,17 +71,7 @@ impl Power<'_> {
             gear: self.gear.0.bonus(id, &self.gear.1),
             set_pct: sets.pct,
             mods: sets.mods,
-            ship_boost: self
-                .screen
-                .data
-                .hero(id)
-                .map_or_else(Default::default, |hero| {
-                    self.ship
-                        .0
-                        .current(&self.ship.1)
-                        .bonus
-                        .boost_for(hero.element)
-                }),
+            ship_boost: self.ship.0.current(&self.ship.1).bonus.boost,
         }
     }
 
