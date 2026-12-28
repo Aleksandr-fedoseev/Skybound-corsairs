@@ -1,0 +1,1 @@
+Edit the attached picture. Change only her eyes: both eyes are gently closed, relaxed, as in the middle of a blink, with simple dark eyelid lines. The head, hair, body, clothes, position, size, line art, colors and shading otherwise stay pixel-for-pixel the same; the head must not move or tilt. Plain flat solid magenta background (#FF00FF).

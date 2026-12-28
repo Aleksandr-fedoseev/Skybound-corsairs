@@ -1,0 +1,27 @@
+kit/card.png	kit/card.txt	3:4
+kit/plate.png	kit/plate.txt	16:9
+kit/parts.png	kit/parts.txt	1:1
+icons/drake_taras_ren.png	icons/drake_taras_ren.txt	1:1
+icons/kaya_mei_borg.png	icons/kaya_mei_borg.txt	1:1
+icons/lira_sora_tess.png	icons/lira_sora_tess.txt	1:1
+icons/iva_yuna_zara.png	icons/iva_yuna_zara.txt	1:1
+icons/yarosh.png	icons/yarosh.txt	16:9
+icons/status.png	icons/status.txt	1:1
+portraits/drake.png	portraits/drake.txt	3:4	art/2d/knight/puppet_src/final.png
+portraits/taras.png	portraits/taras.txt	3:4	art/2d/smith/puppet_src/final.png
+portraits/ren.png	portraits/ren.txt	3:4	art/2d/ren/puppet_src/final.png
+portraits/kaya.png	portraits/kaya.txt	3:4	art/2d/duelist/puppet_src/final.png
+portraits/mei.png	portraits/mei.txt	3:4	art/2d/medic/puppet_src/final.png
+portraits/borg.png	portraits/borg.txt	3:4	art/2d/borg/redesign/final.png
+portraits/lira.png	portraits/lira.txt	3:4	art/2d/ui_battle/portraits/ref_lira.png
+portraits/sora.png	portraits/sora.txt	3:4	art/2d/ui_battle/portraits/ref_sora.png
+portraits/tess.png	portraits/tess.txt	3:4	art/2d/tess/design.png
+portraits/iva.png	portraits/iva.txt	3:4	art/2d/iva/design.png
+portraits/yuna.png	portraits/yuna.txt	3:4	art/2d/yuna/design.png
+portraits/zara.png	portraits/zara.txt	3:4	art/2d/zara/puppet_src/final.png
+portraits/yarosh.png	portraits/yarosh.txt	3:4	art/2d/yarosh/puppet_src/final.png
+kit/turns.png	kit/turns.txt	1:1
+enemies/0.png	enemies/0.txt	1:1	art/2d/ui_battle/enemies/ref_0.png
+enemies/1.png	enemies/1.txt	1:1	art/2d/ui_battle/enemies/ref_1.png
+enemies/2.png	enemies/2.txt	1:1	art/2d/ui_battle/enemies/ref_2.png
+enemies/3.png	enemies/3.txt	3:2	art/2d/ui_battle/enemies/ref_3.png

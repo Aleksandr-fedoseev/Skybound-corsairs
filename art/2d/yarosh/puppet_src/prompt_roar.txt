@@ -1,0 +1,1 @@
+Edit the attached picture. Change only his facial expression: a fierce battle shout, mouth wide open, eyebrows down, blazing eyes. The head, hair, body, clothes, position, size, line art, colors and shading otherwise stay pixel-for-pixel the same; the head must not move or tilt. Plain flat solid chroma-green background (#00B140).

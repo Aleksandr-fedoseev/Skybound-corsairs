@@ -1,0 +1,1 @@
+Edit the attached picture. Change only her facial expression: pain and strained effort, clenched teeth, eyebrows drawn together, eyes narrowed. The head, hair, body, clothes, position, size, line art, colors and shading otherwise stay pixel-for-pixel the same; the head must not move or tilt. Plain flat solid magenta background (#FF00FF).
