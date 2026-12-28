@@ -130,9 +130,9 @@ fn title(fonts: &Fonts, text: &str, size: f32, color: Color) -> impl Bundle {
     )
 }
 
-/// Кегль, при котором строка помещается в `room` (px): капитель Alegreya — около 0.60 кегля на букву.
+/// Кегль, при котором строка помещается в `room` (px): капитель Alegreya — до 0.70 кегля на букву.
 fn fit(text: &str, room: f32, max: f32) -> f32 {
-    (room / (text.chars().count().max(1) as f32 * 0.60)).min(max)
+    (room / (text.chars().count().max(1) as f32 * 0.70)).min(max)
 }
 
 pub fn show_callouts(

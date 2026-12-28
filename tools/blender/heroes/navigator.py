@@ -11,8 +11,8 @@ globals().update(build("navigator"))
 def cloak(pose, rot):
     """Плащ, коса и перо."""
     pose("cape", rot=rot)
-    pose("cape_f", rot=-0.5 * rot)
-    pose("braid", rot=0.7 * rot)
+    pose("cape_f", rot=-0.3 * rot)
+    pose("braid", rot=0.45 * rot)
 
 
 def idle(t, pose):
@@ -41,7 +41,7 @@ def attack(t, pose):
         pose("root", rot=2 * k, move=(-20 * k, 0))
         pose("chest", rot=4 * k)
         pose("head", rot=-2 * k)
-        pose("arm_f", rot=-20 * k + 0.5 * math.sin(2 * math.pi * 3 * t) * (1 - still))
+        pose("arm_f", rot=-9 * k + 0.5 * math.sin(2 * math.pi * 3 * t) * (1 - still))
         cloak(pose, -8 * k)
         return {"stretch": (1 + 0.01 * k, 1, 0)}
     if body == "recoil":
@@ -74,7 +74,7 @@ def skill(t, pose):
         pose("root", rot=5 * k - 1.0 * drift, move=(-70 * k + 14 * drift, 0))
         pose("chest", rot=9 * k - 1.5 * drift)
         pose("head", rot=-5 * k)
-        pose("arm_f", rot=10 * k - 2 * drift)
+        pose("arm_f", rot=4 * k - drift)
         cloak(pose, -14 * k + spring(t, 0.44, 11, 1.1, 1.7))
         return {"stretch": (1 + 0.05 * k, 1 - 0.03 * k, -6)}
     return settling(t, pose, 27 * F)
@@ -99,7 +99,7 @@ def ult(t, pose):
         pose("root", rot=6 * k, move=(-80 * k + 6 * jolt, 0))
         pose("chest", rot=9 * k - 1.5 * jolt)
         pose("head", rot=-5 * k + jolt)
-        pose("arm_f", rot=12 * k + 2 * jolt)
+        pose("arm_f", rot=7 * k + 1.5 * jolt)
         cloak(pose, -16 * k + spring(t, 0.80, 13, 1.5, 1.9) + 3 * wave(t, 2.2))
         return {"stretch": (1 + 0.05 * k, 1 - 0.05 * k, -4)}
     return settling(t, pose, 38 * F)
@@ -184,7 +184,7 @@ def entry(t, pose):
     if body == "sweep":
         k = K((9 * F, 1), (0.52, 0, "out"))
         pose("chest", rot=7 * k)
-        pose("arm_f", rot=8 * k)
+        pose("arm_f", rot=3 * k)
         cloak(pose, -12 * k + spring(t, 0.5, 10, 1.4, 2.0))
         return {"stretch": (1 + 0.03 * k, 1 - 0.02 * k, 0)}
     return settling(t, pose, 20 * F)

@@ -19,7 +19,7 @@ def knight(name, foot, waist, neck, parts, at=AT, scale=1.0, blade=None):
     body = drawn_body(name, foot, at, waist, neck, {k: Part(*v) for k, v in parts.items()}, scale=scale, still=STILL, bend=(1, 1))
     if blade:
         move = lambda p: (at[0] + (p[0] - foot[0]) * scale, at[1] + (p[1] - foot[1]) * scale)
-        body.TRAILS = {"blade": ("arm_r", move(blade[0]), move(blade[1]), STEEL)}
+        body.TRAILS = {"blade": ("arm_r" if "arm_r" in parts else "chest", move(blade[0]), move(blade[1]), STEEL)}
     return body
 
 
@@ -61,82 +61,112 @@ def idle(t, pose):
     return {}
 
 
-HIT = 15 * F  # меч достаёт врага
+HIT = 17 * F  # меч достаёт врага
 
 
 def attack(t, pose):
-    """Удар мечом, 1.55 с. Нырнул за щит и побежал (игра ведёт к цели 0.08–0.38) — щитом отвёл оружие, меч
-    взлетел — рубанул наискось (0.625), задержал клинок — отошёл за щитом."""
+    """Удар мечом, 1.9 с. Два разных шага за щитом (игра ведёт 0.08–0.36) — всем телом щитом в грудь — занёс меч —
+    рубанул: клинок на уровне головы, низ удара (0.71), держит — закрылся щитом, поднимаясь — отошёл."""
     K = lambda *p: keys(t, *p)
     body = body_of(t, PLAN["attack"])
-    x = {"trail": {"blade": K((12 * F, 0), (13 * F, 1), (HIT + 0.04, 1), (HIT + 0.16, 0))}}
-    if body == "run":
-        return x | running(t, pose, 2 * F, 9 * F)
+    x = {"trail": {"blade": K((14.5 * F, 0), (15.5 * F, 1), (HIT + 0.05, 1), (HIT + 0.17, 0))}}
+    if body in ("run", "run2"):
+        return x | running(t, pose, 2 * F, 8.5 * F)
+    if body == "bash":
+        k = K((8 * F, 1), (10 * F, 0, "out"))
+        jolt = spring(t, 9.5 * F, 1, 6, 9)
+        load = K((10.5 * F, 0), (12 * F, 1))
+        pose("root", rot=-4 * k + 3 * load, move=(-90 * k + 14 * jolt - 20 * load, 0))
+        pose("chest", rot=-5 * k - 2 * jolt + 4 * load)
+        pose("head", rot=3 * k + 2 * jolt)
+        pose("arm_r", rot=-10 * k + 8 * load)
+        coat(pose, -4 * k + 5 * jolt)
+        return x | {"stretch": (1 + 0.07 * k - 0.03 * jolt, 1 - 0.05 * k, -4)}
     if body == "wind":
-        k = K((9 * F, 0), (12 * F, 1, "out"), (13 * F, 1.05))
-        drop = K((12.6 * F, 0), (15 * F, 1, "in"))  # клинок рушится вперёд ещё на замахе: здесь он на чистом фоне
-        shove = K((9 * F, 1), (12 * F, 0))
-        pose("root", rot=3 * k - 5 * shove - 7 * drop, move=(-34 * k + 60 * shove + 90 * drop, -20 * drop))
-        pose("chest", rot=4 * k - 6 * shove - 10 * drop)
-        pose("head", rot=-3 * k)
-        pose("arm_r", rot=-14 * (1 - min(k, 1)) + 13 * k - 78 * drop)
-        pose("shield", rot=-3 * shove, move=(16 * shove, 4 * shove))
-        coat(pose, -7 * shove + 5 * k)
-        return x | {"stretch": (1 - 0.02 * k, 1 + 0.025 * k, 8)}
+        k = K((12 * F, 0), (14 * F, 1, "out"), (15 * F, 1.06))
+        drop = K((14.6 * F, 0), (16 * F, 1, "in"))
+        pose("root", rot=3 * k - 5 * drop, move=(-34 * k + 60 * drop, -10 * drop))
+        pose("chest", rot=4 * k - 7 * drop)
+        pose("arm_r", rot=-12 * (1 - min(k, 1)) + 13 * k - 48 * drop)
+        coat(pose, 6 * k - 10 * drop)
+        return x | {"stretch": (1 - 0.02 * k, 1 + 0.03 * k, 8)}
+    if body == "mid":
+        pose("root", rot=-2, move=(24, 0))
+        coat(pose, -5)
+        return x | {"stretch": (1.05, 0.96, -6)}
     if body == "cut":
         thud = K((HIT, 1), (HIT + 0.12, -0.3, "out"), (HIT + 0.26, 0.1), (HIT + 0.36, 0))
-        lift = K((HIT + 0.24, 0), (26 * F, 1))
+        lift = K((HIT + 0.30, 0), (28 * F, 1))
         pose("root", rot=-1.5 * thud + 2 * lift, move=(26 * thud, -12 * thud))
-        pose("chest", rot=-3.5 * thud + 3 * lift)
-        pose("head", rot=2 * thud - 2 * lift)
-        pose("shield", rot=3 * thud)
-        coat(pose, spring(t, HIT, 15, 2.0, 3) + 5 * lift)
-        return x | {"stretch": (1 + 0.05 * max(thud, 0), 1 - 0.05 * max(thud, 0), 0)}
+        pose("chest", rot=-3.5 * thud + 4 * lift)
+        pose("head", rot=2 * thud - 3 * lift)
+        pose("shield", rot=2 * thud)
+        coat(pose, spring(t, HIT, 15, 2.0, 3) + 6 * lift)
+        return x | {"stretch": (1 + 0.06 * max(thud, 0), 1 - 0.06 * max(thud, 0) + 0.02 * lift, 0)}
+    if body == "recover":
+        k = K((28 * F, 1), (30 * F, 0, "out"))
+        pose("root", rot=-3 * k, move=(30 * k, -20 * k))
+        pose("chest", rot=-5 * k)
+        pose("head", rot=3 * k)
+        coat(pose, 9 * k)
+        return x | {"stretch": (1 + 0.03 * k, 1 - 0.05 * k, 0)}
     if body == "back":
-        return x | stepping(t, pose, 26 * F, 33 * F)
+        return x | stepping(t, pose, 32 * F, 39 * F)
     if t > 1:
-        return x | settling(t, pose, 33 * F)
+        return x | settling(t, pose, 39 * F)
     k = K((0, 0), (2 * F, 1, "out"))
     pose("chest", rot=-3 * k)
-    pose("shield", rot=-3 * k, move=(20 * k, 0))
     return x | {"stretch": (1 + 0.03 * k, 1 - 0.05 * k, 0)}
 
 
-BANGS = (5 * F, 11 * F)  # меч бьёт по щиту
+CLANG, BANG, POINT, ROAR = 6 * F, 13 * F, 18 * F, 26 * F
 
 
 def skill(t, pose):
-    """Вызов, 1.7 с. Дважды гремит мечом о щит — выпрямился: «Ну, кто смелый?» — рёв, эфир вспыхивает (0.71)."""
+    """Вызов, 2.0 с. Занёс меч с ухмылкой — грохнул по кромке щита (0.25) — ещё раз, по самому щиту (0.54) — шаг и
+    клинок на врага: «Ты!» (0.75) — раскинул руки и взревел (1.08), эфир вспыхивает."""
     K = lambda *p: keys(t, *p)
     body = body_of(t, PLAN["skill"])
-    if body == "bang":
-        ring = sum(spring(t, b, 1, 7, 9) for b in BANGS)
-        near = max(K((b, 1), (b + 0.10, 0, "out")) if t >= b - 1e-3 else 0 for b in BANGS)
-        pose("root", rot=-1.6 * near, move=(26 * near, -8 * near))
-        pose("chest", rot=-2.6 * near - 1.4 * ring)
-        pose("head", rot=1.6 * near + 2 * ring)
-        coat(pose, 8 * near + 5 * ring)
-        return {"stretch": (1 + 0.03 * near + 0.012 * ring, 1 - 0.035 * near - 0.016 * ring, 0)}
-    if t > 1.4:
-        return settling(t, pose, 35 * F)
-    if body == "roar" and t > 0.55:
-        burst = K((14 * F, 0), (17 * F, 1, "out"), (1.20, 0.8), (1.42, 0))
-        shake = 0.7 * math.sin(2 * math.pi * 11 * t) * K((16 * F, 0), (18 * F, 1), (1.0, 1), (1.15, 0))
-        pose("root", rot=2.4 * burst, move=(-10 * burst, 16 * burst))
-        pose("chest", rot=3 * burst + shake, move=(0, 18 * burst), scale=(1 + 0.045 * burst, 1 + 0.02 * burst))
-        pose("head", rot=5 * burst - shake, move=(0, 8 * burst))
-        pose("arm_r", rot=5.5 * burst - 0.6 * shake)
-        pose("shield", rot=1.6 * burst + 0.4 * shake)
-        coat(pose, -11 * burst + 3 * wave(t, 5) * burst)
-        return {"stretch": (1 + 0.02 * burst, 1 + 0.035 * burst, 0)}
-    # Отвёл меч для удара о щит.
-    k = K((0, 0), (3 * F, 1, "out"), (5 * F, 0.6)) if t < 6 * F else K((7 * F, 0.3), (9 * F, 1, "out"), (11 * F, 0.6))
-    pose("root", rot=1.8 * k, move=(-16 * k, 0))
-    pose("chest", rot=3 * k)
-    pose("head", rot=-3 * k)
-    pose("arm_r", rot=5 * k)
-    coat(pose, -6 * k)
-    return {"stretch": (1 - 0.01 * k, 1 + 0.015 * k, 0)}
+    if body == "raise":
+        a, b = (2 * F, CLANG) if t < CLANG else (9 * F, BANG)
+        up = K((a, 0), (a + 2.4 * F, 1, "out"), (b - 1.2 * F, 1.1), (b, 0.3, "in"))
+        pose("root", rot=2.2 * up, move=(-22 * up, 10 * up))
+        pose("chest", rot=3.5 * up)
+        pose("arm_r", rot=-9 + 14 * up)
+        coat(pose, -7 * up)
+        return {"stretch": (1 - 0.015 * up, 1 + 0.03 * up, 0)}
+    if body in ("clang", "bang"):
+        at, hard = (CLANG, 1.0) if body == "clang" else (BANG, 1.3)
+        near = K((at, 1), (at + 0.11, 0, "out"))
+        ring = hard * spring(t, at, 1, 8, 8)
+        pose("root", rot=-2.0 * near * hard, move=(30 * near * hard + 5 * ring, -10 * near))
+        pose("chest", rot=-3.0 * near * hard - 1.3 * ring)
+        pose("head", rot=1.6 * near + 2.2 * ring)
+        coat(pose, 9 * near + 5 * ring)
+        return {"stretch": (1 + 0.035 * near * hard + 0.012 * ring, 1 - 0.045 * near * hard - 0.016 * ring, 0)}
+    if body == "mid":
+        k = K((POINT, 1), (POINT + 0.12, 0, "out"))
+        back = K((ROAR - 2 * F, 0), (ROAR, 1))
+        pose("root", rot=5 * k + 3 * back, move=(-80 * k - 20 * back, 0))
+        pose("chest", rot=8 * k + 3 * back + 0.5 * math.sin(2 * math.pi * 7 * t) * (1 - k))
+        coat(pose, -6 * k + spring(t, POINT + 0.1, 7, 1.8, 2.6) + 4 * back)
+        return {"stretch": (1 + 0.05 * k, 1 - 0.05 * k - 0.02 * back, -4 * k)}
+    if body == "wide":
+        k = K((ROAR, 1), (ROAR + 0.10, 0, "out"))
+        hold = K((ROAR, 0), (ROAR + 0.14, 1, "out"), (1.55, 0.8), (1.75, 0))
+        shake = 0.7 * math.sin(2 * math.pi * 11 * t) * K((ROAR + 0.05, 0), (ROAR + 0.12, 1), (1.45, 1), (1.6, 0))
+        pose("root", rot=-3 * k + 1.5 * hold, move=(0, 16 * hold))
+        pose("chest", rot=-6 * k + 2.5 * hold + shake, move=(0, 14 * hold), scale=(1 + 0.035 * hold, 1 + 0.015 * hold))
+        pose("head", rot=-4 * k + 4 * hold - shake)
+        pose("arm_r", rot=-10 * k + 5 * hold - 0.6 * shake)
+        pose("shield", rot=8 * k - 3 * hold + 0.6 * shake)
+        coat(pose, 10 * k - 9 * hold + 3 * wave(t, 4) * hold)
+        return {"stretch": (1 - 0.04 * k + 0.02 * hold, 1 - 0.06 * k + 0.03 * hold, 0)}
+    if t > 1:
+        return settling(t, pose, 42 * F)
+    k = K((0, 0), (2 * F, 1, "out"))
+    pose("chest", rot=-3 * k)
+    return {"stretch": (1 + 0.025 * k, 1 - 0.05 * k, 0)}
 
 
 SLAM = 21 * F  # щит вбит в палубу
@@ -216,7 +246,7 @@ def wounded(t, pose):
 def death(t, pose):
     """Поражение, 1.9 с: удар прошёл мимо щита, качнулся — рухнул на колено, повис на мече, голова упала."""
     K = lambda *p: keys(t, *p)
-    if body_of(t, PLAN["death"]) == "roar":
+    if body_of(t, PLAN["death"]) == "recover":
         hurt = K((0, 0), (0.12, 1, "out"), (0.36, 0.6), (0.5, 0.9))
         sink = K((0.28, 0), (0.5, 1, "in"))
         pose("root", rot=4 * hurt)
@@ -302,16 +332,16 @@ def settling(t, pose, start):
 
 
 PLAN = {
-    "attack": [(0, "stand"), (2 * F, "run"), (9 * F, "wind"), (15 * F, "cut"), (26 * F, "back"), (33 * F, "stand")],
-    "skill": [(0, "stand"), (5 * F, "bang"), (8 * F, "roar"), (11 * F, "bang"), (14 * F, "roar"), (35 * F, "stand")],
+    "attack": [(0, "stand"), (2 * F, "run"), (5 * F, "run2"), (8 * F, "bash"), (12 * F, "wind"), (16 * F, "mid"), (HIT, "cut"), (28 * F, "recover"), (32 * F, "back"), (39 * F, "stand")],
+    "skill": [(0, "stand"), (2 * F, "raise"), (CLANG, "clang"), (9 * F, "raise"), (BANG, "bang"), (POINT, "mid"), (ROAR, "wide"), (42 * F, "stand")],
     "ult": [(0, "stand"), (4 * F, "lift"), (20 * F, "plant"), (51 * F, "stand")],
     "guard": [(0, "stand"), (1 * F, "guard"), (13 * F, "stand")],
-    "hit": [(0, "roar"), (9 * F, "stand")],
+    "hit": [(0, "stand")],
     "wounded": [(0, "kneel")],
     "victory": [(0, "win")],
-    "death": [(0, "roar"), (12 * F, "kneel")],
+    "death": [(0, "recover"), (12 * F, "kneel")],
     "entry": [(0, "lift"), (9 * F, "plant"), (22 * F, "stand")],
 }
-CLIPS = {"idle": (3.0, 2, idle), "attack": (1.7, 1, attack, PLAN["attack"]), "skill": (1.75, 1, skill, PLAN["skill"]), "ult": (2.45, 1, ult, PLAN["ult"]),
+CLIPS = {"idle": (3.0, 2, idle), "attack": (1.95, 1, attack, PLAN["attack"]), "skill": (2.05, 1, skill, PLAN["skill"]), "ult": (2.45, 1, ult, PLAN["ult"]),
          "hit": (0.8, 1, hit, PLAN["hit"]), "guard": (0.75, 1, guard, PLAN["guard"]), "wounded": (3.0, 2, wounded, PLAN["wounded"]),
          "death": (1.9, 1, death, PLAN["death"]), "victory": (3.0, 2, victory, PLAN["victory"]), "entry": (1.4, 1, entry, PLAN["entry"])}

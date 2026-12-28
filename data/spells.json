@@ -47,8 +47,9 @@
   },
   "units": {
     "lira": {
-      "basic": { "windup": 1.1, "release": 0.8, "hand": [0.3, 0.75], "stay": true },
-      "skill": { "windup": 1.0, "stay": true }
+      "basic": { "windup": 0.78, "release": 0.54, "hand": [0.30, 0.87], "stay": true },
+      "skill": { "windup": 0.6, "stay": true },
+      "ultimate": { "windup": 0.8, "stay": true }
     },
     "yuna": {
       "basic": { "fx": "chord", "windup": 0.76, "release": 0.42, "hand": [0.38, 0.55], "stay": true },
@@ -61,8 +62,8 @@
       "ultimate": { "fx": "beacon", "windup": 1.2, "release": 0.60, "hand": [0.18, 0.96], "stay": true }
     },
     "drake": {
-      "basic": { "windup": 0.63, "push": 1.4, "approach": { "dash": [0.08, 0.38], "back": [1.08, 1.38], "reach": 0.62 } },
-      "skill": { "fx": "aether_wall", "windup": 0.7, "stay": true },
+      "basic": { "windup": 0.71, "push": 1.4, "approach": { "dash": [0.08, 0.36], "back": [1.33, 1.62], "reach": 0.62 } },
+      "skill": { "fx": "aether_wall", "windup": 1.08, "stay": true },
       "ultimate": { "fx": "aether_wall", "windup": 0.88, "stay": true, "stomp": true }
     },
     "sora": {

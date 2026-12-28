@@ -212,12 +212,24 @@ def knight():
     areas("knight")
 
 
+def soft_edges(rgba):
+    """Ткань, упёршаяся в край листа, обрывалась ровной линией — сводим её на нет волнистым краем."""
+    h, w = rgba.shape[:2]
+    y = np.arange(h)
+    wavy = 60 + 45 * np.sin(y / 61.0) + 25 * np.sin(y / 23.0 + 1.3)
+    x = np.arange(w)[None, :]
+    for near, dist in ((rgba[:, :4, 3], x), (rgba[:, -4:, 3], w - 1 - x)):
+        if (near > 128).sum() > 80:
+            rgba[..., 3] *= np.clip((dist - wavy[:, None]) / 26, 0, 1)
+    return rgba
+
+
 def posed(hero):
     """Герой из цельных поз (tools/blender/posed.py): новые рисунки без фона и области гибких мест."""
     for f in sorted(SRC.glob("*.png")):
         part = OUT / f.name
         if not (part.exists() and part.stat().st_mtime > f.stat().st_mtime):
-            save(f.stem, pose(f.stem))
+            save(f.stem, soft_edges(pose(f.stem)))
     areas(hero)
 
 
