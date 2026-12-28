@@ -433,8 +433,9 @@ def build(name, clip):
                 past = pups[body_at(plan, back)]
                 past.apply(move, back)
                 for tag, (_, bone, base, tip, path) in trails.items():
-                    _, base, tip, _ = getattr(past.hero, "TRAILS", hero.TRAILS)[tag]
-                    path.append((past.at(bone, base), past.at(bone, tip)))
+                    # Кость — своя у каждого разворота: в стойке клинок может быть на груди, в ударе — на руке.
+                    own, base, tip, _ = getattr(past.hero, "TRAILS", hero.TRAILS)[tag]
+                    path.append((past.at(own, base), past.at(own, tip)))
             x = pup.apply(move, t)
             for tag, (color, *_, path) in trails.items():
                 o = ribbon(f"trail_{tag}_{f}", path, color, 1.3, None, getattr(hero, "STRANDS", None))

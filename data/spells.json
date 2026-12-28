@@ -62,7 +62,7 @@
       "ultimate": { "fx": "beacon", "windup": 1.2, "release": 0.60, "hand": [0.18, 0.96], "stay": true }
     },
     "drake": {
-      "basic": { "windup": 0.71, "push": 1.4, "approach": { "dash": [0.08, 0.36], "back": [1.33, 1.62], "reach": 0.62 } },
+      "basic": { "windup": 0.75, "push": 1.8, "approach": { "dash": [0.08, 0.36], "back": [1.33, 1.62], "reach": 0.76 } },
       "skill": { "fx": "aether_wall", "windup": 1.08, "stay": true },
       "ultimate": { "fx": "aether_wall", "windup": 0.88, "stay": true, "stomp": true }
     },

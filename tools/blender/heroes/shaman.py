@@ -13,7 +13,7 @@ def air(pose, rot, t=0.0, live=1.0):
     w = lambda hz, lag: live * math.sin(2 * math.pi * (hz * t - lag))
     pose("hair", rot=rot + 2.0 * w(0.55, 0.0))
     pose("ribbon", rot=1.4 * rot + 3.0 * w(0.8, 0.2))
-    pose("ribbon_f", rot=-0.8 * rot + 2.6 * w(0.7, 0.45))
+    pose("ribbon_f", rot=-0.3 * rot + 2.2 * w(0.7, 0.45))
     pose("skirt", rot=0.6 * rot + 1.2 * w(0.5, 0.3))
 
 
@@ -95,7 +95,7 @@ def ult(t, pose):
         pose("root", rot=5 * k + 1.8 * wave(t, 0.6) * fly, move=(0, 170 * fly + 16 * math.sin(2 * math.pi * 0.9 * t) * fly))
         pose("chest", rot=6 * k + 1.2 * wave(t, 0.6, 0.15) * fly)
         pose("head", rot=-3 * k + 2 * fly)
-        pose("arm_f", rot=9 * k + 2.2 * wave(t, 0.9) * fly)
+        pose("arm_f", rot=4 * k + 2.2 * wave(t, 0.9) * fly)
         air(pose, -12 * k + 6 * math.sin(2 * math.pi * 1.3 * t) * fly, fast * t, 1.7)
         return {"stretch": (1 - 0.015 * fly, 1 + 0.03 * fly, 0)}
     return settling(t, pose, 49 * F)

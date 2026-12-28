@@ -94,6 +94,64 @@ HEROES = {
             "guard": "She shields herself: the staff held upright in front of her with both hands, leaning back, the eyes half closed, the hair blown back.",
             "kneel": "Exhausted: down on one knee, holding on to the upright staff with both hands, the head lowered, the hair falls over the shoulders.",
             "win": "Victory: a graceful half turn, the staff resting on the shoulder, the other hand at the chest, eyes closed, a gentle smile, the ribbons float."}),
+    "yarosh": dict(art="blademaster", ref="art/2d/yarosh/design.png",
+        who="adult tall muscular man, short spiky ginger hair, a wild battle grin, a red quilted sleeveless vest closed over a dark shirt, one big steel pauldron on the shoulder on the LEFT side of the picture, white bandages on the forearms, a brown belt with a big brass gear buckle, a torn red sash, loose brown trousers, heavy boots with steel toes, and ONE huge two-handed sword made of an airship propeller blade: long wide grey steel with orange stripes near the tip, a brass guard and a wrapped grip. Exactly one sword, whole and fully inside the picture",
+        poses={
+            "stand": "A mighty relaxed stance: feet wide apart, the huge blade rests on the shoulder on the left side of the picture with its tip up and back to the left, held by one hand on the grip, the other hand on the belt, a daring grin.",
+            "run": "A heavy charge: the body leans forward, a long stride, both hands on the grip, the huge blade dragged low behind him with the tip back to the left.",
+            "wind": "The wind-up of a crushing chop: both hands on the grip raised above the head, the huge blade points up and back to the left, the chest open, a roar.",
+            "chop": "The end of the crushing chop: a deep lunge to the right, both arms stretched down and forward, the huge blade has struck the ground in front of him, its tip low to the right, the sash flies up.",
+            "leap": "A high leap: both feet off the ground, the knees drawn up, both hands hold the huge blade high above the head pointing up and back, a savage yell.",
+            "spin": "A whirling slash seen from the front in the middle of the spin: both arms stretched to the right, the huge blade held horizontally at waist height pointing to the right, one foot off the ground, the sash circles around him.",
+            "back": "He steps backward facing the enemy, both hands on the grip, the huge blade held diagonally in front of him with the tip up to the right.",
+            "guard": "A block: he stands behind the wide flat of the huge blade held upright in front of him with both hands, leaning into it, teeth clenched.",
+            "kneel": "Badly wounded: down on one knee, both hands on the grip, leaning on the huge blade stuck in the ground tip down, the head hangs.",
+            "win": "Victory: he laughs out loud with the head thrown back, one fist raised high, the other hand rests on the grip of the huge blade standing on its tip beside him."}),
+    "zara": dict(art="harpooner", ref="art/2d/zara/puppet_src/final.png",
+        who="adult athletic huntress woman with tanned skin, long teal hair in a high ponytail with thin braids and a feather, brass goggles on the forehead, amber eyes, a long sleeveless teal coat over a cream linen shirt that is tucked into the belt and fully covers the chest and the belly, grey trousers, tall brown boots, brown gloves, a coil of rope on the belt, and one long brass and wood harpoon gun with a big steel harpoon head at the muzzle. Exactly one harpoon gun",
+        poses={
+            "stand": "A hunter's stance: feet apart, the harpoon gun held in both hands across the body, the muzzle points down and to the right, a bold half-smile.",
+            "aim": "She aims: the stock at the shoulder, both hands on the harpoon gun, the muzzle points straight to the right, one eye closed, the front knee bent.",
+            "recoil": "The harpoon gun has just fired: the muzzle is thrown up to the right, the body is pushed back, the ponytail and the coat fly forward. The harpoon head is gone from the muzzle.",
+            "pull": "She pulls a rope that goes to the right: leaning far back to the left, both hands haul the taut rope at chest height, the harpoon gun hangs on her back, teeth clenched. The rope ends at her hands.",
+            "low": "A powerful low shot: down on one knee, the harpoon gun braced against the hip with both hands, the muzzle points to the right and slightly up, a fierce look.",
+            "load": "She loads a big harpoon into the muzzle: the harpoon gun stands upright beside her, both hands push the harpoon in from above, looking at the enemy to the right.",
+            "guard": "A block: the harpoon gun held crosswise in front of her chest with both hands, leaning back, teeth clenched.",
+            "kneel": "Wounded: down on one knee, leaning on the upright harpoon gun with both hands, the head lowered.",
+            "win": "Victory: the harpoon gun rests on her shoulder, the other hand pushes the goggles up, a wide proud grin, the ponytail swings."}),
+    "borg": dict(art="boatswain", ref="art/2d/borg/redesign/final.png",
+        who="adult huge burly man with a big belly, bald head with an X scar, a short red beard, a jolly wide face, a torn sleeveless striped navy and white shirt that covers the whole belly, an orange scarf, one big steel pauldron with a blue crystal on the shoulder on the LEFT side of the picture, leather belts with pouches, an anchor tattoo, steel bracers, worn brown trousers, armored boots, and one big steel boarding hook with a short brass handle. NO chain in this picture",
+        poses={
+            "stand": "A solid wide stance: knees slightly bent, the big hook held low in the hand on the left side, the other fist at the belt, a jolly grin.",
+            "wind": "The wind-up of a throw: the body twisted back to the left, the arm with the big hook swung far behind and up on the left side, the other arm stretched forward to the right.",
+            "throw": "The hook has just been thrown: a wide lunge, the throwing arm fully stretched forward to the right with an EMPTY open hand, there is NO hook in this picture, a loud shout.",
+            "haul": "He hauls something heavy towards himself: leaning back to the left, both fists close together at the chest as if pulling a rope, NO hook and NO rope in this picture, teeth clenched.",
+            "charge": "A battering charge: the head down, the steel pauldron forward, the body leans far to the right, a heavy running step, the hook held behind on the left.",
+            "ram": "The moment of the ram: a deep lunge, the shoulder with the steel pauldron slams forward to the right, the arm bent in front of the body, a roar.",
+            "stomp": "A mighty stomp: one knee raised high, both fists clenched at the sides, the chest out, a proud roar, the hook hangs on the belt.",
+            "wall": "An iron will: standing like a rock with the feet wide apart, both forearms with steel bracers crossed in front of the chest, a stubborn grin, the hook hangs on the belt.",
+            "guard": "A block: the pauldron and the bracer raised in front of the face, leaning into the blow, one eye closed.",
+            "kneel": "Wounded: down on one knee, one fist on the ground, the other hand holds the side of the belly, breathing hard.",
+            "win": "Victory: a hearty belly laugh, one hand on the belly, the other arm raises the big hook high above the head."}),
+    "marine": dict(art="marine", ref="art/2d/imperial_marine/idle.png", side="left",
+        who="adult imperial marine soldier, a tall black shako hat with a blue plume and a gold plate, a blue uniform with gold epaulettes, a steel breastplate, a red sash, white trousers, black boots, a backpack roll, a long musket with a fixed bayonet. Exactly one musket",
+        poses={
+            "stand": "A soldier's ready stance: the musket held diagonally in both hands, a stern look.",
+            "run": "A bayonet charge: running, the musket held at the hip with both hands, the bayonet points at the enemy.",
+            "thrust": "The end of a bayonet thrust: a deep lunge, both arms push the musket fully forward, the bayonet points at the enemy.",
+            "guard": "A block: the musket held crosswise in front of the chest with both hands, leaning back.",
+            "kneel": "Falling: down on one knee, leaning on the musket, the hat tilted, the head lowered.",
+            "win": "Victory: standing at attention, the musket on the shoulder, saluting."}),
+    "gunner": dict(art="gunner", ref="art/2d/imperial_gunner/idle.png", side="left",
+        who="adult imperial rifleman officer, a white peaked cap with a gold eagle, a white uniform with blue collar and gold buttons, a red sash, white trousers, black boots, a long scoped rifle. Exactly one rifle",
+        poses={
+            "stand": "A ready stance: the rifle held low in both hands, a cold look.",
+            "aim": "He aims standing: the stock at the shoulder, one eye at the scope, the muzzle points straight at the enemy.",
+            "recoil": "The rifle has just fired: the muzzle thrown up, the shoulder pushed back.",
+            "reload": "He works the bolt of the rifle: the rifle held at the hip, one hand on the bolt, the eyes on the enemy.",
+            "guard": "He shields himself: the rifle raised crosswise in front of the face, leaning back.",
+            "kneel": "Falling: down on one knee, one hand on the ground, the rifle slips from the other hand, the cap tilted.",
+            "win": "Victory: the rifle on the shoulder, he straightens the cap with two fingers, a thin smile."}),
 }
 
 
@@ -104,13 +162,14 @@ def main(names):
         src = f"art/2d/{h['art']}/puppet_src"
         folder = ROOT / src
         folder.mkdir(parents=True, exist_ok=True)
+        side = SIDE.replace("RIGHT", "LEFT") if h.get("side") == "left" else SIDE
         man = f"The same person and design: {h['who']}; " + STYLE
         stand = h["poses"]["stand"]
-        texts = {"final": ("Redraw the character from the attached picture as a clean cut-out sprite. " + man + SIDE + stand + END, h["ref"])}
+        texts = {"final": ("Redraw the character from the attached picture as a clean cut-out sprite. " + man + side + stand + END, h["ref"])}
         for pose, what in h["poses"].items():
             ref = f"{src}/{pose[:-1]}.png" if pose.endswith("2") and pose[:-1] in h["poses"] and what.startswith("Change") else f"{src}/final.png"
             start = "Edit the attached picture. " if what.startswith("Change") else "Draw one frame of a hand-drawn animation: the character from the attached picture in a completely NEW pose, different from the attached picture. "
-            texts[pose] = (start + man + SIDE + "An expressive pose with a clear silhouette. " + what + END, ref)
+            texts[pose] = (start + man + side + "An expressive pose with a clear silhouette. " + what + END, ref)
         for pose, what in h.get("extra", {}).items():
             texts[pose] = (what, h["ref"])
         for pose, (text, ref) in texts.items():

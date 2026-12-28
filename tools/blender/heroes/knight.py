@@ -61,12 +61,12 @@ def idle(t, pose):
     return {}
 
 
-HIT = 17 * F  # меч достаёт врага
+HIT = 18 * F  # меч достаёт врага
 
 
 def attack(t, pose):
     """Удар мечом, 1.9 с. Два разных шага за щитом (игра ведёт 0.08–0.36) — всем телом щитом в грудь — занёс меч —
-    рубанул: клинок на уровне головы, низ удара (0.71), держит — закрылся щитом, поднимаясь — отошёл."""
+    шагнул и рубанул перед собой сверху вниз: рука выброшена к врагу, щит за спиной (0.75), держит — закрылся щитом, поднимаясь — отошёл."""
     K = lambda *p: keys(t, *p)
     body = body_of(t, PLAN["attack"])
     x = {"trail": {"blade": K((14.5 * F, 0), (15.5 * F, 1), (HIT + 0.05, 1), (HIT + 0.17, 0))}}
@@ -84,25 +84,22 @@ def attack(t, pose):
         return x | {"stretch": (1 + 0.07 * k - 0.03 * jolt, 1 - 0.05 * k, -4)}
     if body == "wind":
         k = K((12 * F, 0), (14 * F, 1, "out"), (15 * F, 1.06))
-        drop = K((14.6 * F, 0), (16 * F, 1, "in"))
+        drop = K((14.6 * F, 0), (16 * F, 0.4, "in"))
         pose("root", rot=3 * k - 5 * drop, move=(-34 * k + 60 * drop, -10 * drop))
         pose("chest", rot=4 * k - 7 * drop)
         pose("arm_r", rot=-12 * (1 - min(k, 1)) + 13 * k - 48 * drop)
         coat(pose, 6 * k - 10 * drop)
         return x | {"stretch": (1 - 0.02 * k, 1 + 0.03 * k, 8)}
-    if body == "mid":
-        pose("root", rot=-2, move=(24, 0))
-        coat(pose, -5)
-        return x | {"stretch": (1.05, 0.96, -6)}
-    if body == "cut":
-        thud = K((HIT, 1), (HIT + 0.12, -0.3, "out"), (HIT + 0.26, 0.1), (HIT + 0.36, 0))
-        lift = K((HIT + 0.30, 0), (28 * F, 1))
-        pose("root", rot=-1.5 * thud + 2 * lift, move=(26 * thud, -12 * thud))
-        pose("chest", rot=-3.5 * thud + 4 * lift)
-        pose("head", rot=2 * thud - 3 * lift)
-        pose("shield", rot=2 * thud)
-        coat(pose, spring(t, HIT, 15, 2.0, 3) + 6 * lift)
-        return x | {"stretch": (1 + 0.06 * max(thud, 0), 1 - 0.06 * max(thud, 0) + 0.02 * lift, 0)}
+    if body == "strike":
+        cut = K((16 * F, 0), (HIT, 1, "in"))
+        thud = K((HIT - 0.01, 0), (HIT, 1), (HIT + 0.12, -0.3, "out"), (HIT + 0.26, 0.1), (HIT + 0.36, 0))
+        lift = K((HIT + 0.26, 0), (28 * F, 1))
+        pose("root", rot=5 * (1 - cut) - 3 * thud + 3 * lift, move=(-110 * (1 - cut) + 24 * thud - 40 * lift, -12 * thud))
+        pose("chest", rot=9 * (1 - cut) - 5 * cut - 3 * thud + 5 * lift)
+        pose("head", rot=-5 * (1 - cut) + 3 * cut + 2 * thud)
+        pose("arm_r", rot=46 * (1 - cut) - 26 * cut - 4 * thud + 12 * lift)
+        coat(pose, -10 * (1 - cut) + spring(t, HIT, 13, 2.0, 3))
+        return x | {"stretch": (1 + 0.05 * (1 - cut) + 0.06 * max(thud, 0), 1 - 0.03 * (1 - cut) - 0.06 * max(thud, 0), 0)}
     if body == "recover":
         k = K((28 * F, 1), (30 * F, 0, "out"))
         pose("root", rot=-3 * k, move=(30 * k, -20 * k))
@@ -144,11 +141,12 @@ def skill(t, pose):
         pose("head", rot=1.6 * near + 2.2 * ring)
         coat(pose, 9 * near + 5 * ring)
         return {"stretch": (1 + 0.035 * near * hard + 0.012 * ring, 1 - 0.045 * near * hard - 0.016 * ring, 0)}
-    if body == "mid":
+    if body == "strike":
         k = K((POINT, 1), (POINT + 0.12, 0, "out"))
         back = K((ROAR - 2 * F, 0), (ROAR, 1))
         pose("root", rot=5 * k + 3 * back, move=(-80 * k - 20 * back, 0))
         pose("chest", rot=8 * k + 3 * back + 0.5 * math.sin(2 * math.pi * 7 * t) * (1 - k))
+        pose("arm_r", rot=20 * k + 1.5 * spring(t, POINT + 0.1, 1, 6, 6))
         coat(pose, -6 * k + spring(t, POINT + 0.1, 7, 1.8, 2.6) + 4 * back)
         return {"stretch": (1 + 0.05 * k, 1 - 0.05 * k - 0.02 * back, -4 * k)}
     if body == "wide":
@@ -332,8 +330,8 @@ def settling(t, pose, start):
 
 
 PLAN = {
-    "attack": [(0, "stand"), (2 * F, "run"), (5 * F, "run2"), (8 * F, "bash"), (12 * F, "wind"), (16 * F, "mid"), (HIT, "cut"), (28 * F, "recover"), (32 * F, "back"), (39 * F, "stand")],
-    "skill": [(0, "stand"), (2 * F, "raise"), (CLANG, "clang"), (9 * F, "raise"), (BANG, "bang"), (POINT, "mid"), (ROAR, "wide"), (42 * F, "stand")],
+    "attack": [(0, "stand"), (2 * F, "run"), (5 * F, "run2"), (8 * F, "bash"), (12 * F, "wind"), (16 * F, "strike"), (28 * F, "recover"), (32 * F, "back"), (39 * F, "stand")],
+    "skill": [(0, "stand"), (2 * F, "raise"), (CLANG, "clang"), (9 * F, "raise"), (BANG, "bang"), (POINT, "strike"), (ROAR, "wide"), (42 * F, "stand")],
     "ult": [(0, "stand"), (4 * F, "lift"), (20 * F, "plant"), (51 * F, "stand")],
     "guard": [(0, "stand"), (1 * F, "guard"), (13 * F, "stand")],
     "hit": [(0, "stand")],
