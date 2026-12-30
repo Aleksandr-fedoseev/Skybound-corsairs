@@ -152,7 +152,7 @@ pub struct StorageView<'a> {
 
 /// Панель Склада поверх главной (витражное окно с затемнением).
 pub fn panel(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, v: StorageView) {
-    root.spawn((
+    let mut shade = root.spawn((
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),
@@ -164,20 +164,28 @@ pub fn panel(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
         },
         BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.56)),
         GlobalZIndex(12),
-    ))
-    .with_children(|shade| {
-        shade
-            .spawn((
-                Node {
-                    padding: UiRect::axes(px(14), px(14)),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(10),
-                    ..default()
-                },
-                Skin(Look::Tile),
-                style::UiPopIn::modal(),
-            ))
-            .with_children(|p| {
+    ));
+    shade.observe(
+        |_: On<PointerClick>,
+         mut open: ResMut<StorageOpen>,
+         mut rebuild: ResMut<MenuRebuild>| {
+            open.0 = None;
+            rebuild.0 = true;
+        },
+    );
+    shade.with_children(|shade| {
+        let mut panel = shade.spawn((
+            Node {
+                padding: UiRect::axes(px(14), px(14)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(10),
+                ..default()
+            },
+            Skin(Look::Tile),
+            style::UiPopIn::modal(),
+        ));
+        panel.observe(|mut ev: On<PointerClick>| ev.propagate(false));
+        panel.with_children(|p| {
                 p.spawn(Node {
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
@@ -195,7 +203,7 @@ pub fn panel(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                 .with_children(|row| {
                     let chests: u32 = v.profile.chests.values().sum();
                     tab_button(row, fonts, Tab::Chests, v.tab, "Сундуки", chests);
-                    tab_button(row, fonts, Tab::Gear, v.tab, "Снаряж.", 0);
+                    tab_button(row, fonts, Tab::Gear, v.tab, "Снаряжение", 0);
                     tab_button(row, fonts, Tab::Items, v.tab, "Предметы", 0);
                     tab_button(row, fonts, Tab::Resources, v.tab, "Ресурсы", 0);
                 });
@@ -234,7 +242,7 @@ fn tab_button(
         c.spawn(style::heading(
             fonts,
             label,
-            13.5,
+            12.5,
             if active { Color::WHITE } else { PARCHMENT },
         ));
         if badge > 0 {
@@ -347,16 +355,26 @@ fn chest_cell(
             height: px(124),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            border: UiRect::all(px(if picked { 2.0 } else { 0.0 })),
             border_radius: BorderRadius::all(px(12)),
             ..default()
         },
         ImageNode {
             image: assets.load(tier.file()),
             image_mode: NodeImageMode::Stretch,
+            visual_box: VisualBox::BorderBox,
             ..default()
         },
-        BorderColor::all(if picked { style::GLASS_GOLD } else { Color::NONE }),
+        BoxShadow::new(
+            if picked {
+                style::GLASS_GOLD.with_alpha(0.70)
+            } else {
+                Color::srgba(0.0, 0.0, 0.0, 0.32)
+            },
+            px(0),
+            px(2),
+            px(if picked { 1 } else { 0 }),
+            px(if picked { 12 } else { 6 }),
+        ),
     ));
     cell.with_children(|c| {
         if picked {
@@ -380,8 +398,8 @@ fn chest_cell(
         c.spawn((
             Node {
                 position_type: PositionType::Absolute,
-                bottom: px(5),
-                right: px(6),
+                bottom: px(10),
+                right: px(10),
                 padding: UiRect::axes(px(6), px(1)),
                 border: UiRect::all(px(1)),
                 border_radius: BorderRadius::all(px(7)),
@@ -420,7 +438,7 @@ fn chest_details(
 ) {
     let def = data.def(kind);
     let total: u32 = def.rarity.iter().sum::<u32>().max(1);
-    let short_names = ["Обыч.", "Ред.", "Эпич.", "Лег."];
+    let rarity_names = ["Обычное", "Редкое", "Эпическое", "Легендарное"];
     p.spawn((
         Node {
             margin: UiRect::top(px(4)),
@@ -487,7 +505,7 @@ fn chest_details(
                 }
                 let rc = rarity_color(rarity);
                 let pct = (*weight * 100 / total).max(1);
-                let label = short_names.get(rarity).copied().unwrap_or("");
+                let label = rarity_names.get(rarity).copied().unwrap_or("");
                 style::tag(
                     odds,
                     fonts,
@@ -649,8 +667,8 @@ fn item_card(
         c.spawn((
             Node {
                 position_type: PositionType::Absolute,
-                bottom: px(5),
-                left: px(6),
+                bottom: px(9),
+                left: px(10),
                 padding: UiRect::axes(px(4), px(1)),
                 column_gap: px(2),
                 align_items: AlignItems::Center,
@@ -1191,12 +1209,12 @@ fn merge_all_gear(
     }
     let best = batch.created.iter().map(|i| i.rarity).max().unwrap_or(0);
     let mut msg = format!(
-        "Слито предметов: {} · лучшее: {}",
+        "Слито предметов: {}, лучшее: {}",
         batch.created.len(),
         data.rarities[best].name
     );
     if batch.refund_details > 0 {
-        msg.push_str(&format!(" · возврат +{} дет.", batch.refund_details));
+        msg.push_str(&format!(", возврат +{} деталей", batch.refund_details));
     }
     toast.show(&msg);
     sfx.write(Sfx(if best >= 2 { "ssr" } else { "done" }));
@@ -1218,7 +1236,7 @@ fn dismantle(
     }
     profile.details += details;
     toast.show(&format!(
-        "Разобрано предметов: {count} · +{details} деталей"
+        "Разобрано предметов: {count}, +{details} деталей"
     ));
     sfx.write(Sfx("hammer"));
     rebuild.0 = true;

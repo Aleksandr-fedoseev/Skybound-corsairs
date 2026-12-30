@@ -467,7 +467,7 @@ pub fn panel(
     let pass_ready = pass_view.claimable(pass_data).len();
     let codex_ready = codex.claimable_count(roster, game, progress.cleared);
 
-    root.spawn((
+    let mut shade = root.spawn((
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),
@@ -479,22 +479,30 @@ pub fn panel(
         },
         BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.62)),
         GlobalZIndex(12),
-    ))
-    .with_children(|shade| {
-        shade
-            .spawn((
-                Node {
-                    flex_grow: 1.0,
-                    min_height: px(0),
-                    padding: UiRect::axes(px(14), px(14)),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(10),
-                    ..default()
-                },
-                Skin(Look::Tile),
-                style::UiPopIn::modal(),
-            ))
-            .with_children(|p| {
+    ));
+    shade.observe(
+        |_: On<PointerClick>,
+         mut open: ResMut<CaptainOpen>,
+         mut rebuild: ResMut<MenuRebuild>| {
+            open.0 = None;
+            rebuild.0 = true;
+        },
+    );
+    shade.with_children(|shade| {
+        let mut panel = shade.spawn((
+            Node {
+                flex_grow: 1.0,
+                min_height: px(0),
+                padding: UiRect::axes(px(14), px(14)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(10),
+                ..default()
+            },
+            Skin(Look::Tile),
+            style::UiPopIn::modal(),
+        ));
+        panel.observe(|mut ev: On<PointerClick>| ev.propagate(false));
+        panel.with_children(|p| {
                 // Шапка
                 p.spawn(Node {
                     justify_content: JustifyContent::SpaceBetween,
@@ -515,12 +523,25 @@ pub fn panel(
                             CaptainTab::Codex => "codex",
                         };
                         t.spawn(style::icon(assets, icon_id, 28.0));
-                        t.spawn(style::heading(
-                            fonts,
-                            format!("Журнал капитана · Р.{rank}"),
-                            18.5,
-                            style::GLASS_GOLD,
-                        ));
+                        t.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(1),
+                            ..default()
+                        })
+                        .with_children(|hdr_txt| {
+                            hdr_txt.spawn(style::heading(
+                                fonts,
+                                "Журнал капитана",
+                                18.0,
+                                style::GLASS_GOLD,
+                            ));
+                            hdr_txt.spawn(style::heading(
+                                fonts,
+                                format!("Ранг {rank}"),
+                                12.0,
+                                PARCHMENT,
+                            ));
+                        });
                     });
                     let mut close = style::action_button(hdr, fonts, "×", Look::Dark, 34.0, 19.0);
                     pressable(&mut close);
@@ -711,70 +732,70 @@ pub fn panel(
 
                         // 2. 3-КОЛОНОЧНАЯ ГАЧА-СЕТКА ПЕРКОВ РАНГА (ИКОНКА + КРУПНАЯ ЦИФРА, 0 ВОДЫ!)
                         style::scroll_area(p, 9.0).with_children(|list| {
-                            for trio in data.perks.chunks(3) {
-                                list.spawn(Node {
-                                    column_gap: px(9),
-                                    ..default()
-                                })
-                                .with_children(|row| {
-                                    for perk in trio {
-                                        let open = rank >= perk.rank;
-                                        let (ico, stat_short, tier) = if perk.team_stat_pct > 0.0 {
-                                            (
-                                                "captain",
-                                                format!("+{}% стат", (perk.team_stat_pct * 100.0).round() as u32),
-                                                style::CardTier::Legendary,
-                                            )
-                                        } else if perk.broadside_pct > 0.0 {
-                                            (
-                                                "tuning_cannon_fire",
-                                                format!("+{}% залп", (perk.broadside_pct * 100.0).round() as u32),
-                                                if perk.rank >= 20 {
-                                                    style::CardTier::Legendary
-                                                } else {
-                                                    style::CardTier::Epic
-                                                },
-                                            )
-                                        } else if perk.enhance_discount > 0.0 {
-                                            (
-                                                "gear_weapon",
-                                                format!("−{}% цена", (perk.enhance_discount * 100.0).round() as u32),
-                                                style::CardTier::Epic,
-                                            )
-                                        } else if perk.journals_pct > 0.0 {
-                                            (
-                                                "journals",
-                                                format!("+{}%", (perk.journals_pct * 100.0).round() as u32),
-                                                style::CardTier::Rare,
-                                            )
-                                        } else if perk.silver_pct > 0.0 {
-                                            (
-                                                "silver",
-                                                format!("+{}%", (perk.silver_pct * 100.0).round() as u32),
-                                                style::CardTier::Rare,
-                                            )
-                                        } else {
-                                            (
-                                                "supplies",
-                                                format!("+{}", perk.supply_cap),
-                                                style::CardTier::Rare,
-                                            )
-                                        };
-
-                                        row.spawn((
-                                            Node {
-                                                flex_grow: 1.0,
-                                                flex_basis: px(0),
-                                                height: px(142),
-                                                padding: UiRect::new(px(7), px(7), px(8), px(8)),
-                                                flex_direction: FlexDirection::Column,
-                                                justify_content: JustifyContent::SpaceBetween,
-                                                align_items: AlignItems::Center,
-                                                ..default()
+                            list.spawn(Node {
+                                display: Display::Grid,
+                                width: percent(100),
+                                grid_template_columns: vec![RepeatedGridTrack::flex(3, 1.0)],
+                                column_gap: px(9),
+                                row_gap: px(9),
+                                ..default()
+                            })
+                            .with_children(|grid| {
+                                for perk in &data.perks {
+                                    let open = rank >= perk.rank;
+                                    let (ico, stat_short, tier) = if perk.team_stat_pct > 0.0 {
+                                        (
+                                            "captain",
+                                            format!("+{}% отряду", (perk.team_stat_pct * 100.0).round() as u32),
+                                            style::CardTier::Legendary,
+                                        )
+                                    } else if perk.broadside_pct > 0.0 {
+                                        (
+                                            "tuning_cannon_fire",
+                                            format!("+{}% залп", (perk.broadside_pct * 100.0).round() as u32),
+                                            if perk.rank >= 20 {
+                                                style::CardTier::Legendary
+                                            } else {
+                                                style::CardTier::Epic
                                             },
+                                        )
+                                    } else if perk.enhance_discount > 0.0 {
+                                        (
+                                            "gear_weapon",
+                                            format!("−{}% цена", (perk.enhance_discount * 100.0).round() as u32),
+                                            style::CardTier::Epic,
+                                        )
+                                    } else if perk.journals_pct > 0.0 {
+                                        (
+                                            "journals",
+                                            format!("+{}%", (perk.journals_pct * 100.0).round() as u32),
+                                            style::CardTier::Rare,
+                                        )
+                                    } else if perk.silver_pct > 0.0 {
+                                        (
+                                            "silver",
+                                            format!("+{}%", (perk.silver_pct * 100.0).round() as u32),
+                                            style::CardTier::Rare,
+                                        )
+                                    } else {
+                                        (
+                                            "supplies",
+                                            format!("+{}", perk.supply_cap),
+                                            style::CardTier::Rare,
+                                        )
+                                    };
+
+                                    grid.spawn((
+                                        Node {
+                                            width: percent(100),
+                                            height: px(154),
+                                            flex_direction: FlexDirection::Column,
+                                            ..default()
+                                        },
                                             ImageNode {
                                                 image: assets.load(tier.file()),
                                                 image_mode: NodeImageMode::Stretch,
+                                                visual_box: VisualBox::BorderBox,
                                                 color: if open {
                                                     Color::WHITE
                                                 } else {
@@ -784,47 +805,64 @@ pub fn panel(
                                             },
                                         ))
                                         .with_children(|card| {
+                                            // Верхняя стеклянная зона карточки (0%..82%): ранг + иконка по центру.
                                             card.spawn(Node {
                                                 width: percent(100),
-                                                justify_content: JustifyContent::SpaceBetween,
+                                                height: percent(82),
+                                                padding: UiRect::new(px(12), px(12), px(12), px(4)),
+                                                flex_direction: FlexDirection::Column,
                                                 align_items: AlignItems::Center,
                                                 ..default()
                                             })
-                                            .with_children(|top| {
-                                                top.spawn((
-                                                    Node {
-                                                        padding: UiRect::axes(px(5), px(1)),
-                                                        border_radius: BorderRadius::all(px(5)),
-                                                        ..default()
-                                                    },
-                                                    BackgroundColor(Color::srgba(0.03, 0.05, 0.10, 0.75)),
-                                                    Pickable::IGNORE,
-                                                ))
-                                                .with_child(style::heading(
-                                                    fonts,
-                                                    format!("Р.{}", perk.rank),
-                                                    11.0,
-                                                    if open {
-                                                        Color::srgb(0.46, 0.94, 0.62)
-                                                    } else {
-                                                        GOLD
-                                                    },
-                                                ));
-                                                if open {
-                                                    top.spawn(style::heading(
+                                            .with_children(|body| {
+                                                body.spawn(Node {
+                                                    width: percent(100),
+                                                    justify_content: JustifyContent::SpaceBetween,
+                                                    align_items: AlignItems::Center,
+                                                    ..default()
+                                                })
+                                                .with_children(|top| {
+                                                    top.spawn((
+                                                        Node {
+                                                            padding: UiRect::axes(px(5), px(1)),
+                                                            border_radius: BorderRadius::all(px(5)),
+                                                            ..default()
+                                                        },
+                                                        BackgroundColor(Color::srgba(0.03, 0.05, 0.10, 0.78)),
+                                                        Pickable::IGNORE,
+                                                    ))
+                                                    .with_child(style::heading(
                                                         fonts,
-                                                        "ОК",
+                                                        format!("Ранг {}", perk.rank),
                                                         10.5,
-                                                        Color::srgb(0.46, 0.94, 0.62),
+                                                        if open {
+                                                            Color::srgb(0.46, 0.94, 0.62)
+                                                        } else {
+                                                            GOLD
+                                                        },
                                                     ));
-                                                }
+                                                    if open {
+                                                        top.spawn(style::heading(
+                                                            fonts,
+                                                            "ОК",
+                                                            10.0,
+                                                            Color::srgb(0.46, 0.94, 0.62),
+                                                        ));
+                                                    }
+                                                });
+                                                body.spawn(Node {
+                                                    flex_grow: 1.0,
+                                                    justify_content: JustifyContent::Center,
+                                                    align_items: AlignItems::Center,
+                                                    ..default()
+                                                })
+                                                .with_child(style::icon(assets, ico, 56.0));
                                             });
 
-                                            card.spawn(style::icon(assets, ico, 58.0));
-
-                                            card.spawn((
+                                            // Нижняя тёмная полоса карточки (строго по линии текстуры).
+                                            style::gacha_footer(card).with_child((
                                                 Text::new(stat_short),
-                                                fonts.display(14.0),
+                                                fonts.display(12.5),
                                                 TextColor(if open {
                                                     Color::srgb(0.56, 0.96, 0.70)
                                                 } else {
@@ -837,16 +875,8 @@ pub fn panel(
                                                 Pickable::IGNORE,
                                             ));
                                         });
-                                    }
-                                    for _ in trio.len()..3 {
-                                        row.spawn(Node {
-                                            flex_grow: 1.0,
-                                            flex_basis: px(0),
-                                            ..default()
-                                        });
-                                    }
-                                });
-                            }
+                                }
+                            });
                         });
                     }
                     CaptainTab::Achievements => {

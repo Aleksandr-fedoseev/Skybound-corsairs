@@ -173,8 +173,8 @@ pub fn section(
                     Node {
                         flex_grow: 1.0,
                         flex_basis: px(0),
-                        height: px(208),
-                        padding: UiRect::new(px(10), px(10), px(14), px(10)),
+                        height: px(214),
+                        padding: UiRect::new(px(14), px(14), px(16), px(14)),
                         flex_direction: FlexDirection::Column,
                         justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::Center,
@@ -183,6 +183,7 @@ pub fn section(
                     ImageNode {
                         image: assets.load(tier.file()),
                         image_mode: NodeImageMode::Stretch,
+                        visual_box: VisualBox::BorderBox,
                         ..default()
                     },
                 ));

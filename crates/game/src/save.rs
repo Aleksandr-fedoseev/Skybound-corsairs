@@ -80,6 +80,8 @@ pub struct SaveData {
     pub fleet: crate::fleet::FleetProgress,
     #[serde(default)]
     pub deck_life: crate::deck_life::DeckLife,
+    #[serde(default)]
+    pub guild: crate::guild::GuildState,
 }
 
 pub fn now() -> u64 {
@@ -151,7 +153,7 @@ pub fn offline(save: &mut SaveData, data: &ShipData, convoy: &ConvoyData, second
     }
     if let Some((id, level)) = built {
         let name = data.compartment(&id).map_or("", |c| c.name.as_str());
-        parts.push(format!("достроено: {name} ур. {level}"));
+        parts.push(format!("достроено: {name}, уровень {level}"));
     }
 
     let cap = save.ship.capacity(data).ether as f32;
@@ -228,7 +230,8 @@ pub fn apply(app: &mut App, mut save: SaveData) {
         .insert_resource(save.drift)
         .insert_resource(save.puzzles)
         .insert_resource(save.fleet)
-        .insert_resource(save.deck_life);
+        .insert_resource(save.deck_life)
+        .insert_resource(save.guild);
 }
 
 pub fn plugin(app: &mut App) {
@@ -264,6 +267,7 @@ struct State<'w> {
     puzzles: Res<'w, crate::puzzles::Puzzles>,
     fleet: Res<'w, crate::fleet::FleetProgress>,
     deck_life: Res<'w, crate::deck_life::DeckLife>,
+    guild: Res<'w, crate::guild::GuildState>,
 }
 
 impl State<'_> {
@@ -297,6 +301,7 @@ impl State<'_> {
             puzzles: self.puzzles.clone(),
             fleet: self.fleet.clone(),
             deck_life: self.deck_life.clone(),
+            guild: self.guild.clone(),
         }
     }
 }
@@ -357,6 +362,7 @@ mod tests {
             puzzles: Default::default(),
             fleet: Default::default(),
             deck_life: Default::default(),
+            guild: Default::default(),
         }
     }
 

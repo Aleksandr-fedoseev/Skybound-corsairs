@@ -661,7 +661,7 @@ fn stage_background(screen: &BattleScreen) -> Option<&StageBackground> {
         None => return resolve(screen.stage_id()),
         Some(FightKind::Convoy) => "convoy",
         Some(FightKind::Abyss(_)) => "abyss",
-        Some(FightKind::Boss) => "storm",
+        Some(FightKind::Boss | FightKind::ClanBoss) => "storm",
         Some(FightKind::Regatta(_)) => "regatta",
         Some(FightKind::Blockade(_)) => "blockade",
         Some(FightKind::Ruins(..)) => "ruins",

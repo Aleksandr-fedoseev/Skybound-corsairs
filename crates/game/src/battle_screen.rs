@@ -98,6 +98,8 @@ pub enum FightKind {
     Abyss(u32),
     /// Босс недели: счёт — урон.
     Boss,
+    /// Клановый босс гильдии: общий HP клана, счёт — урон.
+    ClanBoss,
     /// Этап трассы «Небесной регаты».
     Regatta(usize),
     /// Волна «Имперской блокады».
@@ -606,6 +608,7 @@ pub fn enter(
     gear: (Res<crate::gear::Gear>, Res<crate::gear::GearData>),
     captain: (Res<crate::captain::Captain>, Res<crate::captain::CaptainData>),
     relics: (Res<crate::relics::Relics>, Res<crate::relics::RelicData>),
+    guild: (Res<crate::guild::GuildData>, Res<crate::guild::GuildState>),
     mut deck: ResMut<crate::deck_life::DeckLife>,
 ) {
     screen.custom = voyage.custom.clone();
@@ -717,11 +720,12 @@ pub fn enter(
         })
         .collect();
     screen.front = roster.front;
-    // Корабль усиливает героев своих стихий (специализация под отряд), капитан и тюнинг — весь отряд.
-    let bonus = &ship.current(&ship_data).bonus;
+    // Корабль (активный флагман + уровень + коллекция флота), капитан, гильдия и обвес усиливают весь отряд.
+    let ship_boost = ship.total_squad_boost(&ship_data);
     let cap_perks = captain.0.perks(&captain.1);
+    let guild_pct = guild.1.stat_bonus(&guild.0);
     let sail_pct = ship.tuning.sail_pct();
-    let fig_mods = ship.tuning.figurehead_mods();
+    let ship_mods = ship.total_mods(&ship_data);
     let extra_mods = screen
         .custom
         .as_ref()
@@ -735,21 +739,20 @@ pub fn enter(
         m.set_pct = sets.pct;
         m.set_pct.add(&sail_pct);
         m.set_pct.add(&relic_pct);
-        m.set_pct.hp += cap_perks.team_stat_pct;
-        m.set_pct.atk += cap_perks.team_stat_pct;
-        m.set_pct.def += cap_perks.team_stat_pct;
+        m.set_pct.hp += cap_perks.team_stat_pct + guild_pct;
+        m.set_pct.atk += cap_perks.team_stat_pct + guild_pct;
+        m.set_pct.def += cap_perks.team_stat_pct + guild_pct;
         m.set_pct.spd += cap_perks.team_stat_pct;
         m.mods = sets.mods;
-        m.mods.add(&fig_mods);
+        m.mods.add(&ship_mods);
         m.mods.add(&relic_mods);
         m.mods.add(&extra_mods);
         if let Some(hero) = data.hero(&m.id) {
             m.mods.add(&crate::relics::awakening_mods(hero.role, m.stars));
-            m.ship_boost = bonus.boost;
+            m.ship_boost = ship_boost;
         }
     }
-    screen.broadside_power = (ship.broadside(&ship_data) as f32
-        * bonus.broadside
+    screen.broadside_power = (ship.total_broadside(&ship_data)
         * (1.0 + cap_perks.broadside_pct))
         .round() as u32;
     screen.ship_kind = ship.broadside_kind(&ship_data);

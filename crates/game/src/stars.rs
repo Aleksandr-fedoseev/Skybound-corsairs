@@ -669,7 +669,7 @@ fn open_chest(
                     chest.reward.put(&mut profile);
                     reveal.start_rewards(
                         crate::chests::Chest::Voyage,
-                        format!("Сундук главы · {} зв.", chest.stars),
+                        format!("Сундук главы ({} звёзд)", chest.stars),
                         chest.reward.items(),
                     );
                     dirty.0 = true;

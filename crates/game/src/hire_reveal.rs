@@ -6,10 +6,11 @@
 //!    золотые дрожат перед открытием и раскрываются с упругим отскоком, кольцом света и вспышкой.
 //! 3. `Show` — витрина героя во весь рост на двойных вращающихся лучах, с ударной волной и искрами.
 //! 4. `Summary` — парадная сетка ×10 с каскадным появлением и живым свечением.
+//!
 //! Тап по экрану ускоряет текущий шаг, «Пропустить» ведёт сразу к итогу.
 
 use bevy::prelude::*;
-use game_data::GameData;
+use game_data::{GameData, HeroRank};
 
 use crate::Screen;
 use crate::audio::Sfx;
@@ -19,6 +20,7 @@ use crate::menu::{GOLD, PARCHMENT, pressable, text};
 use crate::style::{self, CardTier, Look, Skin};
 use crate::view::Fonts;
 
+const UR_GLOW: Color = style::RANK_UR;
 const COPY_GLOW: Color = Color::srgb(0.76, 0.50, 1.0);
 const RARE_GLOW: Color = Color::srgb(0.36, 0.80, 1.0);
 const WARP_DURATION: f32 = 1.12;
@@ -47,6 +49,8 @@ const RAYS_TURN: f32 = 0.032;
 pub struct Pulled {
     /// Герой копии; у добычи из сундука пусто.
     pub id: String,
+    /// Ранг героя (SSR / UR); у добычи из сундука `None`.
+    pub rank: Option<HeroRank>,
     /// Эта копия добрала героя до следующей звезды (или герой новый — тоже золотом).
     pub star: bool,
     /// Герой, которого раньше не было в команде.
@@ -60,8 +64,12 @@ impl Pulled {
         self.loot.is_none()
     }
 
+    fn is_ur(&self) -> bool {
+        self.copy() && self.rank == Some(HeroRank::Ur)
+    }
+
     fn card_tier(&self) -> CardTier {
-        if self.new || self.star {
+        if self.is_ur() || self.new || self.star {
             CardTier::Legendary
         } else if self.copy() {
             CardTier::Epic
@@ -76,6 +84,9 @@ impl Pulled {
     }
 
     fn accent(&self) -> Color {
+        if self.is_ur() {
+            return UR_GLOW;
+        }
         match self.card_tier() {
             CardTier::Legendary => GOLD,
             CardTier::Epic => COPY_GLOW,
@@ -90,11 +101,14 @@ enum WarpRarity {
     Rare,
     Epic,
     Legendary,
+    Ur,
 }
 
 impl WarpRarity {
     fn from_list(list: &[Pulled]) -> Self {
-        if list.iter().any(|p| p.new || p.star) {
+        if list.iter().any(Pulled::is_ur) {
+            Self::Ur
+        } else if list.iter().any(|p| p.new || p.star) {
             Self::Legendary
         } else if list.iter().any(Pulled::copy) {
             Self::Epic
@@ -105,6 +119,7 @@ impl WarpRarity {
 
     fn color(self) -> Color {
         match self {
+            Self::Ur => UR_GLOW,
             Self::Legendary => GOLD,
             Self::Epic => COPY_GLOW,
             Self::Rare => RARE_GLOW,
@@ -178,7 +193,7 @@ impl HireReveal {
         let mut flips = Vec::with_capacity(list.len());
         let mut t = FIRST_FLIP;
         for p in &list {
-            if p.star || p.new {
+            if p.is_ur() || p.star || p.new {
                 t += SSR_SUSPENSE;
             }
             flips.push(t);
@@ -377,29 +392,30 @@ fn maybe_dev_preview(mut reveal: ResMut<HireReveal>, screen: Res<BattleScreen>) 
         .data
         .heroes
         .iter()
-        .find(|h| h.id == "ren")
+        .find(|h| h.id == "tess")
         .or_else(|| screen.data.heroes.first())
-        .map(|h| h.id.clone())
-        .unwrap_or_else(|| "ren".into());
+        .map(|h| (h.id.clone(), Some(h.rank)))
+        .unwrap_or_else(|| ("tess".into(), Some(HeroRank::Ur)));
     let hero_copy = screen
         .data
         .heroes
         .iter()
-        .find(|h| h.id == "zara")
+        .find(|h| h.id == "ren")
         .or_else(|| screen.data.heroes.last())
-        .map(|h| h.id.clone())
-        .unwrap_or_else(|| "zara".into());
+        .map(|h| (h.id.clone(), Some(h.rank)))
+        .unwrap_or_else(|| ("ren".into(), Some(HeroRank::Ssr)));
     let hero_star = screen
         .data
         .heroes
         .iter()
-        .find(|h| h.id == "drake")
+        .find(|h| h.id == "borg")
         .or_else(|| screen.data.heroes.first())
-        .map(|h| h.id.clone())
-        .unwrap_or_else(|| "drake".into());
+        .map(|h| (h.id.clone(), Some(h.rank)))
+        .unwrap_or_else(|| ("borg".into(), Some(HeroRank::Ur)));
     let sample = vec![
         Pulled {
             id: String::new(),
+            rank: None,
             star: false,
             new: false,
             loot: Some(crate::events::Bundle {
@@ -408,13 +424,15 @@ fn maybe_dev_preview(mut reveal: ResMut<HireReveal>, screen: Res<BattleScreen>) 
             }),
         },
         Pulled {
-            id: hero_copy.clone(),
+            id: hero_copy.0.clone(),
+            rank: hero_copy.1,
             star: false,
             new: false,
             loot: None,
         },
         Pulled {
             id: String::new(),
+            rank: None,
             star: false,
             new: false,
             loot: Some(crate::events::Bundle {
@@ -424,6 +442,7 @@ fn maybe_dev_preview(mut reveal: ResMut<HireReveal>, screen: Res<BattleScreen>) 
         },
         Pulled {
             id: String::new(),
+            rank: None,
             star: false,
             new: false,
             loot: Some(crate::events::Bundle {
@@ -432,13 +451,15 @@ fn maybe_dev_preview(mut reveal: ResMut<HireReveal>, screen: Res<BattleScreen>) 
             }),
         },
         Pulled {
-            id: hero_new,
+            id: hero_new.0,
+            rank: hero_new.1,
             star: true,
             new: true,
             loot: None,
         },
         Pulled {
             id: String::new(),
+            rank: None,
             star: false,
             new: false,
             loot: Some(crate::events::Bundle {
@@ -447,13 +468,15 @@ fn maybe_dev_preview(mut reveal: ResMut<HireReveal>, screen: Res<BattleScreen>) 
             }),
         },
         Pulled {
-            id: hero_star,
+            id: hero_star.0,
+            rank: hero_star.1,
             star: true,
             new: false,
             loot: None,
         },
         Pulled {
             id: String::new(),
+            rank: None,
             star: false,
             new: false,
             loot: Some(crate::events::Bundle {
@@ -463,6 +486,7 @@ fn maybe_dev_preview(mut reveal: ResMut<HireReveal>, screen: Res<BattleScreen>) 
         },
         Pulled {
             id: String::new(),
+            rank: None,
             star: false,
             new: false,
             loot: Some(crate::events::Bundle {
@@ -472,6 +496,7 @@ fn maybe_dev_preview(mut reveal: ResMut<HireReveal>, screen: Res<BattleScreen>) 
         },
         Pulled {
             id: String::new(),
+            rank: None,
             star: false,
             new: false,
             loot: Some(crate::events::Bundle {
@@ -505,11 +530,10 @@ fn drive(time: Res<Time>, mut reveal: ResMut<HireReveal>) {
         return;
     }
     reveal.t += time.delta_secs();
-    if reveal.phase == Phase::Warp && reveal.t >= WARP_DURATION {
-        reveal.advance();
-    } else if reveal.phase == Phase::Cards
-        && reveal.t >= reveal.cards_done_at()
-        && !reveal.waits_for_tap()
+    if (reveal.phase == Phase::Warp && reveal.t >= WARP_DURATION)
+        || (reveal.phase == Phase::Cards
+            && reveal.t >= reveal.cards_done_at()
+            && !reveal.waits_for_tap())
     {
         reveal.advance();
     }
@@ -674,7 +698,8 @@ fn warp_scene(
     let cx = 270.0_f32;
     let cy = 460.0_f32;
     let base_col = match rarity {
-        // Легендарный начинается с фиолетово-эфирного и вспыхивает ЗОЛОТОМ в середине разгона!
+        // UR стартует с золотого и вспыхивает рубиново-алым; Легендарный — с фиолетового в золото!
+        WarpRarity::Ur => GOLD,
         WarpRarity::Legendary => COPY_GLOW,
         WarpRarity::Epic => COPY_GLOW,
         WarpRarity::Rare => RARE_GLOW,
@@ -904,11 +929,13 @@ fn animate_warp(
     }
     let t = reveal.t;
     let rarity = reveal.rarity();
-    let is_gold = rarity == WarpRarity::Legendary;
+    let is_gold = matches!(rarity, WarpRarity::Legendary | WarpRarity::Ur);
     let shifted = is_gold && t >= WARP_GOLD_SHIFT;
     let active_color = if shifted {
+        rarity.color()
+    } else if rarity == WarpRarity::Ur {
         GOLD
-    } else if is_gold {
+    } else if rarity == WarpRarity::Legendary {
         COPY_GLOW
     } else {
         rarity.color()
@@ -918,7 +945,7 @@ fn animate_warp(
         reveal.warp_charge_sfx = true;
         sfx.write(Sfx(match rarity {
             WarpRarity::Rare => "flip",
-            WarpRarity::Epic | WarpRarity::Legendary => "skill",
+            WarpRarity::Epic | WarpRarity::Legendary | WarpRarity::Ur => "skill",
         }));
     }
     if shifted && !reveal.warp_shift_sfx {
@@ -928,7 +955,7 @@ fn animate_warp(
     if t >= WARP_BURST_AT && !reveal.warp_burst_sfx {
         reveal.warp_burst_sfx = true;
         sfx.write(Sfx(match rarity {
-            WarpRarity::Legendary => "ssr",
+            WarpRarity::Ur | WarpRarity::Legendary => "ssr",
             WarpRarity::Epic => "levelup",
             WarpRarity::Rare => "coin",
         }));
@@ -1050,7 +1077,9 @@ fn animate_warp(
             0.0
         };
         let alpha = shift_pulse.max(end_flash);
-        bg.0 = if is_gold {
+        bg.0 = if rarity == WarpRarity::Ur {
+            Color::srgba(1.0, 0.80, 0.72, alpha)
+        } else if is_gold {
             Color::srgba(1.0, 0.95, 0.78, alpha)
         } else if rarity == WarpRarity::Epic {
             Color::srgba(0.92, 0.84, 1.0, alpha)
@@ -1110,11 +1139,15 @@ fn cards(
         for (i, p) in list.iter().enumerate() {
             let tier = p.card_tier();
             let accent = p.accent();
-            let (glow, emblem_path) = match tier {
-                CardTier::Legendary => (GOLD.with_alpha(0.88), "ui/emblem_captain.png"),
-                CardTier::Epic => (COPY_GLOW.with_alpha(0.78), "ui/emblem_corsair.png"),
-                CardTier::Rare => (RARE_GLOW.with_alpha(0.50), "ui/emblem_sailor.png"),
-                CardTier::Common => (Color::srgba(0.0, 0.0, 0.0, 0.45), "ui/emblem_sailor.png"),
+            let (glow, emblem_path) = if p.is_ur() {
+                (UR_GLOW.with_alpha(0.92), "ui/emblem_captain.png")
+            } else {
+                match tier {
+                    CardTier::Legendary => (GOLD.with_alpha(0.88), "ui/emblem_captain.png"),
+                    CardTier::Epic => (COPY_GLOW.with_alpha(0.78), "ui/emblem_corsair.png"),
+                    CardTier::Rare => (RARE_GLOW.with_alpha(0.50), "ui/emblem_sailor.png"),
+                    CardTier::Common => (Color::srgba(0.0, 0.0, 0.0, 0.45), "ui/emblem_sailor.png"),
+                }
             };
             grid.spawn((
                 HireCard(i),
@@ -1344,19 +1377,31 @@ fn card_face(
     let (ribbon_text, ribbon_bg, ribbon_fg) = if p.new {
         (
             "НОВЫЙ!",
-            Color::srgba(0.78, 0.54, 0.08, 0.92),
+            if hero.rank.is_ur() {
+                Color::srgba(0.68, 0.12, 0.18, 0.96)
+            } else {
+                Color::srgba(0.78, 0.54, 0.08, 0.92)
+            },
             Color::WHITE,
         )
     } else if p.star {
         (
             "ЗВЕЗДА!",
-            Color::srgba(0.14, 0.52, 0.68, 0.92),
+            if hero.rank.is_ur() {
+                Color::srgba(0.62, 0.14, 0.22, 0.95)
+            } else {
+                Color::srgba(0.14, 0.52, 0.68, 0.92)
+            },
             Color::WHITE,
         )
     } else {
         (
-            "КОПИЯ",
-            Color::srgba(0.44, 0.22, 0.70, 0.88),
+            hero.rank.label(),
+            if hero.rank.is_ur() {
+                Color::srgba(0.54, 0.10, 0.18, 0.94)
+            } else {
+                Color::srgba(0.44, 0.22, 0.70, 0.88)
+            },
             Color::srgb(0.96, 0.88, 1.0),
         )
     };
@@ -1392,10 +1437,22 @@ fn card_face(
                 ..default()
             },
             ImageNode::new(assets.load("fx/glow.png")).with_color(accent.with_alpha(0.75)),
-            style::UiGlowPulse::new(if p.new { 0.0 } else { 1.4 }),
+            style::UiGlowPulse::new(if p.new || p.is_ur() { 0.0 } else { 1.4 }),
             Pickable::IGNORE,
         ));
         mid.spawn(style::medallion(assets, &hero.id, 60.0 * k, false));
+        mid.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(3.0 * k),
+                right: px(4.0 * k),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|b| {
+            style::rank_badge(b, fonts, hero.rank, (8.5 * k).clamp(8.5, 13.5));
+        });
     });
 
     card.spawn((
@@ -1427,7 +1484,9 @@ fn showcase(
     let Some(hero) = data.hero(&p.id) else {
         return;
     };
-    let color = if p.new || p.star {
+    let color = if hero.rank.is_ur() {
+        UR_GLOW
+    } else if p.new || p.star {
         GOLD
     } else {
         crate::view::element_color(hero.element)
@@ -1640,13 +1699,14 @@ fn showcase(
             BoxShadow::new(color.with_alpha(0.45), px(0), px(4), px(2), px(18)),
         ))
         .with_children(|info| {
-            // Тег статуса + золотые звёзды рядом.
+            // Тег статуса + ранг героя (UR / SSR) и золотые звёзды рядом.
             info.spawn(Node {
-                column_gap: px(6),
+                column_gap: px(8),
                 align_items: AlignItems::Center,
                 ..default()
             })
             .with_children(|top_row| {
+                style::rank_badge(top_row, fonts, hero.rank, 15.0);
                 if p.new || p.star {
                     top_row.spawn((
                         Node {
@@ -1663,16 +1723,20 @@ fn showcase(
                     if p.new {
                         "НОВЫЙ ГЕРОЙ!"
                     } else if p.star {
-                        "КОПИЯ НА ЗВЕЗДУ!"
+                        "ЗВЕЗДА ГОТОВА!"
                     } else {
-                        "КОПИЯ ГЕРОЯ"
+                        "ГЕРОЙ КОМАНДЫ"
                     },
-                    if p.new {
+                    if hero.rank.is_ur() {
+                        Color::srgba(0.62, 0.11, 0.18, 0.94)
+                    } else if p.new {
                         Color::srgba(0.72, 0.48, 0.08, 0.94)
                     } else {
                         Color::srgba(0.16, 0.24, 0.42, 0.92)
                     },
-                    if p.new || p.star {
+                    if hero.rank.is_ur() {
+                        style::RANK_UR_BORDER
+                    } else if p.new || p.star {
                         style::GLASS_GOLD
                     } else {
                         color
@@ -1753,9 +1817,12 @@ fn summary(
     data: &GameData,
     list: &[Pulled],
 ) {
+    let any_ur = list.iter().any(Pulled::is_ur);
     let any_star = list.iter().any(|p| p.star && !p.new);
     let any_new = list.iter().any(|p| p.new);
-    let ambient = if any_new || any_star {
+    let ambient = if any_ur {
+        UR_GLOW
+    } else if any_new || any_star {
         GOLD
     } else if list.iter().any(Pulled::copy) {
         COPY_GLOW
@@ -1826,7 +1893,9 @@ fn summary(
     .with_children(|grid| {
         for (i, p) in list.iter().enumerate() {
             let accent = p.accent();
-            let glow = if p.new || p.star {
+            let glow = if p.is_ur() {
+                UR_GLOW.with_alpha(0.85)
+            } else if p.new || p.star {
                 GOLD.with_alpha(0.75)
             } else if p.copy() {
                 COPY_GLOW.with_alpha(0.65)
@@ -1911,9 +1980,10 @@ fn animate_cards(
         let base_y = 34.0 * (1.0 - arrive_ease);
         let base_scale = 0.72 + 0.28 * arrive_ease;
 
-        // 2. Ожидание: золотые карты дрожат с нарастающей амплитудой перед раскрытием.
+        // 2. Ожидание: UR и золотые карты дрожат с нарастающей амплитудой перед раскрытием.
+        let suspense = p.is_ur() || p.star || p.new;
         let wait = at - t;
-        let (shake_x, shake_y) = if (p.star || p.new) && wait > 0.0 && wait < SSR_SUSPENSE {
+        let (shake_x, shake_y) = if suspense && wait > 0.0 && wait < SSR_SUSPENSE {
             let intensity = 1.0 - wait / SSR_SUSPENSE;
             (
                 (t * 74.0).sin() * 4.8 * intensity,
@@ -1929,7 +1999,14 @@ fn animate_cards(
             && p.copy()
         {
             let pulse = 0.55 + 0.45 * (t * 5.2 + *i as f32).sin().abs();
-            style.color = if p.star || p.new { GOLD } else { COPY_GLOW }.with_alpha(0.92 * pulse);
+            style.color = if p.is_ur() {
+                UR_GLOW
+            } else if p.star || p.new {
+                GOLD
+            } else {
+                COPY_GLOW
+            }
+            .with_alpha(0.92 * pulse);
         }
 
         // 3. Переворот с упругим отскоком по обеим осям после раскрытия.
@@ -1964,7 +2041,7 @@ fn animate_cards(
                 }
             }
             // Короткий световой взрыв поверх карты в момент открытия.
-            let burst_tex = if p.star || p.new {
+            let burst_tex = if suspense {
                 "fx/vfx/ult_burst.png"
             } else {
                 "fx/glow.png"
@@ -1975,8 +2052,8 @@ fn animate_cards(
             commands.entity(card_entity).with_child((
                 CardFlipBurst {
                     elapsed: 0.0,
-                    duration: if p.star || p.new { 0.44 } else { 0.28 },
-                    max_scale: if p.star || p.new { 1.75 } else { 1.35 },
+                    duration: if suspense { 0.44 } else { 0.28 },
+                    max_scale: if suspense { 1.75 } else { 1.35 },
                 },
                 Node {
                     position_type: PositionType::Absolute,
@@ -1994,14 +2071,14 @@ fn animate_cards(
                 Pickable::IGNORE,
             ));
 
-            sfx.write(Sfx(if p.star || p.new {
+            sfx.write(Sfx(if suspense {
                 "ssr"
             } else if p.copy() {
                 "skill"
             } else {
                 "flip"
             }));
-            if p.star || p.new {
+            if suspense {
                 ssr_opened = true;
             }
         }
@@ -2073,9 +2150,15 @@ fn animate_show(
     let p = &reveal.list[reveal.shows[n]];
     if *played != Some(n) {
         *played = Some(n);
-        sfx.write(Sfx(if p.new || p.star { "ssr" } else { "levelup" }));
+        sfx.write(Sfx(if p.is_ur() || p.new || p.star {
+            "ssr"
+        } else {
+            "levelup"
+        }));
         for mut bg in &mut flash {
-            bg.0 = if p.new || p.star {
+            bg.0 = if p.is_ur() {
+                Color::srgba(1.0, 0.84, 0.76, 0.96)
+            } else if p.new || p.star {
                 Color::srgba(1.0, 0.96, 0.82, 0.96)
             } else {
                 Color::srgba(0.92, 0.94, 1.0, 0.65)

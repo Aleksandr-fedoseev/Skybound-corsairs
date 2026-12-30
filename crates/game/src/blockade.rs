@@ -692,8 +692,8 @@ fn boon_card(
         Node {
             flex_grow: 1.0,
             flex_basis: px(0),
-            min_height: px(208),
-            padding: UiRect::new(px(10), px(10), px(14), px(12)),
+            min_height: px(214),
+            padding: UiRect::new(px(14), px(14), px(15), px(14)),
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
@@ -706,6 +706,7 @@ fn boon_card(
         ImageNode {
             image: assets.load(tier.file()),
             image_mode: NodeImageMode::Stretch,
+            visual_box: VisualBox::BorderBox,
             ..default()
         },
         BorderColor::all(tier.glow()),

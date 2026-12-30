@@ -292,18 +292,33 @@ pub fn section(
                         ..default()
                     })
                     .with_children(|tags| {
+                        let hours_word = if (m.hours - m.hours.round()).abs() > 0.01 {
+                            "часа"
+                        } else {
+                            let h = m.hours.round() as u32;
+                            match (h % 10, h % 100) {
+                                (1, n) if n != 11 => "час",
+                                (2..=4, n) if !(12..=14).contains(&n) => "часа",
+                                _ => "часов",
+                            }
+                        };
                         style::tag(
                             tags,
                             fonts,
-                            format!("{} ч", m.hours),
+                            format!("{} {hours_word}", m.hours),
                             style::GLASS_SUB,
                             style::GLASS_BORDER_SOFT,
                             PARCHMENT,
                         );
+                        let heroes_word = match (m.heroes % 10, m.heroes % 100) {
+                            (1, n) if n != 11 => "герой",
+                            (2..=4, n) if !(12..=14).contains(&n) => "героя",
+                            _ => "героев",
+                        };
                         style::tag(
                             tags,
                             fonts,
-                            format!("{} гер.", m.heroes),
+                            format!("{} {heroes_word}", m.heroes),
                             style::GLASS_SUB,
                             style::GLASS_BORDER_SOFT,
                             PARCHMENT,

@@ -49,18 +49,80 @@ pub struct Scene {
     pub scaffold: String,
 }
 
+/// Ранг корабля: `R < SR < SSR < UR` (задел на будущие UR-архетипы и тир LR).
+#[derive(Deserialize, Serialize, Clone, Copy, Default, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "lowercase")]
+pub enum ShipRank {
+    #[default]
+    R,
+    Sr,
+    Ssr,
+    Ur,
+}
+
+impl ShipRank {
+    pub fn label(self) -> &'static str {
+        match self {
+            ShipRank::R => "R",
+            ShipRank::Sr => "SR",
+            ShipRank::Ssr => "SSR",
+            ShipRank::Ur => "UR",
+        }
+    }
+
+    pub fn is_ur(self) -> bool {
+        self == ShipRank::Ur
+    }
+
+    pub fn colors(self) -> (Color, Color, Color) {
+        match self {
+            ShipRank::R => (
+                Color::srgba(0.14, 0.22, 0.34, 0.94),
+                Color::srgba(0.46, 0.78, 0.96, 0.90),
+                Color::srgb(0.76, 0.92, 1.0),
+            ),
+            ShipRank::Sr => (
+                Color::srgba(0.24, 0.12, 0.36, 0.94),
+                Color::srgba(0.78, 0.48, 0.98, 0.92),
+                Color::srgb(0.92, 0.78, 1.0),
+            ),
+            ShipRank::Ssr => (
+                Color::srgba(0.28, 0.20, 0.06, 0.95),
+                style::GLASS_GOLD,
+                style::GLASS_GOLD,
+            ),
+            ShipRank::Ur => (
+                Color::srgba(0.54, 0.10, 0.14, 0.96),
+                style::RANK_UR_BORDER,
+                Color::WHITE,
+            ),
+        }
+    }
+}
+
+fn default_ship_cap() -> u32 {
+    15
+}
+
 /// Корабль верфи. Рисунки — `<art>/exterior.png` (снаружи), `hull.png` (разрез), `locked.png`
 /// (разрез с заколоченными комнатами): одна поза, сторона `SHIP_ART` px.
 #[derive(Deserialize)]
 pub struct ShipDef {
     pub id: String,
     pub name: String,
-    /// Строка о корабле на верфи.
+    /// Короткий тег о корабле.
+    #[allow(dead_code)]
     pub about: String,
+    /// Ранг редкости корабля (`R / SR / SSR / UR`).
+    #[serde(default)]
+    pub tier: ShipRank,
     /// Отсеки с рангом не выше этого — на корабле.
     pub rank: u32,
     /// Потолок уровня отсеков на этом корабле.
     pub max_level: u32,
+    /// Потолок прокачки уровня самого корабля на Верфи.
+    #[serde(default = "default_ship_cap")]
+    pub ship_level_cap: u32,
     /// Продаётся после этой главы (0 — сразу).
     #[serde(default)]
     pub after_chapter: u32,
@@ -69,6 +131,9 @@ pub struct ShipDef {
     pub price: Option<Price>,
     #[serde(default)]
     pub doubloons: Option<u32>,
+    /// Постоянный бонус коллекции флота за владение этим кораблём.
+    #[serde(default)]
+    pub collection: Boost,
     pub art: String,
     /// Где корабль на рисунке (x0, y0, x1, y1 в px рисунка): по нему он стоит на главной.
     pub bounds: [f32; 4],
@@ -131,6 +196,13 @@ pub struct Boost {
 }
 
 impl Boost {
+    pub fn add(&mut self, other: &Boost) {
+        self.hp += other.hp;
+        self.atk += other.atk;
+        self.def += other.def;
+        self.spd += other.spd;
+    }
+
     /// Характеристики бойца с прибавкой.
     pub fn apply(&self, stats: &mut battle_core::Stats) {
         let up = |v: u32, k: f32| (v as f32 * (1.0 + k)).round() as u32;
@@ -143,6 +215,7 @@ impl Boost {
 
 impl ShipBonus {
     /// Что даёт корабль — по строке: «+15% скорости», «залп ×1,5», «+20% серебра за бои».
+    #[allow(dead_code)]
     pub fn lines(&self) -> Vec<String> {
         let pct = |k: f32| (k * 100.0).round() as i32;
         let b = self.boost;
@@ -197,6 +270,8 @@ pub struct Price {
     pub silver: u32,
     pub planks: u32,
     pub ether: u32,
+    #[serde(default)]
+    pub storm_cores: u32,
 }
 
 /// Сторона рисунков корабля (px): рамки комнат даны в его пикселях.
@@ -400,6 +475,7 @@ pub struct Compartment {
     pub id: String,
     pub name: String,
     /// Подпись под иконкой, если полное имя не влезает.
+    #[allow(dead_code)]
     #[serde(default)]
     pub short: Option<String>,
     pub icon: String,
@@ -446,6 +522,18 @@ pub enum Effect {
     },
     /// Камбуз: припасов в час.
     SuppliesPerHour {
+        values: Vec<u32>,
+    },
+    /// Штурманская рубка: усиление залпа корабля (%).
+    BroadsideCharge {
+        values: Vec<u32>,
+    },
+    /// Лазарет: восстановление HP отряда после боёв в Руинах и Дрейфе (%).
+    RecoveryHeal {
+        values: Vec<u32>,
+    },
+    /// Подзорная башня: бонус серебра с боёв, конвоев и экспедиций (%).
+    PlunderBonus {
         values: Vec<u32>,
     },
 }
@@ -505,7 +593,10 @@ pub struct Build {
     pub left: f32,
 }
 
-/// Тюнинг корабля: орудия, паруса и носовая фигура (Волна 1.5, сохраняется).
+/// Максимальный уровень прокачки модуля обвеса корабля.
+pub const MAX_MODULE_LEVEL: u32 = 5;
+
+/// Тюнинг корабля: орудия, паруса, носовая фигура и UR-ядро эфира (сохраняется).
 #[derive(Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct ShipTuning {
@@ -515,13 +606,18 @@ pub struct ShipTuning {
     pub sail: usize,
     /// 0: стандарт, 1: крылатая (+10% старт. щит), 2: грозовая (+15% крит. урон), 3: золотая (+15% серебра).
     pub figurehead: usize,
-    /// Купленные модули: `"cannon:1"`, `"sail:2"`, `"fig:3"`.
+    /// 4-й слот (активен на UR-кораблях): 0: нет, 1: Импульс (+эн.), 2: Бастион (+щит), 3: Шторм (+крит/броня).
+    pub core: usize,
+    /// Купленные модули: `"cannon:1"`, `"sail:2"`, `"fig:3"`, `"core:1"`.
     pub unlocked: Vec<String>,
+    /// Уровни прокачки купленных модулей (`1..=5`), ключ — `opt.key`.
+    pub module_levels: HashMap<String, u32>,
 }
 
 pub struct TuningOpt {
     pub key: &'static str,
     pub name: &'static str,
+    #[allow(dead_code)]
     pub desc: &'static str,
     pub silver: u32,
     pub planks: u32,
@@ -530,28 +626,49 @@ pub struct TuningOpt {
 
 pub const CANNON_OPTS: [TuningOpt; 4] = [
     TuningOpt { key: "cannon:0", name: "Обычные", desc: "Стандартный залп", silver: 0, planks: 0, ether: 0 },
-    TuningOpt { key: "cannon:1", name: "Зажигательные", desc: "Залп поджигает врагов (2 х.)", silver: 1200, planks: 300, ether: 0 },
+    TuningOpt { key: "cannon:1", name: "Зажигательные", desc: "Ожог на 2 хода и урон залпа", silver: 1200, planks: 300, ether: 0 },
     TuningOpt { key: "cannon:2", name: "Гарпунные", desc: "+15% к урону залпа", silver: 1800, planks: 400, ether: 0 },
-    TuningOpt { key: "cannon:3", name: "Эфирные", desc: "+10 энергии отряду при залпе", silver: 2500, planks: 0, ether: 150 },
+    TuningOpt { key: "cannon:3", name: "Эфирные", desc: "+10 энергии при залпе", silver: 2500, planks: 0, ether: 150 },
 ];
 
 pub const SAIL_OPTS: [TuningOpt; 4] = [
     TuningOpt { key: "sail:0", name: "Полотняные", desc: "Базовый ход", silver: 0, planks: 0, ether: 0 },
-    TuningOpt { key: "sail:1", name: "Штормовые", desc: "+6% скорости отряду", silver: 1200, planks: 300, ether: 0 },
-    TuningOpt { key: "sail:2", name: "Бронированные", desc: "+8% HP отряду", silver: 1500, planks: 400, ether: 0 },
-    TuningOpt { key: "sail:3", name: "Эфирные", desc: "+8% атаки отряду", silver: 2200, planks: 0, ether: 150 },
+    TuningOpt { key: "sail:1", name: "Штормовые", desc: "Скорость отряда", silver: 1200, planks: 300, ether: 0 },
+    TuningOpt { key: "sail:2", name: "Бронированные", desc: "Здоровье отряда", silver: 1500, planks: 400, ether: 0 },
+    TuningOpt { key: "sail:3", name: "Эфирные", desc: "Атака отряда", silver: 2200, planks: 0, ether: 150 },
 ];
 
 pub const FIG_OPTS: [TuningOpt; 4] = [
     TuningOpt { key: "fig:0", name: "Бушприт", desc: "Без бонуса", silver: 0, planks: 0, ether: 0 },
-    TuningOpt { key: "fig:1", name: "Крылатая", desc: "+10% стартовый щит отряду", silver: 1600, planks: 0, ether: 100 },
-    TuningOpt { key: "fig:2", name: "Грозовая", desc: "+15% крит. урона отряду", silver: 2000, planks: 0, ether: 120 },
-    TuningOpt { key: "fig:3", name: "Золотая", desc: "+15% серебра с боёв", silver: 2400, planks: 0, ether: 150 },
+    TuningOpt { key: "fig:1", name: "Крылатая", desc: "Стартовый щит отряду", silver: 1600, planks: 0, ether: 100 },
+    TuningOpt { key: "fig:2", name: "Грозовая", desc: "Критический урон отряду", silver: 2000, planks: 0, ether: 120 },
+    TuningOpt { key: "fig:3", name: "Золотая", desc: "Серебро с боёв", silver: 2400, planks: 0, ether: 150 },
+];
+
+pub const CORE_OPTS: [TuningOpt; 4] = [
+    TuningOpt { key: "core:0", name: "Пусто", desc: "Слот UR-флагмана", silver: 0, planks: 0, ether: 0 },
+    TuningOpt { key: "core:1", name: "Ядро Импульса", desc: "Стартовая энергия отряду", silver: 4000, planks: 0, ether: 400 },
+    TuningOpt { key: "core:2", name: "Ядро Бастиона", desc: "Стартовый щит отряду", silver: 4500, planks: 0, ether: 450 },
+    TuningOpt { key: "core:3", name: "Ядро Бури", desc: "Критический урон и защита", silver: 5500, planks: 0, ether: 550 },
 ];
 
 impl ShipTuning {
     pub fn is_unlocked(&self, idx: usize, key: &str) -> bool {
         idx == 0 || self.unlocked.iter().any(|u| u == key)
+    }
+
+    pub fn module_level(&self, key: &str) -> u32 {
+        self.module_levels.get(key).copied().unwrap_or(1).clamp(1, MAX_MODULE_LEVEL)
+    }
+
+    /// Множитель силы модуля от его уровня (`1.0` на ур. 1 → `2.0` на ур. 5).
+    pub fn level_scale(level: u32) -> f32 {
+        1.0 + 0.25 * level.saturating_sub(1) as f32
+    }
+
+    /// Цена улучшения модуля на следующий уровень: `(серебро, детали, эфир)`.
+    pub fn upgrade_cost(cur_level: u32) -> (u32, u32, u32) {
+        (500 * cur_level, 25 * cur_level, 40 * cur_level)
     }
 
     pub fn cannon_mod(&self) -> battle_core::CannonMod {
@@ -563,12 +680,25 @@ impl ShipTuning {
         }
     }
 
+    /// Прибавка к мощи залпа от уровня прокачки выбранных орудий (`+6%` за уровень сверх 1).
+    pub fn cannon_broadside_pct(&self) -> f32 {
+        if self.cannon == 0 {
+            return 0.0;
+        }
+        let lvl = self.module_level(CANNON_OPTS[self.cannon].key);
+        0.06 * lvl.saturating_sub(1) as f32
+    }
+
     pub fn sail_pct(&self) -> crate::gear::StatPct {
         let mut p = crate::gear::StatPct::default();
+        if self.sail == 0 {
+            return p;
+        }
+        let k = Self::level_scale(self.module_level(SAIL_OPTS[self.sail].key));
         match self.sail {
-            1 => p.spd += 0.06,
-            2 => p.hp += 0.08,
-            3 => p.atk += 0.08,
+            1 => p.spd += 0.06 * k,
+            2 => p.hp += 0.08 * k,
+            3 => p.atk += 0.08 * k,
             _ => {}
         }
         p
@@ -576,20 +706,46 @@ impl ShipTuning {
 
     pub fn figurehead_mods(&self) -> battle_core::UnitMods {
         let mut m = battle_core::UnitMods::default();
+        if self.figurehead == 0 {
+            return m;
+        }
+        let k = Self::level_scale(self.module_level(FIG_OPTS[self.figurehead].key));
         match self.figurehead {
-            1 => m.start_shield += 0.10,
-            2 => m.crit_dmg_bonus += 0.15,
+            1 => m.start_shield += 0.10 * k,
+            2 => m.crit_dmg_bonus += 0.15 * k,
+            _ => {}
+        }
+        m
+    }
+
+    pub fn core_mods(&self) -> battle_core::UnitMods {
+        let mut m = battle_core::UnitMods::default();
+        if self.core == 0 {
+            return m;
+        }
+        let k = Self::level_scale(self.module_level(CORE_OPTS[self.core].key));
+        match self.core {
+            1 => m.start_energy += (16.0 * k).round() as u32,
+            2 => m.start_shield += 0.12 * k,
+            3 => {
+                m.crit_dmg_bonus += 0.12 * k;
+                m.dmg_cut += 0.06 * k;
+            }
             _ => {}
         }
         m
     }
 
     pub fn silver_bonus(&self) -> f32 {
-        if self.figurehead == 3 { 0.15 } else { 0.0 }
+        if self.figurehead == 3 {
+            0.15 * Self::level_scale(self.module_level(FIG_OPTS[3].key))
+        } else {
+            0.0
+        }
     }
 }
 
-/// Уровни отсеков, купленные корабли и стройка. Пока на клиенте; сохраняются в файл (`save.rs`).
+/// Уровни отсеков, купленные корабли, уровни кораблей и обвес (сохраняются).
 #[derive(Resource, Clone, Serialize, Deserialize)]
 pub struct Ship {
     levels: HashMap<String, u32>,
@@ -601,7 +757,10 @@ pub struct Ship {
     pub owned: Vec<String>,
     #[serde(default)]
     current: String,
-    /// Обвес и тюнинг корабля (орудия, паруса, носовая фигура).
+    /// Уровни прокачки каждого купленного корабля (по умолчанию 1).
+    #[serde(default)]
+    pub ship_levels: HashMap<String, u32>,
+    /// Обвес и тюнинг корабля (орудия, паруса, носовая фигура, UR-ядро).
     #[serde(default)]
     pub tuning: ShipTuning,
 }
@@ -621,6 +780,7 @@ impl Ship {
             journals_pending: 0.0,
             owned: Vec::new(),
             current: String::new(),
+            ship_levels: HashMap::new(),
             tuning: ShipTuning::default(),
         };
         ship.migrate(data);
@@ -792,6 +952,106 @@ impl Ship {
         })
     }
 
+    /// Усиление залпа от Штурманской рубки (доля: `0.12` = +12%).
+    pub fn broadside_charge_pct(&self, data: &ShipData) -> f32 {
+        self.value(data, |e| match e {
+            Effect::BroadsideCharge { values } => Some(values),
+            _ => None,
+        }) as f32
+            / 100.0
+    }
+
+    /// Лечение выживших после боя в Руинах и Дрейфе от Лазарета (доля: `0.15` = +15% HP).
+    pub fn recovery_heal_pct(&self, data: &ShipData) -> f32 {
+        self.value(data, |e| match e {
+            Effect::RecoveryHeal { values } => Some(values),
+            _ => None,
+        }) as f32
+            / 100.0
+    }
+
+    /// Бонус добычи серебра от Подзорной башни (доля: `0.20` = +20%).
+    pub fn plunder_bonus_pct(&self, data: &ShipData) -> f32 {
+        self.value(data, |e| match e {
+            Effect::PlunderBonus { values } => Some(values),
+            _ => None,
+        }) as f32
+            / 100.0
+    }
+
+    /// Уровень прокачки конкретного корабля (`1..=ship_level_cap`).
+    pub fn ship_level(&self, id: &str) -> u32 {
+        self.ship_levels.get(id).copied().unwrap_or(1).max(1)
+    }
+
+    /// Цена следующего уровня корабля `(серебро, доски, эфир)`, или `None` на потолке.
+    pub fn ship_level_cost(&self, id: &str, data: &ShipData) -> Option<(u32, u32, u32)> {
+        let def = data.ship(id)?;
+        let cur = self.ship_level(id);
+        if cur >= def.ship_level_cap {
+            return None;
+        }
+        let next = cur + 1;
+        let silver = 220 * next;
+        let planks = 55 * next;
+        let ether = if next >= 5 { 14 * next } else { 0 };
+        Some((silver, planks, ether))
+    }
+
+    /// Прибавка к статам отряда от уровня корабля (`+0.5%` HP/ATK/DEF за каждый уровень выше 1).
+    pub fn ship_level_boost(&self, id: &str) -> Boost {
+        let extra = self.ship_level(id).saturating_sub(1) as f32 * 0.005;
+        Boost {
+            hp: extra,
+            atk: extra,
+            def: extra,
+            spd: 0.0,
+        }
+    }
+
+    /// Постоянный бонус коллекции флота — складывается со всех купленных кораблей в ангаре.
+    pub fn collection_boost(&self, data: &ShipData) -> Boost {
+        let mut total = Boost::default();
+        for id in &self.owned {
+            if let Some(def) = data.ship(id) {
+                total.add(&def.collection);
+            }
+        }
+        total
+    }
+
+    /// Итоговый бонус характеристик от корабля в бою: активный флагман + его уровень + коллекция флота.
+    pub fn total_squad_boost(&self, data: &ShipData) -> Boost {
+        let cur = self.current(data);
+        let mut total = cur.bonus.boost;
+        total.add(&self.ship_level_boost(&cur.id));
+        total.add(&self.collection_boost(data));
+        total
+    }
+
+    /// Итоговые боевые модификаторы от корабля и обвеса (включая UR-слот «Ядро» на UR-кораблях).
+    pub fn total_mods(&self, data: &ShipData) -> battle_core::UnitMods {
+        let cur = self.current(data);
+        let mut mods = self.tuning.figurehead_mods();
+        if cur.id == "phantom" {
+            mods.crit_bonus += 0.10;
+        }
+        if cur.tier.is_ur() {
+            mods.add(&self.tuning.core_mods());
+        }
+        mods
+    }
+
+    /// Итоговая сила залпа корабля с учётом отсеков (Пушки + Рубка), уровня корабля и уровня орудий.
+    pub fn total_broadside(&self, data: &ShipData) -> f32 {
+        let cur = self.current(data);
+        let lvl_mult = 1.0 + 0.04 * self.ship_level(&cur.id).saturating_sub(1) as f32;
+        let mult = cur.bonus.broadside
+            * lvl_mult
+            * (1.0 + self.broadside_charge_pct(data) + self.tuning.cannon_broadside_pct());
+        self.broadside(data) as f32 * mult
+    }
+
     pub fn capacity(&self, data: &ShipData) -> Capacity {
         let level = self.level("hold");
         match data.compartment("hold").and_then(|c| c.effect.as_ref()) {
@@ -836,7 +1096,7 @@ impl Ship {
         }
         if to > current.max_level {
             return Err(format!(
-                "Потолок «{}» — ур. {}: выше — на корабле крупнее (Верфь)",
+                "Потолок «{}» — уровень {}: выше — на корабле крупнее (Верфь)",
                 current.name, current.max_level
             ));
         }
@@ -861,14 +1121,55 @@ pub(crate) struct RoomTimer;
 
 pub fn plugin(app: &mut App) {
     let data = ShipData::bundled();
-    app.insert_resource(Ship::new(&data))
+    let mut ship = Ship::new(&data);
+    let mut initial_open = OpenCompartment::default();
+    if std::env::var_os("SKYBOUND_SCREENSHOT").is_some()
+        && std::env::var("SKYBOUND_INSPECT").as_deref() == Ok("1")
+    {
+        if let Ok(sid) = std::env::var("SKYBOUND_SHIP")
+            && data.ship(&sid).is_some()
+        {
+            if !ship.owns(&sid) {
+                ship.owned.push(sid.clone());
+            }
+            ship.current = sid;
+        }
+        ship.levels.insert("cannon_deck".into(), 2);
+        ship.levels.insert("hold".into(), 3);
+        ship.levels.insert("tavern".into(), 2);
+        initial_open.0 = Some("cannon_deck".into());
+    }
+    app.insert_resource(ship)
         .insert_resource(data)
-        .init_resource::<OpenCompartment>()
-        .init_resource::<ShipyardPick>()
+        .insert_resource(initial_open)
+        .insert_resource(ShipyardPick(
+            if std::env::var_os("SKYBOUND_SCREENSHOT").is_some() {
+                std::env::var("SKYBOUND_SHIP_PICK")
+                    .ok()
+                    .and_then(|v| v.parse::<usize>().ok())
+                    .unwrap_or(0)
+            } else {
+                0
+            },
+        ))
         .insert_resource(ShipyardTab {
             tuning: matches!(std::env::var("SKYBOUND_MODAL").as_deref(), Ok("tuning")),
-            slot: 0,
-            idx: 0,
+            slot: if std::env::var_os("SKYBOUND_SCREENSHOT").is_some() {
+                std::env::var("SKYBOUND_TUNE_SLOT")
+                    .ok()
+                    .and_then(|v| v.parse::<u8>().ok())
+                    .unwrap_or(0)
+            } else {
+                0
+            },
+            idx: if std::env::var_os("SKYBOUND_SCREENSHOT").is_some() {
+                std::env::var("SKYBOUND_TUNE_IDX")
+                    .ok()
+                    .and_then(|v| v.parse::<usize>().ok())
+                    .unwrap_or(0)
+            } else {
+                0
+            },
         })
         .add_systems(Update, (tick_build, income, refresh_timer));
 }
@@ -952,7 +1253,7 @@ fn effect_line(effect: &Effect, level: u32) -> String {
             planks,
             ether,
         } => format!(
-            "Вмещает: серебро {} · доски {} · эфир {}",
+            "Вмещает:\nсеребро {}\nдоски {}\nэфир {}",
             at(silver, level),
             at(planks, level),
             at(ether, level)
@@ -973,14 +1274,55 @@ fn effect_line(effect: &Effect, level: u32) -> String {
                 .get(at(values, level).saturating_sub(1) as usize)
                 .copied()
                 .unwrap_or("обычное");
-            format!("Создаёт снаряжение до редкости: {name}")
+            format!("Ковка до: {name}")
         }
+        Effect::BroadsideCharge { values } => format!("Мощь залпа: +{}%", at(values, level)),
+        Effect::RecoveryHeal { values } => format!("Лечение после боя: +{}% здоровья", at(values, level)),
+        Effect::PlunderBonus { values } => format!("Добыча серебра: +{}%", at(values, level)),
     }
 }
 
-/// Панель отсека поверх корабля: польза сейчас и на следующем уровне, цена, кнопки.
+/// Отсеки, присутствующие на текущем корабле (в порядке расположения комнат на разрезе).
+pub fn ship_compartments<'a>(data: &'a ShipData, ship: &Ship) -> Vec<&'a Compartment> {
+    let current = ship.current(data);
+    let mut out: Vec<&'a Compartment> = Vec::new();
+    for room in &current.rooms {
+        if let Some(c) = data.compartment(&room.id)
+            && !out.iter().any(|x| x.id == c.id)
+        {
+            out.push(c);
+        }
+    }
+    if out.is_empty() {
+        out.extend(data.compartments.iter());
+    }
+    out
+}
+
+/// Можно ли прямо сейчас построить или улучшить отсек (хватает ресурсов и стройка свободна).
+pub fn can_afford_room(data: &ShipData, ship: &Ship, profile: &Profile, id: &str) -> bool {
+    ship.next_step(data, id).is_ok_and(|c| {
+        profile.silver >= c.silver && profile.planks >= c.planks && profile.ether >= c.ether
+    })
+}
+
+/// Отсек по умолчанию при открытии осмотра корабля: первый доступный к улучшению,
+/// иначе Пушечная палуба, иначе первый отсек на корабле.
+pub fn default_compartment(data: &ShipData, ship: &Ship, profile: &Profile) -> Option<String> {
+    let list = ship_compartments(data, ship);
+    if let Some(c) = list.iter().find(|c| can_afford_room(data, ship, profile, &c.id)) {
+        return Some(c.id.clone());
+    }
+    if let Some(c) = list.iter().find(|c| c.id == "cannon_deck") {
+        return Some(c.id.clone());
+    }
+    list.first().map(|c| c.id.clone())
+}
+
+/// Постоянная витражная карточка-инспектор выбранного отсека внизу экрана осмотра (Вариант A).
+/// Переключается одним тапом по комнатам на корабле или стрелками ‹ ›.
 #[allow(clippy::too_many_arguments)]
-pub fn panel(
+pub fn inspector_card(
     root: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
@@ -993,58 +1335,195 @@ pub fn panel(
     let Some(compartment) = data.compartment(id) else {
         return;
     };
+    let list = ship_compartments(data, ship);
+    let idx = list.iter().position(|c| c.id == id).unwrap_or(0);
+    let prev_id = if list.len() > 1 {
+        Some(list[(idx + list.len() - 1) % list.len()].id.clone())
+    } else {
+        None
+    };
+    let next_id = if list.len() > 1 {
+        Some(list[(idx + 1) % list.len()].id.clone())
+    } else {
+        None
+    };
+
+    let current_ship = ship.current(data);
+    let cramped = compartment.rank > current_ship.rank;
     let level = ship.level(id);
+    let max_cap = data.max_level.min(current_ship.max_level);
     let step = ship.next_step(data, id);
     let building_here = ship.build.as_ref().is_some_and(|b| b.id == id);
 
-    root.spawn((
+    let mut card = root.spawn((
         Node {
             position_type: PositionType::Absolute,
             left: px(10),
-            // Внизу, поверх ряда отсеков и похода: корабль над панелью остаётся виден.
-            bottom: px(90),
-            width: px(520),
-            padding: UiRect::axes(px(32), px(30)),
+            right: px(10),
+            bottom: px(94),
+            padding: UiRect::axes(px(16), px(13)),
             flex_direction: FlexDirection::Column,
-            row_gap: px(8),
+            row_gap: px(9),
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::all(px(16)),
             ..default()
         },
-        Skin(Skins::Tile),
-        GlobalZIndex(10),
-        crate::style::UiPopIn::modal(),
-    ))
-    .with_children(|p| {
+        BackgroundGradient(vec![
+            LinearGradient::to_bottom(vec![
+                ColorStop::new(Color::srgba(0.08, 0.13, 0.24, 0.96), percent(0)),
+                ColorStop::new(Color::srgba(0.04, 0.07, 0.14, 0.98), percent(100)),
+            ])
+            .into(),
+        ]),
+        BorderColor::all(style::GLASS_BORDER),
+        BoxShadow::new(
+            Color::srgba(0.0, 0.0, 0.0, 0.56),
+            px(0),
+            px(6),
+            px(0),
+            px(18),
+        ),
+    ));
+    // Останавливаем всплытие клика, чтобы тап внутри карточки не закрывал инспектор.
+    card.observe(|mut ev: On<PointerClick>| ev.propagate(false));
+    card.with_children(|p| {
+        // 1. Шапка: иконка отсека, название + уровень, и стрелки ‹ › для листания.
         p.spawn(Node {
+            width: percent(100),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
+            column_gap: px(10),
             ..default()
         })
         .with_children(|row| {
-            row.spawn(heading(
-                fonts,
-                if level == 0 {
-                    format!("{} · не построен", compartment.name)
-                } else {
-                    format!("{} · ур. {level}", compartment.name)
-                },
-                23.0,
-                BRIGHT,
-            ));
-            close_button(row, fonts);
+            row.spawn(Node {
+                column_gap: px(10),
+                align_items: AlignItems::Center,
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                ..default()
+            })
+            .with_children(|left| {
+                left.spawn((
+                    Node {
+                        width: px(60),
+                        height: px(46),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    ImageNode::new(assets.load(compartment.icon.clone())),
+                    Pickable::IGNORE,
+                ));
+                left.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::FlexStart,
+                    row_gap: px(4),
+                    flex_shrink: 1.0,
+                    ..default()
+                })
+                .with_children(|title| {
+                    title.spawn(heading(fonts, compartment.name.clone(), 19.0, GOLD));
+                    let (badge_txt, badge_bg, badge_border, badge_fg) = if cramped {
+                        (
+                            "Нужен корабль крупнее".to_string(),
+                            Color::srgba(0.28, 0.12, 0.14, 0.85),
+                            LACKING.with_alpha(0.70),
+                            Color::srgb(1.0, 0.72, 0.68),
+                        )
+                    } else if level == 0 {
+                        (
+                            "Не построен".to_string(),
+                            Color::srgba(0.24, 0.18, 0.06, 0.85),
+                            GOLD.with_alpha(0.70),
+                            GOLD,
+                        )
+                    } else {
+                        (
+                            format!("Уровень {level}"),
+                            Color::srgba(0.06, 0.20, 0.28, 0.88),
+                            style::GLASS_CYAN.with_alpha(0.80),
+                            Color::srgb(0.82, 0.96, 1.0),
+                        )
+                    };
+                    style::tag(title, fonts, badge_txt, badge_bg, badge_border, badge_fg);
+                });
+            });
+
+            row.spawn(Node {
+                column_gap: px(6),
+                align_items: AlignItems::Center,
+                flex_shrink: 0.0,
+                ..default()
+            })
+            .with_children(|controls| {
+                if let (Some(pid), Some(nid)) = (prev_id, next_id) {
+                    for (target, glyph) in [(pid, "‹"), (nid, "›")] {
+                        let mut b = controls.spawn((
+                            Node {
+                                width: px(34),
+                                height: px(34),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                border: UiRect::all(px(1.5)),
+                                border_radius: BorderRadius::MAX,
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.06, 0.10, 0.19, 0.92)),
+                            BorderColor::all(style::GLASS_BORDER),
+                        ));
+                        b.with_child(heading(fonts, glyph, 22.0, GOLD));
+                        pressable(&mut b);
+                        b.observe(
+                            move |mut ev: On<PointerClick>,
+                                  mut open: ResMut<OpenCompartment>,
+                                  mut rebuild: ResMut<MenuRebuild>| {
+                                ev.propagate(false);
+                                open.0 = Some(target.clone());
+                                rebuild.0 = true;
+                            },
+                        );
+                    }
+                }
+                let mut close = controls.spawn((
+                    Node {
+                        width: px(34),
+                        height: px(34),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(1.5)),
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.06, 0.10, 0.19, 0.92)),
+                    BorderColor::all(style::GLASS_BORDER_SOFT),
+                ));
+                close.with_child(heading(fonts, "×", 19.0, PARCHMENT));
+                pressable(&mut close);
+                close.observe(
+                    |mut ev: On<PointerClick>,
+                     mut open: ResMut<OpenCompartment>,
+                     mut rebuild: ResMut<MenuRebuild>| {
+                        ev.propagate(false);
+                        open.0 = None;
+                        rebuild.0 = true;
+                    },
+                );
+            });
         });
 
-        // Польза отсека сейчас и на следующем уровне — в витражной ячейке.
+        // 2. Витражный блок характеристик: «Сейчас» и «Уровень N+1».
         if let Some(effect) = &compartment.effect {
             p.spawn((
                 Node {
-                    padding: UiRect::axes(px(14), px(10)),
+                    width: percent(100),
+                    padding: UiRect::axes(px(12), px(9)),
                     flex_direction: FlexDirection::Column,
                     row_gap: px(4),
                     border: UiRect::all(px(1)),
                     border_radius: BorderRadius::all(px(10)),
                     ..default()
                 },
-                BackgroundColor(style::GLASS_SUB),
+                BackgroundColor(Color::srgba(0.03, 0.06, 0.13, 0.80)),
                 BorderColor::all(style::GLASS_BORDER_SOFT),
             ))
             .with_children(|card| {
@@ -1053,35 +1532,65 @@ pub fn panel(
                         fonts,
                         format!("Сейчас: {}", effect_line(effect, level)),
                         true,
-                        15.0,
+                        14.0,
                         PARCHMENT,
                     ));
                 }
-                if level < data.max_level.min(ship.current(data).max_level) {
-                    card.spawn(text(
-                        fonts,
-                        format!("На ур. {}: {}", level + 1, effect_line(effect, level + 1)),
-                        true,
-                        15.0,
-                        Color::srgb(0.46, 0.92, 0.56),
-                    ));
+                if !cramped && level < max_cap {
+                    card.spawn(Node {
+                        column_gap: px(6),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|next_row| {
+                        next_row.spawn((
+                            Node {
+                                width: px(15),
+                                height: px(15),
+                                flex_shrink: 0.0,
+                                ..default()
+                            },
+                            ImageNode::new(assets.load("ui/room_pin_upgrade.png")),
+                            Pickable::IGNORE,
+                        ));
+                        next_row.spawn(text(
+                            fonts,
+                            format!("Уровень {}: {}", level + 1, effect_line(effect, level + 1)),
+                            true,
+                            14.0,
+                            Color::srgb(0.46, 0.94, 0.60),
+                        ));
+                    });
                 }
             });
         }
 
         if building_here {
-            p.spawn((BuildTimer, text(fonts, "", true, 15.0, GOLD)));
+            p.spawn((BuildTimer, text(fonts, "", true, 14.0, GOLD)));
         }
-        match &step {
-            Ok(cost) => {
-                // Цена иконками; чего не хватает — красным.
-                let lack = |have: u32, need: u32| if have >= need { BRIGHT } else { LACKING };
-                p.spawn(Node {
-                    column_gap: px(16),
-                    align_items: AlignItems::Center,
-                    ..default()
-                })
-                .with_children(|row| {
+
+        // 3. Нижняя строка: стоимость слева и кнопка действия справа.
+        p.spawn(Node {
+            width: percent(100),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            column_gap: px(10),
+            ..default()
+        })
+        .with_children(|foot| {
+            // Левая часть: цена или статус.
+            foot.spawn(Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: px(12),
+                row_gap: px(4),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|left| match &step {
+                Ok(cost) if !building_here => {
+                    let lack = |have: u32, need: u32| if have >= need { BRIGHT } else { LACKING };
                     let mut items = vec![
                         ("silver", cost.silver, lack(profile.silver, cost.silver)),
                         ("planks", cost.planks, lack(profile.planks, cost.planks)),
@@ -1090,81 +1599,117 @@ pub fn panel(
                         items.push(("ether", cost.ether, lack(profile.ether, cost.ether)));
                     }
                     for (kind, n, color) in items {
-                        row.spawn(Node {
-                            column_gap: px(5),
+                        left.spawn(Node {
+                            column_gap: px(4),
                             align_items: AlignItems::Center,
                             ..default()
                         })
                         .with_children(|item| {
-                            item.spawn(icon(assets, kind, 26.0));
-                            item.spawn(heading(fonts, n.to_string(), 19.0, color));
+                            item.spawn(icon(assets, kind, 24.0));
+                            item.spawn(heading(fonts, n.to_string(), 16.5, color));
                         });
                     }
-                    row.spawn(text(
+                    if cost.seconds > 0.0 {
+                        left.spawn(text(fonts, clock(cost.seconds), false, 13.0, MUTED));
+                    }
+                }
+                Err(reason) if !building_here => {
+                    left.spawn(text(
                         fonts,
-                        format!("время {}", clock(cost.seconds)),
-                        false,
-                        14.0,
-                        MUTED,
+                        reason.clone(),
+                        true,
+                        13.0,
+                        if level >= max_cap && !cramped {
+                            GOLD
+                        } else {
+                            MUTED
+                        },
                     ));
-                });
-            }
-            Err(reason) if !building_here => {
-                p.spawn(text(fonts, reason.clone(), false, 14.0, MUTED));
-            }
-            Err(_) => {}
-        }
+                }
+                _ => {}
+            });
 
-        p.spawn(Node {
-            margin: UiRect::top(px(6)),
-            column_gap: px(10),
-            ..default()
-        })
-        .with_children(|buttons| {
-            if building_here {
-                let left = ship.build.as_ref().map_or(0.0, |b| b.left);
-                let price = speedup_price(data, left);
-                action_button(
-                    buttons,
-                    fonts,
-                    "Ускорить",
-                    format!("{price} дублонов"),
-                    profile.doubloons >= price,
-                    Action::Speedup,
-                );
-            } else {
-                let ready = step.as_ref().is_ok_and(|c| {
-                    profile.silver >= c.silver
-                        && profile.planks >= c.planks
-                        && profile.ether >= c.ether
-                });
-                action_button(
-                    buttons,
-                    fonts,
-                    if level == 0 {
-                        "Построить"
+            // Правая часть: кнопки.
+            foot.spawn(Node {
+                column_gap: px(8),
+                align_items: AlignItems::Center,
+                flex_shrink: 0.0,
+                ..default()
+            })
+            .with_children(|buttons| {
+                if id == "workshop" && level > 0 {
+                    let mut craft = buttons.spawn((
+                        Node {
+                            height: px(44),
+                            padding: UiRect::horizontal(px(14)),
+                            column_gap: px(6),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        Skin(Skins::Dark),
+                    ));
+                    craft.with_children(|b| {
+                        b.spawn(icon(assets, "gear_weapon", 20.0));
+                        b.spawn(heading(fonts, "Ковка", 15.0, GOLD));
+                    });
+                    pressable(&mut craft);
+                    craft.observe(
+                        |mut ev: On<PointerClick>,
+                         mut open: ResMut<OpenCompartment>,
+                         mut rebuild: ResMut<MenuRebuild>| {
+                            ev.propagate(false);
+                            open.0 = Some(WORKSHOP_CRAFT.to_string());
+                            rebuild.0 = true;
+                        },
+                    );
+                }
+                if compartment.opens.as_deref() == Some("tavern") && level > 0 {
+                    action_button(
+                        buttons,
+                        fonts,
+                        "В Таверну".into(),
+                        true,
+                        Skins::Dark,
+                        Action::Open(Screen::Tavern),
+                    );
+                }
+                if building_here {
+                    let left = ship.build.as_ref().map_or(0.0, |b| b.left);
+                    let price = speedup_price(data, left);
+                    action_button(
+                        buttons,
+                        fonts,
+                        format!("Ускорить ({price})"),
+                        profile.doubloons >= price,
+                        if profile.doubloons >= price {
+                            Skins::Go
+                        } else {
+                            Skins::Off
+                        },
+                        Action::Speedup,
+                    );
+                } else if let Ok(cost) = &step {
+                    let ready = profile.silver >= cost.silver
+                        && profile.planks >= cost.planks
+                        && profile.ether >= cost.ether;
+                    let label = if level == 0 {
+                        "Построить".to_string()
                     } else {
-                        "Улучшить"
-                    },
-                    match &step {
-                        Ok(_) => format!("до ур. {}", level + 1),
-                        Err(_) => "недоступно".to_string(),
-                    },
-                    ready,
-                    Action::Upgrade(id.to_string()),
-                );
-            }
-            if compartment.opens.as_deref() == Some("tavern") && level > 0 {
-                action_button(
-                    buttons,
-                    fonts,
-                    "В Таверну",
-                    "нанять героев".to_string(),
-                    true,
-                    Action::Open(Screen::Tavern),
-                );
-            }
+                        format!("Улучшить до уровня {}", level + 1)
+                    };
+                    action_button(
+                        buttons,
+                        fonts,
+                        label,
+                        ready,
+                        if ready { Skins::Go } else { Skins::Off },
+                        Action::Upgrade(id.to_string()),
+                    );
+                }
+            });
         });
+
         extra(p);
     });
 }
@@ -1311,17 +1856,56 @@ pub fn shipyard(
             shipyard_tuning_panel(p, assets, fonts, &ship.tuning, profile, current, yard_tab);
             return;
         }
-        // Имя, специализация и точки карусели.
-        p.spawn(heading(
-            fonts,
-            format!("«{}»", def.name),
-            32.0,
-            Color::WHITE,
-        ));
-        p.spawn(heading(fonts, def.bonus.title.clone(), 17.0, GOLD));
+        // Плашка постоянной коллекции флота (иконки + проценты, минимум текста).
+        let coll = ship.collection_boost(data);
+        p.spawn((
+            Node {
+                margin: UiRect::top(px(6)),
+                padding: UiRect::axes(px(12), px(4)),
+                column_gap: px(10),
+                align_items: AlignItems::Center,
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(10)),
+                ..default()
+            },
+            BackgroundColor(style::GLASS_SUB),
+            BorderColor::all(style::GLASS_BORDER_SOFT),
+        ))
+        .with_children(|bar| {
+            bar.spawn(heading(
+                fonts,
+                format!("Флот {}/{}", ship.owned.len(), count),
+                12.5,
+                GOLD,
+            ));
+            boost_stat_chips(bar, assets, fonts, coll, 12.0, Color::srgb(0.56, 0.96, 0.68));
+        });
+
+        // Ранг + Имя + Уровень корабля и точки карусели.
+        let ship_lvl = ship.ship_level(&def.id);
+        p.spawn(Node {
+            margin: UiRect::top(px(6)),
+            column_gap: px(8),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|hdr| {
+            ship_rank_badge(hdr, fonts, def.tier, 12.5);
+            hdr.spawn(heading(fonts, format!("«{}»", def.name), 26.0, Color::WHITE));
+            if mine {
+                style::tag(
+                    hdr,
+                    fonts,
+                    format!("Уровень {ship_lvl}/{}", def.ship_level_cap),
+                    style::GLASS_SUB,
+                    style::GLASS_BORDER,
+                    BRIGHT,
+                );
+            }
+        });
         p.spawn(Node {
             column_gap: px(8),
-            margin: UiRect::top(px(6)),
+            margin: UiRect::top(px(5)),
             ..default()
         })
         .with_children(|dots| {
@@ -1330,13 +1914,15 @@ pub fn shipyard(
                     GOLD
                 } else if other.id == current.id {
                     PARCHMENT
+                } else if ship.owns(&other.id) {
+                    Color::srgba(0.46, 0.90, 0.62, 0.72)
                 } else {
-                    Color::srgba(1.0, 1.0, 1.0, 0.35)
+                    Color::srgba(1.0, 1.0, 1.0, 0.30)
                 };
                 dots.spawn((
                     Node {
-                        width: px(if k == pick { 12.0 } else { 9.0 }),
-                        height: px(if k == pick { 12.0 } else { 9.0 }),
+                        width: px(if k == pick { 12.0 } else { 8.0 }),
+                        height: px(if k == pick { 12.0 } else { 8.0 }),
                         border_radius: BorderRadius::MAX,
                         ..default()
                     },
@@ -1354,10 +1940,10 @@ pub fn shipyard(
             st.spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    left: px(40),
-                    top: px(-30),
-                    width: px(460),
-                    height: px(460),
+                    left: px(55),
+                    top: px(-24),
+                    width: px(430),
+                    height: px(430),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -1381,7 +1967,7 @@ pub fn shipyard(
                     },
                     Pickable::IGNORE,
                 ));
-                if tint == Color::WHITE {
+                if tint == Color::WHITE && !def.propellers.is_empty() {
                     crate::menu::propellers(deck, assets, def);
                 }
             });
@@ -1389,18 +1975,18 @@ pub fn shipyard(
                 let mut arrow = st.spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        top: px(170),
+                        top: px(155),
                         left: if left { px(10) } else { auto() },
                         right: if left { auto() } else { px(10) },
-                        width: px(56),
-                        height: px(64),
+                        width: px(52),
+                        height: px(60),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
                         ..default()
                     },
                     Skin(Skins::Dark),
                 ));
-                arrow.with_child(heading(fonts, glyph, 40.0, PARCHMENT));
+                arrow.with_child(heading(fonts, glyph, 38.0, PARCHMENT));
                 pressable(&mut arrow);
                 arrow.observe(
                     move |_: On<PointerClick>,
@@ -1424,170 +2010,407 @@ pub fn shipyard(
                 }
             },
         );
-        // Карточка: бой, база, кнопка.
+        // Минималистичная карточка корабля: иконки статов, компактные теги, кнопки.
+        let mut active_boost = def.bonus.boost;
+        if mine {
+            active_boost.add(&ship.ship_level_boost(&def.id));
+        }
+        let lvl_broadside = def.bonus.broadside
+            * (1.0 + 0.04 * if mine { ship_lvl.saturating_sub(1) } else { 0 } as f32);
+        let rooms_count = def
+            .rooms
+            .iter()
+            .filter(|r| data.compartment(&r.id).is_some_and(|c| c.rank <= def.rank))
+            .count();
+
         p.spawn((
             Node {
                 width: px(520),
                 margin: UiRect::bottom(px(14)),
-                padding: UiRect::axes(px(24), px(20)),
+                padding: UiRect::axes(px(18), px(14)),
                 flex_direction: FlexDirection::Column,
-                row_gap: px(6),
+                row_gap: px(10),
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(14)),
                 ..default()
             },
-            Skin(Skins::Tile),
+            BackgroundColor(style::GLASS_BG),
+            BorderColor::all(if def.tier.is_ur() {
+                style::RANK_UR_BORDER
+            } else {
+                style::GLASS_BORDER
+            }),
         ))
         .with_children(|card| {
-            card.spawn(heading(fonts, "В бою", 18.0, BRIGHT));
-            card.spawn(text(
-                fonts,
-                def.bonus.lines().join(" · "),
-                true,
-                15.0,
-                GOLD,
-            ));
+            // Строка 1: специализация + иконки активных боевых статов.
             card.spawn(Node {
-                height: px(6),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: px(8),
                 ..default()
-            });
-            card.spawn(heading(fonts, "На базе", 18.0, BRIGHT));
-            let rooms = |d: &ShipDef| {
-                d.rooms
-                    .iter()
-                    .filter(|r| data.compartment(&r.id).is_some_and(|c| c.rank <= d.rank))
-                    .count() as i32
-            };
-            let (more, cap) = (
-                rooms(def) - rooms(current),
-                def.max_level as i32 - current.max_level as i32,
-            );
-            card.spawn(text(
-                fonts,
-                format!(
-                    "Отсеков: {} · потолок отсеков ур. {}",
-                    rooms(def),
-                    def.max_level
-                ),
-                true,
-                14.0,
-                PARCHMENT,
-            ));
-            if !here && (more != 0 || cap != 0) {
-                let sign = |v: i32| {
-                    if v > 0 {
-                        format!("+{v}")
-                    } else {
-                        v.to_string()
-                    }
-                };
-                card.spawn(text(
-                    fonts,
-                    format!(
-                        "По сравнению с «{}»: отсеков {}, потолок ур. {}",
-                        current.name,
-                        sign(more),
-                        sign(cap)
-                    ),
-                    false,
-                    13.0,
-                    if more >= 0 && cap >= 0 {
-                        Color::srgb(0.46, 0.92, 0.56)
-                    } else {
-                        LACKING
-                    },
-                ));
-            }
-            card.spawn(text(fonts, def.about.clone(), false, 13.0, MUTED));
-            // Уникальный залп этого корабля (одной чистой строкой, без перегруза).
-            card.spawn(text(
-                fonts,
-                format!("Залп: {}", broadside_desc(&def.id)),
-                true,
-                12.5,
-                Color::srgb(0.54, 0.88, 0.96),
-            ));
-            // Кнопка: на борту / пересесть / купить / когда откроется.
-            let affordable = match (&def.price, def.doubloons) {
-                (Some(c), _) => {
-                    profile.silver >= c.silver
-                        && profile.planks >= c.planks
-                        && profile.ether >= c.ether
-                }
-                (None, Some(d)) => profile.doubloons >= d,
-                (None, None) => true,
-            };
-            let (title, sub, ready) = if here {
-                (
-                    "На борту".to_string(),
-                    "вы на этом корабле".to_string(),
-                    false,
-                )
-            } else if mine {
-                // На корабле меньшего ранга часть построенных отсеков не помещается.
-                let left: Vec<&str> = data
-                    .compartments
-                    .iter()
-                    .filter(|c| c.rank > def.rank && ship.level(&c.id) > 0)
-                    .map(|c| c.name.as_str())
-                    .collect();
-                let sub = if left.is_empty() {
-                    "отсеки переедут с вами".to_string()
-                } else {
-                    format!("не поместятся: {}", left.join(", "))
-                };
-                ("Пересесть".to_string(), sub, true)
-            } else {
-                match &offer {
-                    Err(why) => ("Закрыт".to_string(), why.clone(), false),
-                    Ok(()) => {
-                        let sub = match (&def.price, def.doubloons) {
-                            (Some(c), _) => format!(
-                                "{} серебра · {} досок{}",
-                                c.silver,
-                                c.planks,
-                                if c.ether > 0 {
-                                    format!(" · {} эфира", c.ether)
-                                } else {
-                                    String::new()
-                                }
-                            ),
-                            (None, Some(d)) => format!("{d} дублонов"),
-                            (None, None) => String::new(),
-                        };
-                        ("Купить".to_string(), sub, affordable)
-                    }
-                }
-            };
-            let mut button = card.spawn((
-                Node {
-                    margin: UiRect::top(px(8)),
-                    min_height: px(62),
-                    padding: UiRect::axes(px(10), px(6)),
-                    flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::Center,
+            })
+            .with_children(|top| {
+                top.spawn(heading(fonts, def.bonus.title.clone(), 16.0, GOLD));
+                top.spawn(Node {
+                    column_gap: px(6),
                     align_items: AlignItems::Center,
                     ..default()
+                })
+                .with_children(|tags| {
+                    if def.tier.is_ur() {
+                        tags.spawn(icon(assets, "tuning_core", 28.0));
+                    }
+                    style::tag(
+                        tags,
+                        fonts,
+                        format!("Отсеки {rooms_count}"),
+                        style::GLASS_SUB,
+                        style::GLASS_BORDER_SOFT,
+                        PARCHMENT,
+                    );
+                    style::tag(
+                        tags,
+                        fonts,
+                        format!("До уровня {}", def.max_level),
+                        style::GLASS_SUB,
+                        style::GLASS_BORDER_SOFT,
+                        PARCHMENT,
+                    );
+                });
+            });
+
+            // Строка 2: иконки статов, множитель залпа и бонус серебра.
+            card.spawn((
+                Node {
+                    padding: UiRect::axes(px(10), px(7)),
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: px(12),
+                    row_gap: px(4),
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(10)),
+                    ..default()
                 },
-                Skin(if ready { Skins::Go } else { Skins::Off }),
-            ));
-            button.with_children(|b| {
-                b.spawn(heading(fonts, title, 20.0, Color::WHITE));
-                if !sub.is_empty() {
-                    b.spawn(text(fonts, sub, false, 12.0, PARCHMENT));
+                BackgroundColor(style::GLASS_SUB),
+                BorderColor::all(style::GLASS_BORDER_SOFT),
+            ))
+            .with_children(|row| {
+                boost_stat_chips(row, assets, fonts, active_boost, 14.0, Color::WHITE);
+                if (lvl_broadside - 1.0).abs() > 0.01 {
+                    row.spawn(Node {
+                        column_gap: px(4),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|c| {
+                        c.spawn(icon(assets, "tuning_cannon_heavy", 17.0));
+                        c.spawn(heading(
+                            fonts,
+                            format!("×{:.2}", lvl_broadside),
+                            13.5,
+                            style::GLASS_CYAN,
+                        ));
+                    });
+                }
+                if def.id == "phantom" {
+                    style::tag(
+                        row,
+                        fonts,
+                        "Крит +10%",
+                        Color::srgba(0.24, 0.12, 0.36, 0.88),
+                        Color::srgba(0.78, 0.48, 0.98, 0.9),
+                        Color::srgb(0.92, 0.80, 1.0),
+                    );
+                }
+                if def.bonus.silver > 0.0 {
+                    row.spawn(Node {
+                        column_gap: px(4),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|c| {
+                        c.spawn(icon(assets, "silver", 16.0));
+                        c.spawn(heading(
+                            fonts,
+                            format!("+{}%", (def.bonus.silver * 100.0).round() as u32),
+                            13.5,
+                            GOLD,
+                        ));
+                    });
                 }
             });
-            if !here && (mine || offer.is_ok()) {
-                let action = if mine {
-                    Action::Board(def.id.clone())
-                } else {
-                    Action::Buy(def.id.clone())
-                };
-                pressable(&mut button);
-                button.observe(move |_: On<PointerClick>, mut commands: Commands| {
-                    commands.run_system_cached_with(act, action.clone());
+
+            // Строка 3: Залп + бонус в коллекцию флота (компактно).
+            card.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                ..default()
+            })
+            .with_children(|meta| {
+                meta.spawn(text(
+                    fonts,
+                    broadside_desc(&def.id),
+                    false,
+                    12.0,
+                    style::GLASS_CYAN,
+                ));
+                meta.spawn(Node {
+                    column_gap: px(5),
+                    align_items: AlignItems::Center,
+                    flex_shrink: 0.0,
+                    ..default()
+                })
+                .with_children(|col_box| {
+                    col_box.spawn(text(fonts, "Флот:", false, 11.5, style::TEXT_DIM));
+                    boost_stat_chips(
+                        col_box,
+                        assets,
+                        fonts,
+                        def.collection,
+                        11.5,
+                        Color::srgb(0.56, 0.96, 0.68),
+                    );
                 });
+            });
+
+            // Строка 4: Действия — Купить (с подтверждением) / Выбрать + Улучшить уровень корабля.
+            if mine {
+                let next_cost = ship.ship_level_cost(&def.id, data);
+                card.spawn(Node {
+                    column_gap: px(8),
+                    ..default()
+                })
+                .with_children(|btns| {
+                    if !here {
+                        let bid = def.id.clone();
+                        let mut board_btn = btns.spawn((
+                            Node {
+                                width: px(136),
+                                height: px(56),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                flex_shrink: 0.0,
+                                ..default()
+                            },
+                            Skin(Skins::Dark),
+                        ));
+                        board_btn.with_child(heading(fonts, "Выбрать", 17.0, BRIGHT));
+                        pressable(&mut board_btn);
+                        board_btn.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                            commands.run_system_cached_with(act, Action::Board(bid.clone()));
+                        });
+                    }
+
+                    if let Some((s, pl, eth)) = next_cost {
+                        let can_up = profile.silver >= s && profile.planks >= pl && profile.ether >= eth;
+                        let mut up_costs: Vec<(&str, u32)> = vec![("silver", s), ("planks", pl)];
+                        if eth > 0 {
+                            up_costs.push(("ether", eth));
+                        }
+                        let uid = def.id.clone();
+                        let mut up_btn = btns.spawn((
+                            Node {
+                                flex_grow: 1.0,
+                                height: px(56),
+                                flex_direction: FlexDirection::Column,
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                row_gap: px(2),
+                                ..default()
+                            },
+                            Skin(if can_up { Skins::Go } else { Skins::Off }),
+                        ));
+                        up_btn.with_children(|b| {
+                            b.spawn(heading(
+                                fonts,
+                                format!("Улучшить до уровня {}", ship_lvl + 1),
+                                15.5,
+                                Color::WHITE,
+                            ));
+                            style::costs(
+                                b,
+                                assets,
+                                fonts,
+                                &up_costs,
+                                12.5,
+                                if can_up { BRIGHT } else { style::COST_RED },
+                            );
+                        });
+                        if can_up {
+                            pressable(&mut up_btn);
+                            up_btn.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                                commands.run_system_cached_with(
+                                    act,
+                                    Action::LevelUpShip(uid.clone()),
+                                );
+                            });
+                        }
+                    } else {
+                        let mut maxed = btns.spawn((
+                            Node {
+                                flex_grow: 1.0,
+                                height: px(56),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                            Skin(Skins::Off),
+                        ));
+                        maxed.with_child(heading(fonts, "Максимальный уровень", 15.5, GOLD));
+                    }
+                });
+            } else {
+                let mut costs: Vec<(&'static str, u32)> = Vec::new();
+                let affordable = match (&def.price, def.doubloons) {
+                    (Some(c), _) => {
+                        if c.silver > 0 {
+                            costs.push(("silver", c.silver));
+                        }
+                        if c.planks > 0 {
+                            costs.push(("planks", c.planks));
+                        }
+                        if c.ether > 0 {
+                            costs.push(("ether", c.ether));
+                        }
+                        if c.storm_cores > 0 {
+                            costs.push(("storm_cores", c.storm_cores));
+                        }
+                        profile.silver >= c.silver
+                            && profile.planks >= c.planks
+                            && profile.ether >= c.ether
+                            && profile.storm_cores >= c.storm_cores
+                    }
+                    (None, Some(d)) => {
+                        costs.push(("doubloons", d));
+                        profile.doubloons >= d
+                    }
+                    (None, None) => true,
+                };
+                let ready = offer.is_ok() && affordable;
+                let mut button = card.spawn((
+                    Node {
+                        height: px(56),
+                        padding: UiRect::axes(px(12), px(4)),
+                        flex_direction: FlexDirection::Column,
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        row_gap: px(2),
+                        ..default()
+                    },
+                    Skin(if ready { Skins::Go } else { Skins::Off }),
+                ));
+                button.with_children(|b| match &offer {
+                    Err(why) => {
+                        b.spawn(Node {
+                            column_gap: px(6),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|r| {
+                            r.spawn(icon(assets, "lock", 18.0));
+                            r.spawn(heading(fonts, why.clone(), 16.0, PARCHMENT));
+                        });
+                    }
+                    Ok(()) => {
+                        b.spawn(heading(fonts, "Купить", 17.0, Color::WHITE));
+                        style::costs(
+                            b,
+                            assets,
+                            fonts,
+                            &costs,
+                            12.5,
+                            if affordable { BRIGHT } else { style::COST_RED },
+                        );
+                    }
+                });
+                if ready {
+                    let ship_id = def.id.clone();
+                    let ship_name = format!("«{}» ({})", def.name, def.tier.label());
+                    let ship_img = def.exterior();
+                    let confirm_costs = costs.clone();
+                    pressable(&mut button);
+                    button.observe(
+                        move |_: On<PointerClick>,
+                              mut pending: ResMut<crate::confirm::PendingPurchase>| {
+                            pending.ask(crate::confirm::PurchasePrompt {
+                                title: ship_name.clone(),
+                                preview: crate::confirm::Preview::Image(ship_img.clone()),
+                                qty: None,
+                                costs: confirm_costs.clone(),
+                                confirm_label: "Купить",
+                                action: crate::confirm::PurchaseAction::ShipBuy(ship_id.clone()),
+                            });
+                        },
+                    );
+                }
             }
         });
     });
+}
+
+fn ship_rank_badge(
+    parent: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    tier: ShipRank,
+    size: f32,
+) {
+    let (bg, border, fg) = tier.colors();
+    parent
+        .spawn((
+            Node {
+                padding: UiRect::axes(px(7), px(2)),
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(6)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(bg),
+            BorderColor::all(border),
+            Pickable::IGNORE,
+        ))
+        .with_child(heading(fonts, tier.label(), size, fg));
+}
+
+/// Иконки бонусов статов корабля (`[❤]+10%  [⚔]+14%  [🛡]+10%  [👢]+6%`).
+fn boost_stat_chips(
+    row: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    b: Boost,
+    font_size: f32,
+    color: Color,
+) {
+    let pct = |k: f32| (k * 100.0).round() as i32;
+    for (ico, val) in [
+        ("hp", pct(b.hp)),
+        ("atk", pct(b.atk)),
+        ("def", pct(b.def)),
+        ("spd", pct(b.spd)),
+    ] {
+        if val == 0 {
+            continue;
+        }
+        row.spawn(Node {
+            column_gap: px(3),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|c| {
+            c.spawn((
+                Node {
+                    width: px(font_size + 2.0),
+                    height: px(font_size + 2.0),
+                    ..default()
+                },
+                ImageNode::new(assets.load(format!("ui/stat_{ico}.png"))),
+                Pickable::IGNORE,
+            ));
+            c.spawn(heading(fonts, format!("+{val}%"), font_size, color));
+        });
+    }
 }
 
 /// Крестик панели: закрыть отсек или верфь.
@@ -1616,54 +2439,81 @@ fn close_button(row: &mut ChildSpawnerCommands, fonts: &Fonts) {
 
 /// Особый id в `OpenCompartment`: открыта верфь, а не отсек.
 pub const SHIPYARD: &str = "shipyard";
+/// Особый id в `OpenCompartment`: открыто модальное окно ковки Мастерской.
+pub const WORKSHOP_CRAFT: &str = "workshop_craft";
 
 pub fn speedup_price(data: &ShipData, left: f32) -> u32 {
     (left / 60.0).ceil().max(1.0) as u32 * data.speedup_doubloons_per_minute
 }
 
 #[derive(Clone)]
-enum Action {
+pub(crate) enum Action {
     Upgrade(String),
     Speedup,
     Open(Screen),
     Buy(String),
     Board(String),
+    LevelUpShip(String),
     Tune(u8, usize),
+    TuneUpgrade(u8, usize),
 }
 
 fn action_button(
     buttons: &mut ChildSpawnerCommands,
     fonts: &Fonts,
-    title: &str,
-    sub: String,
+    title: String,
     ready: bool,
+    skin: Skins,
     action: Action,
 ) {
     let mut button = buttons.spawn((
         Node {
-            flex_grow: 1.0,
-            flex_basis: px(0),
-            height: px(62),
-            flex_direction: FlexDirection::Column,
+            height: px(44),
+            padding: UiRect::horizontal(px(16)),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
         },
-        Skin(if ready { Skins::Go } else { Skins::Off }),
+        Skin(skin),
     ));
-    button.with_children(|b| {
-        b.spawn(heading(fonts, title, 21.0, Color::WHITE));
-        b.spawn(text(fonts, sub, false, 12.0, PARCHMENT));
-    });
+    button.with_child(heading(
+        fonts,
+        title,
+        15.0,
+        if ready { Color::WHITE } else { style::TEXT_DIM },
+    ));
     pressable(&mut button);
-    button.observe(move |_: On<PointerClick>, mut commands: Commands| {
-        commands.run_system_cached_with(act, action.clone());
-    });
+    button.observe(
+        move |_: On<PointerClick>,
+              mut commands: Commands,
+              data: Res<ShipData>,
+              ship: Res<Ship>,
+              profile: Res<Profile>,
+              mut pending: ResMut<crate::confirm::PendingPurchase>| {
+            if matches!(action, Action::Speedup)
+                && let Some(build) = &ship.build
+            {
+                let price = speedup_price(&data, build.left);
+                if profile.doubloons >= price {
+                    pending.ask(crate::confirm::PurchasePrompt {
+                        title: "Ускорить стройку?".into(),
+                        preview: crate::confirm::Preview::Icon("doubloons"),
+                        qty: None,
+                        costs: vec![("doubloons", price)],
+                        confirm_label: "Ускорить",
+                        action: crate::confirm::PurchaseAction::ShipSpeedup,
+                    });
+                    return;
+                }
+            }
+            commands.run_system_cached_with(act, action.clone());
+        },
+    );
 }
 
 /// Нажатие в панели отсека: начать стройку, ускорить или открыть экран.
 #[allow(clippy::too_many_arguments)]
-fn act(
+pub(crate) fn act(
     In(action): In<Action>,
     data: Res<ShipData>,
     mut ship: ResMut<Ship>,
@@ -1684,17 +2534,14 @@ fn act(
                     || profile.planks < cost.planks
                     || profile.ether < cost.ether
                 {
-                    toast.show("Не хватает ресурсов — добудьте в боях и соберите эфир");
+                    toast.show("Не хватает ресурсов");
                     return;
                 }
                 profile.silver -= cost.silver;
                 profile.planks -= cost.planks;
                 profile.ether -= cost.ether;
-                ship.build = Some(Build {
-                    id,
-                    to: cost.level,
-                    left: cost.seconds,
-                });
+                // Мгновенное улучшение без часов ожидания.
+                ship.levels.insert(id, cost.level);
                 sfx.write(Sfx("hammer"));
                 deeds.write(Deed("build"));
                 rebuild.0 = true;
@@ -1710,13 +2557,32 @@ fn act(
                 return;
             }
             profile.doubloons -= price;
-            // Закончится на следующем кадре в `tick_build`.
             build.left = 0.0;
         }
         Action::Open(screen) => next.set(screen),
         Action::Board(id) => {
             ship.board(&id);
             sfx.write(Sfx("click"));
+            rebuild.0 = true;
+        }
+        Action::LevelUpShip(id) => {
+            if !ship.owns(&id) {
+                return;
+            }
+            let Some((silver, planks, ether)) = ship.ship_level_cost(&id, &data) else {
+                return;
+            };
+            if profile.silver < silver || profile.planks < planks || profile.ether < ether {
+                toast.show("Не хватает ресурсов");
+                return;
+            }
+            profile.silver -= silver;
+            profile.planks -= planks;
+            profile.ether -= ether;
+            let next_lvl = ship.ship_level(&id) + 1;
+            ship.ship_levels.insert(id, next_lvl);
+            sfx.write(Sfx("levelup"));
+            deeds.write(Deed("build"));
             rebuild.0 = true;
         }
         Action::Buy(id) => {
@@ -1733,13 +2599,15 @@ fn act(
                     if profile.silver < c.silver
                         || profile.planks < c.planks
                         || profile.ether < c.ether
+                        || profile.storm_cores < c.storm_cores
                     {
-                        toast.show("Не хватает ресурсов — добудьте в боях и соберите эфир");
+                        toast.show("Не хватает ресурсов");
                         return;
                     }
                     profile.silver -= c.silver;
                     profile.planks -= c.planks;
                     profile.ether -= c.ether;
+                    profile.storm_cores -= c.storm_cores;
                 }
                 (None, Some(d)) => {
                     if profile.doubloons < d {
@@ -1751,16 +2619,12 @@ fn act(
                 (None, None) => {}
             }
             ship.buy(&id);
-            toast.show(&format!("Новый корабль: «{}»! Отсеки переехали", def.name));
-            sfx.write(Sfx("done"));
+            toast.show(&format!("Новый корабль: «{}»!", def.name));
+            sfx.write(Sfx("ssr"));
             rebuild.0 = true;
         }
         Action::Tune(slot, idx) => {
-            let opts: &[TuningOpt; 4] = match slot {
-                0 => &CANNON_OPTS,
-                1 => &SAIL_OPTS,
-                _ => &FIG_OPTS,
-            };
+            let opts: &[TuningOpt; 4] = tuning_opts(slot);
             let next = idx % opts.len();
             let opt = &opts[next];
             if !ship.tuning.is_unlocked(next, opt.key) {
@@ -1768,19 +2632,14 @@ fn act(
                     || profile.planks < opt.planks
                     || profile.ether < opt.ether
                 {
-                    toast.show(&format!(
-                        "Для «{}» нужно: {} сер.{}{}",
-                        opt.name,
-                        opt.silver,
-                        if opt.planks > 0 { format!(", {} дос.", opt.planks) } else { String::new() },
-                        if opt.ether > 0 { format!(", {} эф.", opt.ether) } else { String::new() },
-                    ));
+                    toast.show("Не хватает ресурсов");
                     return;
                 }
                 profile.silver -= opt.silver;
                 profile.planks -= opt.planks;
                 profile.ether -= opt.ether;
                 ship.tuning.unlocked.push(opt.key.to_string());
+                ship.tuning.module_levels.entry(opt.key.to_string()).or_insert(1);
                 sfx.write(Sfx("hammer"));
             } else {
                 sfx.write(Sfx("click"));
@@ -1788,34 +2647,69 @@ fn act(
             match slot {
                 0 => ship.tuning.cannon = next,
                 1 => ship.tuning.sail = next,
-                _ => ship.tuning.figurehead = next,
+                2 => ship.tuning.figurehead = next,
+                _ => ship.tuning.core = next,
             }
             rebuild.0 = true;
         }
+        Action::TuneUpgrade(slot, idx) => {
+            let opts: &[TuningOpt; 4] = tuning_opts(slot);
+            let next = idx % opts.len();
+            let opt = &opts[next];
+            if next == 0 || !ship.tuning.is_unlocked(next, opt.key) {
+                return;
+            }
+            let cur_lvl = ship.tuning.module_level(opt.key);
+            if cur_lvl >= MAX_MODULE_LEVEL {
+                return;
+            }
+            let (silver, details, ether) = ShipTuning::upgrade_cost(cur_lvl);
+            if profile.silver < silver || profile.details < details || profile.ether < ether {
+                toast.show("Не хватает ресурсов");
+                return;
+            }
+            profile.silver -= silver;
+            profile.details -= details;
+            profile.ether -= ether;
+            ship.tuning.module_levels.insert(opt.key.to_string(), cur_lvl + 1);
+            sfx.write(Sfx("levelup"));
+            rebuild.0 = true;
+        }
+    }
+}
+
+fn tuning_opts(slot: u8) -> &'static [TuningOpt; 4] {
+    match slot {
+        0 => &CANNON_OPTS,
+        1 => &SAIL_OPTS,
+        2 => &FIG_OPTS,
+        _ => &CORE_OPTS,
     }
 }
 
 pub fn broadside_kind_for(ship_id: &str) -> battle_core::BroadsideKind {
     match ship_id {
         "lastochka" => battle_core::BroadsideKind::GrapeshotHaste,
-        "petrel" => battle_core::BroadsideKind::StormShock,
+        "petrel" | "phantom" => battle_core::BroadsideKind::StormShock,
         "leviathan" => battle_core::BroadsideKind::IronRamShield,
-        "falcon" => battle_core::BroadsideKind::AetherBeamWind,
+        "falcon" | "stormlord" => battle_core::BroadsideKind::AetherBeamWind,
         _ => battle_core::BroadsideKind::GrapeshotHaste,
     }
 }
 
 pub fn broadside_desc(ship_id: &str) -> &'static str {
     match ship_id {
-        "lastochka" => "Картечь по всем + ускорение отряда на 15%",
-        "petrel" => "Молниевый залп + отброс врагов 20% и разрыв брони",
-        "leviathan" => "Таран ×1.15 + щит 15% макс. HP всему отряду",
-        "falcon" => "Эфирный луч + ветер в стихию отряда и +15 энергии",
+        "lastochka" => "Картечь + ускорение 15%",
+        "petrel" => "Молния + отброс и разрыв брони",
+        "leviathan" => "Таран и щит 15% здоровья отряду",
+        "falcon" => "Эфирный луч, ветер и +15 энергии",
+        "phantom" => "Теневой залп + пробой брони",
+        "stormlord" => "Грозовой шквал ×1.75 + энергия",
         _ => "Залп по всем врагам",
     }
 }
 
-/// Полноценная вкладка «Обвес корабля» на Верфи с прокруткой и карточками модулей.
+/// Иконка модуля обвеса (`ui/icon_<id>.png`).
 fn tuning_icon_id(slot: u8, idx: usize) -> &'static str {
     match (slot, idx) {
         (0, 0) => "tuning_cannon_heavy",
@@ -1824,7 +2718,48 @@ fn tuning_icon_id(slot: u8, idx: usize) -> &'static str {
         (0, _) => "tuning_cannon_heavy",
         (1, 0 | 1) => "tuning_sail_storm",
         (1, _) => "tuning_sail_gold",
-        _ => "tuning_figurehead",
+        (2, _) => "tuning_figurehead",
+        _ => "tuning_core",
+    }
+}
+
+fn tuning_stat_lines(slot: u8, idx: usize, level: u32) -> Vec<String> {
+    let k = ShipTuning::level_scale(level);
+    let pct = |base: f32| (base * k * 100.0).round() as u32;
+    match (slot, idx) {
+        (0, 0) => vec!["Базовый залп".into()],
+        (0, 1) => {
+            let b = 6 * level.saturating_sub(1);
+            let mut out = vec!["Ожог на 2 хода".into()];
+            if b > 0 {
+                out.push(format!("Урон залпа +{b}%"));
+            }
+            out
+        }
+        (0, 2) => vec![format!("Урон залпа +{}%", 15 + 6 * level.saturating_sub(1))],
+        (0, _) => {
+            let b = 6 * level.saturating_sub(1);
+            let mut out = vec!["+10 энергии при залпе".into()];
+            if b > 0 {
+                out.push(format!("Урон залпа +{b}%"));
+            }
+            out
+        }
+        (1, 0) => vec!["Базовый ход".into()],
+        (1, 1) => vec![format!("Скорость +{}%", pct(0.06))],
+        (1, 2) => vec![format!("Здоровье +{}%", pct(0.08))],
+        (1, _) => vec![format!("Атака +{}%", pct(0.08))],
+        (2, 0) => vec!["Без бонуса".into()],
+        (2, 1) => vec![format!("Стартовый щит +{}%", pct(0.10))],
+        (2, 2) => vec![format!("Критический урон +{}%", pct(0.15))],
+        (2, _) => vec![format!("Серебро +{}%", pct(0.15))],
+        (_, 0) => vec!["Слот UR-корабля".into()],
+        (_, 1) => vec![format!("Стартовая энергия +{}", (16.0 * k).round() as u32)],
+        (_, 2) => vec![format!("Стартовый щит +{}%", pct(0.12))],
+        (_, _) => vec![
+            format!("Критический урон +{}%", pct(0.12)),
+            format!("−{}% получаемого урона", pct(0.06)),
+        ],
     }
 }
 
@@ -1846,25 +2781,26 @@ fn shipyard_tuning_panel(
     current: &ShipDef,
     yard_tab: ShipyardTab,
 ) {
-    let slot = yard_tab.slot.min(2);
-    let opts: &[TuningOpt; 4] = match slot {
-        0 => &CANNON_OPTS,
-        1 => &SAIL_OPTS,
-        _ => &FIG_OPTS,
-    };
+    let slot = yard_tab.slot.min(3);
+    let opts: &[TuningOpt; 4] = tuning_opts(slot);
     let equipped_idx = match slot {
         0 => tuning.cannon,
         1 => tuning.sail,
-        _ => tuning.figurehead,
+        2 => tuning.figurehead,
+        _ => tuning.core,
     };
+    let is_ur_slot = slot == 3;
+    let slot_locked = is_ur_slot && !current.tier.is_ur();
     let sel_idx = yard_tab.idx.min(opts.len() - 1);
     let sel = &opts[sel_idx];
     let sel_active = sel_idx == equipped_idx;
     let sel_open = tuning.is_unlocked(sel_idx, sel.key);
-    let sel_can_buy = sel_open
-        || (profile.silver >= sel.silver
-            && profile.planks >= sel.planks
-            && profile.ether >= sel.ether);
+    let sel_lvl = tuning.module_level(sel.key);
+    let sel_can_buy = !slot_locked
+        && (sel_open
+            || (profile.silver >= sel.silver
+                && profile.planks >= sel.planks
+                && profile.ether >= sel.ether));
     let mut sel_costs: Vec<(&str, u32)> = Vec::new();
     if sel.silver > 0 {
         sel_costs.push(("silver", sel.silver));
@@ -1884,7 +2820,7 @@ fn shipyard_tuning_panel(
             margin: UiRect::axes(px(0), px(10)),
             padding: UiRect::axes(px(12), px(12)),
             flex_direction: FlexDirection::Column,
-            row_gap: px(12),
+            row_gap: px(10),
             border: UiRect::all(px(1.5)),
             border_radius: BorderRadius::all(px(14)),
             ..default()
@@ -1894,12 +2830,12 @@ fn shipyard_tuning_panel(
         crate::style::UiPopIn::modal(),
     ))
     .with_children(|panel| {
-        // 1. ВЕРХНЯЯ СЦЕНА КУЗНИЦЫ ВЕРФИ (выбранный модуль парит над пьедесталом в луче!)
+        // 1. ВЕРХНЯЯ СЦЕНА КУЗНИЦЫ ВЕРФИ (выбранный модуль + уровень + улучшение)
         panel
             .spawn((
                 Node {
                     width: percent(100),
-                    height: px(256),
+                    height: px(236),
                     flex_shrink: 0.0,
                     border: UiRect::all(px(1.5)),
                     border_radius: BorderRadius::all(px(12)),
@@ -1911,37 +2847,44 @@ fn shipyard_tuning_panel(
                     image_mode: NodeImageMode::Stretch,
                     ..default()
                 },
-                BorderColor::all(if sel_active {
+                BorderColor::all(if is_ur_slot {
+                    style::RANK_UR_BORDER
+                } else if sel_active {
                     Color::srgb(0.36, 0.88, 0.58)
                 } else {
                     GOLD.with_alpha(0.75)
                 }),
             ))
             .with_children(|stage| {
-                // Имя флагмана в левом верхнем углу
+                // Имя флагмана и ранг в левом верхнем углу
                 stage
                     .spawn((
                         Node {
                             position_type: PositionType::Absolute,
                             top: px(8),
                             left: px(10),
-                            padding: UiRect::axes(px(9), px(3)),
+                            padding: UiRect::axes(px(8), px(3)),
+                            column_gap: px(6),
+                            align_items: AlignItems::Center,
                             border_radius: BorderRadius::all(px(8)),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.05, 0.06, 0.12, 0.78)),
+                        BackgroundColor(Color::srgba(0.05, 0.06, 0.12, 0.82)),
                         Pickable::IGNORE,
                     ))
-                    .with_child(heading(fonts, format!("«{}»", current.name), 13.0, GOLD));
+                    .with_children(|h| {
+                        ship_rank_badge(h, fonts, current.tier, 9.5);
+                        h.spawn(heading(fonts, format!("«{}»", current.name), 12.5, GOLD));
+                    });
 
                 // Парящий над пьедесталом крупный арт выбранного модуля!
                 stage.spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: px(108),
-                        top: px(58),
-                        width: px(116),
-                        height: px(116),
+                        left: px(84),
+                        top: px(54),
+                        width: px(112),
+                        height: px(112),
                         ..default()
                     },
                     ImageNode::new(
@@ -1951,99 +2894,217 @@ fn shipyard_tuning_panel(
                     Pickable::IGNORE,
                 ));
 
-                // Правая колонка предпросмотра на тёмной стене мастерской
+                // Правая колонка предпросмотра: имя, уровень, эффект и кнопки.
                 stage
                     .spawn(Node {
                         position_type: PositionType::Absolute,
-                        left: px(258),
-                        right: px(14),
-                        top: px(28),
-                        bottom: px(14),
+                        left: px(236),
+                        right: px(12),
+                        top: px(16),
+                        bottom: px(12),
                         flex_direction: FlexDirection::Column,
                         justify_content: JustifyContent::SpaceBetween,
-                        row_gap: px(8),
+                        row_gap: px(6),
                         ..default()
                     })
                     .with_children(|info| {
                         info.spawn(Node {
                             flex_direction: FlexDirection::Column,
-                            row_gap: px(6),
+                            row_gap: px(4),
                             ..default()
                         })
                         .with_children(|txt| {
-                            txt.spawn((
-                                Text::new(sel.name),
-                                fonts.display(18.0),
-                                TextColor(GOLD),
-                                TextShadow {
-                                    offset: Vec2::new(0.0, 2.0),
-                                    color: Color::srgba(0.0, 0.0, 0.0, 0.90),
-                                },
-                            ));
-                            txt.spawn(text(fonts, sel.desc, false, 12.5, PARCHMENT));
+                            txt.spawn(Node {
+                                column_gap: px(6),
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|title_row| {
+                                title_row.spawn((
+                                    Text::new(sel.name),
+                                    fonts.display(17.0),
+                                    TextColor(GOLD),
+                                    TextShadow {
+                                        offset: Vec2::new(0.0, 2.0),
+                                        color: Color::srgba(0.0, 0.0, 0.0, 0.90),
+                                    },
+                                ));
+                                if sel_idx > 0 && sel_open {
+                                    style::tag(
+                                        title_row,
+                                        fonts,
+                                        format!("Уровень {sel_lvl}/{MAX_MODULE_LEVEL}"),
+                                        style::GLASS_SUB,
+                                        style::GLASS_BORDER,
+                                        BRIGHT,
+                                    );
+                                }
+                            });
+                            for line in tuning_stat_lines(slot, sel_idx, sel_lvl) {
+                                txt.spawn(heading(
+                                    fonts,
+                                    line,
+                                    13.5,
+                                    Color::srgb(0.60, 0.96, 0.72),
+                                ));
+                            }
                         });
 
-                        if sel_active {
-                            crate::style::tag(
-                                info,
-                                fonts,
-                                "Надето",
-                                Color::srgba(0.16, 0.48, 0.30, 0.92),
-                                Color::srgb(0.36, 0.88, 0.56),
-                                Color::WHITE,
-                            );
-                        } else if sel_open {
-                            let mut b = crate::style::action_button(
-                                info,
-                                fonts,
-                                "Надеть",
-                                Skins::Go,
-                                40.0,
-                                14.0,
-                            );
-                            pressable(&mut b);
-                            b.observe(move |_: On<PointerClick>, mut commands: Commands| {
-                                commands.run_system_cached_with(act, Action::Tune(slot, sel_idx));
-                            });
-                        } else {
-                            let mut b = info.spawn((
-                                Node {
-                                    height: px(40),
-                                    padding: UiRect::horizontal(px(8)),
-                                    justify_content: JustifyContent::Center,
-                                    align_items: AlignItems::Center,
-                                    ..default()
-                                },
-                                Skin(if sel_can_buy { Skins::Go } else { Skins::Off }),
-                            ));
-                            b.with_children(|c| {
-                                crate::style::cost_capsule(
-                                    c,
-                                    assets,
+                        // Кнопки действия: Замок UR / Купить / Надеть + Улучшить (+1)
+                        info.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(6),
+                            ..default()
+                        })
+                        .with_children(|acts| {
+                            if slot_locked {
+                                style::tag(
+                                    acts,
                                     fonts,
-                                    &sel_costs,
-                                    12.0,
-                                    if sel_can_buy {
-                                        Color::WHITE
-                                    } else {
-                                        crate::style::COST_RED
-                                    },
+                                    "Нужен UR-корабль",
+                                    Color::srgba(0.42, 0.10, 0.14, 0.92),
+                                    style::RANK_UR_BORDER,
+                                    Color::WHITE,
                                 );
-                            });
-                            if sel_can_buy {
-                                pressable(&mut b);
-                                b.observe(move |_: On<PointerClick>, mut commands: Commands| {
-                                    commands.run_system_cached_with(act, Action::Tune(slot, sel_idx));
+                            } else if !sel_open {
+                                let mut b = acts.spawn((
+                                    Node {
+                                        height: px(38),
+                                        padding: UiRect::horizontal(px(8)),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    },
+                                    Skin(if sel_can_buy { Skins::Go } else { Skins::Off }),
+                                ));
+                                b.with_children(|c| {
+                                    crate::style::costs(
+                                        c,
+                                        assets,
+                                        fonts,
+                                        &sel_costs,
+                                        12.0,
+                                        if sel_can_buy {
+                                            Color::WHITE
+                                        } else {
+                                            crate::style::COST_RED
+                                        },
+                                    );
                                 });
+                                if sel_can_buy {
+                                    let tune_name = sel.name.to_string();
+                                    let tune_icon = tuning_icon_id(slot, sel_idx);
+                                    let tune_costs = sel_costs.clone();
+                                    pressable(&mut b);
+                                    b.observe(
+                                        move |_: On<PointerClick>,
+                                              mut pending: ResMut<crate::confirm::PendingPurchase>| {
+                                            pending.ask(crate::confirm::PurchasePrompt {
+                                                title: tune_name.clone(),
+                                                preview: crate::confirm::Preview::Icon(tune_icon),
+                                                qty: None,
+                                                costs: tune_costs.clone(),
+                                                confirm_label: "Купить",
+                                                action: crate::confirm::PurchaseAction::ShipTune {
+                                                    slot,
+                                                    idx: sel_idx,
+                                                },
+                                            });
+                                        },
+                                    );
+                                }
+                            } else {
+                                // Строка статуса/надевания + кнопка прокачки модуля (+1)
+                                if !sel_active {
+                                    let mut b = crate::style::action_button(
+                                        acts,
+                                        fonts,
+                                        "Надеть",
+                                        Skins::Go,
+                                        34.0,
+                                        13.5,
+                                    );
+                                    pressable(&mut b);
+                                    b.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                                        commands.run_system_cached_with(
+                                            act,
+                                            Action::Tune(slot, sel_idx),
+                                        );
+                                    });
+                                } else {
+                                    crate::style::tag(
+                                        acts,
+                                        fonts,
+                                        "Надето",
+                                        Color::srgba(0.16, 0.48, 0.30, 0.92),
+                                        Color::srgb(0.36, 0.88, 0.56),
+                                        Color::WHITE,
+                                    );
+                                }
+
+                                if sel_idx > 0 && sel_lvl < MAX_MODULE_LEVEL {
+                                    let (s, d, e) = ShipTuning::upgrade_cost(sel_lvl);
+                                    let can_up = profile.silver >= s
+                                        && profile.details >= d
+                                        && profile.ether >= e;
+                                    let up_costs = vec![("silver", s), ("details", d), ("ether", e)];
+                                    let mut up = acts.spawn((
+                                        Node {
+                                            height: px(38),
+                                            padding: UiRect::horizontal(px(6)),
+                                            column_gap: px(6),
+                                            justify_content: JustifyContent::Center,
+                                            align_items: AlignItems::Center,
+                                            ..default()
+                                        },
+                                        Skin(if can_up { Skins::Captain } else { Skins::Off }),
+                                    ));
+                                    up.with_children(|u| {
+                                        u.spawn(heading(fonts, "+1", 13.0, Color::WHITE));
+                                        style::costs(
+                                            u,
+                                            assets,
+                                            fonts,
+                                            &up_costs,
+                                            10.5,
+                                            if can_up { BRIGHT } else { style::COST_RED },
+                                        );
+                                    });
+                                    if can_up {
+                                        let tune_name = format!("{} (уровень {})", sel.name, sel_lvl + 1);
+                                        let tune_icon = tuning_icon_id(slot, sel_idx);
+                                        pressable(&mut up);
+                                        up.observe(
+                                            move |_: On<PointerClick>,
+                                                  mut pending: ResMut<
+                                                crate::confirm::PendingPurchase,
+                                            >| {
+                                                pending.ask(crate::confirm::PurchasePrompt {
+                                                    title: tune_name.clone(),
+                                                    preview: crate::confirm::Preview::Icon(
+                                                        tune_icon,
+                                                    ),
+                                                    qty: Some(format!("Уровень {}", sel_lvl + 1)),
+                                                    costs: up_costs.clone(),
+                                                    confirm_label: "Улучшить",
+                                                    action: crate::confirm::PurchaseAction::ShipTuneUpgrade {
+                                                        slot,
+                                                        idx: sel_idx,
+                                                    },
+                                                });
+                                            },
+                                        );
+                                    }
+                                }
                             }
-                        }
+                        });
                     });
             });
 
-        // 2. 3 ВКЛАДКИ КАТЕГОРИЙ: ОРУДИЯ | ПАРУСА | ФИГУРЫ
+        // 2. 4 ВКЛАДКИ КАТЕГОРИЙ: ОРУДИЯ | ПАРУСА | ФИГУРЫ | ЯДРО (UR)
         panel
             .spawn(Node {
-                column_gap: px(8),
+                column_gap: px(6),
                 ..default()
             })
             .with_children(|tabs| {
@@ -2051,14 +3112,15 @@ fn shipyard_tuning_panel(
                     (0u8, "tuning_cannon_fire", "Орудия"),
                     (1u8, "tuning_sail_gold", "Паруса"),
                     (2u8, "tuning_figurehead", "Фигуры"),
+                    (3u8, "tuning_core", "Ядро"),
                 ] {
                     let on = s_id == slot;
                     let mut b = tabs.spawn((
                         Node {
                             flex_grow: 1.0,
                             flex_basis: px(0),
-                            height: px(42),
-                            column_gap: px(6),
+                            height: px(40),
+                            column_gap: px(4),
                             justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,
                             ..default()
@@ -2066,12 +3128,18 @@ fn shipyard_tuning_panel(
                         Skin(if on { Skins::TabOn } else { Skins::TabOff }),
                     ));
                     b.with_children(|c| {
-                        c.spawn(crate::style::icon(assets, ico, 24.0));
+                        c.spawn(crate::style::icon(assets, ico, 20.0));
                         c.spawn(heading(
                             fonts,
                             label,
-                            13.5,
-                            if on { Color::WHITE } else { PARCHMENT },
+                            12.0,
+                            if on {
+                                Color::WHITE
+                            } else if s_id == 3 {
+                                style::RANK_UR_BORDER
+                            } else {
+                                PARCHMENT
+                            },
                         ));
                     });
                     pressable(&mut b);
@@ -2087,7 +3155,7 @@ fn shipyard_tuning_panel(
                 }
             });
 
-        // 3. 2×2 СЕТКА РИСОВАННЫХ ГАЧА-КАРТОЧЕК МОДУЛЕЙ (БЕЗ ОПИСАНИЙ — ВЫБОР ПО ТАПУ!)
+        // 3. 2×2 СЕТКА СИММЕТРИЧНЫХ КАРТОЧЕК МОДУЛЕЙ
         for pair in [0usize, 2usize] {
             panel
                 .spawn(Node {
@@ -2099,48 +3167,100 @@ fn shipyard_tuning_panel(
                         let opt = &opts[idx];
                         let is_sel = idx == sel_idx;
                         let is_eq = idx == equipped_idx;
+                        let is_open = tuning.is_unlocked(idx, opt.key);
+                        let lvl = tuning.module_level(opt.key);
                         let tier = tuning_tier(idx);
+                        let (grad_top, grad_bot, tier_border) = match tier {
+                            style::CardTier::Legendary => (
+                                Color::srgba(0.32, 0.22, 0.08, 0.94),
+                                Color::srgba(0.14, 0.09, 0.04, 0.96),
+                                style::GLASS_GOLD,
+                            ),
+                            style::CardTier::Epic => (
+                                Color::srgba(0.24, 0.12, 0.34, 0.94),
+                                Color::srgba(0.10, 0.06, 0.18, 0.96),
+                                Color::srgba(0.76, 0.48, 0.96, 0.92),
+                            ),
+                            style::CardTier::Rare => (
+                                Color::srgba(0.10, 0.22, 0.34, 0.94),
+                                Color::srgba(0.05, 0.10, 0.18, 0.96),
+                                Color::srgba(0.42, 0.78, 0.96, 0.88),
+                            ),
+                            style::CardTier::Common => (
+                                Color::srgba(0.14, 0.17, 0.24, 0.92),
+                                Color::srgba(0.07, 0.09, 0.14, 0.95),
+                                Color::srgba(0.62, 0.68, 0.78, 0.75),
+                            ),
+                        };
 
                         let mut card = row.spawn((
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: px(0),
                                 height: px(164),
-                                padding: UiRect::new(px(8), px(8), px(10), px(10)),
+                                padding: UiRect::all(px(10)),
                                 flex_direction: FlexDirection::Column,
                                 justify_content: JustifyContent::SpaceBetween,
                                 align_items: AlignItems::Center,
-                                border: UiRect::all(px(if is_sel { 2.5 } else { 0.0 })),
+                                border: UiRect::all(px(if is_sel { 2.5 } else { 1.5 })),
                                 border_radius: BorderRadius::all(px(12)),
                                 ..default()
                             },
-                            ImageNode {
-                                image: assets.load(tier.file()),
-                                image_mode: NodeImageMode::Stretch,
-                                ..default()
-                            },
-                            BorderColor::all(if is_sel { GOLD } else { Color::NONE }),
+                            BackgroundGradient(vec![
+                                LinearGradient::to_bottom(vec![
+                                    ColorStop::new(grad_top, percent(0)),
+                                    ColorStop::new(grad_bot, percent(100)),
+                                ])
+                                .into(),
+                            ]),
+                            BorderColor::all(if is_sel { GOLD } else { tier_border }),
                         ));
                         card.with_children(|c| {
-                            if is_eq {
-                                c.spawn((
-                                    Node {
-                                        position_type: PositionType::Absolute,
-                                        top: px(7),
-                                        right: px(8),
-                                        padding: UiRect::axes(px(6), px(1)),
-                                        border_radius: BorderRadius::all(px(6)),
-                                        ..default()
-                                    },
-                                    BackgroundColor(Color::srgba(0.10, 0.36, 0.22, 0.90)),
-                                    Pickable::IGNORE,
-                                ))
-                                .with_child(heading(fonts, "ОК", 11.0, Color::srgb(0.46, 0.96, 0.62)));
-                            }
+                            // Верх: уровень модуля слева, ОК справа.
+                            c.spawn(Node {
+                                width: percent(100),
+                                justify_content: JustifyContent::SpaceBetween,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|top| {
+                                if idx > 0 && is_open {
+                                    top.spawn((
+                                        Node {
+                                            padding: UiRect::axes(px(5), px(1)),
+                                            border_radius: BorderRadius::all(px(5)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgba(0.03, 0.05, 0.10, 0.80)),
+                                        Pickable::IGNORE,
+                                    ))
+                                    .with_child(heading(fonts, format!("Уровень {lvl}"), 10.5, GOLD));
+                                } else {
+                                    top.spawn(Node::default());
+                                }
+                                if is_eq {
+                                    top.spawn((
+                                        Node {
+                                            padding: UiRect::axes(px(6), px(1)),
+                                            border_radius: BorderRadius::all(px(6)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgba(0.10, 0.36, 0.22, 0.90)),
+                                        Pickable::IGNORE,
+                                    ))
+                                    .with_child(heading(
+                                        fonts,
+                                        "ОК",
+                                        10.5,
+                                        Color::srgb(0.46, 0.96, 0.62),
+                                    ));
+                                }
+                            });
+
                             c.spawn(crate::style::icon(
                                 assets,
                                 tuning_icon_id(slot, idx),
-                                84.0,
+                                74.0,
                             ));
                             c.spawn((
                                 Text::new(opt.name),
@@ -2254,5 +3374,47 @@ mod tests {
         assert!(ship.broadside(&data) > before);
         // Тренировочная палуба не построена — журналов нет.
         assert_eq!(ship.journals_per_hour(&data), 0);
+    }
+
+    #[test]
+    fn ship_levels_collection_ur_core_and_revived_compartments_work() {
+        let data = ShipData::bundled();
+        let mut ship = Ship::new(&data);
+        assert_eq!(data.ships.len(), 6);
+        assert_eq!(data.ship("stormlord").unwrap().tier, ShipRank::Ur);
+        assert_eq!(data.ship("phantom").unwrap().tier, ShipRank::Ssr);
+
+        // Прокачка уровня корабля повышает статы и залп.
+        let base_boost = ship.total_squad_boost(&data);
+        let base_bs = ship.total_broadside(&data);
+        ship.ship_levels.insert("lastochka".into(), 5);
+        assert!(ship.total_squad_boost(&data).atk > base_boost.atk);
+        assert!(ship.total_broadside(&data) > base_bs);
+
+        // Покупка новых кораблей добавляет постоянный бонус коллекции.
+        let col_before = ship.collection_boost(&data);
+        ship.buy("petrel");
+        ship.buy("stormlord");
+        let col_after = ship.collection_boost(&data);
+        assert!(col_after.spd > col_before.spd && col_after.atk > col_before.atk);
+
+        // 4-й слот «Ядро» работает только на UR-корабле и масштабируется от уровня модуля.
+        ship.tuning.unlocked.push("core:1".into());
+        ship.tuning.core = 1;
+        let ur_en_lvl1 = ship.total_mods(&data).start_energy;
+        assert!(ur_en_lvl1 > 0);
+        ship.tuning.module_levels.insert("core:1".into(), 5);
+        assert!(ship.total_mods(&data).start_energy > ur_en_lvl1);
+        ship.board("petrel");
+        assert_eq!(ship.total_mods(&data).start_energy, 0);
+
+        // Ожившие отсеки: Рубка, Лазарет, Подзорная башня.
+        ship.board("stormlord");
+        ship.levels.insert("navigation".into(), 3);
+        ship.levels.insert("infirmary".into(), 3);
+        ship.levels.insert("lookout".into(), 3);
+        assert!(ship.broadside_charge_pct(&data) > 0.0);
+        assert!(ship.recovery_heal_pct(&data) > 0.0);
+        assert!(ship.plunder_bonus_pct(&data) > 0.0);
     }
 }

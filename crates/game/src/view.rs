@@ -314,6 +314,7 @@ fn spawn_hud(
                 | crate::battle_screen::FightKind::Ruins(..)
                 | crate::battle_screen::FightKind::Arena(_)
                 | crate::battle_screen::FightKind::Boss
+                | crate::battle_screen::FightKind::ClanBoss
                 | crate::battle_screen::FightKind::Drift(..)
                 | crate::battle_screen::FightKind::FleetRaid(..)
                 | crate::battle_screen::FightKind::Treasure
@@ -1116,9 +1117,15 @@ pub fn refresh_result(
                 text.0 = "ПОБЕДА!".into();
                 color.0 = ACCENT;
             }
-            // Босс недели: счёт — урон, бой просто кончается.
+            // Босс недели и клановый босс: счёт — урон, бой просто кончается.
             Some(Outcome::Defeat)
-                if screen.custom.as_ref().is_some_and(|f| f.kind == crate::battle_screen::FightKind::Boss) =>
+                if screen.custom.as_ref().is_some_and(|f| {
+                    matches!(
+                        f.kind,
+                        crate::battle_screen::FightKind::Boss
+                            | crate::battle_screen::FightKind::ClanBoss
+                    )
+                }) =>
             {
                 text.0 = "БОЙ ОКОНЧЕН".into();
                 color.0 = ACCENT;
@@ -1214,7 +1221,11 @@ pub fn draw_summary(
                             crate::style::CardTier::Legendary
                         } else if matches!(
                             *kind,
-                            "storm_cores" | "abyss_shards" | "arena_medals" | "corsair_tokens"
+                            "storm_cores"
+                                | "abyss_shards"
+                                | "arena_medals"
+                                | "corsair_tokens"
+                                | "guild_coins"
                         ) {
                             crate::style::CardTier::Epic
                         } else if matches!(*kind, "charts" | "supplies" | "journals") {
@@ -1224,22 +1235,27 @@ pub fn draw_summary(
                         };
                         row.spawn((
                             Node {
-                                width: px(88),
-                                height: px(106),
-                                padding: UiRect::new(px(6), px(6), px(12), px(8)),
+                                width: px(92),
+                                height: px(114),
                                 flex_direction: FlexDirection::Column,
-                                justify_content: JustifyContent::SpaceBetween,
-                                align_items: AlignItems::Center,
                                 ..default()
                             },
                             ImageNode {
                                 image: assets.load(tier.file()),
                                 image_mode: NodeImageMode::Stretch,
+                                visual_box: VisualBox::BorderBox,
                                 ..default()
                             },
                         ))
                         .with_children(|c| {
-                            c.spawn(crate::style::icon(&assets, kind, 52.0));
+                            c.spawn(Node {
+                                width: percent(100),
+                                height: percent(82),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_child(crate::style::icon(&assets, kind, 50.0));
                             let (label, color) = if *n > 0 {
                                 (format!("+{}", crate::style::compact(*n as u32)), BRIGHT)
                             } else {
@@ -1248,9 +1264,9 @@ pub fn draw_summary(
                                     Color::srgb(1.0, 0.55, 0.45),
                                 )
                             };
-                            c.spawn((
+                            crate::style::gacha_footer(c).with_child((
                                 Text::new(label),
-                                fonts.display(18.0),
+                                fonts.display(14.5),
                                 TextColor(color),
                                 TextShadow {
                                     offset: Vec2::new(0.0, 1.5),

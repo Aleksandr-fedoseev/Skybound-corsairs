@@ -1,0 +1,152 @@
+{
+  "create_silver": 500,
+  "max_level": 10,
+  "xp_base": 250,
+  "xp_per_level": 150,
+  "stat_pct_per_level": 0.01,
+  "checkin_xp": 50,
+  "checkin_coins": 60,
+  "checkin_supplies": 25,
+  "donations_per_day": 3,
+  "donations": [
+    { "id": "silver", "currency": "silver", "cost": 400, "xp": 40, "coins": 50 },
+    { "id": "ether", "currency": "ether", "cost": 40, "xp": 60, "coins": 80 },
+    { "id": "doubloons", "currency": "doubloons", "cost": 30, "xp": 120, "coins": 180 }
+  ],
+  "boss_attempts_per_day": 2,
+  "boss_turn_limit": 30,
+  "boss_level_offset": 2,
+  "attempt_coins_base": 45,
+  "attempt_silver_base": 300,
+  "attempt_journals_base": 180,
+  "presets": [
+    {
+      "id": "scarlet_sails",
+      "name": "Алые Паруса",
+      "motto": "Добыча принадлежит смелым",
+      "emblem": "ui/emblem_corsair.png",
+      "start_level": 3,
+      "members": [
+        { "name": "Капитан Грей", "hero": "ren", "power_factor": 1.18, "dmg_factor": 1.15 },
+        { "name": "Лина Шторм", "hero": "zara", "power_factor": 1.06, "dmg_factor": 1.05 },
+        { "name": "Боцман Клык", "hero": "borg", "power_factor": 0.96, "dmg_factor": 0.92 },
+        { "name": "Искра Мира", "hero": "iva", "power_factor": 0.88, "dmg_factor": 0.84 },
+        { "name": "Ворон Ветра", "hero": "tess", "power_factor": 0.92, "dmg_factor": 0.98 },
+        { "name": "Штурман Ноа", "hero": "lira", "power_factor": 0.82, "dmg_factor": 0.78 }
+      ]
+    },
+    {
+      "id": "storm_fleet",
+      "name": "Грозовой Флот",
+      "motto": "Сквозь бурю к Сердцу Неба",
+      "emblem": "ui/emblem_captain.png",
+      "start_level": 4,
+      "members": [
+        { "name": "Адмирал Кейн", "hero": "drake", "power_factor": 1.24, "dmg_factor": 1.20 },
+        { "name": "Веста Гроза", "hero": "sora", "power_factor": 1.10, "dmg_factor": 1.08 },
+        { "name": "Яростный Торин", "hero": "yarosh", "power_factor": 1.05, "dmg_factor": 1.12 },
+        { "name": "Морская Тень", "hero": "tess", "power_factor": 0.98, "dmg_factor": 1.02 },
+        { "name": "Канонир Рекс", "hero": "kaya", "power_factor": 0.90, "dmg_factor": 0.95 },
+        { "name": "Певица Рив", "hero": "yuna", "power_factor": 0.85, "dmg_factor": 0.80 }
+      ]
+    },
+    {
+      "id": "free_winds",
+      "name": "Вольные Ветры",
+      "motto": "Свободное небо над головой",
+      "emblem": "ui/emblem_sailor.png",
+      "start_level": 2,
+      "members": [
+        { "name": "Весельчак Дан", "hero": "taras", "power_factor": 1.04, "dmg_factor": 1.00 },
+        { "name": "Мечтательница Эль", "hero": "mei", "power_factor": 0.95, "dmg_factor": 0.88 },
+        { "name": "Быстрый Кай", "hero": "ren", "power_factor": 0.92, "dmg_factor": 0.96 },
+        { "name": "Облачный Лис", "hero": "lira", "power_factor": 0.86, "dmg_factor": 0.82 },
+        { "name": "Юнга Флинт", "hero": "kaya", "power_factor": 0.78, "dmg_factor": 0.75 }
+      ]
+    },
+    {
+      "id": "iron_boarding",
+      "name": "Железный Абордаж",
+      "motto": "Ни шагу назад с палубы",
+      "emblem": "ui/icon_power.png",
+      "start_level": 3,
+      "members": [
+        { "name": "Железный Вулкан", "hero": "borg", "power_factor": 1.16, "dmg_factor": 1.10 },
+        { "name": "Копьеносец Тар", "hero": "taras", "power_factor": 1.08, "dmg_factor": 1.06 },
+        { "name": "Алхимик Сильва", "hero": "mei", "power_factor": 0.94, "dmg_factor": 0.86 },
+        { "name": "Вихрь Зара", "hero": "zara", "power_factor": 1.02, "dmg_factor": 1.14 },
+        { "name": "Бард Орфей", "hero": "yuna", "power_factor": 0.88, "dmg_factor": 0.82 },
+        { "name": "Берсерк Гром", "hero": "yarosh", "power_factor": 1.00, "dmg_factor": 1.08 }
+      ]
+    }
+  ],
+  "bosses": [
+    {
+      "id": "clan_leviathan",
+      "title": "Тир I · Грозовой Левиафан",
+      "boss": "storm_leviathan",
+      "adds": ["storm_ray"],
+      "wind": "lightning",
+      "hp_mult": 18.0,
+      "kill_coins": 160,
+      "kill_doubloons": 60,
+      "kill_details": 50,
+      "kill_cores": 0
+    },
+    {
+      "id": "clan_mother",
+      "title": "Тир II · Мать глубин",
+      "boss": "mother_of_depths",
+      "adds": ["kraken_tentacle"],
+      "wind": "mist",
+      "hp_mult": 24.0,
+      "kill_coins": 220,
+      "kill_doubloons": 90,
+      "kill_details": 75,
+      "kill_cores": 1
+    },
+    {
+      "id": "clan_hydra",
+      "title": "Тир III · Штормовая гидра",
+      "boss": "storm_hydra",
+      "adds": ["hydra_head"],
+      "wind": "wind",
+      "hp_mult": 30.0,
+      "kill_coins": 290,
+      "kill_doubloons": 120,
+      "kill_details": 100,
+      "kill_cores": 1
+    },
+    {
+      "id": "clan_vale",
+      "title": "Тир IV · Флагман Вейла",
+      "boss": "vale",
+      "adds": ["flagship_gunner"],
+      "wind": "powder",
+      "hp_mult": 38.0,
+      "kill_coins": 380,
+      "kill_doubloons": 160,
+      "kill_details": 140,
+      "kill_cores": 2
+    }
+  ],
+  "shop": [
+    { "id": "ur_copy", "kind": "ur_copy", "amount": 1, "price": 500, "limit": 1 },
+    { "id": "letters", "kind": "letters", "amount": 2, "price": 240, "limit": 2 },
+    { "id": "doubloons", "kind": "doubloons", "amount": 200, "price": 260, "limit": 2 },
+    { "id": "storm_cores", "kind": "storm_cores", "amount": 2, "price": 360, "limit": 2 },
+    { "id": "charts", "kind": "charts", "amount": 3, "price": 180, "limit": 3 },
+    { "id": "details", "kind": "details", "amount": 80, "price": 140, "limit": 4 }
+  ],
+  "rival_clans": [
+    { "name": "Небесные Волки", "level": 7, "kills": 5, "base_damage": 185000 },
+    { "name": "Корона Эфира", "level": 6, "kills": 4, "base_damage": 152000 },
+    { "name": "Клинки Заката", "level": 6, "kills": 4, "base_damage": 134000 },
+    { "name": "Чёрный Галеон", "level": 5, "kills": 3, "base_damage": 108000 },
+    { "name": "Орден Облаков", "level": 5, "kills": 3, "base_damage": 91000 },
+    { "name": "Звёздный Компас", "level": 4, "kills": 2, "base_damage": 74000 },
+    { "name": "Пороховой Брат", "level": 4, "kills": 2, "base_damage": 59000 },
+    { "name": "Медные Крылья", "level": 3, "kills": 1, "base_damage": 41000 },
+    { "name": "Южные Корсары", "level": 2, "kills": 1, "base_damage": 24000 }
+  ]
+}

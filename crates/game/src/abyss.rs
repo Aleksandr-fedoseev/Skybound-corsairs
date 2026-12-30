@@ -248,6 +248,7 @@ struct View<'w> {
         Res<'w, crate::puzzles::Puzzles>,
         Res<'w, crate::fleet::FleetData>,
         Res<'w, crate::fleet::FleetProgress>,
+        Res<'w, crate::fleet::FleetTab>,
     ),
 }
 
@@ -555,7 +556,7 @@ fn hub(root: &mut ChildSpawnerCommands, view: &View, floor: u32, boats: u32) {
             title: "БЕЗДНА",
             subtitle: None,
             badge: Badge {
-                text: format!("Эт. {floor}"),
+                text: format!("Этаж {floor}"),
                 bg: Color::srgb(0.12, 0.52, 0.62),
                 fg: Color::WHITE,
                 locked: false,
@@ -993,9 +994,20 @@ fn spawn_island(
 fn short_days_left(secs: u64) -> String {
     let days = secs / 86_400;
     if days > 0 {
-        format!("{days} д.")
+        let word = match (days % 10, days % 100) {
+            (1, n) if n != 11 => "день",
+            (2..=4, n) if !(12..=14).contains(&n) => "дня",
+            _ => "дней",
+        };
+        format!("{days} {word}")
     } else {
-        format!("{} ч.", (secs / 3600).max(1))
+        let hours = (secs / 3600).max(1);
+        let word = match (hours % 10, hours % 100) {
+            (1, n) if n != 11 => "час",
+            (2..=4, n) if !(12..=14).contains(&n) => "часа",
+            _ => "часов",
+        };
+        format!("{hours} {word}")
     }
 }
 
@@ -1003,7 +1015,7 @@ fn ruins_badge(view: &View) -> Badge {
     let (data, ruins) = (&*view.ruins.0, &*view.ruins.1);
     if view.progress.cleared < data.unlock_cleared {
         return Badge {
-            text: "Гл. 2".into(),
+            text: "Глава 2".into(),
             bg: Color::srgb(0.24, 0.22, 0.22),
             fg: PARCHMENT,
             locked: true,
@@ -1012,7 +1024,7 @@ fn ruins_badge(view: &View) -> Badge {
     }
     let this_week = ruins.week == crate::events::week();
     let text = match ruins.run.as_ref().filter(|_| this_week) {
-        Some(r) => format!("Эт. {}", r.floor),
+        Some(r) => format!("Этаж {}", r.floor),
         None => format!("{}/{}", if this_week { ruins.best } else { 0 }, data.depth()),
     };
     Badge {
@@ -1028,7 +1040,7 @@ fn arena_badge(view: &View) -> Badge {
     let (data, arena) = (&*view.arena.0, &*view.arena.1);
     if view.progress.cleared < data.unlock_cleared {
         return Badge {
-            text: "Гл. 2".into(),
+            text: "Глава 2".into(),
             bg: Color::srgb(0.24, 0.22, 0.22),
             fg: PARCHMENT,
             locked: true,
@@ -1086,11 +1098,12 @@ fn back_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
 /// Открытый раздел: прокручиваемый список с одной секцией.
 fn section_page(root: &mut ChildSpawnerCommands, view: &View, page: Page, floor: u32, boats: u32) {
     let (fonts, data, screen) = (&*view.fonts, &*view.data, &*view.screen);
-    // Список прокручивается колесом и пальцем: на постер-экранах начинается чуть выше, открывая арт.
-    let top_y = if matches!(page, Page::Event | Page::Arena) {
-        98.0
-    } else {
-        108.0
+    // Список прокручивается колесом и пальцем: на Арене шапка поднята на уровень «Назад» / «?»,
+    // чтобы все соперники и кнопка смены помещались без скролла.
+    let top_y = match page {
+        Page::Arena => 58.0,
+        Page::Event => 98.0,
+        _ => 108.0,
     };
     let mut list = root.spawn((
         ActivitiesScroll,
@@ -1219,6 +1232,7 @@ fn section_page(root: &mut ChildSpawnerCommands, view: &View, page: Page, floor:
             fonts,
             &view.wave3.4,
             &view.wave3.5,
+            *view.wave3.6,
             &view.roster,
             view.progress.cleared,
         ),
@@ -1478,7 +1492,7 @@ fn abyss_card(
                     .with_children(|card| {
                         card.spawn(style::heading(
                             fonts,
-                            format!("Эт. {f}"),
+                            format!("Этаж {f}"),
                             15.5,
                             if boss {
                                 style::GLASS_GOLD

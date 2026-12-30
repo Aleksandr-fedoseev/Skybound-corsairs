@@ -247,106 +247,83 @@ pub fn section(
     view.roll(data, crate::save::today());
     let league = data.league(view.rating);
 
-    // 0. Открытая постер-зона Небесного Колизея: заголовок, лига, таймер и главный сундук Арены.
+    // 0. Компактная верхняя шапка Арены: лига/таймер между «Назад» и «?», заголовок сразу под ними.
     col.spawn((
         Node {
-            height: px(266),
-            padding: UiRect::new(px(6), px(6), px(0), px(6)),
+            height: px(84),
+            flex_shrink: 0.0,
+            padding: UiRect::new(px(6), px(6), px(2), px(2)),
             flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::FlexEnd,
-            row_gap: px(5),
+            justify_content: JustifyContent::SpaceBetween,
             ..default()
         },
         Pickable::IGNORE,
     ))
     .with_children(|hero| {
         hero.spawn(Node {
+            width: percent(100),
+            height: px(36),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            column_gap: px(6),
+            ..default()
+        })
+        .with_children(|tags| {
+            style::tag(
+                tags,
+                fonts,
+                data.leagues[league].name.clone(),
+                Color::srgba(0.56, 0.36, 0.10, 0.94),
+                style::GLASS_GOLD,
+                Color::WHITE,
+            );
+            style::tag(
+                tags,
+                fonts,
+                days_left(week_left()),
+                Color::srgba(0.06, 0.10, 0.18, 0.88),
+                style::GLASS_BORDER,
+                style::GLASS_GOLD,
+            );
+        });
+
+        hero.spawn(Node {
             justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::FlexEnd,
+            align_items: AlignItems::Center,
             column_gap: px(10),
             ..default()
         })
         .with_children(|bottom| {
-            bottom
-                .spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(4),
-                    ..default()
-                })
-                .with_children(|left| {
-                    left.spawn(Node {
-                        column_gap: px(6),
-                        align_items: AlignItems::Center,
-                        ..default()
-                    })
-                    .with_children(|tags| {
-                        style::tag(
-                            tags,
-                            fonts,
-                            data.leagues[league].name.clone(),
-                            Color::srgba(0.56, 0.36, 0.10, 0.94),
-                            style::GLASS_GOLD,
-                            Color::WHITE,
-                        );
-                        style::tag(
-                            tags,
-                            fonts,
-                            days_left(week_left()),
-                            Color::srgba(0.06, 0.10, 0.18, 0.88),
-                            style::GLASS_BORDER,
-                            style::GLASS_GOLD,
-                        );
-                    });
-                    left.spawn(style::heading(
-                        fonts,
-                        data.name.to_uppercase(),
-                        28.0,
-                        Color::WHITE,
-                    ));
-                });
+            bottom.spawn(style::heading(
+                fonts,
+                data.name.to_uppercase(),
+                24.0,
+                Color::WHITE,
+            ));
 
             if data.leagues[league].chests > 0 {
                 bottom
                     .spawn((
                         Node {
-                            width: px(74),
-                            height: px(82),
-                            flex_direction: FlexDirection::Column,
-                            justify_content: JustifyContent::Center,
+                            height: px(38),
+                            padding: UiRect::axes(px(10), px(3)),
+                            column_gap: px(5),
                             align_items: AlignItems::Center,
                             border: UiRect::all(px(1.5)),
-                            border_radius: BorderRadius::all(px(12)),
+                            border_radius: BorderRadius::all(px(10)),
                             flex_shrink: 0.0,
                             ..default()
                         },
-                        ImageNode {
-                            image: assets.load(style::CardTier::Legendary.file()),
-                            image_mode: NodeImageMode::Stretch,
-                            ..default()
-                        },
+                        BackgroundColor(Color::srgba(0.18, 0.12, 0.05, 0.90)),
                         BorderColor::all(style::GLASS_GOLD),
-                        BoxShadow::new(GOLD.with_alpha(0.45), px(0), px(2), px(1), px(14)),
-                        style::UiFloat::new(0.2, 3.0),
                     ))
                     .with_children(|prize| {
-                        prize.spawn((
-                            Node {
-                                position_type: PositionType::Absolute,
-                                width: px(70),
-                                height: px(70),
-                                ..default()
-                            },
-                            ImageNode::new(assets.load("fx/glow.png"))
-                                .with_color(GOLD.with_alpha(0.65)),
-                            style::UiGlowPulse::new(0.0),
-                            Pickable::IGNORE,
-                        ));
-                        prize.spawn(style::icon(assets, "chest_arena", 50.0));
+                        prize.spawn(style::icon(assets, "chest_arena", 26.0));
                         prize.spawn(style::heading(
                             fonts,
                             format!("×{}", data.leagues[league].chests),
-                            11.0,
-                            Color::WHITE,
+                            13.0,
+                            style::GLASS_GOLD,
                         ));
                     });
             }
@@ -544,6 +521,7 @@ pub fn section(
         col.spawn((
             Node {
                 flex_direction: FlexDirection::Row,
+                flex_shrink: 0.0,
                 border: UiRect::all(px(1.5)),
                 border_radius: BorderRadius::all(px(13)),
                 overflow: Overflow::clip(),
@@ -720,7 +698,7 @@ fn rival_hero_card(
             flex_grow: 1.0,
             flex_basis: px(0),
             max_width: px(92),
-            height: px(96),
+            height: px(90),
             border: UiRect::all(px(1.5)),
             border_radius: BorderRadius::all(px(10)),
             overflow: Overflow::clip(),
@@ -881,8 +859,10 @@ fn refresh_button(
 ) {
     let mut b = col.spawn((
         Node {
-            height: px(46),
-            padding: UiRect::horizontal(px(16)),
+            height: px(52),
+            min_height: px(52),
+            flex_shrink: 0.0,
+            padding: UiRect::horizontal(px(18)),
             column_gap: px(10),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
@@ -894,7 +874,7 @@ fn refresh_button(
         row.spawn(style::heading(
             fonts,
             "Сменить соперников",
-            15.5,
+            16.5,
             Color::WHITE,
         ));
         style::cost_capsule(
@@ -902,7 +882,7 @@ fn refresh_button(
             assets,
             fonts,
             &[("silver", price)],
-            13.0,
+            14.0,
             if affordable {
                 Color::srgb(1.0, 0.93, 0.78)
             } else {
@@ -913,21 +893,41 @@ fn refresh_button(
     pressable(&mut b);
     b.observe(
         move |_: On<PointerClick>,
-              data: Res<ArenaData>,
-              mut arena: ResMut<Arena>,
-              mut profile: ResMut<Profile>,
+              profile: Res<Profile>,
               mut toast: ResMut<Toast>,
-              mut dirty: ResMut<crate::abyss::ActivitiesDirty>| {
+              mut pending: ResMut<crate::confirm::PendingPurchase>| {
             if profile.silver < price {
                 toast.show(&format!("Нужно {price} серебра"));
                 return;
             }
-            profile.silver -= price;
-            arena.roll(&data, crate::save::today());
-            arena.refresh += 1;
-            dirty.0 = true;
+            pending.ask(crate::confirm::PurchasePrompt {
+                title: "Сменить соперников?".into(),
+                preview: crate::confirm::Preview::Icon("silver"),
+                qty: None,
+                costs: vec![("silver", price)],
+                confirm_label: "Сменить",
+                action: crate::confirm::PurchaseAction::ArenaRefresh,
+            });
         },
     );
+}
+
+pub(crate) fn execute_refresh(
+    data: Res<ArenaData>,
+    mut arena: ResMut<Arena>,
+    mut profile: ResMut<Profile>,
+    mut toast: ResMut<Toast>,
+    mut dirty: ResMut<crate::abyss::ActivitiesDirty>,
+) {
+    let price = data.refresh_silver;
+    if profile.silver < price {
+        toast.show(&format!("Нужно {price} серебра"));
+        return;
+    }
+    profile.silver -= price;
+    arena.roll(&data, crate::save::today());
+    arena.refresh += 1;
+    dirty.0 = true;
 }
 
 fn claim_button(row: &mut ChildSpawnerCommands, fonts: &Fonts) {

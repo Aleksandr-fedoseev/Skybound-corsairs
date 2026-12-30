@@ -1,15 +1,15 @@
 {
   "total_steps": 6,
   "relics": [
-    { "id": "d_storm", "name": "Грозовой разряд", "desc": "+15% шанса крита и +35% крит. урона", "mods": { "crit_bonus": 0.15, "crit_dmg_bonus": 0.35 } },
+    { "id": "d_storm", "name": "Грозовой разряд", "desc": "+15% шанса крита и +35% критического урона", "mods": { "crit_bonus": 0.15, "crit_dmg_bonus": 0.35 } },
     { "id": "d_vamp", "name": "Кровавый абордаж", "desc": "Вампиризм 20% от прямого урона", "mods": { "lifesteal": 0.20 } },
-    { "id": "d_shell", "name": "Эфирный панцирь", "desc": "Стартовый щит 30% макс. HP", "mods": { "start_shield": 0.30 } },
+    { "id": "d_shell", "name": "Эфирный панцирь", "desc": "Стартовый щит 30% от максимального здоровья", "mods": { "start_shield": 0.30 } },
     { "id": "d_surge", "name": "Шквал ульт", "desc": "+35 стартовой энергии ульты", "mods": { "start_energy": 35 } },
     { "id": "d_pierce", "name": "Бронебойные ядра", "desc": "Пробивание 35% брони врага", "mods": { "armor_pen": 0.35 } },
-    { "id": "d_wall", "name": "Живая палуба", "desc": "+25% HP и −15% входящего урона", "boost_hp": 0.25, "mods": { "dmg_cut": 0.15 } },
+    { "id": "d_wall", "name": "Живая палуба", "desc": "+25% здоровья и −15% входящего урона", "boost_hp": 0.25, "mods": { "dmg_cut": 0.15 } },
     { "id": "d_wind", "name": "Попутный шквал", "desc": "+20% атаки и +20% скорости", "boost_atk": 0.20, "boost_spd": 0.20 },
-    { "id": "d_compass", "name": "Штормовой компас", "desc": "Ульты меняют ветер на стихию героя; +25 эн. за убийство", "mods": { "ult_seize_wind": true, "kill_energy": 25 } },
+    { "id": "d_compass", "name": "Штормовой компас", "desc": "Ульты меняют ветер на стихию героя; +25 энергии за убийство", "mods": { "ult_seize_wind": true, "kill_energy": 25 } },
     { "id": "d_revive", "name": "Оберег глубин", "desc": "Спасение от гибели раз за бой со щитом 40%", "mods": { "cheat_death_shield": 0.40 } },
-    { "id": "d_thorns", "name": "Абордажные шипы", "desc": "Отражение 20% входящего урона и +25% щитов/хила", "mods": { "reflect_bonus": 0.20, "heal_shield_bonus": 0.25 } }
+    { "id": "d_thorns", "name": "Абордажные шипы", "desc": "Отражение 20% входящего урона и +25% щитов и лечения", "mods": { "reflect_bonus": 0.20, "heal_shield_bonus": 0.25 } }
   ]
 }

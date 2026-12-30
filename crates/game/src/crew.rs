@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use battle_core::{Element, FRONT_SLOTS, Role, UnitDef};
 use bevy::prelude::*;
-use game_data::{GameData, HeroClass, HeroDef};
+use game_data::{GameData, HeroClass, HeroDef, HeroRank};
 use serde::{Deserialize, Serialize};
 
 use crate::Screen;
@@ -38,6 +38,9 @@ pub struct CrewData {
     #[serde(default)]
     pub arrivals: HashMap<String, u32>,
     pub team_size: usize,
+    /// Прибавка к базовым HP, атаке и защите героев ранга UR (например, 0.1 = +10%).
+    #[serde(default)]
+    pub ur_stat_bonus: f32,
     /// Опорные точки «уровень → журналов за следующий уровень» (из концепта); между ними
     /// цена растёт плавно, в одно и то же число раз за уровень.
     pub journal_steps: Vec<(u32, f32)>,
@@ -58,6 +61,14 @@ pub struct CrewData {
 }
 
 impl CrewData {
+    /// Прибавка к характеристикам за ранг героя (SSR: 0, UR: `ur_stat_bonus`).
+    pub fn rank_stat_bonus(&self, rank: HeroRank) -> f32 {
+        match rank {
+            HeroRank::Ssr => 0.0,
+            HeroRank::Ur => self.ur_stat_bonus,
+        }
+    }
+
     /// Во сколько раз пассивка сильнее на этих звёздах.
     pub fn passive_power(&self, stars: u32) -> f32 {
         self.passive_boost
@@ -114,13 +125,12 @@ pub struct MergeView {
     /// Мест под корм и кто их займёт (id героя на каждую копию; лишние свои — тоже).
     pub fodder_need: u32,
     pub fodder: Vec<String>,
-    /// Сколько пустых мест корма закроют носовые фигуры (сначала всегда уходят копии).
+    /// Устаревшее поле (фигуры больше не используются в слиянии).
     pub figureheads: u32,
-    /// Сколько фигур всего есть у игрока.
+    #[allow(dead_code)]
     pub figureheads_have: u32,
     pub element: Element,
-    /// Кем можно кормить: герои той же стихии и сколько копий каждый отдаст (сам герой —
-    /// лишними сверх своих мест).
+    #[allow(dead_code)]
     pub candidates: Vec<(String, u32)>,
 }
 
@@ -210,7 +220,7 @@ impl CrewData {
         if let Some(ult) = &mut unit.ultimate {
             scale_ability(ult, power(2));
         }
-        let k = 1.0 + self.rule(stars).stat_bonus;
+        let k = (1.0 + self.rank_stat_bonus(hero.rank)) * (1.0 + self.rule(stars).stat_bonus);
         let boost = |v: u32| (v as f32 * k).round() as u32;
         unit.stats.max_hp = boost(unit.stats.max_hp);
         unit.stats.atk = boost(unit.stats.atk);
@@ -457,15 +467,15 @@ impl Roster {
             .collect()
     }
 
-    /// Что нужно на следующую звезду и что из этого уже есть: места под свои копии и под корм
-    /// (копии героев той же стихии, потом лишние свои, остаток — носовые фигуры из `figureheads`).
+    /// Что нужно на следующую звезду и что из этого уже есть: свои копии и копии других героев
+    /// (сначала герои той же стихии, затем остальные герои, затем лишние свои; без «кораблей»/фигур).
     /// `None` — звёзд больше нет.
     pub fn merge_view(
         &self,
         data: &GameData,
         crew: &CrewData,
         id: &str,
-        figureheads: u32,
+        _figureheads: u32,
     ) -> Option<MergeView> {
         let hero = data.hero(id)?;
         let stars = self.stars(id);
@@ -474,18 +484,19 @@ impl Roster {
         }
         let rule = crew.rule(stars + 1);
         let own = self.copies(id);
-        let mut others: Vec<(&String, u32)> = data
+        let mut others: Vec<(&String, bool, u32)> = data
             .heroes
             .iter()
-            .filter(|h| h.id != id && h.element == hero.element)
+            .filter(|h| h.id != id)
             .filter_map(|h| {
                 let copies = self.copies(&h.id);
-                (copies > 0).then_some((&h.id, copies))
+                (copies > 0).then_some((&h.id, h.element == hero.element, copies))
             })
             .collect();
-        others.sort_by_key(|(id, copies)| (u32::MAX - copies, (*id).clone()));
+        // Сначала герои той же стихии, потом остальные; внутри группы — у кого копий больше.
+        others.sort_by_key(|(hid, same_el, copies)| (!*same_el, u32::MAX - copies, (*hid).clone()));
         let mut fodder = Vec::new();
-        for (other, copies) in others {
+        for (other, _, copies) in others {
             for _ in 0..copies {
                 if fodder.len() < rule.fodder as usize {
                     fodder.push(other.clone());
@@ -501,26 +512,23 @@ impl Roster {
         let candidates = data
             .heroes
             .iter()
-            .filter(|h| h.element == hero.element)
-            .map(|h| {
+            .filter_map(|h| {
                 let n = if h.id == id {
                     spare
                 } else {
                     self.copies(&h.id)
                 };
-                (h.id.clone(), n)
+                (n > 0).then_some((h.id.clone(), n))
             })
             .collect();
-        let figureheads_have = figureheads;
-        let figureheads = figureheads.min(rule.fodder - fodder.len() as u32);
         Some(MergeView {
             to: stars + 1,
             own_need: rule.copies,
             own_have: own,
             fodder_need: rule.fodder,
             fodder,
-            figureheads,
-            figureheads_have,
+            figureheads: 0,
+            figureheads_have: 0,
             element: hero.element,
             candidates,
         })
@@ -568,6 +576,58 @@ impl Roster {
         })
     }
 
+    /// Построить план слияния из выбранных вручную копий корма.
+    pub fn merge_plan_with_fodder(
+        &self,
+        crew: &CrewData,
+        id: &str,
+        chosen_fodder: &[String],
+    ) -> Result<MergePlan, String> {
+        let stars = self.stars(id);
+        if stars >= crew.max_stars() {
+            return Err("Максимум звёзд".into());
+        }
+        let rule = crew.rule(stars + 1);
+        let own_have = self.copies(id);
+        if own_have < rule.copies {
+            return Err(format!(
+                "Нужно копий героя: {}, есть {}",
+                rule.copies, own_have
+            ));
+        }
+        if chosen_fodder.len() != rule.fodder as usize {
+            return Err(format!(
+                "Выберите ещё {} героев для слияния",
+                (rule.fodder as usize).saturating_sub(chosen_fodder.len())
+            ));
+        }
+        let mut own = rule.copies;
+        let mut fodder: Vec<(String, u32)> = Vec::new();
+        for f in chosen_fodder {
+            if f == id {
+                own += 1;
+            } else if let Some((_, n)) = fodder.iter_mut().find(|(g, _)| g == f) {
+                *n += 1;
+            } else {
+                fodder.push((f.clone(), 1));
+            }
+        }
+        if own > own_have {
+            return Err("Не хватает копий этого героя".into());
+        }
+        for (other, need) in &fodder {
+            if self.copies(other) < *need {
+                return Err("Не хватает копий выбранного героя".into());
+            }
+        }
+        Ok(MergePlan {
+            to: stars + 1,
+            own,
+            fodder,
+            figureheads: 0,
+        })
+    }
+
     /// Провести слияние по плану.
     pub fn merge(&mut self, id: &str, plan: &MergePlan) {
         if let Some(hero) = self.heroes.get_mut(id) {
@@ -593,6 +653,13 @@ struct ClassFilter(Option<HeroClass>);
 /// Открытое окно умения в карточке героя: 0 — атака, 1 — умение, 2 — ульта.
 #[derive(Resource, Default)]
 struct SkillOpen(Option<usize>);
+
+/// Выбранные вручную герои-копии для слотов слияния в Алтаре возвышения.
+#[derive(Resource, Default, Clone)]
+struct MergePicks {
+    hero: Option<String>,
+    fodder: Vec<String>,
+}
 
 /// Экран надо собрать заново: уровень вырос или отряд изменился.
 #[derive(Resource, Default)]
@@ -749,6 +816,15 @@ pub fn plugin(app: &mut App) {
         initial_formation.open = true;
     }
     let initial_selected = Selected(std::env::var("SKYBOUND_HERO").ok());
+    let initial_skill = SkillOpen(
+        if std::env::var_os("SKYBOUND_SCREENSHOT").is_some()
+            && std::env::var("SKYBOUND_MERGE").as_deref() == Ok("1")
+        {
+            Some(MERGE_SLOT)
+        } else {
+            None
+        },
+    );
     let initial_tab = match std::env::var("SKYBOUND_CREW_TAB").as_deref() {
         Ok("gear") => CrewTab::Gear,
         _ => CrewTab::Hero,
@@ -763,7 +839,8 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Dragging>()
         .insert_resource(initial_tab)
         .init_resource::<ClassFilter>()
-        .init_resource::<SkillOpen>()
+        .insert_resource(initial_skill)
+        .init_resource::<MergePicks>()
         .add_systems(OnEnter(Screen::Crew), spawn_crew)
         .add_systems(
             OnExit(Screen::Crew),
@@ -882,6 +959,7 @@ struct CrewExtras<'w> {
     tab: Res<'w, CrewTab>,
     filter: Res<'w, ClassFilter>,
     skill_open: Res<'w, SkillOpen>,
+    merge_picks: Res<'w, MergePicks>,
     formation: Res<'w, Formation>,
     archive: Res<'w, Archive>,
     reserve_scroll: Res<'w, ReserveScrollY>,
@@ -898,8 +976,16 @@ enum CrewTab {
     Gear,
 }
 
-/// Надетый предмет: id, описание, цена усиления (серебро, детали), достиг ли предела, редкость.
-type WornItem = (u32, String, (u32, u32), bool, usize);
+/// Надетый предмет для компактного иконочного отображения во вкладке «Снаряжение».
+struct WornItem {
+    id: u32,
+    stats: battle_core::Stats,
+    level: u32,
+    rarity: usize,
+    set: Option<(String, Color)>,
+    cost: (u32, u32),
+    maxed: bool,
+}
 
 /// Снаряжение героя для вкладки.
 struct GearInfo {
@@ -913,6 +999,7 @@ struct GearInfo {
     relics_owned: usize,
     /// Строка пробуждения на звёздах 3★/5★/6★.
     awakening: String,
+    silver: u32,
     details: u32,
     stock: usize,
 }
@@ -946,13 +1033,20 @@ fn gear_info(
             .enumerate()
             .map(|(i, slot)| {
                 let item = worn[i].and_then(|id| view.gear.item(id)).map(|item| {
-                    (
-                        item.id,
-                        data.describe(item),
-                        data.enhance_cost_discounted(item, discount),
-                        item.level >= data.enhance.max,
-                        item.rarity,
-                    )
+                    let set = item
+                        .set
+                        .as_deref()
+                        .and_then(|sid| data.set_def(sid))
+                        .map(|s| (s.name.clone(), s.bevy_color()));
+                    WornItem {
+                        id: item.id,
+                        stats: data.stats(item),
+                        level: item.level,
+                        rarity: item.rarity,
+                        set,
+                        cost: data.enhance_cost_discounted(item, discount),
+                        maxed: item.level >= data.enhance.max,
+                    }
                 });
                 (slot.name.clone(), item)
             })
@@ -961,6 +1055,7 @@ fn gear_info(
         relic,
         relics_owned: view.relics.0.owned.len(),
         awakening,
+        silver: profile.silver,
         details: profile.details,
         stock: view.gear.items.len(),
     }
@@ -1119,15 +1214,22 @@ fn build(
                 let merge = roster.merge_view(data, crew, &hero.id, profile.figureheads);
                 let gear = gear_info(extras, profile, roster, data, &hero.id);
                 let skill_open = extras.skill_open.0;
+                let picked_fodder: Vec<String> = if extras.merge_picks.hero.as_deref() == Some(hero.id.as_str()) {
+                    extras.merge_picks.fodder.clone()
+                } else {
+                    Vec::new()
+                };
                 details(
                     root,
                     assets,
                     fonts,
+                    data,
                     crew,
                     roster,
                     profile,
                     hero,
                     merge,
+                    &picked_fodder,
                     gear,
                     power.hero(&hero.id),
                     skill_open,
@@ -1427,7 +1529,7 @@ fn archive_view(
         },
     );
     class_filter_row(root, assets, fonts, filter, 112.0);
-    // Сначала команда, потом — по главе прихода.
+    // Сначала команда, затем UR выше SSR и по главе прихода.
     let mut heroes: Vec<&HeroDef> = data
         .heroes
         .iter()
@@ -1436,6 +1538,7 @@ fn archive_view(
     heroes.sort_by_key(|h| {
         (
             !roster.owns(&h.id),
+            !h.rank.is_ur(),
             crew.arrivals.get(&h.id).copied().unwrap_or(0),
         )
     });
@@ -1894,6 +1997,8 @@ fn formation_bench_card(
     let glass = element_glass(hero.element);
     let rim = if busy {
         Color::srgba(0.62, 0.54, 0.38, 0.65)
+    } else if hero.rank.is_ur() {
+        style::RANK_UR_BORDER
     } else {
         Color::srgb(0.88, 0.70, 0.32)
     };
@@ -2084,6 +2189,20 @@ fn formation_bench_card(
             Pickable::IGNORE,
         ))
         .with_child(class_icon(assets, hero.class, 16.0));
+
+        // Значок ранга (UR / SSR) по центру сверху.
+        t.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(6),
+                left: px(0),
+                right: px(0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|row| style::rank_badge(row, fonts, hero.rank, 9.5));
     });
     pressable(&mut card);
     if !busy {
@@ -2513,10 +2632,15 @@ fn hero_tile(
     let id = hero.id.clone();
 
     let is_squad = kind == CardKind::Squad;
+    let is_ur = hero.rank.is_ur();
     let card_h = if is_squad { 266.0 } else { 214.0 };
     let art_h = if is_squad { 320.0 } else { 264.0 };
     let gold_rim = is_squad || (kind == CardKind::Archive && in_team);
-    let rim = if gold_rim {
+    let rim = if is_ur && owned {
+        style::RANK_UR_BORDER
+    } else if is_ur {
+        Color::srgba(0.86, 0.42, 0.34, 0.72)
+    } else if gold_rim {
         Color::srgb(0.92, 0.76, 0.34)
     } else if owned {
         Color::srgb(0.72, 0.56, 0.30)
@@ -2524,7 +2648,7 @@ fn hero_tile(
         Color::srgba(0.55, 0.48, 0.38, 0.55)
     };
 
-    let border_w = if gold_rim { 2.5 } else { 2.0 };
+    let border_w = if gold_rim || (is_ur && owned) { 2.5 } else { 2.0 };
     // Светлая палитра «витражного стекла» по стихии — сквозь карточку мягко просвечивает небо.
     let glass = element_glass(hero.element);
 
@@ -2538,7 +2662,9 @@ fn hero_tile(
             ..default()
         },
         BoxShadow::new(
-            if gold_rim {
+            if is_ur && owned {
+                Color::srgba(0.96, 0.30, 0.24, 0.42)
+            } else if gold_rim {
                 Color::srgba(0.95, 0.74, 0.26, 0.28)
             } else {
                 Color::srgba(0.08, 0.06, 0.04, 0.32)
@@ -2546,7 +2672,7 @@ fn hero_tile(
             px(0),
             px(4),
             px(0),
-            px(10),
+            px(if is_ur && owned { 13 } else { 10 }),
         ),
     ));
     tile.with_children(|t| {
@@ -2663,7 +2789,7 @@ fn hero_tile(
                 });
             } else {
                 let when =
-                    arrival.map_or("в Таверне".into(), |c| format!("Таверна · гл. {c}"));
+                    arrival.map_or("в Таверне".into(), |c| format!("Таверна\nГлава {c}"));
                 info.spawn(text(fonts, when, false, 11.5, MUTED));
             }
         });
@@ -2731,6 +2857,20 @@ fn hero_tile(
             Pickable::IGNORE,
         ))
         .with_child(class_icon(assets, hero.class, 20.0));
+
+        // Значок ранга (UR / SSR) по центру вверху между стихией и классом.
+        t.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(8),
+                left: px(0),
+                right: px(0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|row| style::rank_badge(row, fonts, hero.rank, 10.5));
 
         // Звезда собрана — светящаяся звезда над нижней плашкой: пора на слияние.
         if merge_ready {
@@ -2872,11 +3012,13 @@ fn details(
     root: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
+    data: &GameData,
     crew: &CrewData,
     roster: &Roster,
     profile: &Profile,
     hero: &HeroDef,
     merge: Option<MergeView>,
+    picked_fodder: &[String],
     gear: GearInfo,
     hero_power: u32,
     skill_open: Option<usize>,
@@ -2885,13 +3027,14 @@ fn details(
     let stars = roster.stars(&hero.id);
     let cap = crew.level_cap(stars);
     let at_cap = level >= cap;
-    let now = hero.to_unit(level).stats;
-    let next = hero.to_unit(level + 1).stats;
+    let owned = roster.owns(&hero.id);
+    let display_stars = if owned { stars } else { 1 };
+    let now = crew.hero_unit(hero, level, display_stars, [1, 1, 1]).stats;
+    let next = crew
+        .hero_unit(hero, level + 1, display_stars, [1, 1, 1])
+        .stats;
     let cost = crew.level_cost(level);
     let affordable = profile.journals >= cost.journals && profile.silver >= cost.silver;
-    let in_team = roster.team.contains(&hero.id);
-    let owned = roster.owns(&hero.id);
-
     // Вкладка «Снаряжение»: стеклянная панель с прокруткой, не наезжает на нижний бар.
     if owned && gear.tab == CrewTab::Gear {
         root.spawn((
@@ -2920,6 +3063,7 @@ fn details(
                     ..default()
                 })
                 .with_children(|row| {
+                    style::rank_badge(row, fonts, hero.rank, 12.5);
                     row.spawn(style::heading(fonts, hero.name.clone(), 22.0, BRIGHT));
                     row.spawn(text(fonts, hero.title.clone(), false, 13.0, MUTED));
                 });
@@ -2955,54 +3099,73 @@ fn details(
         ]),
         Pickable::IGNORE,
     ));
-    // Герой во весь рост слева.
+    // Герой во весь рост в едином масштабе для всего экипажа (`~400px` высоты),
+    // правый край никогда не заходит за `x = 286` (карточка статов начинается с `x = 290`).
+    let (hero_w, hero_h, left_offset) = hero_showcase_layout(&hero.id);
     root.spawn((
         Node {
             position_type: PositionType::Absolute,
             top: px(HERO_TOP + 6.0),
-            left: px(6),
-            height: px(474),
+            left: px(left_offset),
+            width: px(hero_w),
+            height: px(468),
+            padding: UiRect::bottom(px(14)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::FlexEnd,
             ..default()
         },
-        Alive::new(&hero.id, 474.0, owned),
+        Pickable::IGNORE,
+    ))
+    .with_child((
+        Node {
+            width: px(hero_w),
+            height: px(hero_h),
+            ..default()
+        },
+        Alive::new(&hero.id, hero_h, owned),
         ImageNode {
             image: assets.load(format!("ui/full_{}.png", hero.id)),
             color: if owned {
                 Color::WHITE
             } else {
-                Color::srgba(0.35, 0.35, 0.4, 0.85)
+                Color::srgba(0.38, 0.40, 0.46, 0.90)
             },
             ..default()
         },
         Pickable::IGNORE,
     ));
 
-    // Справа — витражная карточка характеристик и вкладки под ней (без бежевого пергамента).
+    // Справа — витражная карточка характеристик и вкладки под ней (x = 290..530).
     root.spawn(Node {
         position_type: PositionType::Absolute,
         top: px(HERO_TOP + 6.0),
-        right: px(12),
-        width: px(254),
+        right: px(10),
+        width: px(240),
         flex_direction: FlexDirection::Column,
         row_gap: px(8),
         ..default()
     })
     .with_children(|col| {
-        style::glass_card(col).with_children(|card| {
-            card.spawn((
-                Node {
-                    margin: UiRect::right(px(34)),
-                    ..default()
-                },
-                style::heading(fonts, hero.name.clone(), 27.0, style::GLASS_GOLD),
-            ));
-            card.spawn((
-                Node {
-                    margin: UiRect::right(px(34)),
-                    ..default()
-                },
-                text(fonts, hero.title.clone(), false, 14.0, style::TEXT_DIM),
-            ));
+        let mut card_ent = if hero.rank.is_ur() {
+            style::glass_card_styled(
+                col,
+                style::RANK_UR_BORDER,
+                Color::srgba(0.96, 0.30, 0.24, 0.42),
+            )
+        } else {
+            style::glass_card(col)
+        };
+        card_ent.with_children(|card| {
+            card.spawn(Node {
+                column_gap: px(8),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn(style::heading(fonts, hero.name.clone(), 27.0, style::GLASS_GOLD));
+                style::rank_badge(row, fonts, hero.rank, 13.0);
+            });
+            card.spawn(text(fonts, hero.title.clone(), false, 14.0, style::TEXT_DIM));
             stars_row(card, assets, if owned { stars } else { 0 }, 16.0);
             if owned {
                 card.spawn(Node {
@@ -3014,7 +3177,7 @@ fn details(
                     crate::power::badge(row, assets, fonts, hero_power, 18.0, style::GLASS_GOLD);
                     row.spawn(style::heading(
                         fonts,
-                        format!("Ур. {level}/{cap}"),
+                        format!("Уровень {level}/{cap}"),
                         15.0,
                         PARCHMENT,
                     ));
@@ -3102,17 +3265,8 @@ fn details(
                 })
                 .with_children(|c| {
                     c.spawn(style::heading(fonts, hero.class.label(), 15.0, PARCHMENT));
-                    c.spawn(text(
-                        fonts,
-                        format!(
-                            "{} · {}",
-                            role_label(hero.role),
-                            element_label(hero.element)
-                        ),
-                        false,
-                        11.5,
-                        style::TEXT_DIM,
-                    ));
+                    c.spawn(text(fonts, role_label(hero.role), false, 11.5, style::TEXT_DIM));
+                    c.spawn(text(fonts, element_label(hero.element), false, 11.5, element_glass(hero.element)));
                 });
             });
         });
@@ -3121,19 +3275,21 @@ fn details(
         }
     });
 
-    // Умения в латунных кольцах.
+    // Умения в латунных кольцах — с чёткими тёмными капсулами цен.
     root.spawn(Node {
         position_type: PositionType::Absolute,
-        top: px(590),
+        top: px(584),
         left: px(12),
-        column_gap: px(10),
+        right: px(12),
+        column_gap: px(8),
+        justify_content: JustifyContent::FlexStart,
         ..default()
     })
     .with_children(|row| skills_row(row, assets, fonts, crew, roster, profile, hero, owned));
 
     root.spawn(Node {
         position_type: PositionType::Absolute,
-        top: px(700),
+        top: px(704),
         left: px(12),
         right: px(12),
         flex_direction: FlexDirection::Column,
@@ -3142,7 +3298,7 @@ fn details(
     })
     .with_children(|col| {
         col.spawn(Node {
-            column_gap: px(8),
+            column_gap: px(10),
             ..default()
         })
         .with_children(|buttons| {
@@ -3151,7 +3307,6 @@ fn details(
                     buttons, assets, fonts, cost, profile, at_cap, affordable, cap,
                 );
                 merge_button(buttons, assets, fonts, merge.as_ref());
-                team_button(buttons, fonts, &hero.id, in_team);
             } else {
                 // Нового героя можно найти в Таверне; сюжетный ещё и придёт сам за главу.
                 to_tavern_button(buttons, fonts, crew.arrivals.get(&hero.id).copied());
@@ -3163,7 +3318,18 @@ fn details(
         Some(PASSIVE_SLOT) => passive_popup(root, assets, fonts, crew, roster, hero),
         Some(MERGE_SLOT) => {
             if let Some(view) = &merge {
-                merge_popup(root, assets, fonts, crew, roster, hero, view, hero_power);
+                merge_popup(
+                    root,
+                    assets,
+                    fonts,
+                    data,
+                    crew,
+                    roster,
+                    hero,
+                    view,
+                    picked_fodder,
+                    hero_power,
+                );
             }
         }
         Some(i) => skill_popup(root, assets, fonts, crew, roster, profile, hero, owned, i),
@@ -3209,15 +3375,36 @@ fn tabs_row(panel: &mut ChildSpawnerCommands, fonts: &Fonts, tab: CrewTab) {
         });
 }
 
-/// Вкладка «Снаряжение»: четыре слота, усиление, «Надеть лучшее» и «Снять всё».
+/// Вкладка «Снаряжение»: минималистичные карточки с иконками характеристик и цен (без текстовых стен).
 fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts, info: GearInfo) {
-    panel.spawn(text(
-        fonts,
-        format!("Детали: {} · Склад: {}", info.details, info.stock),
-        false,
-        12.0,
-        MUTED,
-    ));
+    // Компактная строка запасов иконками: Детали + Склад.
+    panel
+        .spawn(Node {
+            column_gap: px(8),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|bar| {
+            for (ico, val) in [("details", info.details), ("hold", info.stock as u32)] {
+                bar.spawn((
+                    Node {
+                        padding: UiRect::axes(px(9), px(4)),
+                        column_gap: px(5),
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(8)),
+                        ..default()
+                    },
+                    BackgroundColor(style::GLASS_SUB),
+                    BorderColor::all(style::GLASS_BORDER_SOFT),
+                ))
+                .with_children(|p| {
+                    p.spawn(style::icon(assets, ico, 16.0));
+                    p.spawn(style::heading(fonts, val.to_string(), 13.0, PARCHMENT));
+                });
+            }
+        });
+
     for (slot, (name, item)) in info.slots.into_iter().enumerate() {
         panel
             .spawn((
@@ -3225,20 +3412,20 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                     padding: UiRect::axes(px(10), px(8)),
                     column_gap: px(10),
                     align_items: AlignItems::Center,
-                    border: UiRect::all(px(1)),
+                    border: UiRect::all(px(1.5)),
                     border_radius: BorderRadius::all(px(10)),
                     ..default()
                 },
                 BackgroundColor(style::GLASS_SUB),
                 BorderColor::all(
                     item.as_ref().map_or(style::GLASS_BORDER_SOFT, |i| {
-                        crate::storage::rarity_color(i.4).with_alpha(0.75)
+                        crate::storage::rarity_color(i.rarity).with_alpha(0.75)
                     }),
                 ),
             ))
             .with_children(|row| {
-                // Иконка слота в рисованной гача-рамке редкости (пустой слот — блёклый).
-                let slot_tier = item.as_ref().map_or(style::CardTier::Common, |i| match i.4 {
+                // Иконка слота в рисованной гача-рамке редкости (+ уровень усиления в углу).
+                let slot_tier = item.as_ref().map_or(style::CardTier::Common, |i| match i.rarity {
                     0 => style::CardTier::Common,
                     1 => style::CardTier::Rare,
                     2 => style::CardTier::Epic,
@@ -3246,8 +3433,8 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                 });
                 row.spawn((
                     Node {
-                        width: px(46),
-                        height: px(54),
+                        width: px(48),
+                        height: px(56),
                         flex_shrink: 0.0,
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
@@ -3256,6 +3443,7 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                     ImageNode {
                         image: assets.load(slot_tier.file()),
                         image_mode: NodeImageMode::Stretch,
+                        visual_box: VisualBox::BorderBox,
                         color: if item.is_some() {
                             Color::WHITE
                         } else {
@@ -3264,51 +3452,191 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                         ..default()
                     },
                 ))
-                .with_child((
-                    Node {
-                        width: px(34),
-                        height: px(34),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                    ImageNode {
-                        image: assets
-                            .load(format!("ui/icon_{}.png", crate::storage::SLOT_ICONS[slot])),
-                        color: Color::WHITE.with_alpha(if item.is_some() { 1.0 } else { 0.35 }),
-                        ..default()
-                    },
-                ));
+                .with_children(|frame| {
+                    frame.spawn((
+                        Node {
+                            width: px(34),
+                            height: px(34),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                        ImageNode {
+                            image: assets
+                                .load(format!("ui/icon_{}.png", crate::storage::SLOT_ICONS[slot])),
+                            color: Color::WHITE.with_alpha(if item.is_some() { 1.0 } else { 0.35 }),
+                            ..default()
+                        },
+                    ));
+                    if let Some(it) = &item
+                        && it.level > 0
+                    {
+                        frame
+                            .spawn((
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    right: px(3),
+                                    bottom: px(3),
+                                    padding: UiRect::axes(px(4), px(0)),
+                                    border_radius: BorderRadius::all(px(5)),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.03, 0.05, 0.10, 0.88)),
+                                Pickable::IGNORE,
+                            ))
+                            .with_child(style::heading(
+                                fonts,
+                                format!("+{}", it.level),
+                                10.0,
+                                GOLD,
+                            ));
+                    }
+                });
+
+                // Центр: имя слота (+ тег сета) и иконки статов вместо текстовой строки.
                 row.spawn(Node {
                     flex_grow: 1.0,
                     flex_shrink: 1.0,
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(2),
+                    row_gap: px(5),
                     ..default()
                 })
                 .with_children(|c| {
-                    c.spawn(style::heading(fonts, name, 14.0, Color::WHITE));
-                    let line = item
-                        .as_ref()
-                        .map_or("пусто".to_string(), |(_, d, _, _, _)| d.clone());
-                    c.spawn(text(
-                        fonts,
-                        line,
-                        false,
-                        12.0,
-                        if item.is_some() {
-                            Color::srgb(0.56, 0.94, 0.66)
-                        } else {
-                            style::TEXT_DIM
-                        },
-                    ));
-                });
-                if let Some((id, _, (silver, details), maxed, _)) = item {
-                    let label = if maxed {
-                        "предел".to_string()
+                    c.spawn(Node {
+                        column_gap: px(6),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|hdr| {
+                        hdr.spawn(style::heading(fonts, name, 14.5, Color::WHITE));
+                        if let Some(it) = &item
+                            && let Some((set_name, set_col)) = &it.set
+                        {
+                            style::tag(
+                                hdr,
+                                fonts,
+                                set_name,
+                                set_col.with_alpha(0.22),
+                                *set_col,
+                                *set_col,
+                            );
+                        }
+                    });
+                    if let Some(it) = &item {
+                        c.spawn(Node {
+                            flex_wrap: FlexWrap::Wrap,
+                            column_gap: px(10),
+                            row_gap: px(3),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|stats_row| {
+                            for (ico, val) in [
+                                ("atk", it.stats.atk),
+                                ("hp", it.stats.max_hp),
+                                ("def", it.stats.def),
+                                ("spd", it.stats.spd),
+                            ] {
+                                if val == 0 {
+                                    continue;
+                                }
+                                stats_row
+                                    .spawn(Node {
+                                        column_gap: px(3),
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    })
+                                    .with_children(|st| {
+                                        st.spawn((
+                                            Node {
+                                                width: px(15),
+                                                height: px(15),
+                                                ..default()
+                                            },
+                                            ImageNode::new(assets.load(format!("ui/stat_{ico}.png"))),
+                                            Pickable::IGNORE,
+                                        ));
+                                        st.spawn(style::heading(
+                                            fonts,
+                                            format!("+{val}"),
+                                            13.0,
+                                            Color::srgb(0.62, 0.96, 0.72),
+                                        ));
+                                    });
+                            }
+                        });
                     } else {
-                        format!("+1: {silver} сер., {details} дет.")
-                    };
-                    gear_hero_button(row, fonts, &label, !maxed, HeroGear::Enhance(id));
+                        c.spawn(text(fonts, "—", false, 13.0, style::TEXT_DIM));
+                    }
+                });
+
+                // Справа: кнопка +1 с иконками валют вместо «сер., дет.».
+                if let Some(it) = item {
+                    let (silver, details) = it.cost;
+                    let can = !it.maxed && info.silver >= silver && info.details >= details;
+                    let mut btn = row.spawn((
+                        Node {
+                            min_width: px(104),
+                            height: px(46),
+                            padding: UiRect::axes(px(8), px(4)),
+                            flex_direction: FlexDirection::Column,
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            row_gap: px(2),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        Skin(if can { Look::Go } else { Look::Off }),
+                    ));
+                    btn.with_children(|b| {
+                        if it.maxed {
+                            b.spawn(style::heading(fonts, "МАКС", 12.0, style::TEXT_DIM));
+                        } else {
+                            b.spawn(style::heading(
+                                fonts,
+                                "+1",
+                                13.0,
+                                if can { Color::WHITE } else { PARCHMENT },
+                            ));
+                            b.spawn(Node {
+                                column_gap: px(6),
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|cost_row| {
+                                for (ico, need, have) in [
+                                    ("silver", silver, info.silver),
+                                    ("details", details, info.details),
+                                ] {
+                                    cost_row
+                                        .spawn(Node {
+                                            column_gap: px(2),
+                                            align_items: AlignItems::Center,
+                                            ..default()
+                                        })
+                                        .with_children(|ci| {
+                                            ci.spawn(style::icon(assets, ico, 13.0));
+                                            ci.spawn(style::heading(
+                                                fonts,
+                                                need.to_string(),
+                                                11.0,
+                                                if have >= need {
+                                                    BRIGHT
+                                                } else {
+                                                    style::COST_RED
+                                                },
+                                            ));
+                                        });
+                                }
+                            });
+                        }
+                    });
+                    if !it.maxed {
+                        let id = it.id;
+                        pressable(&mut btn);
+                        btn.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                            commands.run_system_cached_with(hero_gear_act, HeroGear::Enhance(id));
+                        });
+                    }
                 }
             });
     }
@@ -3332,23 +3660,23 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                     let active4 = s.count >= 4;
                     let header_color = if active2 { s.color } else { style::TEXT_DIM };
                     let desc = if active4 {
-                        format!("{} (4/4): {} · {}", s.name, s.two_desc, s.four_desc)
+                        format!("{} 4/4 · {} · {}", s.name, s.two_desc, s.four_desc)
                     } else if active2 {
-                        format!("{} ({}/4): {} · [4]: {}", s.name, s.count, s.two_desc, s.four_desc)
+                        format!("{} {}/4 · {}", s.name, s.count, s.two_desc)
                     } else {
-                        format!("{} (1/4): [2] {}", s.name, s.two_desc)
+                        format!("{} 1/4 · [2] {}", s.name, s.two_desc)
                     };
                     box_node.spawn(text(fonts, desc, active2, 11.5, header_color));
                 }
             });
     }
-    // 5-й слот: Реликвия Старого мира + Пробуждение на звёздах.
+    // 5-й слот: Реликвия Старого мира + компактный тег пробуждения.
     panel
         .spawn((
             Node {
                 padding: UiRect::axes(px(10), px(8)),
                 flex_direction: FlexDirection::Column,
-                row_gap: px(5),
+                row_gap: px(6),
                 border: UiRect::all(px(1.5)),
                 border_radius: BorderRadius::all(px(10)),
                 ..default()
@@ -3371,8 +3699,8 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                 };
                 row.spawn((
                     Node {
-                        width: px(46),
-                        height: px(54),
+                        width: px(48),
+                        height: px(56),
                         flex_shrink: 0.0,
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
@@ -3381,6 +3709,7 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                     ImageNode {
                         image: assets.load(relic_tier.file()),
                         image_mode: NodeImageMode::Stretch,
+                        visual_box: VisualBox::BorderBox,
                         color: if info.relic.is_some() {
                             Color::WHITE
                         } else {
@@ -3418,13 +3747,19 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                         Some((_, name, _)) => name.clone(),
                         None => "Реликвия".to_string(),
                     };
-                    c.spawn(style::heading(fonts, title, 13.5, GOLD));
-                    let sub = match &info.relic {
-                        Some((_, _, desc)) => desc.clone(),
-                        None if info.relics_owned > 0 => format!("Доступно: {}", info.relics_owned),
-                        None => "пусто".to_string(),
-                    };
-                    c.spawn(text(fonts, sub, false, 11.5, style::TEXT_DIM));
+                    c.spawn(style::heading(fonts, title, 14.0, GOLD));
+                    if let Some((_, _, desc)) = &info.relic {
+                        c.spawn(text(fonts, desc.clone(), false, 11.5, PARCHMENT));
+                    } else if info.relics_owned > 0 {
+                        c.spawn(style::heading(
+                            fonts,
+                            format!("+{}", info.relics_owned),
+                            12.0,
+                            style::GLASS_CYAN,
+                        ));
+                    } else {
+                        c.spawn(text(fonts, "—", false, 12.0, style::TEXT_DIM));
+                    }
                 });
                 gear_hero_button(
                     row,
@@ -3435,13 +3770,21 @@ fn gear_tab(panel: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Font
                 );
             });
             if !info.awakening.is_empty() {
-                rbox.spawn(text(
-                    fonts,
-                    info.awakening,
-                    false,
-                    11.0,
-                    Color::srgb(0.62, 0.92, 0.98),
-                ));
+                rbox.spawn(Node {
+                    column_gap: px(5),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|aw| {
+                    aw.spawn(star_icon(assets, 13.0, true));
+                    aw.spawn(text(
+                        fonts,
+                        info.awakening,
+                        false,
+                        11.5,
+                        Color::srgb(0.62, 0.92, 0.98),
+                    ));
+                });
             }
         });
     panel
@@ -3731,10 +4074,12 @@ fn skills_row(
         let (charts, silver) = crew.skill_cost(level);
         let can = owned && level < cap && profile.charts >= charts && profile.silver >= silver;
         let mut slot = row.spawn(Node {
-            width: px(84),
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            max_width: px(124),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            row_gap: px(2),
+            row_gap: px(4),
             ..default()
         });
         slot.with_children(|c| {
@@ -3754,7 +4099,7 @@ fn skills_row(
             // Табличка уровня под кольцом.
             c.spawn((
                 Node {
-                    margin: UiRect::top(px(-10)),
+                    margin: UiRect::top(px(-12)),
                     padding: UiRect::axes(px(10), px(1)),
                     border: UiRect::all(px(2)),
                     border_radius: BorderRadius::all(px(10)),
@@ -3767,22 +4112,44 @@ fn skills_row(
             .with_child(style::heading(
                 fonts,
                 if level >= cap && owned {
-                    format!("ур. {level} · макс.")
+                    format!("Уровень {level}\nМаксимум")
                 } else {
-                    format!("ур. {level}")
+                    format!("Уровень {level}")
                 },
-                13.0,
+                12.5,
                 BRIGHT,
             ));
             if owned && level < cap {
-                style::costs(
-                    c,
-                    assets,
-                    fonts,
-                    &[("charts", charts), ("silver", silver)],
-                    10.0,
-                    if can { BETTER } else { BRIGHT },
-                );
+                // Тёмная контрастная капсула цены, чтобы цифры читались поверх облаков.
+                c.spawn((
+                    Node {
+                        padding: UiRect::axes(px(7), px(3)),
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(8)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.04, 0.07, 0.14, 0.90)),
+                    BorderColor::all(if can {
+                        GOLD.with_alpha(0.78)
+                    } else {
+                        style::GLASS_BORDER_SOFT
+                    }),
+                    Pickable::IGNORE,
+                ))
+                .with_children(|pill| {
+                    style::costs(
+                        pill,
+                        assets,
+                        fonts,
+                        &[("charts", charts), ("silver", silver)],
+                        11.5,
+                        if can {
+                            Color::srgb(0.54, 0.98, 0.66)
+                        } else {
+                            BRIGHT
+                        },
+                    );
+                });
             }
         });
         // Тап — окно умения: что делает и кнопка улучшения.
@@ -3798,10 +4165,12 @@ fn skills_row(
     }
     if hero.passive.is_some() {
         let mut slot = row.spawn(Node {
-            width: px(84),
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            max_width: px(124),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            row_gap: px(2),
+            row_gap: px(4),
             ..default()
         });
         slot.with_children(|c| {
@@ -3867,23 +4236,40 @@ fn passive_popup(
         .iter()
         .find(|(from, _)| *from > stars)
         .map(|(from, _)| (*from, at(*from)));
-    root.spawn((
+    let mut shade = root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            top: px(300),
-            left: px(18),
-            right: px(18),
-            padding: UiRect::axes(px(20), px(18)),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(8),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
+            width: percent(100),
+            height: percent(100),
             ..default()
         },
-        Skin(Look::Tile),
+        BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.48)),
         GlobalZIndex(12),
-    ))
-    .with_children(|p| {
+    ));
+    shade.observe(
+        |_: On<PointerClick>, mut open: ResMut<SkillOpen>, mut dirty: ResMut<CrewDirty>| {
+            open.0 = None;
+            dirty.0 = true;
+        },
+    );
+    shade.with_children(|bg| {
+        let mut panel = bg.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(300),
+                left: px(18),
+                right: px(18),
+                padding: UiRect::axes(px(20), px(18)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(8),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::all(px(14)),
+                ..default()
+            },
+            Skin(Look::Tile),
+        ));
+        panel.observe(|mut ev: On<PointerClick>| ev.propagate(false));
+        panel.with_children(|p| {
         p.spawn(Node {
             column_gap: px(12),
             align_items: AlignItems::Center,
@@ -3907,7 +4293,7 @@ fn passive_popup(
             })
             .with_children(|c| {
                 c.spawn(style::heading(fonts, def.name.clone(), 21.0, BRIGHT));
-                c.spawn(text(fonts, "Пассивка · действует всегда", true, 13.0, GOLD));
+                c.spawn(text(fonts, "Пассивка\nДействует всегда", true, 13.0, GOLD));
             });
             let mut close = row.spawn((
                 Node {
@@ -3940,6 +4326,7 @@ fn passive_popup(
             ));
             effect_line(p, fonts, &line, BETTER);
         }
+        });
     });
 }
 
@@ -4061,23 +4448,40 @@ fn skill_popup(
     let (charts, silver) = crew.skill_cost(level);
     let can = owned && level < cap && profile.charts >= charts && profile.silver >= silver;
 
-    root.spawn((
+    let mut shade = root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            top: px(300),
-            left: px(18),
-            right: px(18),
-            padding: UiRect::axes(px(20), px(18)),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(8),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
+            width: percent(100),
+            height: percent(100),
             ..default()
         },
-        Skin(Look::Tile),
+        BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.48)),
         GlobalZIndex(12),
-    ))
-    .with_children(|p| {
+    ));
+    shade.observe(
+        |_: On<PointerClick>, mut open: ResMut<SkillOpen>, mut dirty: ResMut<CrewDirty>| {
+            open.0 = None;
+            dirty.0 = true;
+        },
+    );
+    shade.with_children(|bg| {
+        let mut panel = bg.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(300),
+                left: px(18),
+                right: px(18),
+                padding: UiRect::axes(px(20), px(18)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(8),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::all(px(14)),
+                ..default()
+            },
+            Skin(Look::Tile),
+        ));
+        panel.observe(|mut ev: On<PointerClick>| ev.propagate(false));
+        panel.with_children(|p| {
         p.spawn(Node {
             column_gap: px(12),
             align_items: AlignItems::Center,
@@ -4105,9 +4509,9 @@ fn skill_popup(
                 c.spawn(text(
                     fonts,
                     if owned {
-                        format!("ур. {level} из {cap}")
+                        format!("Уровень {level} из {cap}")
                     } else {
-                        "ур. 1".to_string()
+                        "Уровень 1".to_string()
                     },
                     true,
                     13.0,
@@ -4150,7 +4554,7 @@ fn skill_popup(
                     margin: UiRect::top(px(4)),
                     ..default()
                 },
-                style::heading(fonts, format!("На ур. {}", level + 1), 14.0, BETTER),
+                style::heading(fonts, format!("На уровне {}", level + 1), 14.0, BETTER),
             ));
             for line in &next_lines {
                 effect_line(p, fonts, line, BETTER);
@@ -4202,6 +4606,7 @@ fn skill_popup(
             b.observe(move |_: On<PointerClick>, mut commands: Commands| {
                 commands.run_system_cached_with(upgrade_skill, i);
             });
+        });
         });
     });
 }
@@ -4307,7 +4712,7 @@ fn stars_row(parent: &mut ChildSpawnerCommands, assets: &AssetServer, stars: u32
         });
 }
 
-/// Кнопка слияния: звезда и сколько мест заполнено («3/5»); всё собрано — горит.
+/// Кнопка слияния в едином золочёном стиле с кнопкой «Повысить уровень» и мини-шкалой прогресса.
 fn merge_button(
     buttons: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -4317,39 +4722,81 @@ fn merge_button(
     let ready = view.is_some_and(MergeView::ready);
     let mut button = buttons.spawn((
         Node {
-            width: px(108),
+            width: px(152),
             height: px(68),
+            padding: UiRect::axes(px(12), px(6)),
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            row_gap: px(2),
+            row_gap: px(4),
+            flex_shrink: 0.0,
             ..default()
         },
-        Skin(if ready { Look::Go } else { Look::TabOff }),
+        Skin(if ready { Look::Captain } else { Look::Dark }),
     ));
     button.with_children(|b| {
         b.spawn(Node {
             align_items: AlignItems::Center,
-            column_gap: px(4),
+            column_gap: px(5),
             ..default()
         })
         .with_children(|row| {
-            row.spawn(star_icon(assets, 30.0, true));
+            row.spawn(star_icon(assets, 24.0, true));
             row.spawn(style::heading(
                 fonts,
                 view.map_or("6".into(), |v| format!("{}", v.to)),
-                22.0,
-                Color::WHITE,
+                20.0,
+                if ready { Color::WHITE } else { GOLD },
             ));
         });
-        let line = match view {
+        match view {
             Some(v) => {
                 let (have, need) = v.progress();
-                format!("{have}/{need}")
+                let frac = (have as f32 / need.max(1) as f32).clamp(0.0, 1.0);
+                b.spawn(Node {
+                    width: percent(100),
+                    align_items: AlignItems::Center,
+                    column_gap: px(6),
+                    ..default()
+                })
+                .with_children(|bar_row| {
+                    bar_row
+                        .spawn((
+                            Node {
+                                flex_grow: 1.0,
+                                height: px(7),
+                                border_radius: BorderRadius::all(px(4)),
+                                overflow: Overflow::clip(),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.03, 0.05, 0.10, 0.78)),
+                            Pickable::IGNORE,
+                        ))
+                        .with_child((
+                            Node {
+                                width: percent(frac * 100.0),
+                                height: percent(100),
+                                border_radius: BorderRadius::all(px(4)),
+                                ..default()
+                            },
+                            BackgroundColor(if ready {
+                                Color::WHITE
+                            } else {
+                                GOLD
+                            }),
+                        ));
+                    bar_row.spawn(style::heading(
+                        fonts,
+                        format!("{have}/{need}"),
+                        12.5,
+                        if ready { Color::WHITE } else { BRIGHT },
+                    ));
+                });
             }
-            None => "макс".into(),
-        };
-        b.spawn(style::heading(fonts, line, 15.0, PARCHMENT));
+            None => {
+                b.spawn(style::heading(fonts, "МАКС", 13.0, style::TEXT_DIM));
+            }
+        }
     });
     pressable(&mut button);
     if view.is_some() {
@@ -4359,6 +4806,46 @@ fn merge_button(
                 dirty.0 = true;
             },
         );
+    }
+}
+
+/// Единый рост героев в левой витрине (`(width, height, left)`), чтобы все герои выглядели
+/// одного масштаба и правый край не пересекал карточку статов (`x = 290`).
+fn hero_showcase_layout(id: &str) -> (f32, f32, f32) {
+    let aspect = hero_full_aspect(id);
+    // У Тараса и Рэна широкое оружие/плащ слева: даём небольшой выход влево, сохраняя единый рост.
+    let (h, left) = match id {
+        "taras" => (354.0, -34.0),
+        "ren" => (392.0, -20.0),
+        _ => {
+            let h = 400.0;
+            let w = h * aspect;
+            let left = ((286.0 - w) * 0.5).max(2.0);
+            return (w, h, left);
+        }
+    };
+    let w = h * aspect;
+    (w, h, left)
+}
+
+/// Пропорции `ui/full_<id>.png` (`width / height`).
+fn hero_full_aspect(id: &str) -> f32 {
+    match id {
+        "taras" => 470.0 / 519.0,
+        "ren" => 467.0 / 600.0,
+        "borg" => 424.0 / 600.0,
+        "sora" => 375.0 / 600.0,
+        "drake" => 364.0 / 600.0,
+        "tess" => 326.0 / 600.0,
+        "lira" => 323.0 / 600.0,
+        "iva" => 300.0 / 600.0,
+        "kaya" => 297.0 / 600.0,
+        "yarosh" => 289.0 / 600.0,
+        "vik" => 286.0 / 600.0,
+        "mei" => 285.0 / 600.0,
+        "yuna" => 278.0 / 600.0,
+        "zara" => 272.0 / 600.0,
+        _ => 0.56,
     }
 }
 
@@ -4391,9 +4878,14 @@ pub(crate) fn element_id(element: Element) -> &'static str {
     }
 }
 
-/// Место под копию в окне слияния: медальон героя, который уйдёт, или пустое — значок
-/// того, кто нужен (сам герой притушен, корм — значок стихии).
-fn merge_slot(parent: &mut ChildSpawnerCommands, assets: &AssetServer, image: String, full: bool) {
+/// Пустой или заполненный кружок-слот слияния.
+fn merge_slot(
+    parent: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    image: Option<String>,
+    full: bool,
+) {
     const SLOT: f32 = 58.0;
     parent
         .spawn((
@@ -4406,356 +4898,1009 @@ fn merge_slot(parent: &mut ChildSpawnerCommands, assets: &AssetServer, image: St
                 border_radius: BorderRadius::MAX,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.35)),
+            BackgroundColor(Color::srgba(0.03, 0.05, 0.11, 0.72)),
             BorderColor::all(if full {
                 GOLD
             } else {
-                Color::srgba(1.0, 1.0, 1.0, 0.18)
+                Color::srgba(1.0, 1.0, 1.0, 0.22)
             }),
             Pickable::IGNORE,
         ))
-        .with_child((
-            Node {
-                width: px(SLOT),
-                height: px(SLOT),
-                ..default()
-            },
-            ImageNode {
-                image: assets.load(image),
-                color: if full {
-                    Color::WHITE
-                } else {
-                    Color::srgba(0.5, 0.5, 0.55, 0.45)
-                },
-                ..default()
-            },
-            Pickable::IGNORE,
-        ));
+        .with_children(|slot| {
+            if let Some(img) = image {
+                slot.spawn((
+                    Node {
+                        width: px(SLOT),
+                        height: px(SLOT),
+                        ..default()
+                    },
+                    ImageNode {
+                        image: assets.load(img),
+                        color: if full {
+                            Color::WHITE
+                        } else {
+                            Color::srgba(0.55, 0.55, 0.60, 0.45)
+                        },
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+            } else {
+                slot.spawn(style::heading(fonts, "+", 24.0, style::TEXT_DIM));
+            }
+        });
 }
 
-/// Окно слияния — без слов: звёзды «сейчас › будет», места под свои копии и корм (заполненные —
-/// медальонами), что прибавит звезда, Таверна (откуда копии) и кнопка слияния.
+/// Алтарь возвышения (Sky-Aether): аура стихии, интерактивные слоты копий и ручной выбор
+/// героев для слияния («слива»), прирост мощи и кнопка возвышения.
 #[allow(clippy::too_many_arguments)]
 fn merge_popup(
     root: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     fonts: &Fonts,
+    data: &GameData,
     crew: &CrewData,
     roster: &Roster,
     hero: &HeroDef,
     view: &MergeView,
+    picked_fodder: &[String],
     hero_power: u32,
 ) {
     let stars = roster.stars(&hero.id);
-    // Насколько герой станет сильнее: мощь сейчас и после слияния (уровень и умения те же).
     let (lvl, skills) = (roster.level(&hero.id), roster.skills(&hero.id));
-    let power_at = |stars: u32| battle_core::unit_power(&crew.hero_unit(hero, lvl, stars, skills));
+    let power_at = |s: u32| battle_core::unit_power(&crew.hero_unit(hero, lvl, s, skills));
     let power_next = hero_power + power_at(view.to).saturating_sub(power_at(stars));
     let (now, next) = (crew.rule(stars), crew.rule(view.to));
-    let ready = view.ready();
-    root.spawn((
+    let el_col = element_glass(hero.element);
+    let el_icon = format!("ui/element_{}.png", element_id(hero.element));
+
+    // Сколько копий каждого героя уже занято в слотах слияния.
+    let mut used_counts: HashMap<&str, u32> = HashMap::new();
+    for fid in picked_fodder {
+        *used_counts.entry(fid.as_str()).or_insert(0) += 1;
+    }
+
+    // Кандидаты на слив: сначала герои той же стихии, затем остальные, потом лишние свои.
+    let mut candidates: Vec<(&HeroDef, u32, bool)> = data
+        .heroes
+        .iter()
+        .filter_map(|h| {
+            let total_spare = if h.id == hero.id {
+                roster.copies(&h.id).saturating_sub(view.own_need)
+            } else {
+                roster.copies(&h.id)
+            };
+            let used = used_counts.get(h.id.as_str()).copied().unwrap_or(0);
+            let rem = total_spare.saturating_sub(used);
+            (total_spare > 0).then_some((h, rem, h.element == hero.element))
+        })
+        .collect();
+    candidates.sort_by_key(|(h, rem, same_el)| (h.id == hero.id, !*same_el, u32::MAX - *rem, h.id.clone()));
+
+    let picked_count = picked_fodder.len() as u32;
+    let own_met = view.own_have >= view.own_need;
+    let fodder_met = picked_count >= view.fodder_need;
+    let ready = own_met && fodder_met;
+    let can_autofill = picked_count < view.fodder_need && candidates.iter().any(|(_, rem, _)| *rem > 0);
+
+    let mut shade = root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            top: px(220),
-            left: px(18),
-            right: px(18),
-            padding: UiRect::axes(px(18), px(16)),
-            flex_direction: FlexDirection::Column,
+            width: percent(100),
+            height: percent(100),
+            justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            row_gap: px(12),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
+            padding: UiRect::horizontal(px(14)),
             ..default()
         },
-        Skin(Look::Tile),
+        BackgroundColor(Color::srgba(0.01, 0.02, 0.06, 0.74)),
         GlobalZIndex(12),
-    ))
-    .with_children(|p| {
-        // Звёзды: сейчас › будет.
-        p.spawn(Node {
-            width: percent(100),
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            column_gap: px(10),
-            ..default()
-        })
-        .with_children(|row| {
-            row.spawn(style::medallion(assets, &hero.id, 52.0, false));
-            stars_row(row, assets, stars, 20.0);
-            row.spawn(style::heading(fonts, "›", 30.0, GOLD));
-            stars_row(row, assets, view.to, 20.0);
-            let mut close = row.spawn((
+    ));
+    shade.observe(
+        |_: On<PointerClick>, mut open: ResMut<SkillOpen>, mut dirty: ResMut<CrewDirty>| {
+            open.0 = None;
+            dirty.0 = true;
+        },
+    );
+    shade.with_children(|bg| {
+        let mut panel = bg.spawn((
+            Node {
+                width: percent(100),
+                max_width: px(508),
+                flex_direction: FlexDirection::Column,
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::all(px(18)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundGradient(vec![
+                LinearGradient::to_bottom(vec![
+                    ColorStop::new(Color::srgba(0.07, 0.11, 0.22, 0.98), percent(0)),
+                    ColorStop::new(Color::srgba(0.03, 0.05, 0.11, 0.99), percent(100)),
+                ])
+                .into(),
+            ]),
+            BorderColor::all(if ready {
+                GOLD
+            } else {
+                el_col.with_alpha(0.75)
+            }),
+            BoxShadow::new(
+                Color::srgba(0.0, 0.0, 0.0, 0.65),
+                px(0),
+                px(10),
+                px(0),
+                px(24),
+            ),
+            style::UiPopIn::modal(),
+        ));
+        panel.observe(|mut ev: On<PointerClick>| ev.propagate(false));
+        panel.with_children(|p| {
+            // 1. ШАПКА АЛТАРЯ С АУРОЙ СТИХИИ, ПОРТРЕТОМ И ПЕРЕХОДОМ ЗВЁЗД
+            p.spawn((
                 Node {
-                    position_type: PositionType::Absolute,
-                    right: px(0),
-                    width: px(40),
-                    height: px(36),
+                    width: percent(100),
+                    padding: UiRect::new(px(16), px(14), px(14), px(14)),
+                    column_gap: px(14),
+                    align_items: AlignItems::Center,
+                    border: UiRect::bottom(px(1)),
+                    ..default()
+                },
+                BackgroundGradient(vec![
+                    LinearGradient::to_right(vec![
+                        ColorStop::new(el_col.with_alpha(0.24), percent(0)),
+                        ColorStop::new(Color::srgba(0.05, 0.08, 0.16, 0.20), percent(75)),
+                    ])
+                    .into(),
+                ]),
+                BorderColor::all(el_col.with_alpha(0.32)),
+            ))
+            .with_children(|hdr| {
+                // Портрет героя в сияющей ауре стихии + значок стихии в углу.
+                hdr.spawn(Node {
+                    width: px(72),
+                    height: px(72),
+                    flex_shrink: 0.0,
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
                     ..default()
-                },
-                Skin(Look::Dark),
-            ));
-            close.with_child(style::heading(fonts, "×", 22.0, PARCHMENT));
-            pressable(&mut close);
-            close.observe(
-                |_: On<PointerClick>, mut open: ResMut<SkillOpen>, mut dirty: ResMut<CrewDirty>| {
-                    open.0 = None;
-                    dirty.0 = true;
-                },
-            );
-        });
-        // Места: свои копии, потом корм той же стихии. Справа — сколько есть из скольких.
-        let own_image = format!("ui/hero_{}.png", hero.id);
-        let element_image = format!("ui/element_{}.png", element_id(view.element));
-        let fodder_slot = |i: usize| match view.fodder.get(i) {
-            Some(id) => (format!("ui/hero_{id}.png"), true),
-            None if (i as u32) < view.fodder_have() => ("ui/icon_figureheads.png".into(), true),
-            None => (element_image.clone(), false),
-        };
-        let rows = [
-            (
-                view.own_have.min(view.own_need),
-                view.own_need,
-                (0..view.own_need)
-                    .map(|i| (own_image.clone(), i < view.own_have))
-                    .collect::<Vec<_>>(),
-            ),
-            (
-                view.fodder_have(),
-                view.fodder_need,
-                (0..view.fodder_need as usize).map(fodder_slot).collect(),
-            ),
-        ];
-        for (have, need, slots) in rows {
-            if need == 0 {
-                continue;
-            }
-            p.spawn(Node {
-                align_items: AlignItems::Center,
-                column_gap: px(8),
-                ..default()
-            })
-            .with_children(|row| {
-                for (image, full) in slots {
-                    merge_slot(row, assets, image, full);
-                }
-                row.spawn(style::heading(
-                    fonts,
-                    format!("{have}/{need}"),
-                    20.0,
-                    if have >= need {
-                        BETTER
-                    } else {
-                        Color::srgb(1.0, 0.6, 0.5)
-                    },
-                ));
-            });
-        }
-        // Под местами корма — кем кормить: герои той же стихии и их копии.
-        if view.fodder_need > 0 {
-            p.spawn(Node {
-                column_gap: px(10),
-                align_items: AlignItems::Center,
-                padding: UiRect::axes(px(10), px(4)),
-                border_radius: BorderRadius::all(px(18)),
-                ..default()
-            })
-            .insert(BackgroundColor(
-                crate::view::element_color(view.element).with_alpha(0.15),
-            ))
-            .with_children(|strip| {
-                for (id, n) in &view.candidates {
-                    strip
-                        .spawn(Node {
-                            align_items: AlignItems::Center,
-                            column_gap: px(2),
+                })
+                .with_children(|av| {
+                    av.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: px(96),
+                            height: px(96),
                             ..default()
-                        })
-                        .with_children(|c| {
-                            c.spawn(style::medallion(assets, id, 34.0, *n == 0));
-                            c.spawn(style::heading(
-                                fonts,
-                                format!("×{n}"),
-                                15.0,
-                                if *n > 0 { PARCHMENT } else { MUTED },
-                            ));
-                        });
-                }
-                // Носовые фигуры закроют то, на что копий не хватило.
-                if view.figureheads_have > 0 {
-                    style::costs(
-                        strip,
-                        assets,
-                        fonts,
-                        &[("figureheads", view.figureheads_have)],
-                        26.0,
-                        PARCHMENT,
-                    );
-                }
-            });
-        }
-        // Что даст звезда. Главное — мощь героя: «сейчас › будет». Ниже — потолки уровня и
-        // умений и усиления, что включаются на этой звезде.
-        p.spawn(Node {
-            align_items: AlignItems::Center,
-            column_gap: px(8),
-            ..default()
-        })
-        .with_children(|row| {
-            row.spawn(style::icon(assets, "power", 36.0));
-            row.spawn(style::heading(
-                fonts,
-                crate::power::format(hero_power),
-                22.0,
-                PARCHMENT,
-            ));
-            row.spawn(style::heading(fonts, "›", 26.0, GOLD));
-            row.spawn(style::heading(
-                fonts,
-                crate::power::format(power_next),
-                26.0,
-                BETTER,
-            ));
-        });
-        p.spawn(Node {
-            flex_wrap: FlexWrap::Wrap,
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            column_gap: px(16),
-            row_gap: px(6),
-            padding: UiRect::axes(px(12), px(8)),
-            border_radius: BorderRadius::all(px(10)),
-            ..default()
-        })
-        .insert(BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.3)))
-        .with_children(|gains| {
-            // Значок (или ничего) и строка: «ур. 20 › 30», «+25%».
-            let gain = |gains: &mut ChildSpawnerCommands, image: Option<String>, line: String| {
-                gains
-                    .spawn(Node {
+                        },
+                        ImageNode::new(assets.load("fx/glow.png"))
+                            .with_color(el_col.with_alpha(0.55)),
+                        style::UiGlowPulse::new(0.2),
+                        Pickable::IGNORE,
+                    ));
+                    av.spawn(style::medallion(assets, &hero.id, 66.0, false));
+                    av.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            right: px(-2),
+                            bottom: px(-2),
+                            width: px(26),
+                            height: px(26),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            border: UiRect::all(px(1.5)),
+                            border_radius: BorderRadius::MAX,
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.04, 0.06, 0.12, 0.94)),
+                        BorderColor::all(el_col),
+                        Pickable::IGNORE,
+                    ))
+                    .with_child((
+                        Node {
+                            width: px(18),
+                            height: px(18),
+                            ..default()
+                        },
+                        ImageNode::new(assets.load(el_icon.clone())),
+                        Pickable::IGNORE,
+                    ));
+                });
+
+                // Имя, ранг, стихия и дуга звёзд `★★★ › ★★★★`.
+                hdr.spawn(Node {
+                    flex_grow: 1.0,
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(6),
+                    ..default()
+                })
+                .with_children(|mid| {
+                    mid.spawn(Node {
+                        column_gap: px(7),
                         align_items: AlignItems::Center,
-                        column_gap: px(5),
+                        flex_wrap: FlexWrap::Wrap,
                         ..default()
                     })
-                    .with_children(|g| {
-                        if let Some(image) = image {
-                            g.spawn((
+                    .with_children(|title| {
+                        style::rank_badge(title, fonts, hero.rank, 11.0);
+                        title.spawn(style::heading(fonts, &hero.name, 20.0, Color::WHITE));
+                        style::tag(
+                            title,
+                            fonts,
+                            element_label(hero.element),
+                            el_col.with_alpha(0.18),
+                            el_col.with_alpha(0.65),
+                            el_col,
+                        );
+                    });
+                    mid.spawn(Node {
+                        align_items: AlignItems::Center,
+                        column_gap: px(7),
+                        ..default()
+                    })
+                    .with_children(|st| {
+                        stars_row(st, assets, stars, 17.0);
+                        st.spawn(style::heading(fonts, "›", 24.0, GOLD));
+                        stars_row(st, assets, view.to, 17.0);
+                    });
+                });
+
+                let mut close = hdr.spawn((
+                    Node {
+                        width: px(36),
+                        height: px(34),
+                        flex_shrink: 0.0,
+                        align_self: AlignSelf::FlexStart,
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    Skin(Look::Dark),
+                ));
+                close.with_child(style::heading(fonts, "×", 20.0, PARCHMENT));
+                pressable(&mut close);
+                close.observe(
+                    |_: On<PointerClick>, mut open: ResMut<SkillOpen>, mut dirty: ResMut<CrewDirty>| {
+                        open.0 = None;
+                        dirty.0 = true;
+                    },
+                );
+            });
+
+            // 2. ТЕЛО АЛТАРЯ: СЛОТЫ + ВЫБОР КОРМА + ПРИРОСТ + КНОПКИ
+            p.spawn(Node {
+                width: percent(100),
+                padding: UiRect::axes(px(16), px(14)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(11),
+                ..default()
+            })
+            .with_children(|body| {
+                // Два витражных блока слотов в один ряд (или один по центру на 2★).
+                let own_image = format!("ui/hero_{}.png", hero.id);
+                body.spawn(Node {
+                    width: percent(100),
+                    column_gap: px(10),
+                    ..default()
+                })
+                .with_children(|slots_row| {
+                    // Блок А: копии самого героя.
+                    if view.own_need > 0 {
+                        let own_have = view.own_have.min(view.own_need);
+                        slots_row
+                            .spawn((
                                 Node {
-                                    width: px(32),
-                                    height: px(32),
+                                    flex_grow: 1.0,
+                                    flex_basis: px(0),
+                                    padding: UiRect::axes(px(10), px(9)),
+                                    flex_direction: FlexDirection::Column,
+                                    align_items: AlignItems::Center,
+                                    row_gap: px(8),
+                                    border: UiRect::all(px(1.5)),
+                                    border_radius: BorderRadius::all(px(12)),
                                     ..default()
                                 },
-                                ImageNode::new(assets.load(image)),
-                                Pickable::IGNORE,
+                                BackgroundColor(style::GLASS_SUB),
+                                BorderColor::all(if own_met {
+                                    GOLD.with_alpha(0.75)
+                                } else {
+                                    style::GLASS_BORDER_SOFT
+                                }),
+                            ))
+                            .with_children(|blk| {
+                                blk.spawn(Node {
+                                    width: percent(100),
+                                    justify_content: JustifyContent::SpaceBetween,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                })
+                                .with_children(|h| {
+                                    h.spawn(style::heading(fonts, &hero.name, 13.0, PARCHMENT));
+                                    h.spawn(style::heading(
+                                        fonts,
+                                        format!("{own_have}/{}", view.own_need),
+                                        14.0,
+                                        if own_met {
+                                            BETTER
+                                        } else {
+                                            Color::srgb(1.0, 0.56, 0.48)
+                                        },
+                                    ));
+                                });
+                                blk.spawn(Node {
+                                    align_items: AlignItems::Center,
+                                    justify_content: JustifyContent::Center,
+                                    column_gap: px(8),
+                                    flex_wrap: FlexWrap::Wrap,
+                                    row_gap: px(6),
+                                    ..default()
+                                })
+                                .with_children(|row| {
+                                    for i in 0..view.own_need {
+                                        merge_slot(
+                                            row,
+                                            assets,
+                                            fonts,
+                                            Some(own_image.clone()),
+                                            i < view.own_have,
+                                        );
+                                    }
+                                });
+                            });
+                    }
+
+                    // Блок Б: интерактивные слоты героев для слияния.
+                    if view.fodder_need > 0 {
+                        slots_row
+                            .spawn((
+                                Node {
+                                    flex_grow: 1.0,
+                                    flex_basis: px(0),
+                                    padding: UiRect::axes(px(10), px(9)),
+                                    flex_direction: FlexDirection::Column,
+                                    align_items: AlignItems::Center,
+                                    row_gap: px(8),
+                                    border: UiRect::all(px(1.5)),
+                                    border_radius: BorderRadius::all(px(12)),
+                                    ..default()
+                                },
+                                BackgroundColor(style::GLASS_SUB),
+                                BorderColor::all(if fodder_met {
+                                    GOLD.with_alpha(0.75)
+                                } else {
+                                    el_col.with_alpha(0.45)
+                                }),
+                            ))
+                            .with_children(|blk| {
+                                blk.spawn(Node {
+                                    width: percent(100),
+                                    justify_content: JustifyContent::SpaceBetween,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                })
+                                .with_children(|h| {
+                                    h.spawn(Node {
+                                        column_gap: px(5),
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    })
+                                    .with_children(|lbl| {
+                                        lbl.spawn((
+                                            Node {
+                                                width: px(16),
+                                                height: px(16),
+                                                ..default()
+                                            },
+                                            ImageNode::new(assets.load(el_icon.clone())),
+                                            Pickable::IGNORE,
+                                        ));
+                                        lbl.spawn(style::heading(
+                                            fonts,
+                                            "Для слияния",
+                                            13.0,
+                                            PARCHMENT,
+                                        ));
+                                    });
+                                    h.spawn(style::heading(
+                                        fonts,
+                                        format!("{picked_count}/{}", view.fodder_need),
+                                        14.0,
+                                        if fodder_met {
+                                            BETTER
+                                        } else {
+                                            Color::srgb(1.0, 0.56, 0.48)
+                                        },
+                                    ));
+                                });
+                                blk.spawn(Node {
+                                    align_items: AlignItems::Center,
+                                    justify_content: JustifyContent::Center,
+                                    column_gap: px(8),
+                                    flex_wrap: FlexWrap::Wrap,
+                                    row_gap: px(6),
+                                    ..default()
+                                })
+                                .with_children(|row| {
+                                    for i in 0..view.fodder_need as usize {
+                                        let picked = picked_fodder.get(i).cloned();
+                                        let full = picked.is_some();
+                                        let mut slot = row.spawn((
+                                            Node {
+                                                width: px(60),
+                                                height: px(60),
+                                                justify_content: JustifyContent::Center,
+                                                align_items: AlignItems::Center,
+                                                border: UiRect::all(px(2)),
+                                                border_radius: BorderRadius::MAX,
+                                                ..default()
+                                            },
+                                            BackgroundColor(Color::srgba(0.03, 0.05, 0.11, 0.78)),
+                                            BorderColor::all(if full {
+                                                GOLD
+                                            } else {
+                                                el_col.with_alpha(0.45)
+                                            }),
+                                        ));
+                                        slot.with_children(|s| {
+                                            if let Some(fid) = &picked {
+                                                s.spawn((
+                                                    Node {
+                                                        width: px(52),
+                                                        height: px(52),
+                                                        ..default()
+                                                    },
+                                                    ImageNode::new(
+                                                        assets.load(format!("ui/hero_{fid}.png")),
+                                                    ),
+                                                    Pickable::IGNORE,
+                                                ));
+                                                s.spawn((
+                                                    Node {
+                                                        position_type: PositionType::Absolute,
+                                                        top: px(-3),
+                                                        right: px(-3),
+                                                        width: px(20),
+                                                        height: px(20),
+                                                        justify_content: JustifyContent::Center,
+                                                        align_items: AlignItems::Center,
+                                                        border: UiRect::all(px(1)),
+                                                        border_radius: BorderRadius::MAX,
+                                                        ..default()
+                                                    },
+                                                    BackgroundColor(Color::srgba(0.58, 0.14, 0.16, 0.96)),
+                                                    BorderColor::all(Color::srgba(1.0, 0.72, 0.68, 0.85)),
+                                                    Pickable::IGNORE,
+                                                ))
+                                                .with_child(style::heading(
+                                                    fonts,
+                                                    "×",
+                                                    12.0,
+                                                    Color::WHITE,
+                                                ));
+                                            } else {
+                                                s.spawn((
+                                                    Node {
+                                                        position_type: PositionType::Absolute,
+                                                        width: px(30),
+                                                        height: px(30),
+                                                        ..default()
+                                                    },
+                                                    ImageNode::new(assets.load(el_icon.clone()))
+                                                        .with_color(Color::srgba(1.0, 1.0, 1.0, 0.24)),
+                                                    Pickable::IGNORE,
+                                                ));
+                                                s.spawn(style::heading(fonts, "+", 24.0, el_col));
+                                            }
+                                        });
+                                        if full {
+                                            pressable(&mut slot);
+                                            slot.observe(
+                                                move |_: On<PointerClick>, mut commands: Commands| {
+                                                    commands.run_system_cached_with(unpick_fodder, i);
+                                                },
+                                            );
+                                        }
+                                    }
+                                });
+                            });
+                    }
+                });
+
+                // 3. ПАНЕЛЬ РУЧНОГО ВЫБОРА КОПИЙ ДЛЯ СЛИЯНИЯ («КОГО СЛИТЬ»)
+                if view.fodder_need > 0 {
+                    body.spawn((
+                        Node {
+                            width: percent(100),
+                            padding: UiRect::axes(px(11), px(9)),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(8),
+                            border: UiRect::all(px(1)),
+                            border_radius: BorderRadius::all(px(12)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.03, 0.05, 0.11, 0.72)),
+                        BorderColor::all(style::GLASS_BORDER_SOFT),
+                    ))
+                    .with_children(|tray| {
+                        tray.spawn(Node {
+                            width: percent(100),
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|th| {
+                            th.spawn(style::heading(
+                                fonts,
+                                "Кого использовать для слияния",
+                                12.5,
+                                PARCHMENT,
                             ));
+                            let mut auto_btn = style::action_button(
+                                th,
+                                fonts,
+                                "Автовыбор",
+                                if can_autofill { Look::Dark } else { Look::Off },
+                                28.0,
+                                11.5,
+                            );
+                            if can_autofill {
+                                pressable(&mut auto_btn);
+                                auto_btn.observe(|_: On<PointerClick>, mut commands: Commands| {
+                                    commands.run_system_cached(auto_pick_fodder);
+                                });
+                            }
+                        });
+
+                        if candidates.is_empty() {
+                            tray.spawn((
+                                Node {
+                                    align_self: AlignSelf::Center,
+                                    padding: UiRect::vertical(px(6)),
+                                    ..default()
+                                },
+                                text(
+                                    fonts,
+                                    "Нет свободных копий — загляните в Таверну",
+                                    false,
+                                    12.0,
+                                    style::TEXT_DIM,
+                                ),
+                            ));
+                        } else {
+                            tray.spawn(Node {
+                                display: Display::Grid,
+                                width: percent(100),
+                                grid_template_columns: vec![RepeatedGridTrack::flex(5, 1.0)],
+                                column_gap: px(7),
+                                row_gap: px(7),
+                                ..default()
+                            })
+                            .with_children(|grid| {
+                                for (cand, rem, same_el) in candidates.iter().take(10) {
+                                    let active = *rem > 0 && !fodder_met;
+                                    let c_el = element_glass(cand.element);
+                                    let mut cell = grid.spawn((
+                                        Node {
+                                            width: percent(100),
+                                            height: px(82),
+                                            padding: UiRect::new(px(4), px(4), px(6), px(4)),
+                                            flex_direction: FlexDirection::Column,
+                                            justify_content: JustifyContent::SpaceBetween,
+                                            align_items: AlignItems::Center,
+                                            border: UiRect::all(px(if *same_el { 1.5 } else { 1.0 })),
+                                            border_radius: BorderRadius::all(px(10)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(if active {
+                                            if *same_el {
+                                                c_el.with_alpha(0.14)
+                                            } else {
+                                                style::GLASS_SUB
+                                            }
+                                        } else {
+                                            Color::srgba(0.04, 0.05, 0.09, 0.65)
+                                        }),
+                                        BorderColor::all(if active {
+                                            if *same_el {
+                                                c_el.with_alpha(0.85)
+                                            } else {
+                                                style::GLASS_BORDER
+                                            }
+                                        } else {
+                                            style::GLASS_BORDER_SOFT
+                                        }),
+                                    ));
+                                    cell.with_children(|c| {
+                                        c.spawn((
+                                            Node {
+                                                width: px(48),
+                                                height: px(48),
+                                                ..default()
+                                            },
+                                            ImageNode {
+                                                image: assets.load(format!("ui/hero_{}.png", cand.id)),
+                                                color: if active {
+                                                    Color::WHITE
+                                                } else {
+                                                    Color::srgba(0.45, 0.45, 0.50, 0.55)
+                                                },
+                                                ..default()
+                                            },
+                                            Pickable::IGNORE,
+                                        ));
+                                        // Значок стихии в левом верхнем углу.
+                                        c.spawn((
+                                            Node {
+                                                position_type: PositionType::Absolute,
+                                                top: px(3),
+                                                left: px(3),
+                                                width: px(18),
+                                                height: px(18),
+                                                justify_content: JustifyContent::Center,
+                                                align_items: AlignItems::Center,
+                                                border_radius: BorderRadius::MAX,
+                                                ..default()
+                                            },
+                                            BackgroundColor(Color::srgba(0.03, 0.05, 0.10, 0.86)),
+                                            Pickable::IGNORE,
+                                        ))
+                                        .with_child((
+                                            Node {
+                                                width: px(14),
+                                                height: px(14),
+                                                ..default()
+                                            },
+                                            ImageNode::new(assets.load(format!(
+                                                "ui/element_{}.png",
+                                                element_id(cand.element)
+                                            ))),
+                                            Pickable::IGNORE,
+                                        ));
+                                        // Остаток свободных копий в правом верхнем углу.
+                                        c.spawn((
+                                            Node {
+                                                position_type: PositionType::Absolute,
+                                                top: px(3),
+                                                right: px(3),
+                                                padding: UiRect::axes(px(4), px(0)),
+                                                border_radius: BorderRadius::all(px(5)),
+                                                ..default()
+                                            },
+                                            BackgroundColor(Color::srgba(0.03, 0.05, 0.10, 0.86)),
+                                            Pickable::IGNORE,
+                                        ))
+                                        .with_child(style::heading(
+                                            fonts,
+                                            format!("×{rem}"),
+                                            10.5,
+                                            if active { GOLD } else { style::TEXT_DIM },
+                                        ));
+                                        c.spawn(style::heading(
+                                            fonts,
+                                            &cand.name,
+                                            10.5,
+                                            if active { Color::WHITE } else { style::TEXT_DIM },
+                                        ));
+                                    });
+                                    if active {
+                                        let cid = cand.id.clone();
+                                        pressable(&mut cell);
+                                        style::hover_lift(&mut cell);
+                                        cell.observe(
+                                            move |_: On<PointerClick>, mut commands: Commands| {
+                                                commands.run_system_cached_with(
+                                                    pick_fodder,
+                                                    cid.clone(),
+                                                );
+                                            },
+                                        );
+                                    }
+                                }
+                            });
                         }
-                        g.spawn(style::heading(fonts, line, 17.0, BETTER));
                     });
-            };
-            // Потолок уровня — как «Уровень 1 / 20» в карточке.
-            gain(
-                gains,
-                None,
-                format!("ур. {} › {}", now.level_cap, next.level_cap),
-            );
-            // Потолок умений — как «ур. 1» под кольцами умений.
-            if next.skill_cap > now.skill_cap {
-                gain(
-                    gains,
-                    Some(format!("ui/skill_{}_0.png", hero.id)),
-                    format!("ур. {} › {}", now.skill_cap, next.skill_cap),
-                );
-            }
-            if hero.passive.is_some()
-                && let Some((_, k)) = crew.passive_boost.iter().find(|(from, _)| *from == view.to)
-            {
-                gain(
-                    gains,
-                    Some(format!("ui/passive_{}.png", hero.id)),
-                    format!("+{}%", ((k - 1.0) * 100.0).round()),
-                );
-            }
-            if view.to == crew.ult_boost_from_star {
-                gain(
-                    gains,
-                    Some(format!("ui/skill_{}_2.png", hero.id)),
-                    format!("+{}%", ((crew.ult_boost - 1.0) * 100.0).round()),
-                );
-            }
-            if view.to == crew.skill_cut_from_star {
-                gain(
-                    gains,
-                    Some(format!("ui/skill_{}_1.png", hero.id)),
-                    "−1 ход".into(),
-                );
-            }
-        });
-        p.spawn(Node {
-            column_gap: px(12),
-            align_items: AlignItems::Center,
-            ..default()
-        })
-        .with_children(|row| {
-            // Откуда копии — в Таверну.
-            let mut tavern = row.spawn((
-                Node {
-                    width: px(64),
-                    height: px(58),
-                    justify_content: JustifyContent::Center,
+                }
+
+                // 4. ЧТО ПРИБАВИТ ЗВЕЗДА: МОЩЬ + ПОТОЛКИ + УСИЛЕНИЯ (БЕЗ СОКРАЩЕНИЙ)
+                body.spawn((
+                    Node {
+                        width: percent(100),
+                        padding: UiRect::axes(px(12), px(9)),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: px(7),
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(12)),
+                        ..default()
+                    },
+                    BackgroundColor(style::GLASS_SUB),
+                    BorderColor::all(style::GLASS_BORDER_SOFT),
+                ))
+                .with_children(|stats| {
+                    stats
+                        .spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: px(8),
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            row.spawn(style::icon(assets, "power", 30.0));
+                            row.spawn(style::heading(
+                                fonts,
+                                crate::power::format(hero_power),
+                                19.0,
+                                PARCHMENT,
+                            ));
+                            row.spawn(style::heading(fonts, "›", 24.0, GOLD));
+                            row.spawn(style::heading(
+                                fonts,
+                                crate::power::format(power_next),
+                                22.0,
+                                BETTER,
+                            ));
+                        });
+                    stats
+                        .spawn(Node {
+                            flex_wrap: FlexWrap::Wrap,
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            column_gap: px(8),
+                            row_gap: px(6),
+                            ..default()
+                        })
+                        .with_children(|gains| {
+                            let gain_pill = |gains: &mut ChildSpawnerCommands,
+                                             image: Option<String>,
+                                             line: String| {
+                                gains
+                                    .spawn((
+                                        Node {
+                                            padding: UiRect::axes(px(8), px(4)),
+                                            align_items: AlignItems::Center,
+                                            column_gap: px(5),
+                                            border: UiRect::all(px(1)),
+                                            border_radius: BorderRadius::all(px(8)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgba(0.05, 0.14, 0.10, 0.72)),
+                                        BorderColor::all(BETTER.with_alpha(0.45)),
+                                    ))
+                                    .with_children(|g| {
+                                        if let Some(image) = image {
+                                            g.spawn((
+                                                Node {
+                                                    width: px(22),
+                                                    height: px(22),
+                                                    ..default()
+                                                },
+                                                ImageNode::new(assets.load(image)),
+                                                Pickable::IGNORE,
+                                            ));
+                                        }
+                                        g.spawn(style::heading(fonts, line, 13.0, BETTER));
+                                    });
+                            };
+                            gain_pill(
+                                gains,
+                                None,
+                                format!("Уровень {} › {}", now.level_cap, next.level_cap),
+                            );
+                            if next.skill_cap > now.skill_cap {
+                                gain_pill(
+                                    gains,
+                                    Some(format!("ui/skill_{}_0.png", hero.id)),
+                                    format!("Умения {} › {}", now.skill_cap, next.skill_cap),
+                                );
+                            }
+                            if hero.passive.is_some()
+                                && let Some((_, k)) =
+                                    crew.passive_boost.iter().find(|(from, _)| *from == view.to)
+                            {
+                                gain_pill(
+                                    gains,
+                                    Some(format!("ui/passive_{}.png", hero.id)),
+                                    format!("Пассивка +{}%", ((k - 1.0) * 100.0).round()),
+                                );
+                            }
+                            if view.to == crew.ult_boost_from_star {
+                                gain_pill(
+                                    gains,
+                                    Some(format!("ui/skill_{}_2.png", hero.id)),
+                                    format!("Ульта +{}%", ((crew.ult_boost - 1.0) * 100.0).round()),
+                                );
+                            }
+                            if view.to == crew.skill_cut_from_star {
+                                gain_pill(
+                                    gains,
+                                    Some(format!("ui/skill_{}_1.png", hero.id)),
+                                    "Перезарядка −1 ход".into(),
+                                );
+                            }
+                        });
+                });
+
+                // 5. КНОПКИ ВНИЗУ: ТАВЕРНА + «ВОЗВЫСИТЬ»
+                body.spawn(Node {
+                    width: percent(100),
+                    column_gap: px(10),
                     align_items: AlignItems::Center,
                     ..default()
-                },
-                Skin(Look::Dark),
-            ));
-            tavern.with_child((
-                Node {
-                    width: px(44),
-                    height: px(44),
-                    ..default()
-                },
-                ImageNode::new(assets.load("ui/nav_tavern.png")),
-                Pickable::IGNORE,
-            ));
-            pressable(&mut tavern);
-            tavern.observe(|_: On<PointerClick>, mut next: ResMut<NextState<Screen>>| {
-                next.set(Screen::Tavern);
+                })
+                .with_children(|row| {
+                    let mut tavern = row.spawn((
+                        Node {
+                            width: px(60),
+                            height: px(52),
+                            flex_shrink: 0.0,
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        Skin(Look::Dark),
+                    ));
+                    tavern.with_child((
+                        Node {
+                            width: px(40),
+                            height: px(40),
+                            ..default()
+                        },
+                        ImageNode::new(assets.load("ui/nav_tavern.png")),
+                        Pickable::IGNORE,
+                    ));
+                    pressable(&mut tavern);
+                    tavern.observe(|_: On<PointerClick>, mut next: ResMut<NextState<Screen>>| {
+                        next.set(Screen::Tavern);
+                    });
+                    let mut go = row.spawn((
+                        Node {
+                            flex_grow: 1.0,
+                            height: px(52),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            column_gap: px(8),
+                            ..default()
+                        },
+                        Skin(if ready { Look::Go } else { Look::Off }),
+                    ));
+                    go.with_children(|b| {
+                        b.spawn(star_icon(assets, 26.0, ready));
+                        b.spawn(style::heading(
+                            fonts,
+                            "Возвысить",
+                            19.0,
+                            if ready { Color::WHITE } else { style::TEXT_DIM },
+                        ));
+                    });
+                    if ready {
+                        pressable(&mut go);
+                        go.observe(merge_hero);
+                    }
+                });
             });
-            let mut go = row.spawn((
-                Node {
-                    width: px(200),
-                    height: px(58),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    column_gap: px(6),
-                    ..default()
-                },
-                Skin(if ready { Look::Go } else { Look::Off }),
-            ));
-            go.with_children(|b| {
-                b.spawn(star_icon(assets, 34.0, ready));
-                b.spawn(style::heading(
-                    fonts,
-                    format!("{}", view.to),
-                    26.0,
-                    Color::WHITE,
-                ));
-            });
-            pressable(&mut go);
-            go.observe(merge_hero);
         });
     });
 }
 
-/// Слить копии в звезду героя из карточки.
+/// Добавить копию выбранного героя в слот слияния.
+fn pick_fodder(
+    In(cand_id): In<String>,
+    crew: Res<CrewData>,
+    selected: Res<Selected>,
+    roster: Res<Roster>,
+    mut picks: ResMut<MergePicks>,
+    mut dirty: ResMut<CrewDirty>,
+    mut sfx: MessageWriter<Sfx>,
+) {
+    let Some(hero_id) = selected.0.clone() else {
+        return;
+    };
+    let stars = roster.stars(&hero_id);
+    if stars >= crew.max_stars() {
+        return;
+    }
+    let rule = crew.rule(stars + 1);
+    if picks.hero.as_deref() != Some(hero_id.as_str()) {
+        picks.hero = Some(hero_id.clone());
+        picks.fodder.clear();
+    }
+    if picks.fodder.len() >= rule.fodder as usize {
+        return;
+    }
+    let total_spare = if cand_id == hero_id {
+        roster.copies(&cand_id).saturating_sub(rule.copies)
+    } else {
+        roster.copies(&cand_id)
+    };
+    let used = picks.fodder.iter().filter(|x| *x == &cand_id).count() as u32;
+    if used < total_spare {
+        picks.fodder.push(cand_id);
+        sfx.write(Sfx("click"));
+        dirty.0 = true;
+    }
+}
+
+/// Убрать копию из слота слияния по тапу.
+fn unpick_fodder(
+    In(slot_idx): In<usize>,
+    mut picks: ResMut<MergePicks>,
+    mut dirty: ResMut<CrewDirty>,
+    mut sfx: MessageWriter<Sfx>,
+) {
+    if slot_idx < picks.fodder.len() {
+        picks.fodder.remove(slot_idx);
+        sfx.write(Sfx("click"));
+        dirty.0 = true;
+    }
+}
+
+/// Автоматически заполнить пустые слоты слияния (сначала та же стихия).
+fn auto_pick_fodder(
+    crew: Res<CrewData>,
+    selected: Res<Selected>,
+    screen: Res<BattleScreen>,
+    roster: Res<Roster>,
+    mut picks: ResMut<MergePicks>,
+    mut dirty: ResMut<CrewDirty>,
+    mut sfx: MessageWriter<Sfx>,
+) {
+    let Some(hero_id) = selected.0.clone() else {
+        return;
+    };
+    let Some(hero) = screen.data.hero(&hero_id) else {
+        return;
+    };
+    let stars = roster.stars(&hero_id);
+    if stars >= crew.max_stars() {
+        return;
+    }
+    let rule = crew.rule(stars + 1);
+    if picks.hero.as_deref() != Some(hero_id.as_str()) {
+        picks.hero = Some(hero_id.clone());
+        picks.fodder.clear();
+    }
+    let need = rule.fodder as usize;
+    if picks.fodder.len() >= need {
+        return;
+    }
+    let mut others: Vec<(&String, bool, u32)> = screen
+        .data
+        .heroes
+        .iter()
+        .filter(|h| h.id != hero_id)
+        .filter_map(|h| {
+            let total = roster.copies(&h.id);
+            let used = picks.fodder.iter().filter(|x| *x == &h.id).count() as u32;
+            let rem = total.saturating_sub(used);
+            (rem > 0).then_some((&h.id, h.element == hero.element, rem))
+        })
+        .collect();
+    others.sort_by_key(|(hid, same_el, rem)| (!*same_el, u32::MAX - *rem, (*hid).clone()));
+    for (oid, _, rem) in others {
+        for _ in 0..rem {
+            if picks.fodder.len() < need {
+                picks.fodder.push(oid.clone());
+            }
+        }
+    }
+    let own_spare = roster.copies(&hero_id).saturating_sub(rule.copies);
+    let own_used = picks.fodder.iter().filter(|x| *x == &hero_id).count() as u32;
+    for _ in 0..own_spare.saturating_sub(own_used) {
+        if picks.fodder.len() < need {
+            picks.fodder.push(hero_id.clone());
+        }
+    }
+    sfx.write(Sfx("click"));
+    dirty.0 = true;
+}
+
+/// Слить выбранные копии в звезду героя из Алтаря возвышения.
 #[allow(clippy::too_many_arguments)]
 fn merge_hero(
     _: On<PointerClick>,
     crew: Res<CrewData>,
     selected: Res<Selected>,
-    screen: Res<BattleScreen>,
     mut roster: ResMut<Roster>,
-    mut profile: ResMut<Profile>,
+    mut picks: ResMut<MergePicks>,
     mut dirty: ResMut<CrewDirty>,
     mut sfx: MessageWriter<Sfx>,
     mut open: ResMut<SkillOpen>,
@@ -4763,11 +5908,15 @@ fn merge_hero(
     let Some(id) = selected.0.clone() else {
         return;
     };
-    // Не собрано — кнопка серая, а чего не хватает, видно по пустым местам.
-    // Готово — звёзды в карточке прибавятся сами, звук — как у редкого найма.
-    if let Ok(plan) = roster.merge_plan(&screen.data, &crew, &id, profile.figureheads) {
+    let chosen = if picks.hero.as_deref() == Some(id.as_str()) {
+        picks.fodder.as_slice()
+    } else {
+        &[]
+    };
+    if let Ok(plan) = roster.merge_plan_with_fodder(&crew, &id, chosen) {
         roster.merge(&id, &plan);
-        profile.figureheads -= plan.figureheads;
+        picks.hero = None;
+        picks.fodder.clear();
         open.0 = None;
         sfx.write(Sfx("ssr"));
         dirty.0 = true;
@@ -4809,55 +5958,6 @@ fn to_tavern_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts, chapter: 
     button.observe(|_: On<PointerClick>, mut next: ResMut<NextState<Screen>>| {
         next.set(Screen::Tavern);
     });
-}
-
-fn team_button(buttons: &mut ChildSpawnerCommands, fonts: &Fonts, id: &str, in_team: bool) {
-    let id = id.to_string();
-    let mut button = buttons.spawn((
-        Node {
-            width: px(108),
-            height: px(68),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        Skin(Look::Dark),
-    ));
-    button.with_child(style::heading(
-        fonts,
-        if in_team {
-            "Из отряда"
-        } else {
-            "В отряд"
-        },
-        18.0,
-        BRIGHT,
-    ));
-    pressable(&mut button);
-    button.observe(
-        move |_: On<PointerClick>,
-              crew: Res<CrewData>,
-              exps: Res<crate::expeditions::Expeditions>,
-              mut roster: ResMut<Roster>,
-              mut toast: ResMut<Toast>,
-              mut dirty: ResMut<CrewDirty>| {
-            if let Some(i) = roster.team.iter().position(|h| *h == id) {
-                if roster.team.len() > 1 {
-                    roster.team.remove(i);
-                    dirty.0 = true;
-                } else {
-                    toast.show("В отряде нужен хотя бы один герой");
-                }
-            } else if exps.is_away(&id) {
-                toast.show("Герой в экспедиции — вернётся, тогда возьмём в отряд");
-            } else if roster.team.len() < crew.team_size {
-                roster.team.push(id.clone());
-                dirty.0 = true;
-            } else {
-                toast.show("Отряд полон — сначала уберите кого-нибудь");
-            }
-        },
-    );
 }
 
 #[cfg(test)]
@@ -4924,22 +6024,26 @@ mod tests {
     }
 
     #[test]
-    fn figureheads_fill_only_missing_fodder() {
+    fn other_heroes_fill_fodder_without_figureheads() {
         let (data, crew) = (data(), crew());
         let mut roster = Roster::new(&crew);
         roster.recruit("mei");
         let p = roster.merge_plan(&data, &crew, "mei", 9).unwrap();
-        assert_eq!(p.figureheads, 0, "на 2★ корма не нужно");
+        assert_eq!(p.figureheads, 0, "фигуры не используются");
         roster.merge("mei", &p);
-        // Своей копии нет — фигуры её не заменяют.
+        // Своей копии нет — улучшить нельзя.
         assert!(roster.merge_plan(&data, &crew, "mei", 9).is_err());
         roster.recruit("mei");
+        // Без копий других героев улучшить нельзя, даже если figureheads = 9.
+        assert!(roster.merge_plan(&data, &crew, "mei", 9).is_err());
+        // Добавляем копии других героев (Сора — ветер, Рэн — молния): оба подходят.
         roster.recruit("sora");
-        roster.recruit("sora"); // у Соры одна копия — второе место закроет фигура
-        assert!(roster.merge_plan(&data, &crew, "mei", 0).is_err());
+        roster.recruit("sora");
+        roster.recruit("ren");
         let plan = roster.merge_plan(&data, &crew, "mei", 9).unwrap();
-        assert_eq!(plan.fodder, vec![("sora".to_string(), 1)]);
-        assert_eq!(plan.figureheads, 1);
+        assert_eq!(plan.figureheads, 0);
+        assert_eq!(plan.fodder.len(), 2);
+        assert_eq!(plan.fodder[0], ("sora".to_string(), 1));
     }
 
     #[test]
@@ -4949,6 +6053,25 @@ mod tests {
         let one = crew.hero_unit(ren, 10, 1, [1, 1, 1]);
         let three = crew.hero_unit(ren, 10, 3, [1, 1, 1]);
         assert!(three.stats.atk > one.stats.atk && three.stats.max_hp > one.stats.max_hp);
+    }
+
+    #[test]
+    fn ur_rank_gives_stat_bonus() {
+        let (data, crew) = (data(), crew());
+        assert!(crew.ur_stat_bonus > 0.0);
+        for id in ["tess", "borg", "mei"] {
+            let h = data.hero(id).unwrap();
+            assert_eq!(h.rank, HeroRank::Ur, "{id} должен быть UR");
+            let raw = h.to_unit(10).stats;
+            let unit = crew.hero_unit(h, 10, 1, [1, 1, 1]).stats;
+            assert!(unit.max_hp > raw.max_hp && unit.atk > raw.atk && unit.def > raw.def);
+            assert_eq!(unit.spd, raw.spd);
+        }
+        for id in ["ren", "zara"] {
+            let h = data.hero(id).unwrap();
+            assert_eq!(h.rank, HeroRank::Ssr);
+            assert_eq!(crew.hero_unit(h, 10, 1, [1, 1, 1]).stats, h.to_unit(10).stats);
+        }
     }
 
     #[test]

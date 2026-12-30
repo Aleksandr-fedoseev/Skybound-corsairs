@@ -886,31 +886,6 @@ fn fog(
     }
 }
 
-/// Подпись под медальоном: тёмное стекло с серебряной кромкой.
-fn plate(parent: &mut ChildSpawnerCommands, fonts: &Fonts, title: &str, sub: &str, color: Color) {
-    parent
-        .spawn((
-            Node {
-                margin: UiRect::top(px(1)),
-                padding: UiRect::axes(px(12), px(3)),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                border: UiRect::all(px(1.5)),
-                border_radius: BorderRadius::all(px(10)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.06, 0.10, 0.20, 0.82)),
-            BorderColor::all(Color::srgb(0.80, 0.86, 0.92)),
-            Pickable::IGNORE,
-        ))
-        .with_children(|p| {
-            p.spawn(crate::style::heading(fonts, title, 14.0, color));
-            if !sub.is_empty() {
-                p.spawn(text(fonts, sub, false, 11.0, Color::srgb(0.62, 0.88, 1.0)));
-            }
-        });
-}
-
 /// Колонка «медальон + подпись» с центром медальона в (x, y).
 fn spot_column(x: f32, y: f32, size: f32) -> impl Bundle {
     // Колонка шире точки, чтобы подпись не переносилась по словам.
@@ -1029,10 +1004,9 @@ fn stage_node(
                     }
                 },
             );
-            // Подпись — только у следующего этапа: имена остальных есть в карточке.
-            if index == next && open {
-                plate(col, fonts, name, "новый", PARCHMENT);
-            }
+            // Следующий этап уже подсвечен золотым кольцом, маяком и кораблём —
+            // лишняя текстовая табличка не нужна и не перекрывает соседние точки.
+            let _ = name;
         });
 }
 
@@ -1623,7 +1597,7 @@ fn rewards(
         });
 }
 
-/// Точка конвоя на карте: шлюпка в медальоне и подпись с числом судов.
+/// Точка конвоя на карте: шлюпка в медальоне и компактный бейдж числа судов (без громоздкой таблички).
 fn convoy_spot(
     ch: &mut ChildSpawnerCommands,
     assets: &AssetServer,
@@ -1633,15 +1607,37 @@ fn convoy_spot(
     ch.spawn((spot_column(spot.x, spot.y, NODE), Pickable::IGNORE))
         .with_children(|col| {
             let mut node = medallion(col, assets, "map/node_open.png", NODE);
-            node.with_child((
-                Node {
-                    width: px(40),
-                    height: px(32),
-                    ..default()
-                },
-                ImageNode::new(assets.load("menu/module_boats.png")),
-                Pickable::IGNORE,
-            ));
+            node.with_children(|n| {
+                n.spawn((
+                    Node {
+                        width: px(38),
+                        height: px(30),
+                        ..default()
+                    },
+                    ImageNode::new(assets.load("menu/module_boats.png")),
+                    Pickable::IGNORE,
+                ));
+                // Компактный счётчик готовых судов в правом верхнем углу медальона.
+                n.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: px(-4),
+                        right: px(4),
+                        min_width: px(22),
+                        height: px(22),
+                        padding: UiRect::horizontal(px(5)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(1.5)),
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.14, 0.09, 0.04, 0.94)),
+                    BorderColor::all(GOLD),
+                    Pickable::IGNORE,
+                ))
+                .with_child((ConvoyLabel, crate::style::heading(fonts, "", 12.0, GOLD)));
+            });
             pressable(&mut node);
             node.observe(
                 |_: On<PointerClick>,
@@ -1654,35 +1650,12 @@ fn convoy_spot(
                     }
                 },
             );
-            col.spawn((
-                Node {
-                    margin: UiRect::top(px(1)),
-                    padding: UiRect::axes(px(12), px(3)),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    border: UiRect::all(px(1.5)),
-                    border_radius: BorderRadius::all(px(10)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.06, 0.10, 0.20, 0.82)),
-                BorderColor::all(Color::srgb(0.80, 0.86, 0.92)),
-                Pickable::IGNORE,
-            ))
-            .with_children(|p| {
-                p.spawn(crate::style::heading(
-                    fonts,
-                    spot.name.clone(),
-                    14.0,
-                    PARCHMENT,
-                ));
-                p.spawn((ConvoyLabel, text(fonts, "", false, 11.0, GOLD)));
-            });
         });
 }
 
 fn refresh_convoy_label(convoys: Res<Convoys>, mut labels: Query<&mut Text, With<ConvoyLabel>>) {
     for mut text in &mut labels {
-        let value = format!("судов: {}", convoys.ready);
+        let value = convoys.ready.to_string();
         if text.0 != value {
             text.0 = value;
         }

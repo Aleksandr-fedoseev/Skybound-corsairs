@@ -312,7 +312,7 @@ pub fn panel(
                         } else {
                             c.spawn(text(
                                 fonts,
-                                if event_ready { "Находка!" } else { "Через 2 ч." },
+                                if event_ready { "Находка!" } else { "Через 2 часа" },
                                 false,
                                 12.0,
                                 PARCHMENT,
@@ -385,16 +385,14 @@ pub fn panel(
                                 Node {
                                     flex_grow: 1.0,
                                     flex_basis: px(0),
-                                    height: px(112),
-                                    padding: UiRect::axes(px(6), px(8)),
+                                    height: px(120),
                                     flex_direction: FlexDirection::Column,
-                                    justify_content: JustifyContent::SpaceBetween,
-                                    align_items: AlignItems::Center,
                                     ..default()
                                 },
                                 ImageNode {
                                     image: assets.load(tier.file()),
                                     image_mode: NodeImageMode::Stretch,
+                                    visual_box: VisualBox::BorderBox,
                                     color: if have {
                                         Color::WHITE
                                     } else {
@@ -404,11 +402,17 @@ pub fn panel(
                                 },
                             ))
                             .with_children(|c| {
-                                c.spawn((
+                                c.spawn(Node {
+                                    width: percent(100),
+                                    height: percent(82),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                })
+                                .with_child((
                                     Node {
                                         width: px(54),
                                         height: px(54),
-                                        margin: UiRect::top(px(8)),
                                         ..default()
                                     },
                                     ImageNode {
@@ -418,10 +422,10 @@ pub fn panel(
                                     },
                                     Pickable::IGNORE,
                                 ));
-                                c.spawn(style::heading(
+                                style::gacha_footer(c).with_child(style::heading(
                                     fonts,
                                     format!("{}", i + 1),
-                                    14.0,
+                                    13.0,
                                     if have { GOLD } else { style::TEXT_DIM },
                                 ));
                             });
@@ -463,14 +467,29 @@ pub fn panel(
                             16.5,
                             Color::srgb(0.54, 0.88, 0.96),
                         ));
-                        style::tag(
-                            h,
-                            fonts,
-                            "+2 ур. · 1 бой",
-                            Color::srgba(0.10, 0.28, 0.38, 0.75),
-                            Color::srgba(0.36, 0.78, 0.94, 0.60),
-                            PARCHMENT,
-                        );
+                        h.spawn(Node {
+                            column_gap: px(5),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|tags| {
+                            style::tag(
+                                tags,
+                                fonts,
+                                "+2 уровня",
+                                Color::srgba(0.10, 0.28, 0.38, 0.75),
+                                Color::srgba(0.36, 0.78, 0.94, 0.60),
+                                PARCHMENT,
+                            );
+                            style::tag(
+                                tags,
+                                fonts,
+                                "1 бой",
+                                Color::srgba(0.10, 0.28, 0.38, 0.75),
+                                Color::srgba(0.36, 0.78, 0.94, 0.60),
+                                PARCHMENT,
+                            );
+                        });
                     });
 
                     if let Some(active) = &deck.active_merc {
@@ -519,26 +538,92 @@ pub fn panel(
                         .with_children(|row| {
                             for h in choices {
                                 let hid = h.id.clone();
+                                let is_ur = h.rank.is_ur();
                                 let mut c = row.spawn((
                                     Node {
                                         flex_grow: 1.0,
                                         flex_basis: px(0),
-                                        height: px(152),
-                                        padding: UiRect::new(px(6), px(6), px(14), px(10)),
-                                        flex_direction: FlexDirection::Column,
-                                        justify_content: JustifyContent::SpaceBetween,
-                                        align_items: AlignItems::Center,
+                                        height: px(158),
+                                        border: UiRect::all(px(1.5)),
+                                        border_radius: BorderRadius::all(px(12)),
+                                        overflow: Overflow::clip(),
                                         ..default()
                                     },
-                                    ImageNode {
-                                        image: assets.load(style::CardTier::Legendary.file()),
-                                        image_mode: NodeImageMode::Stretch,
-                                        ..default()
-                                    },
+                                    BackgroundColor(Color::srgba(0.05, 0.08, 0.15, 0.96)),
+                                    BorderColor::all(if is_ur {
+                                        style::RANK_UR_BORDER
+                                    } else {
+                                        GOLD
+                                    }),
                                 ));
                                 c.with_children(|col| {
-                                    col.spawn(style::medallion(assets, &h.id, 74.0, false));
-                                    col.spawn(style::heading(fonts, &h.name, 13.5, Color::WHITE));
+                                    col.spawn((
+                                        Node {
+                                            position_type: PositionType::Absolute,
+                                            width: percent(100),
+                                            height: percent(100),
+                                            ..default()
+                                        },
+                                        ImageNode {
+                                            image: assets.load(style::CardTier::Legendary.file()),
+                                            image_mode: NodeImageMode::Stretch,
+                                            ..default()
+                                        },
+                                        Pickable::IGNORE,
+                                    ));
+                                    col.spawn((
+                                        Node {
+                                            position_type: PositionType::Absolute,
+                                            left: px(0),
+                                            right: px(0),
+                                            top: px(6),
+                                            justify_content: JustifyContent::Center,
+                                            align_items: AlignItems::FlexStart,
+                                            ..default()
+                                        },
+                                        Pickable::IGNORE,
+                                    ))
+                                    .with_child((
+                                        Node {
+                                            height: px(228),
+                                            width: Val::Auto,
+                                            ..default()
+                                        },
+                                        ImageNode::new(assets.load(format!("ui/full_{}.png", h.id))),
+                                        Pickable::IGNORE,
+                                    ));
+                                    col.spawn((
+                                        Node {
+                                            position_type: PositionType::Absolute,
+                                            top: px(7),
+                                            left: px(7),
+                                            ..default()
+                                        },
+                                        Pickable::IGNORE,
+                                    ))
+                                    .with_children(|b| style::rank_badge(b, fonts, h.rank, 8.5));
+                                    col.spawn((
+                                        Node {
+                                            position_type: PositionType::Absolute,
+                                            left: px(0),
+                                            right: px(0),
+                                            bottom: px(0),
+                                            padding: UiRect::new(px(4), px(4), px(12), px(6)),
+                                            justify_content: JustifyContent::Center,
+                                            align_items: AlignItems::Center,
+                                            ..default()
+                                        },
+                                        BackgroundGradient(vec![
+                                            LinearGradient::to_bottom(vec![
+                                                ColorStop::new(Color::srgba(0.03, 0.05, 0.10, 0.0), percent(0)),
+                                                ColorStop::new(Color::srgba(0.03, 0.05, 0.10, 0.88), percent(48)),
+                                                ColorStop::new(Color::srgba(0.03, 0.05, 0.10, 0.96), percent(100)),
+                                            ])
+                                            .into(),
+                                        ]),
+                                        Pickable::IGNORE,
+                                    ))
+                                    .with_child(style::heading(fonts, &h.name, 13.0, Color::WHITE));
                                 });
                                 pressable(&mut c);
                                 style::hover_lift(&mut c);

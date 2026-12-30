@@ -61,10 +61,10 @@ impl OfferReward {
     pub fn card_spec(&self) -> (&'static str, String, CardTier) {
         if let Some(r) = self.gear_rarity {
             let (tag, tier) = match r {
-                3 => ("Лег.", CardTier::Legendary),
-                2 => ("Эпик", CardTier::Epic),
-                1 => ("Редк.", CardTier::Rare),
-                _ => ("Сет", CardTier::Common),
+                3 => ("Легендарное", CardTier::Legendary),
+                2 => ("Эпическое", CardTier::Epic),
+                1 => ("Редкое", CardTier::Rare),
+                _ => ("Обычное", CardTier::Common),
             };
             return ("gear_weapon", tag.to_string(), tier);
         }
@@ -470,17 +470,28 @@ pub fn panel(
                                 );
                             });
                             if can {
+                                let refresh_price = data.market_refresh_silver;
                                 pressable(&mut btn);
-                                btn.observe(|_: On<PointerClick>, mut commands: Commands| {
-                                    commands.run_system_cached(refresh_market);
-                                });
+                                btn.observe(
+                                    move |_: On<PointerClick>,
+                                          mut pending: ResMut<crate::confirm::PendingPurchase>| {
+                                        pending.ask(crate::confirm::PurchasePrompt {
+                                            title: "Обновить витрину?".into(),
+                                            preview: crate::confirm::Preview::Icon("market"),
+                                            qty: None,
+                                            costs: vec![("silver", refresh_price)],
+                                            confirm_label: "Обновить",
+                                            action: crate::confirm::PurchaseAction::ShopRefresh,
+                                        });
+                                    },
+                                );
                             }
                         } else if tab == ShopTab::Tokens {
                             let spare = spare_max_copies(roster, crew);
                             let mut btn = style::action_button(
                                 right,
                                 fonts,
-                                if spare > 0 { format!("+{spare}") } else { "6 зв." .to_string() },
+                                if spare > 0 { format!("+{spare}") } else { "6 звёзд".to_string() },
                                 if spare > 0 { Look::Go } else { Look::Off },
                                 36.0,
                                 12.5,
@@ -557,33 +568,41 @@ pub fn panel(
             })
             .with_children(|body| {
                 style::scroll_area(body, 10.0).with_children(|list| {
-                    for trio in offers.chunks(3) {
-                        list.spawn(Node {
-                            column_gap: px(10),
-                            ..default()
-                        })
-                        .with_children(|row| {
-                            for offer in trio {
-                                let bought = view.bought(tab, &offer.id);
-                                let left = offer.limit.saturating_sub(bought);
-                                let have = currency_have(profile, &offer.currency);
-                                let can = left > 0 && have >= offer.price;
-                                let (icon_id, qty_label, tier) = offer.reward.card_spec();
+                    list.spawn(Node {
+                        display: Display::Grid,
+                        width: percent(100),
+                        grid_template_columns: vec![RepeatedGridTrack::flex(3, 1.0)],
+                        column_gap: px(10),
+                        row_gap: px(10),
+                        ..default()
+                    })
+                    .with_children(|grid| {
+                        for offer in &offers {
+                            let bought = view.bought(tab, &offer.id);
+                            let left = offer.limit.saturating_sub(bought);
+                            let have = currency_have(profile, &offer.currency);
+                            let can = left > 0 && have >= offer.price;
+                            let (icon_id, qty_label, tier) = offer.reward.card_spec();
+                            let qty_font = if qty_label.chars().count() > 6 {
+                                13.5
+                            } else {
+                                17.0
+                            };
 
-                                let mut card = row.spawn((
-                                    Node {
-                                        flex_grow: 1.0,
-                                        flex_basis: px(0),
-                                        height: px(198),
-                                        padding: UiRect::new(px(8), px(8), px(10), px(8)),
-                                        flex_direction: FlexDirection::Column,
-                                        justify_content: JustifyContent::SpaceBetween,
-                                        align_items: AlignItems::Center,
-                                        ..default()
-                                    },
+                            let mut card = grid.spawn((
+                                Node {
+                                    width: percent(100),
+                                    height: px(202),
+                                    padding: UiRect::new(px(12), px(12), px(12), px(40)),
+                                    flex_direction: FlexDirection::Column,
+                                    justify_content: JustifyContent::SpaceBetween,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
                                     ImageNode {
                                         image: assets.load(tier.file()),
                                         image_mode: NodeImageMode::Stretch,
+                                        visual_box: VisualBox::BorderBox,
                                         color: if left == 0 {
                                             Color::srgba(0.45, 0.45, 0.50, 0.72)
                                         } else {
@@ -620,7 +639,9 @@ pub fn panel(
 
                                     // Центр: ОГРОМНАЯ сочная иконка + крупное количество `×5`
                                     c.spawn(Node {
+                                        flex_grow: 1.0,
                                         flex_direction: FlexDirection::Column,
+                                        justify_content: JustifyContent::Center,
                                         align_items: AlignItems::Center,
                                         row_gap: px(2),
                                         ..default()
@@ -628,8 +649,8 @@ pub fn panel(
                                     .with_children(|mid| {
                                         mid.spawn((
                                             Node {
-                                                width: px(76),
-                                                height: px(76),
+                                                width: px(74),
+                                                height: px(74),
                                                 ..default()
                                             },
                                             ImageNode {
@@ -644,8 +665,8 @@ pub fn panel(
                                             Pickable::IGNORE,
                                         ));
                                         mid.spawn((
-                                            Text::new(qty_label),
-                                            fonts.display(17.0),
+                                            Text::new(qty_label.clone()),
+                                            fonts.display(qty_font),
                                             TextColor(if left > 0 { Color::WHITE } else { style::TEXT_DIM }),
                                             TextShadow {
                                                 offset: Vec2::new(0.0, 2.0),
@@ -655,15 +676,8 @@ pub fn panel(
                                         ));
                                     });
 
-                                    // Нижняя тёмная полоса карточки: чистая цена с иконкой валюты
-                                    c.spawn(Node {
-                                        width: percent(100),
-                                        height: px(28),
-                                        justify_content: JustifyContent::Center,
-                                        align_items: AlignItems::Center,
-                                        ..default()
-                                    })
-                                    .with_children(|bot| {
+                                    // Нижняя тёмная полоса карточки строго по текстуре (`82.5%..96.5%`).
+                                    style::gacha_footer(c).with_children(|bot| {
                                         if left == 0 {
                                             bot.spawn(style::heading(fonts, "ПРОДАНО", 11.5, style::TEXT_DIM));
                                         } else {
@@ -677,7 +691,7 @@ pub fn panel(
                                                 assets,
                                                 fonts,
                                                 &[(offer.currency.as_str(), offer.price)],
-                                                12.5,
+                                                12.0,
                                                 price_col,
                                             );
                                         }
@@ -686,29 +700,45 @@ pub fn panel(
 
                                 if can {
                                     let id = offer.id.clone();
+                                    let title = offer.name.clone();
+                                    let qty_confirm = qty_label.clone();
+                                    let currency: &'static str = match offer.currency.as_str() {
+                                        "silver" => "silver",
+                                        "doubloons" => "doubloons",
+                                        "arena_medals" => "arena_medals",
+                                        "abyss_shards" => "abyss_shards",
+                                        "corsair_tokens" => "corsair_tokens",
+                                        _ => "silver",
+                                    };
+                                    let price = offer.price;
                                     pressable(&mut card);
                                     style::hover_lift(&mut card);
-                                    card.observe(move |_: On<PointerClick>, mut commands: Commands| {
-                                        commands.run_system_cached_with(do_buy, (tab, id.clone()));
-                                    });
+                                    card.observe(
+                                        move |_: On<PointerClick>,
+                                              mut pending: ResMut<crate::confirm::PendingPurchase>| {
+                                            pending.ask(crate::confirm::PurchasePrompt {
+                                                title: title.clone(),
+                                                preview: crate::confirm::Preview::Icon(icon_id),
+                                                qty: Some(qty_confirm.clone()),
+                                                costs: vec![(currency, price)],
+                                                confirm_label: "Купить",
+                                                action: crate::confirm::PurchaseAction::ShopOffer {
+                                                    tab,
+                                                    id: id.clone(),
+                                                },
+                                            });
+                                        },
+                                    );
                                 }
-                            }
-                            for _ in trio.len()..3 {
-                                row.spawn(Node {
-                                    flex_grow: 1.0,
-                                    flex_basis: px(0),
-                                    ..default()
-                                });
-                            }
-                        });
-                    }
+                        }
+                    });
                 });
             });
     });
 }
 
 #[allow(clippy::too_many_arguments)]
-fn do_buy(
+pub(crate) fn do_buy(
     In((tab, id)): In<(ShopTab, String)>,
     data: Res<ShopData>,
     mut state: ResMut<ShopState>,
@@ -742,7 +772,7 @@ fn do_buy(
     }
 }
 
-fn refresh_market(
+pub(crate) fn refresh_market(
     data: Res<ShopData>,
     mut state: ResMut<ShopState>,
     mut profile: ResMut<Profile>,
@@ -773,7 +803,7 @@ fn exchange_copies(
 ) {
     let (copies, _tokens) = convert_spare_copies(&mut roster, &crew, &data, &mut profile);
     if copies == 0 {
-        toast.show("Нет лишних копий у героев 6 зв.");
+        toast.show("Нет лишних копий у героев 6 звёзд");
         return;
     }
     sfx.write(Sfx("coin"));

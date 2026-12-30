@@ -394,13 +394,13 @@ pub fn section(
 
                 // Кнопка входа или замочек
                 let label = if locked {
-                    format!("Эт. {}", data.unlock_cleared)
+                    format!("Этаж {}", data.unlock_cleared)
                 } else if done {
                     "ОК".to_string()
                 } else if squad.is_empty() {
                     "0/4".to_string()
                 } else {
-                    format!("Эт. {next}")
+                    format!("Этаж {next}")
                 };
                 let mut btn = style::action_button(
                     row,

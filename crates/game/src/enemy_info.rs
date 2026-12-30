@@ -62,7 +62,7 @@ pub fn open(
         .with_children(|p| {
             header(p, assets, fonts, enemy);
             if let Some(def) = &enemy.passive {
-                section(p, fonts, &def.name, "Пассивка · действует всегда");
+                section(p, fonts, &def.name, "Пассивка\nДействует всегда");
                 line(p, fonts, &skill_text::enemy_passive(def));
             }
             ability(p, fonts, Kind::Basic, &enemy.basic);

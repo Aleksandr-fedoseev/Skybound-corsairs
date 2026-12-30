@@ -173,7 +173,7 @@ fn track_pass_deeds(
 fn level_tier(row: &PassLevel) -> CardTier {
     if row.relic.is_some() {
         CardTier::Legendary
-    } else if row.letters > 0 || row.storm_cores > 0 || row.doubloons >= 60 || row.level % 5 == 0 {
+    } else if row.letters > 0 || row.storm_cores > 0 || row.doubloons >= 60 || row.level.is_multiple_of(5) {
         CardTier::Epic
     } else if row.charts > 0 || row.supplies > 0 || row.journals > 0 || row.abyss_shards > 0 {
         CardTier::Rare
@@ -237,7 +237,19 @@ pub fn tab_content(
             BackgroundColor(Color::srgba(0.06, 0.08, 0.15, 0.82)),
             BorderColor::all(GOLD.with_alpha(0.65)),
         ))
-        .with_child(style::heading(fonts, format!("{days_left} дн."), 12.0, GOLD));
+        .with_child(style::heading(
+            fonts,
+            {
+                let word = match (days_left % 10, days_left % 100) {
+                    (1, n) if n != 11 => "день",
+                    (2..=4, n) if !(12..=14).contains(&n) => "дня",
+                    _ => "дней",
+                };
+                format!("{days_left} {word}")
+            },
+            12.0,
+            GOLD,
+        ));
 
         // Нижняя тёмная виньетка-полоса: крупный УРОВЕНЬ + шкала опыта + кнопка Забрать всё
         hero.spawn((
@@ -257,8 +269,9 @@ pub fn tab_content(
             // Крупный золотой бейдж уровня
             bar.spawn((
                 Node {
-                    width: px(54),
+                    min_width: px(54),
                     height: px(42),
+                    padding: UiRect::horizontal(px(10)),
                     flex_shrink: 0.0,
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
@@ -269,7 +282,7 @@ pub fn tab_content(
                 BackgroundColor(Color::srgba(0.28, 0.20, 0.06, 0.94)),
                 BorderColor::all(GOLD),
             ))
-            .with_child(style::heading(fonts, format!("Ур.{level}"), 15.0, GOLD));
+            .with_child(style::heading(fonts, format!("Уровень {level}"), 14.0, GOLD));
 
             bar.spawn(Node {
                 flex_direction: FlexDirection::Column,
@@ -308,32 +321,32 @@ pub fn tab_content(
 
     // 2. 3-КОЛОНОЧНАЯ ГАЧА-ВИТРИНА РИСОВАННЫХ КАРТОЧЕК РЕДКОСТИ (0 ЛИШНИХ СЛОВ!)
     style::scroll_area(p, 9.0).with_children(|list| {
-        for trio in data.levels.chunks(3) {
-            list.spawn(Node {
-                column_gap: px(9),
-                ..default()
-            })
-            .with_children(|row_box| {
-                for row in trio {
-                    let claimed = view.claimed.contains(&row.level);
-                    let can = !claimed && row.level <= level;
-                    let tier = level_tier(row);
-                    let icons = row.reward_icons();
+        list.spawn(Node {
+            display: Display::Grid,
+            width: percent(100),
+            grid_template_columns: vec![RepeatedGridTrack::flex(3, 1.0)],
+            column_gap: px(9),
+            row_gap: px(9),
+            ..default()
+        })
+        .with_children(|grid| {
+            for row in &data.levels {
+                let claimed = view.claimed.contains(&row.level);
+                let can = !claimed && row.level <= level;
+                let tier = level_tier(row);
+                let icons = row.reward_icons();
 
-                    let mut tile = row_box.spawn((
-                        Node {
-                            flex_grow: 1.0,
-                            flex_basis: px(0),
-                            height: px(164),
-                            padding: UiRect::new(px(7), px(7), px(8), px(7)),
-                            flex_direction: FlexDirection::Column,
-                            justify_content: JustifyContent::SpaceBetween,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
+                let mut tile = grid.spawn((
+                    Node {
+                        width: percent(100),
+                        height: px(172),
+                        flex_direction: FlexDirection::Column,
+                        ..default()
+                    },
                         ImageNode {
                             image: assets.load(tier.file()),
                             image_mode: NodeImageMode::Stretch,
+                            visual_box: VisualBox::BorderBox,
                             color: if claimed {
                                 Color::srgba(0.55, 0.55, 0.62, 0.72)
                             } else {
@@ -346,95 +359,106 @@ pub fn tab_content(
                         tile.insert(UiGlowPulse::new(row.level as f32 * 0.4));
                     }
                     tile.with_children(|card| {
-                        // Номер уровня сверху
+                        // Верхняя стеклянная зона карточки (0%..82%).
                         card.spawn(Node {
                             width: percent(100),
-                            justify_content: JustifyContent::SpaceBetween,
+                            height: percent(82),
+                            padding: UiRect::new(px(12), px(12), px(12), px(4)),
+                            flex_direction: FlexDirection::Column,
                             align_items: AlignItems::Center,
                             ..default()
                         })
-                        .with_children(|top| {
-                            top.spawn((
-                                Node {
-                                    padding: UiRect::axes(px(5), px(1)),
-                                    border_radius: BorderRadius::all(px(5)),
-                                    ..default()
-                                },
-                                BackgroundColor(Color::srgba(0.03, 0.05, 0.10, 0.72)),
-                                Pickable::IGNORE,
-                            ))
-                            .with_child(style::heading(
-                                fonts,
-                                format!("{}", row.level),
-                                11.5,
-                                if row.level <= level { GOLD } else { PARCHMENT },
-                            ));
-                            if claimed {
-                                top.spawn(style::heading(
+                        .with_children(|body| {
+                            body.spawn(Node {
+                                width: percent(100),
+                                justify_content: JustifyContent::SpaceBetween,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|top| {
+                                top.spawn((
+                                    Node {
+                                        padding: UiRect::axes(px(5), px(1)),
+                                        border_radius: BorderRadius::all(px(5)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(0.03, 0.05, 0.10, 0.78)),
+                                    Pickable::IGNORE,
+                                ))
+                                .with_child(style::heading(
                                     fonts,
-                                    "ОК",
-                                    11.0,
-                                    Color::srgb(0.45, 0.90, 0.58),
+                                    format!("{}", row.level),
+                                    10.5,
+                                    if row.level <= level { GOLD } else { PARCHMENT },
                                 ));
-                            }
+                                if claimed {
+                                    top.spawn(style::heading(
+                                        fonts,
+                                        "ОК",
+                                        10.0,
+                                        Color::srgb(0.45, 0.90, 0.58),
+                                    ));
+                                }
+                            });
+
+                            body.spawn(Node {
+                                flex_grow: 1.0,
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|mid| {
+                                if let Some(rid) = &row.relic {
+                                    mid.spawn((
+                                        Node {
+                                            width: px(66),
+                                            height: px(66),
+                                            ..default()
+                                        },
+                                        ImageNode {
+                                            image: assets.load(format!("ui/relic_{rid}.png")),
+                                            color: Color::WHITE.with_alpha(if claimed { 0.5 } else { 1.0 }),
+                                            ..default()
+                                        },
+                                        Pickable::IGNORE,
+                                    ));
+                                } else if let Some((kind, _)) = icons.first() {
+                                    mid.spawn(style::icon(assets, kind, 58.0));
+                                }
+                            });
                         });
 
-                        // Главный крупный арт награды в световом ореоле центра карточки
-                        if let Some(rid) = &row.relic {
-                            let name = relic_data.get(rid).map_or(rid.as_str(), |x| x.name.as_str());
-                            card.spawn((
-                                Node {
-                                    width: px(74),
-                                    height: px(74),
-                                    ..default()
-                                },
-                                ImageNode {
-                                    image: assets.load(format!("ui/relic_{rid}.png")),
-                                    color: Color::WHITE.with_alpha(if claimed { 0.5 } else { 1.0 }),
-                                    ..default()
-                                },
-                                Pickable::IGNORE,
-                            ));
-                            card.spawn((
-                                Text::new(name),
-                                fonts.display(10.5),
-                                TextColor(GOLD),
-                                TextLayout::justify(Justify::Center),
-                                Pickable::IGNORE,
-                            ));
-                        } else if let Some((kind, amount)) = icons.first() {
-                            card.spawn((
-                                Node {
-                                    width: px(64),
-                                    height: px(64),
-                                    justify_content: JustifyContent::Center,
-                                    align_items: AlignItems::Center,
-                                    ..default()
-                                },
-                                Pickable::IGNORE,
-                            ))
-                            .with_child(style::icon(assets, kind, 60.0));
-
-                            // Нижняя тёмная полоса карточки: крупное число `×60` (или кнопка Забрать)
-                            if can {
-                                let lv = row.level;
-                                let mut b = style::action_button(card, fonts, "Забрать", Look::Go, 26.0, 11.0);
+                        // Нижняя тёмная полоса карточки (82.5%..96.5%): число `×60`, имя реликвии или «Забрать».
+                        if can && row.relic.is_none() {
+                            let lv = row.level;
+                            let mut footer = style::gacha_footer(card);
+                            footer.with_children(|f| {
+                                let mut b = style::action_button(f, fonts, "Забрать", Look::Go, 22.0, 10.0);
                                 pressable(&mut b);
                                 b.observe(move |_: On<PointerClick>, mut commands: Commands| {
                                     commands.run_system_cached_with(claim_one_pass, lv);
                                 });
-                            } else {
-                                card.spawn((
-                                    Text::new(format!("×{amount}")),
-                                    fonts.display(16.0),
-                                    TextColor(if claimed { style::TEXT_DIM } else { Color::WHITE }),
-                                    TextShadow {
-                                        offset: Vec2::new(0.0, 1.5),
-                                        color: Color::srgba(0.0, 0.0, 0.0, 0.85),
-                                    },
-                                    Pickable::IGNORE,
-                                ));
-                            }
+                            });
+                        } else if let Some(rid) = &row.relic {
+                            let name = relic_data.get(rid).map_or(rid.as_str(), |x| x.name.as_str());
+                            style::gacha_footer(card).with_child((
+                                Text::new(name),
+                                fonts.display(9.5),
+                                TextColor(GOLD),
+                                TextLayout::justify(Justify::Center),
+                                Pickable::IGNORE,
+                            ));
+                        } else if let Some((_, amount)) = icons.first() {
+                            style::gacha_footer(card).with_child((
+                                Text::new(format!("×{amount}")),
+                                fonts.display(14.5),
+                                TextColor(if claimed { style::TEXT_DIM } else { Color::WHITE }),
+                                TextShadow {
+                                    offset: Vec2::new(0.0, 1.5),
+                                    color: Color::srgba(0.0, 0.0, 0.0, 0.85),
+                                },
+                                Pickable::IGNORE,
+                            ));
                         }
                     });
                     if can {
@@ -445,9 +469,8 @@ pub fn tab_content(
                             commands.run_system_cached_with(claim_one_pass, lv);
                         });
                     }
-                }
-            });
-        }
+            }
+        });
     });
 }
 

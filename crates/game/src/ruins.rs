@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::Screen;
 use crate::battle_screen::{BattleScreen, CustomFight, FightKind};
 use crate::events::{Bundle, days_left, week, week_left};
-use crate::menu::{PARCHMENT, Voyage, pressable, text};
+use crate::menu::{PARCHMENT, Voyage, pressable};
 use crate::story::VoyageRequest;
 use crate::style::{self, Look, Skin};
 use crate::summary::{Summary, Tone};
@@ -718,10 +718,10 @@ fn floor_rooms(
 ) {
     let boss = data.floor(floor).boss.clone();
     for (choice, room) in data.rooms(week, floor).into_iter().enumerate() {
-        let (hdr_bg, tag_text, tag_bg, tag_border, card_border) = if boss.is_some() {
+        let (hdr_bg, tag_lines, tag_bg, tag_border, card_border) = if boss.is_some() {
             (
                 Color::srgba(0.42, 0.12, 0.14, 0.72),
-                "СТРАЖ".to_string(),
+                vec!["СТРАЖ".to_string()],
                 Color::srgba(0.62, 0.16, 0.16, 0.90),
                 Color::srgb(0.95, 0.44, 0.36),
                 Color::srgb(0.88, 0.38, 0.32),
@@ -729,7 +729,7 @@ fn floor_rooms(
         } else if room.heal > 0.0 {
             (
                 Color::srgba(0.10, 0.34, 0.22, 0.72),
-                format!("+{}% HP", (room.heal * 100.0).round() as u32),
+                vec![format!("+{}% здоровья", (room.heal * 100.0).round() as u32)],
                 Color::srgba(0.14, 0.46, 0.26, 0.90),
                 Color::srgb(0.36, 0.86, 0.50),
                 style::GLASS_BORDER,
@@ -737,7 +737,14 @@ fn floor_rooms(
         } else if room.reward_times > 1 {
             (
                 Color::srgba(0.38, 0.26, 0.08, 0.72),
-                format!("×{} добыча", room.reward_times),
+                if room.level_add > 0 {
+                    vec![
+                        format!("+{} к уровню врагов", room.level_add),
+                        format!("×{} добыча", room.reward_times),
+                    ]
+                } else {
+                    vec![format!("×{} добыча", room.reward_times)]
+                },
                 Color::srgba(0.54, 0.36, 0.10, 0.90),
                 style::GLASS_GOLD,
                 style::GLASS_GOLD,
@@ -745,7 +752,7 @@ fn floor_rooms(
         } else if room.charged {
             (
                 Color::srgba(0.10, 0.26, 0.38, 0.72),
-                "Залп готов".to_string(),
+                vec!["Залп 100%".to_string()],
                 Color::srgba(0.14, 0.38, 0.52, 0.90),
                 style::GLASS_CYAN,
                 style::GLASS_BORDER,
@@ -753,7 +760,7 @@ fn floor_rooms(
         } else {
             (
                 Color::srgba(0.12, 0.18, 0.30, 0.72),
-                format!("Эт. {floor}"),
+                vec![format!("Этаж {floor}")],
                 style::GLASS_SUB,
                 style::GLASS_BORDER_SOFT,
                 style::GLASS_BORDER,
@@ -796,10 +803,20 @@ fn floor_rooms(
                     None => room.name.clone(),
                 };
                 hdr.spawn(style::heading(fonts, title, 16.5, Color::WHITE));
-                style::tag(hdr, fonts, tag_text, tag_bg, tag_border, Color::WHITE);
+                hdr.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::FlexEnd,
+                    row_gap: px(3),
+                    ..default()
+                })
+                .with_children(|tags| {
+                    for line in tag_lines {
+                        style::tag(tags, fonts, line, tag_bg, tag_border, Color::WHITE);
+                    }
+                });
             });
 
-            // Тело карточки: короткий эффект, враги, награда + «Войти».
+            // Тело карточки: враги, награда + «Войти» (минимум текста, эффект виден в теге шапки).
             card.spawn(Node {
                 padding: UiRect::axes(px(14), px(10)),
                 flex_direction: FlexDirection::Column,
@@ -807,7 +824,6 @@ fn floor_rooms(
                 ..default()
             })
             .with_children(|body| {
-                body.spawn(text(fonts, room.about.clone(), false, 12.5, style::TEXT_DIM));
                 let enemies = data.enemies(cleared, week, floor, room);
                 let ids: Vec<String> = enemies.iter().map(|(id, _)| id.clone()).collect();
                 crate::map::enemies_row(body, assets, fonts, &ids, None, PARCHMENT);
@@ -842,7 +858,14 @@ fn floor_rooms(
                             );
                         });
                     } else {
-                        row.spawn(text(fonts, "Награда собрана", false, 12.5, style::TEXT_DIM));
+                        style::tag(
+                            row,
+                            fonts,
+                            "Собрано",
+                            style::GLASS_SUB,
+                            style::GLASS_BORDER_SOFT,
+                            style::TEXT_DIM,
+                        );
                     }
                     enter_button(row, fonts, floor, choice, hp.to_vec());
                 });

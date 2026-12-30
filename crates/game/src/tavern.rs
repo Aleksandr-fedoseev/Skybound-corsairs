@@ -55,6 +55,9 @@ pub struct SummonTier {
     pub ten_price: u32,
     /// Шанс, что из призыва выйдет копия героя; иначе — ресурсы из `loot`.
     pub copy_chance: f32,
+    /// Доля выпавших героев, которые оказываются ранга UR (0.0 — только SSR).
+    #[serde(default)]
+    pub ur_chance: f32,
     /// Гарантирует ли найм ×10 хотя бы одну копию героя.
     #[serde(default)]
     pub ten_guarantees_copy: bool,
@@ -113,6 +116,10 @@ impl SummonTier {
 
     pub fn can_find_new_hero(&self) -> bool {
         self.new_hero_pity > 0 || self.new_hero_chance > 0.0
+    }
+
+    pub fn can_pull_ur(&self) -> bool {
+        self.ur_chance > 0.0
     }
 
     fn currency_kind(&self) -> &'static str {
@@ -213,6 +220,59 @@ pub fn weighted_pull(
         left -= w;
     }
     pool.last().cloned().unwrap_or_default()
+}
+
+/// Выбор героя из пула с учётом ранга (UR / SSR) и доли `ur_chance` уровня призыва.
+/// При `ur_chance <= 0.0` (Матросский) выбираются только SSR.
+pub fn pick_hero_by_rank(
+    rank_roll: f32,
+    pick_roll: f32,
+    pool: &[String],
+    ur_chance: f32,
+    data: &game_data::GameData,
+    featured: Option<&str>,
+    wishlist: &[String],
+) -> String {
+    if pool.is_empty() {
+        return String::new();
+    }
+    let ur_pool: Vec<String> = pool
+        .iter()
+        .filter(|id| data.hero(id).is_some_and(|h| h.rank.is_ur()))
+        .cloned()
+        .collect();
+    let ssr_pool: Vec<String> = pool
+        .iter()
+        .filter(|id| !data.hero(id).is_some_and(|h| h.rank.is_ur()))
+        .cloned()
+        .collect();
+    let chosen: &[String] = if ur_chance <= 0.0 {
+        if ssr_pool.is_empty() {
+            pool
+        } else {
+            &ssr_pool
+        }
+    } else if !ur_pool.is_empty() && !ssr_pool.is_empty() {
+        if rank_roll < ur_chance {
+            &ur_pool
+        } else {
+            &ssr_pool
+        }
+    } else if !ur_pool.is_empty() {
+        &ur_pool
+    } else {
+        &ssr_pool
+    };
+    weighted_pull(pick_roll, chosen, featured, wishlist)
+}
+
+fn format_pct(chance: f32) -> String {
+    let pct = chance * 100.0;
+    if pct > 0.0 && pct < 10.0 && (pct.round() - pct).abs() >= 0.05 {
+        format!("{:.1}%", pct).replace('.', ",")
+    } else {
+        format!("{}%", pct.round() as u32)
+    }
 }
 
 /// Максимум героев в Вишлисте Таверны.
@@ -339,7 +399,7 @@ fn theme_of(tier: &SummonTier) -> TierTheme {
 }
 
 #[derive(Resource, Default)]
-struct TavernDirty {
+pub(crate) struct TavernDirty {
     dirty: bool,
     entrance: bool,
 }
@@ -380,7 +440,7 @@ enum Hire {
 }
 
 #[derive(Clone)]
-struct HireAction {
+pub(crate) struct HireAction {
     tier_id: String,
     kind: Hire,
 }
@@ -397,9 +457,12 @@ pub fn plugin(app: &mut App) {
 }
 
 /// Вход в Таверну — экран собирает `rebuild_tavern` с плавным каскадом открытия.
-fn spawn_tavern(mut dirty: ResMut<TavernDirty>) {
+fn spawn_tavern(mut dirty: ResMut<TavernDirty>, mut commands: Commands) {
     dirty.dirty = true;
     dirty.entrance = true;
+    if std::env::var("SKYBOUND_WISHLIST").is_ok() {
+        commands.run_system_cached(show_wishlist);
+    }
 }
 
 fn animate_tavern_scene(
@@ -465,17 +528,17 @@ fn rebuild_tavern(
         .map(|h| h.id.clone())
         .collect();
     let featured = weekly_featured(crate::events::week(), &screen.data.heroes, &screen.crew.start_team);
-    let featured_name = featured
+    let featured_info = featured
         .as_deref()
         .and_then(|id| screen.data.hero(id))
-        .map(|h| h.name.clone());
+        .map(|h| (h.id.as_str(), h.name.as_str(), h.rank));
     build(
         &mut commands,
         &assets,
         &fonts,
         &cfg,
         (&state, &fresh),
-        featured.as_deref().zip(featured_name.as_deref()),
+        featured_info,
         ship.free_hires(&ship_data),
         &profile,
         entrance,
@@ -489,7 +552,7 @@ fn build(
     fonts: &Fonts,
     cfg: &TavernData,
     (state, fresh): (&TavernState, &[String]),
-    featured: Option<(&str, &str)>,
+    featured: Option<(&str, &str, game_data::HeroRank)>,
     free_per_day: u32,
     profile: &Profile,
     entrance: bool,
@@ -550,62 +613,224 @@ fn build(
             style::title(root, fonts, "Таверна", 52.0);
             crate::help::corner(root, fonts, "tavern", 58.0, 12.0);
 
-            // Аккуратная стеклянная полоса «Герой недели ×3» и «Вишлист» с чистым отступом от заголовка.
-            let mut strip_ent = root.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: px(106),
-                    left: px(12),
-                    right: px(12),
-                    height: px(40),
-                    padding: UiRect::horizontal(px(10)),
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    border: UiRect::all(px(1.5)),
-                    border_radius: BorderRadius::all(px(11)),
-                    ..default()
-                },
-                BackgroundColor(style::GLASS_BG),
-                BorderColor::all(style::GLASS_BORDER),
-            ));
+            // Два скульптурных виджета под заголовком: карточка «Герой недели ×3» и кнопка «Вишлист».
+            let mut strip_ent = root.spawn(Node {
+                position_type: PositionType::Absolute,
+                top: px(106),
+                left: px(12),
+                right: px(12),
+                height: px(46),
+                column_gap: px(8),
+                align_items: AlignItems::Stretch,
+                ..default()
+            });
             if entrance {
                 strip_ent.insert(style::UiPopIn::staggered(0.0, 0.0, -14.0, 0.96, 0.24));
             }
             strip_ent.with_children(|strip| {
-                strip
-                    .spawn(Node {
-                        column_gap: px(8),
+                // Левый виджет: акцентная витрина героя недели с портретом и плашкой ×3.
+                if let Some((fid, fname, frank)) = featured {
+                    let accent = if frank.is_ur() {
+                        style::RANK_UR_BORDER
+                    } else {
+                        GOLD
+                    };
+                    strip
+                        .spawn((
+                            Node {
+                                flex_grow: 1.55,
+                                flex_basis: px(0),
+                                padding: UiRect::new(px(6), px(10), px(4), px(4)),
+                                column_gap: px(9),
+                                align_items: AlignItems::Center,
+                                border: UiRect::all(px(1.5)),
+                                border_radius: BorderRadius::all(px(13)),
+                                overflow: Overflow::clip(),
+                                ..default()
+                            },
+                            BackgroundGradient(vec![
+                                LinearGradient::to_right(vec![
+                                    ColorStop::new(Color::srgba(0.22, 0.16, 0.08, 0.92), percent(0)),
+                                    ColorStop::new(Color::srgba(0.08, 0.13, 0.24, 0.92), percent(52)),
+                                    ColorStop::new(Color::srgba(0.06, 0.10, 0.20, 0.92), percent(100)),
+                                ])
+                                .into(),
+                            ]),
+                            BorderColor::all(accent.with_alpha(0.88)),
+                            BoxShadow::new(
+                                accent.with_alpha(0.24),
+                                px(0),
+                                px(3),
+                                px(0),
+                                px(9),
+                            ),
+                        ))
+                        .with_children(|feat| {
+                            // Поясной мини-портрет героя в золотой оправе.
+                            feat.spawn((
+                                Node {
+                                    width: px(36),
+                                    height: px(36),
+                                    border: UiRect::all(px(1.5)),
+                                    border_radius: BorderRadius::all(px(9)),
+                                    overflow: Overflow::clip(),
+                                    flex_shrink: 0.0,
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::FlexStart,
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.05, 0.09, 0.18, 0.95)),
+                                BorderColor::all(accent),
+                                Pickable::IGNORE,
+                            ))
+                            .with_child((
+                                Node {
+                                    height: px(74),
+                                    width: Val::Auto,
+                                    margin: UiRect::top(px(-2)),
+                                    ..default()
+                                },
+                                ImageNode::new(assets.load(format!("ui/full_{fid}.png"))),
+                                Pickable::IGNORE,
+                            ));
+
+                            // Подпись + имя героя в две аккуратные строки.
+                            feat.spawn(Node {
+                                flex_grow: 1.0,
+                                flex_direction: FlexDirection::Column,
+                                justify_content: JustifyContent::Center,
+                                row_gap: px(0),
+                                ..default()
+                            })
+                            .with_children(|txt| {
+                                txt.spawn(text(
+                                    fonts,
+                                    "ГЕРОЙ НЕДЕЛИ",
+                                    true,
+                                    9.5,
+                                    style::TEXT_DIM,
+                                ));
+                                txt.spawn(Node {
+                                    column_gap: px(5),
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                })
+                                .with_children(|name_row| {
+                                    name_row.spawn(style::heading(fonts, fname, 15.0, BRIGHT));
+                                    style::rank_badge(name_row, fonts, frank, 8.5);
+                                });
+                            });
+
+                            // Яркая золотая фишка «×3».
+                            feat.spawn((
+                                Node {
+                                    height: px(26),
+                                    padding: UiRect::horizontal(px(9)),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    border: UiRect::all(px(1.5)),
+                                    border_radius: BorderRadius::all(px(9)),
+                                    flex_shrink: 0.0,
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.84, 0.56, 0.12, 0.94)),
+                                BorderColor::all(Color::srgb(1.0, 0.88, 0.48)),
+                                Pickable::IGNORE,
+                            ))
+                            .with_child(style::heading(fonts, "×3", 14.0, Color::WHITE));
+                        });
+                }
+
+                // Правый виджет: интерактивная кнопка Вишлиста со звездой и точками слотов.
+                let filled = state.wishlist.len();
+                let mut wish = strip.spawn((
+                    Node {
+                        flex_grow: 1.0,
+                        flex_basis: px(0),
+                        padding: UiRect::horizontal(px(10)),
+                        column_gap: px(7),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(1.5)),
+                        border_radius: BorderRadius::all(px(13)),
+                        ..default()
+                    },
+                    BackgroundGradient(vec![
+                        LinearGradient::to_bottom(vec![
+                            ColorStop::new(Color::srgba(0.11, 0.17, 0.30, 0.94), percent(0)),
+                            ColorStop::new(Color::srgba(0.06, 0.10, 0.20, 0.94), percent(100)),
+                        ])
+                        .into(),
+                    ]),
+                    BorderColor::all(if filled > 0 {
+                        GOLD
+                    } else {
+                        style::GLASS_BORDER
+                    }),
+                    BoxShadow::new(
+                        Color::srgba(0.0, 0.0, 0.0, 0.36),
+                        px(0),
+                        px(3),
+                        px(0),
+                        px(8),
+                    ),
+                ));
+                wish.with_children(|w| {
+                    w.spawn((
+                        Node {
+                            width: px(22),
+                            height: px(22),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        ImageNode::new(assets.load("ui/star.png")),
+                        Pickable::IGNORE,
+                    ));
+                    w.spawn(Node {
+                        column_gap: px(5),
                         align_items: AlignItems::Center,
                         ..default()
                     })
-                    .with_children(|left| {
-                        if let Some((fid, fname)) = featured {
-                            left.spawn(style::medallion(assets, fid, 30.0, false));
-                            left.spawn(style::heading(
-                                fonts,
-                                format!("Герой недели: {fname}  ×3"),
-                                13.5,
-                                GOLD,
-                            ));
+                    .with_children(|slots| {
+                        for i in 0..WISHLIST_MAX {
+                            if let Some(hero_id) = state.wishlist.get(i) {
+                                slots.spawn(style::medallion(assets, hero_id, 28.0, false));
+                            } else {
+                                slots.spawn((
+                                    Node {
+                                        width: px(26),
+                                        height: px(26),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        border: UiRect::all(px(1.5)),
+                                        border_radius: BorderRadius::MAX,
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(0.10, 0.14, 0.24, 0.88)),
+                                    BorderColor::all(style::GLASS_BORDER_SOFT),
+                                    Pickable::IGNORE,
+                                ))
+                                .with_child(style::heading(fonts, "+", 14.0, style::TEXT_DIM));
+                            }
                         }
+                        slots.spawn(style::heading(
+                            fonts,
+                            format!("{filled}/{WISHLIST_MAX}"),
+                            12.5,
+                            if filled > 0 { GOLD } else { style::TEXT_DIM },
+                        ));
                     });
-                let mut wish_btn = style::action_button(
-                    strip,
-                    fonts,
-                    format!("Вишлист {}/{WISHLIST_MAX}", state.wishlist.len()),
-                    Look::Dark,
-                    30.0,
-                    12.5,
-                );
-                pressable(&mut wish_btn);
-                wish_btn.observe(|_: On<PointerClick>, mut commands: Commands| {
+                });
+                pressable(&mut wish);
+                style::hover_lift(&mut wish);
+                wish.observe(|_: On<PointerClick>, mut commands: Commands| {
                     commands.run_system_cached(show_wishlist);
                 });
             });
 
             // Три горизонтальные карточки уровней призыва с каскадным открытием.
-            let tops = [154.0_f32, 392.0, 632.0];
-            let heights = [224.0_f32, 226.0, 226.0];
+            let tops = [160.0_f32, 396.0, 634.0];
+            let heights = [220.0_f32, 224.0, 224.0];
             for (i, tier) in cfg.tiers.iter().enumerate() {
                 let top = tops.get(i).copied().unwrap_or(118.0 + i as f32 * 248.0);
                 let height = heights.get(i).copied().unwrap_or(230.0);
@@ -948,13 +1173,15 @@ fn hero_tier_layout(
                     theme.title,
                 ));
                 let pct = (tier.copy_chance * 100.0).round() as u32;
-                t.spawn(text(
-                    fonts,
-                    format!("Шанс героя {pct}% · ×10 гарант"),
-                    false,
-                    12.0,
-                    PARCHMENT,
-                ));
+                let sub = if tier.can_pull_ur() {
+                    format!(
+                        "Шанс героя: {pct}%\nUR: {}, гарант на ×10",
+                        format_pct(tier.copy_chance * tier.ur_chance)
+                    )
+                } else {
+                    format!("Шанс героя: {pct}%\nГарант на ×10")
+                };
+                t.spawn(text(fonts, sub, false, 12.0, PARCHMENT));
             });
         });
 
@@ -985,7 +1212,7 @@ fn hero_tier_layout(
             } else {
                 pill.spawn(style::heading(
                     fonts,
-                    "Все герои на борту · копии",
+                    "Все герои на борту — усиление",
                     14.0,
                     BRIGHT,
                 ));
@@ -1060,7 +1287,7 @@ fn info_button(card: &mut ChildSpawnerCommands, fonts: &Fonts, tier_id: &str, bo
                 &assets,
                 &fonts,
                 t,
-                &fresh,
+                !fresh.is_empty(),
                 state.since_new_for(&t.id),
             );
         },
@@ -1104,7 +1331,7 @@ fn compact_hire_button(
             if price.is_some() { 16.5 } else { 15.0 },
             title_color,
         ));
-        if let Some(price) = price {
+        if let Some(price) = &price {
             style::cost_capsule(
                 b,
                 assets,
@@ -1123,25 +1350,41 @@ fn compact_hire_button(
         pressable(&mut button);
         style::hover_lift(&mut button);
     }
-    button.observe(move |_: On<PointerClick>, mut commands: Commands| {
-        commands.run_system_cached_with(hire_heroes, action.clone());
-    });
+    let btn_title = title.to_string();
+    button.observe(
+        move |_: On<PointerClick>,
+              mut commands: Commands,
+              cfg: Res<TavernData>,
+              mut pending: ResMut<crate::confirm::PendingPurchase>| {
+            if let Some(p) = &price
+                && p.affordable
+                && action.kind != Hire::Free
+            {
+                let tier = cfg.tier(&action.tier_id);
+                pending.ask(crate::confirm::PurchasePrompt {
+                    title: format!("{} · {}", tier.title, btn_title),
+                    preview: crate::confirm::Preview::Icon(p.kind),
+                    qty: Some(btn_title.clone()),
+                    costs: vec![(p.kind, p.n)],
+                    confirm_label: "Нанять",
+                    action: crate::confirm::PurchaseAction::TavernHire(action.clone()),
+                });
+            } else {
+                commands.run_system_cached_with(hire_heroes, action.clone());
+            }
+        },
+    );
 }
 
-/// Всплывающее окно с точными шансами и пулом новых героев выбранного уровня (открывается по «i»).
+/// Всплывающее окно с точными шансами выбранного уровня (открывается по «i»).
 fn open_odds(
     commands: &mut Commands,
     assets: &AssetServer,
     fonts: &Fonts,
     tier: &SummonTier,
-    fresh: &[String],
+    has_fresh: bool,
     since_new: u32,
 ) {
-    let new_share = if fresh.is_empty() || !tier.can_find_new_hero() {
-        0.0
-    } else {
-        tier.new_hero_chance
-    };
     let total: u32 = tier.loot.iter().map(|l| l.weight).sum::<u32>().max(1);
     let rest = (1.0 - tier.copy_chance).max(0.0);
 
@@ -1235,61 +1478,81 @@ fn open_odds(
                         ));
                         r.spawn(style::heading(
                             fonts,
-                            format!("{}%", (chance * 100.0).round()),
+                            format_pct(chance),
                             16.0,
                             BRIGHT,
                         ));
                     });
             };
 
-            if tier.can_find_new_hero() && !fresh.is_empty() {
-                add_row(
-                    panel,
-                    "ui/goal_squad.png".into(),
-                    "Новый герой".into(),
-                    tier.copy_chance * new_share,
-                );
-                // Показываем медальоны неоткрытых героев и остаток до гаранта.
+            if tier.can_pull_ur() {
+                // Отдельные строки для UR и SSR героев.
                 panel
                     .spawn(Node {
-                        margin: UiRect::left(px(38)),
-                        flex_wrap: FlexWrap::Wrap,
-                        column_gap: px(4),
-                        row_gap: px(4),
+                        column_gap: px(10),
                         align_items: AlignItems::Center,
                         ..default()
                     })
                     .with_children(|r| {
-                        for id in fresh {
-                            r.spawn(style::medallion(assets, id, 32.0, false));
-                        }
-                    });
-                if tier.new_hero_pity > 0 {
-                    let left = tier.new_hero_pity.saturating_sub(since_new);
-                    panel.spawn((
-                        Node {
-                            margin: UiRect::left(px(38)),
-                            ..default()
-                        },
-                        text(
+                        style::rank_badge(r, fonts, game_data::HeroRank::Ur, 11.5);
+                        r.spawn((
+                            Node {
+                                flex_grow: 1.0,
+                                ..default()
+                            },
+                            style::heading(fonts, "UR-герой", 16.0, style::RANK_UR_BORDER),
+                        ));
+                        r.spawn(style::heading(
                             fonts,
-                            format!(
-                                "Гарант: не позже {} наймов (осталось {left})",
-                                tier.new_hero_pity
-                            ),
-                            false,
-                            13.0,
-                            GOLD,
-                        ),
-                    ));
-                }
+                            format_pct(tier.copy_chance * tier.ur_chance),
+                            16.0,
+                            style::RANK_UR_BORDER,
+                        ));
+                    });
+                panel
+                    .spawn(Node {
+                        column_gap: px(10),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|r| {
+                        style::rank_badge(r, fonts, game_data::HeroRank::Ssr, 11.0);
+                        r.spawn((
+                            Node {
+                                flex_grow: 1.0,
+                                ..default()
+                            },
+                            style::heading(fonts, "SSR-герой", 16.0, PARCHMENT),
+                        ));
+                        r.spawn(style::heading(
+                            fonts,
+                            format_pct(tier.copy_chance * (1.0 - tier.ur_chance)),
+                            16.0,
+                            BRIGHT,
+                        ));
+                    });
+            } else {
+                add_row(
+                    panel,
+                    "ui/star.png".into(),
+                    "SSR-герой (без UR)".into(),
+                    tier.copy_chance,
+                );
             }
-            add_row(
-                panel,
-                "ui/star.png".into(),
-                "Копия героя команды".into(),
-                tier.copy_chance * (1.0 - new_share),
-            );
+
+            if tier.can_find_new_hero() && has_fresh && tier.new_hero_pity > 0 {
+                let left = tier.new_hero_pity.saturating_sub(since_new);
+                panel.spawn(text(
+                    fonts,
+                    format!(
+                        "Гарант нового героя: не позже {} наймов (осталось {left})",
+                        tier.new_hero_pity
+                    ),
+                    false,
+                    13.0,
+                    GOLD,
+                ));
+            }
             for l in &tier.loot {
                 if let Some((kind, n)) = l.bundle.main() {
                     add_row(
@@ -1311,7 +1574,7 @@ fn open_odds(
                     BorderColor::all(BRASS.with_alpha(0.45)),
                     text(
                         fonts,
-                        "При найме ×10 гарантирована минимум 1 копия героя.",
+                        "При найме ×10 гарантирован минимум 1 герой.",
                         false,
                         13.0,
                         BRIGHT,
@@ -1355,7 +1618,7 @@ fn resource_name(kind: &str) -> &'static str {
 
 /// Нанять: проверить цену, вытянуть героев/добычу по выбранному уровню, показать карточки.
 #[allow(clippy::too_many_arguments)]
-fn hire_heroes(
+pub(crate) fn hire_heroes(
     In(action): In<HireAction>,
     cfg: Res<TavernData>,
     crew: Res<CrewData>,
@@ -1432,18 +1695,25 @@ fn hire_heroes(
             let roll = state.rng.next_f32();
             let new = !fresh.is_empty() && tier.new_hero_due(since_new, copy, roll);
             if new {
-                let id = weighted_pull(
-                    state.rng.next_f32(),
+                let rank_roll = state.rng.next_f32();
+                let pick_roll = state.rng.next_f32();
+                let id = pick_hero_by_rank(
+                    rank_roll,
+                    pick_roll,
                     &fresh,
+                    tier.ur_chance,
+                    &screen.data,
                     featured.as_deref(),
                     &wishlist,
                 );
+                let rank = screen.data.hero(&id).map(|h| h.rank);
                 fresh.retain(|f| *f != id);
                 owned.push(id.clone());
                 roster.recruit(&id);
                 since_new = 0;
                 return crate::hire_reveal::Pulled {
                     id,
+                    rank,
                     star: true,
                     new: true,
                     loot: None,
@@ -1453,17 +1723,24 @@ fn hire_heroes(
                 since_new += 1;
             }
             if copy {
-                let id = weighted_pull(
-                    state.rng.next_f32(),
+                let rank_roll = state.rng.next_f32();
+                let pick_roll = state.rng.next_f32();
+                let id = pick_hero_by_rank(
+                    rank_roll,
+                    pick_roll,
                     &owned,
+                    tier.ur_chance,
+                    &screen.data,
                     featured.as_deref(),
                     &wishlist,
                 );
+                let rank = screen.data.hero(&id).map(|h| h.rank);
                 let before = roster.star_copies_ready(&id, &crew);
                 roster.recruit(&id);
                 let star = !before && roster.star_copies_ready(&id, &crew);
                 crate::hire_reveal::Pulled {
                     id,
+                    rank,
                     star,
                     new: false,
                     loot: None,
@@ -1473,6 +1750,7 @@ fn hire_heroes(
                 loot.put(&mut profile);
                 crate::hire_reveal::Pulled {
                     id: String::new(),
+                    rank: None,
                     star: false,
                     new: false,
                     loot: Some(loot),
@@ -1487,7 +1765,7 @@ fn hire_heroes(
     dirty.dirty = true;
 }
 
-/// Окно выбора Вишлиста (до 3 героев с шансом ×2.5).
+/// Окно выбора Вишлиста (до 3 героев с шансом ×2.5) — поясные портретные карточки.
 fn show_wishlist(
     mut commands: Commands,
     existing: Query<Entity, With<WishlistOverlay>>,
@@ -1499,27 +1777,40 @@ fn show_wishlist(
     for e in &existing {
         commands.entity(e).despawn();
     }
-    commands
-        .spawn((
+    let mut heroes: Vec<&game_data::HeroDef> = screen.data.heroes.iter().collect();
+    heroes.sort_by_key(|h| (!h.rank.is_ur(), h.name.as_str()));
+
+    let mut shade = commands.spawn((
             WishlistOverlay,
             DespawnOnExit(Screen::Tavern),
             Node {
                 position_type: PositionType::Absolute,
                 width: percent(100),
                 height: percent(100),
-                padding: UiRect::axes(px(16), px(120)),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
+                padding: UiRect::new(px(12), px(12), px(64), px(88)),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Stretch,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.72)),
+            BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.74)),
             GlobalZIndex(20),
-        ))
-        .with_children(|shade| {
-            shade
-                .spawn((
+        ));
+    shade.observe(
+        |_: On<PointerClick>,
+         mut commands: Commands,
+         overlays: Query<Entity, With<WishlistOverlay>>,
+         mut dirty: ResMut<TavernDirty>| {
+            for o in &overlays {
+                commands.entity(o).despawn();
+            }
+            dirty.dirty = true;
+        },
+    );
+    shade.with_children(|shade| {
+            let mut panel = shade.spawn((
                     Node {
-                        width: percent(100),
+                        flex_grow: 1.0,
+                        min_height: px(0),
                         padding: UiRect::axes(px(14), px(14)),
                         flex_direction: FlexDirection::Column,
                         row_gap: px(10),
@@ -1527,8 +1818,9 @@ fn show_wishlist(
                     },
                     Skin(Look::Tile),
                     style::UiPopIn::modal(),
-                ))
-                .with_children(|p| {
+                ));
+            panel.observe(|mut ev: On<PointerClick>| ev.propagate(false));
+            panel.with_children(|p| {
                     p.spawn(Node {
                         justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::Center,
@@ -1537,7 +1829,7 @@ fn show_wishlist(
                     .with_children(|hdr| {
                         hdr.spawn(style::heading(
                             &fonts,
-                            format!("Вишлист ({}/{WISHLIST_MAX}) · шанс ×2.5", state.wishlist.len()),
+                            format!("Избранные ({}/{WISHLIST_MAX})", state.wishlist.len()),
                             16.5,
                             GOLD,
                         ));
@@ -1557,58 +1849,177 @@ fn show_wishlist(
                     });
                     p.spawn(text(
                         &fonts,
-                        "Отметьте до 3 героев — они будут выпадать чаще в Корсарском и Капитанском призыве",
+                        "До 3 героев\nШанс ×2.5 в Корсарском и Капитанском",
                         false,
-                        12.0,
+                        11.5,
                         style::TEXT_DIM,
                     ));
-                    p.spawn(Node {
-                        flex_wrap: FlexWrap::Wrap,
-                        column_gap: px(8),
-                        row_gap: px(8),
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    })
-                    .with_children(|grid| {
-                        for h in &screen.data.heroes {
-                            let picked = state.wishlist.iter().any(|x| x == &h.id);
-                            let mut cell = grid.spawn((
-                                Node {
-                                    width: px(92),
-                                    padding: UiRect::axes(px(4), px(6)),
-                                    flex_direction: FlexDirection::Column,
-                                    align_items: AlignItems::Center,
-                                    row_gap: px(4),
-                                    border: UiRect::all(px(if picked { 2.5 } else { 1.0 })),
-                                    border_radius: BorderRadius::all(px(10)),
-                                    ..default()
-                                },
-                                BackgroundColor(if picked {
-                                    Color::srgba(0.24, 0.20, 0.08, 0.90)
+                    style::scroll_area(p, 8.0).with_children(|list| {
+                        list.spawn(Node {
+                            display: Display::Grid,
+                            width: percent(100),
+                            grid_template_columns: vec![RepeatedGridTrack::flex(4, 1.0)],
+                            column_gap: px(8),
+                            row_gap: px(8),
+                            ..default()
+                        })
+                        .with_children(|grid| {
+                            for h in &heroes {
+                                let picked = state.wishlist.iter().any(|x| x == &h.id);
+                                let is_ur = h.rank.is_ur();
+                                let tier = if picked || is_ur {
+                                    style::CardTier::Legendary
                                 } else {
-                                    style::GLASS_SUB
-                                }),
-                                BorderColor::all(if picked {
+                                    style::CardTier::Rare
+                                };
+                                let accent = if picked {
                                     GOLD
+                                } else if is_ur {
+                                    style::RANK_UR_BORDER
                                 } else {
                                     style::GLASS_BORDER_SOFT
-                                }),
-                            ));
-                            cell.with_children(|c| {
-                                c.spawn(style::medallion(&assets, &h.id, 48.0, false));
-                                c.spawn(style::heading(
-                                    &fonts,
-                                    &h.name,
-                                    12.0,
-                                    if picked { GOLD } else { PARCHMENT },
-                                ));
-                            });
-                            let id = h.id.clone();
-                            pressable(&mut cell);
-                            cell.observe(move |_: On<PointerClick>, mut commands: Commands| {
-                                commands.run_system_cached_with(toggle_wishlist, id.clone());
-                            });
-                        }
+                                };
+                                let mut cell = grid.spawn((
+                                    Node {
+                                        width: percent(100),
+                                        height: px(142),
+                                            border: UiRect::all(px(if picked { 2.5 } else { 1.5 })),
+                                            border_radius: BorderRadius::all(px(11)),
+                                            overflow: Overflow::clip(),
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgba(0.05, 0.08, 0.15, 0.96)),
+                                        BorderColor::all(accent),
+                                        BoxShadow::new(
+                                            if picked {
+                                                GOLD.with_alpha(0.55)
+                                            } else {
+                                                Color::srgba(0.0, 0.0, 0.0, 0.35)
+                                            },
+                                            px(0),
+                                            px(2),
+                                            px(if picked { 1 } else { 0 }),
+                                            px(if picked { 10 } else { 5 }),
+                                        ),
+                                    ));
+                                    cell.with_children(|c| {
+                                        c.spawn((
+                                            Node {
+                                                position_type: PositionType::Absolute,
+                                                width: percent(100),
+                                                height: percent(100),
+                                                ..default()
+                                            },
+                                            ImageNode {
+                                                image: assets.load(tier.file()),
+                                                image_mode: NodeImageMode::Stretch,
+                                                color: if picked {
+                                                    Color::WHITE
+                                                } else {
+                                                    Color::srgba(0.76, 0.80, 0.90, 0.88)
+                                                },
+                                                ..default()
+                                            },
+                                            Pickable::IGNORE,
+                                        ));
+                                        // Поясной портрет героя строго внутри рамки.
+                                        c.spawn((
+                                            Node {
+                                                position_type: PositionType::Absolute,
+                                                left: px(0),
+                                                right: px(0),
+                                                top: px(6),
+                                                justify_content: JustifyContent::Center,
+                                                align_items: AlignItems::FlexStart,
+                                                ..default()
+                                            },
+                                            Pickable::IGNORE,
+                                        ))
+                                        .with_child((
+                                            Node {
+                                                height: px(214),
+                                                width: Val::Auto,
+                                                ..default()
+                                            },
+                                            ImageNode::new(assets.load(format!("ui/full_{}.png", h.id))),
+                                            Pickable::IGNORE,
+                                        ));
+                                        // Ранг UR/SSR в левом верхнем углу.
+                                        c.spawn((
+                                            Node {
+                                                position_type: PositionType::Absolute,
+                                                top: px(6),
+                                                left: px(6),
+                                                ..default()
+                                            },
+                                            Pickable::IGNORE,
+                                        ))
+                                        .with_children(|b| style::rank_badge(b, &fonts, h.rank, 8.0));
+                                        // Золотая звезда-отметка в правом верхнем углу у выбранных.
+                                        if picked {
+                                            c.spawn((
+                                                Node {
+                                                    position_type: PositionType::Absolute,
+                                                    top: px(5),
+                                                    right: px(5),
+                                                    width: px(20),
+                                                    height: px(20),
+                                                    justify_content: JustifyContent::Center,
+                                                    align_items: AlignItems::Center,
+                                                    border: UiRect::all(px(1)),
+                                                    border_radius: BorderRadius::MAX,
+                                                    ..default()
+                                                },
+                                                BackgroundColor(Color::srgba(0.76, 0.50, 0.08, 0.95)),
+                                                BorderColor::all(Color::srgb(1.0, 0.92, 0.56)),
+                                                Pickable::IGNORE,
+                                            ))
+                                            .with_child((
+                                                Node {
+                                                    width: px(13),
+                                                    height: px(13),
+                                                    ..default()
+                                                },
+                                                ImageNode::new(assets.load("ui/star.png")),
+                                                Pickable::IGNORE,
+                                            ));
+                                        }
+                                        // Нижняя тёмная подложка с именем героя.
+                                        c.spawn((
+                                            Node {
+                                                position_type: PositionType::Absolute,
+                                                left: px(0),
+                                                right: px(0),
+                                                bottom: px(0),
+                                                padding: UiRect::new(px(4), px(4), px(10), px(5)),
+                                                justify_content: JustifyContent::Center,
+                                                align_items: AlignItems::Center,
+                                                ..default()
+                                            },
+                                            BackgroundGradient(vec![
+                                                LinearGradient::to_bottom(vec![
+                                                    ColorStop::new(Color::srgba(0.03, 0.05, 0.10, 0.0), percent(0)),
+                                                    ColorStop::new(Color::srgba(0.03, 0.05, 0.10, 0.88), percent(48)),
+                                                    ColorStop::new(Color::srgba(0.03, 0.05, 0.10, 0.96), percent(100)),
+                                                ])
+                                                .into(),
+                                            ]),
+                                            Pickable::IGNORE,
+                                        ))
+                                        .with_child(style::heading(
+                                            &fonts,
+                                            &h.name,
+                                            12.0,
+                                            if picked { GOLD } else { Color::WHITE },
+                                        ));
+                                    });
+                                    let id = h.id.clone();
+                                    pressable(&mut cell);
+                                    cell.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                                        commands.run_system_cached_with(toggle_wishlist, id.clone());
+                                    });
+                            }
+                        });
                     });
                 });
         });
@@ -1623,7 +2034,7 @@ fn toggle_wishlist(
     if let Some(pos) = state.wishlist.iter().position(|x| x == &id) {
         state.wishlist.remove(pos);
     } else if state.wishlist.len() >= WISHLIST_MAX {
-        toast.show("В Вишлисте максимум 3 героя — сначала снимите одного");
+        toast.show("Максимум 3 избранных — сначала снимите одного");
         return;
     } else {
         state.wishlist.push(id);
@@ -1712,5 +2123,47 @@ mod tests {
             .filter(|i| weighted_pull(*i as f32 / 1000.0, &pool, Some("a"), &wish) == "c")
             .count();
         assert!(featured_hits > wish_hits && wish_hits > base_hits * 2);
+    }
+
+    #[test]
+    fn rank_pool_respects_sailor_corsair_and_captain_ur_rates() {
+        let data = game_data::GameData::bundled().unwrap();
+        let cfg = TavernData::bundled();
+        let all: Vec<String> = data.heroes.iter().map(|h| h.id.clone()).collect();
+
+        // Матросский: строго только SSR (даже когда UR есть в пуле).
+        let sailor = cfg.tier("sailor");
+        assert_eq!(sailor.ur_chance, 0.0);
+        for i in 0..200 {
+            let r = i as f32 / 200.0;
+            let id = pick_hero_by_rank(r, r, &all, sailor.ur_chance, &data, None, &[]);
+            assert!(
+                !data.hero(&id).unwrap().rank.is_ur(),
+                "Матросский не должен давать UR, выпал {id}"
+            );
+        }
+
+        // Капитанский даёт UR заметно чаще Корсарского.
+        let corsair = cfg.tier("corsair");
+        let captain = cfg.tier("captain");
+        assert!(corsair.ur_chance > 0.0 && captain.ur_chance > corsair.ur_chance * 2.0);
+        let count_ur = |ur_chance: f32| {
+            (0..1000)
+                .filter(|&i| {
+                    let r = i as f32 / 1000.0;
+                    let id = pick_hero_by_rank(r, (r * 7.0).fract(), &all, ur_chance, &data, None, &[]);
+                    data.hero(&id).unwrap().rank.is_ur()
+                })
+                .count()
+        };
+        let corsair_ur = count_ur(corsair.ur_chance);
+        let captain_ur = count_ur(captain.ur_chance);
+        assert!((corsair_ur as i32 - 100).abs() <= 5, "corsair_ur={corsair_ur}");
+        assert!((captain_ur as i32 - 350).abs() <= 5, "captain_ur={captain_ur}");
+
+        // Если в пуле остались только UR — гарант всё равно отдаёт UR.
+        let only_ur = vec!["tess".to_string()];
+        let id = pick_hero_by_rank(0.99, 0.5, &only_ur, corsair.ur_chance, &data, None, &[]);
+        assert_eq!(id, "tess");
     }
 }

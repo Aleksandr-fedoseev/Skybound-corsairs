@@ -9,30 +9,29 @@
     { "id": "m_planks", "name": "Строевые доски ×140", "currency": "silver", "price": 500, "limit": 2, "reward": { "planks": 140 } },
     { "id": "m_charts", "name": "Лоции умений ×2", "currency": "silver", "price": 900, "limit": 1, "reward": { "charts": 2 } },
     { "id": "m_letter", "name": "Вербовочный лист ×1", "currency": "doubloons", "price": 110, "limit": 2, "reward": { "letters": 1 } },
-    { "id": "m_figurehead", "name": "Носовая фигура ×1", "currency": "doubloons", "price": 180, "limit": 1, "reward": { "figureheads": 1 } },
     { "id": "m_core", "name": "Буревое ядро ×1", "currency": "doubloons", "price": 140, "limit": 2, "reward": { "storm_cores": 1 } },
     { "id": "m_epic_gear", "name": "Эпический предмет (сет)", "currency": "silver", "price": 1800, "limit": 1, "reward": { "gear_rarity": 2 } },
     { "id": "m_rare_gear", "name": "Редкий предмет (сет)", "currency": "silver", "price": 700, "limit": 2, "reward": { "gear_rarity": 1 } }
   ],
   "arena_shop": [
     { "id": "a_letter", "name": "Вербовочный лист ×1", "currency": "arena_medals", "price": 60, "limit": 3, "reward": { "letters": 1 } },
-    { "id": "a_epic", "name": "Эпич. снаряжение (сет)", "currency": "arena_medals", "price": 90, "limit": 2, "reward": { "gear_rarity": 2 } },
+    { "id": "a_epic", "name": "Эпическое снаряжение (сет)", "currency": "arena_medals", "price": 90, "limit": 2, "reward": { "gear_rarity": 2 } },
     { "id": "a_core", "name": "Буревое ядро ×1", "currency": "arena_medals", "price": 80, "limit": 2, "reward": { "storm_cores": 1 } },
     { "id": "a_charts", "name": "Лоции умений ×3", "currency": "arena_medals", "price": 45, "limit": 3, "reward": { "charts": 3 } },
     { "id": "a_supplies", "name": "Припасы ×40", "currency": "arena_medals", "price": 30, "limit": 3, "reward": { "supplies": 40 } },
     { "id": "a_legend", "name": "Легендарное снаряжение", "currency": "arena_medals", "price": 260, "limit": 1, "reward": { "gear_rarity": 3 } }
   ],
   "abyss_shop": [
-    { "id": "ab_fig", "name": "Носовая фигура ×1", "currency": "abyss_shards", "price": 90, "limit": 2, "reward": { "figureheads": 1 } },
+    { "id": "ab_charts", "name": "Лоции умений ×3", "currency": "abyss_shards", "price": 60, "limit": 2, "reward": { "charts": 3 } },
     { "id": "ab_core", "name": "Буревое ядро ×1", "currency": "abyss_shards", "price": 75, "limit": 3, "reward": { "storm_cores": 1 } },
-    { "id": "ab_epic", "name": "Эпич. снаряжение (сет)", "currency": "abyss_shards", "price": 85, "limit": 2, "reward": { "gear_rarity": 2 } },
+    { "id": "ab_epic", "name": "Эпическое снаряжение (сет)", "currency": "abyss_shards", "price": 85, "limit": 2, "reward": { "gear_rarity": 2 } },
     { "id": "ab_details", "name": "Детали старого мира ×60", "currency": "abyss_shards", "price": 40, "limit": 4, "reward": { "details": 60 } },
     { "id": "ab_journals", "name": "Судовые журналы ×500", "currency": "abyss_shards", "price": 45, "limit": 4, "reward": { "journals": 500 } },
     { "id": "ab_letter", "name": "Вербовочный лист ×2", "currency": "abyss_shards", "price": 110, "limit": 2, "reward": { "letters": 2 } }
   ],
   "token_shop": [
     { "id": "t_legend", "name": "Легендарное снаряжение", "currency": "corsair_tokens", "price": 80, "limit": 2, "reward": { "gear_rarity": 3 } },
-    { "id": "t_fig", "name": "Носовая фигура ×2", "currency": "corsair_tokens", "price": 50, "limit": 3, "reward": { "figureheads": 2 } },
+    { "id": "t_charts", "name": "Лоции умений ×5", "currency": "corsair_tokens", "price": 45, "limit": 3, "reward": { "charts": 5 } },
     { "id": "t_core", "name": "Буревое ядро ×2", "currency": "corsair_tokens", "price": 45, "limit": 3, "reward": { "storm_cores": 2 } },
     { "id": "t_letters", "name": "Вербовочные листы ×3", "currency": "corsair_tokens", "price": 60, "limit": 2, "reward": { "letters": 3 } },
     { "id": "t_doubloons", "name": "Дублоны ×250", "currency": "corsair_tokens", "price": 40, "limit": 3, "reward": { "doubloons": 250 } }

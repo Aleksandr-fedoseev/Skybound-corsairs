@@ -174,18 +174,15 @@ fn day_cell(
     let mut card = grid.spawn((
         Node {
             width: px(if last { 220 } else { 106 }),
-            height: px(128),
-            padding: UiRect::new(px(6), px(6), px(8), px(8)),
+            height: px(138),
             flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            border: UiRect::all(px(if today { 2.0 } else { 0.0 })),
             border_radius: BorderRadius::all(px(12)),
             ..default()
         },
         ImageNode {
             image: assets.load(tier.file()),
             image_mode: NodeImageMode::Stretch,
+            visual_box: VisualBox::BorderBox,
             color: if taken {
                 Color::srgba(0.55, 0.58, 0.62, 0.72)
             } else {
@@ -193,53 +190,74 @@ fn day_cell(
             },
             ..default()
         },
-        BorderColor::all(if today { GOLD } else { Color::NONE }),
+        BoxShadow::new(
+            if today {
+                GOLD.with_alpha(0.72)
+            } else {
+                Color::srgba(0.0, 0.0, 0.0, 0.34)
+            },
+            px(0),
+            px(2),
+            px(if today { 1 } else { 0 }),
+            px(if today { 12 } else { 6 }),
+        ),
     ));
     if today {
         card.insert(style::UiGlowPulse::new(0.0));
     }
+    let items = reward.items();
     card.with_children(|c| {
-        if taken {
-            c.spawn((
+        c.spawn(Node {
+            width: percent(100),
+            height: percent(82),
+            padding: UiRect::new(px(10), px(10), px(11), px(2)),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|body| {
+            body.spawn((
                 Node {
                     padding: UiRect::axes(px(7), px(1)),
                     border_radius: BorderRadius::all(px(6)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.14, 0.44, 0.24, 0.90)),
+                BackgroundColor(if taken {
+                    Color::srgba(0.14, 0.44, 0.24, 0.90)
+                } else {
+                    Color::srgba(0.04, 0.06, 0.12, 0.78)
+                }),
+                Pickable::IGNORE,
             ))
             .with_child(style::heading(
                 fonts,
-                "ОК",
-                11.0,
-                Color::srgb(0.84, 1.0, 0.88),
-            ));
-        } else {
-            c.spawn(style::heading(
-                fonts,
-                if today {
+                if taken {
+                    "ОК".to_string()
+                } else if today {
                     "Сегодня".to_string()
                 } else {
                     format!("День {}", i + 1)
                 },
-                12.5,
-                if today { GOLD } else { PARCHMENT },
+                11.0,
+                if taken {
+                    Color::srgb(0.84, 1.0, 0.88)
+                } else if today {
+                    GOLD
+                } else {
+                    PARCHMENT
+                },
             ));
-        }
-        c.spawn(Node {
-            column_gap: px(10),
-            ..default()
-        })
-        .with_children(|row| {
-            for (kind, n) in reward.items() {
-                row.spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    ..default()
-                })
-                .with_children(|item| {
-                    let size = if last { 54.0 } else { 46.0 };
-                    item.spawn((
+            body.spawn(Node {
+                flex_grow: 1.0,
+                column_gap: px(10),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|row| {
+                let size = if last { 50.0 } else { 46.0 };
+                for (kind, _) in &items {
+                    row.spawn((
                         Node {
                             width: px(size),
                             height: px(size),
@@ -252,15 +270,21 @@ fn day_cell(
                         },
                         Pickable::IGNORE,
                     ));
-                    item.spawn(style::heading(
-                        fonts,
-                        format!("×{n}"),
-                        14.0,
-                        if taken { style::TEXT_DIM } else { Color::WHITE },
-                    ));
-                });
-            }
+                }
+            });
         });
+
+        let footer_text = items
+            .iter()
+            .map(|(_, n)| format!("×{n}"))
+            .collect::<Vec<_>>()
+            .join(" · ");
+        style::gacha_footer(c).with_child(style::heading(
+            fonts,
+            footer_text,
+            13.0,
+            if taken { style::TEXT_DIM } else { Color::WHITE },
+        ));
     });
 }
 

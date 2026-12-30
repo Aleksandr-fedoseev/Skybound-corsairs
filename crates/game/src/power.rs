@@ -44,6 +44,7 @@ pub struct Power<'w> {
     ship: (Res<'w, Ship>, Res<'w, ShipData>),
     captain: (Res<'w, crate::captain::Captain>, Res<'w, crate::captain::CaptainData>),
     relics: (Res<'w, crate::relics::Relics>, Res<'w, crate::relics::RelicData>),
+    guild: (Res<'w, crate::guild::GuildData>, Res<'w, crate::guild::GuildState>),
 }
 
 impl Power<'_> {
@@ -53,15 +54,16 @@ impl Power<'_> {
         let (relic_pct, relic_mods) = self.relics.0.bonus(id, &self.relics.1);
         sets.pct.add(&self.ship.0.tuning.sail_pct());
         sets.pct.add(&relic_pct);
-        sets.mods.add(&self.ship.0.tuning.figurehead_mods());
+        sets.mods.add(&self.ship.0.total_mods(&self.ship.1));
         sets.mods.add(&relic_mods);
         if let Some(hero) = self.screen.data.hero(id) {
             sets.mods.add(&crate::relics::awakening_mods(hero.role, stars));
         }
         let cap = self.captain.0.perks(&self.captain.1).team_stat_pct;
-        sets.pct.hp += cap;
-        sets.pct.atk += cap;
-        sets.pct.def += cap;
+        let g = self.guild.1.stat_bonus(&self.guild.0);
+        sets.pct.hp += cap + g;
+        sets.pct.atk += cap + g;
+        sets.pct.def += cap + g;
         sets.pct.spd += cap;
         Member {
             id: id.to_string(),
@@ -71,7 +73,7 @@ impl Power<'_> {
             gear: self.gear.0.bonus(id, &self.gear.1),
             set_pct: sets.pct,
             mods: sets.mods,
-            ship_boost: self.ship.0.current(&self.ship.1).bonus.boost,
+            ship_boost: self.ship.0.total_squad_boost(&self.ship.1),
         }
     }
 
@@ -86,10 +88,9 @@ impl Power<'_> {
     }
 
     pub fn ship(&self) -> u32 {
-        let bonus = &self.ship.0.current(&self.ship.1).bonus;
         let cap_b = 1.0 + self.captain.0.perks(&self.captain.1).broadside_pct;
         battle_core::ship_power(
-            (self.ship.0.broadside(&self.ship.1) as f32 * bonus.broadside * cap_b).round() as u32,
+            (self.ship.0.total_broadside(&self.ship.1) * cap_b).round() as u32,
         )
     }
 

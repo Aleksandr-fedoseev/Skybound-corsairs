@@ -14,7 +14,7 @@ use crate::Screen;
 use crate::battle_screen::{CustomFight, FightKind};
 use crate::crew::Roster;
 use crate::gear::{Gear, GearData, LEGENDARY};
-use crate::menu::{GOLD, PARCHMENT, Profile, Toast, Voyage, pressable, text};
+use crate::menu::{GOLD, PARCHMENT, Profile, Toast, Voyage, pressable};
 use crate::save::now;
 use crate::story::VoyageRequest;
 use crate::style::{self, Look};
@@ -138,9 +138,17 @@ impl FleetProgress {
     }
 }
 
+#[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
+pub enum FleetTab {
+    #[default]
+    Hard,
+    Raid,
+}
+
 pub fn plugin(app: &mut App) {
     app.insert_resource(FleetData::bundled())
-        .init_resource::<FleetProgress>();
+        .init_resource::<FleetProgress>()
+        .init_resource::<FleetTab>();
 }
 
 fn wind_key(elem: Element) -> &'static str {
@@ -193,7 +201,7 @@ fn boss_portrait(
         ));
 }
 
-/// Раздел «Шторм и Флотилия 2×4» — визуальная галерея боссов и флотилий (минимум текста).
+/// Раздел «Шторм и Флотилия 2×4» — единый стиль с двумя вкладками и лаконичными карточками.
 #[allow(clippy::too_many_arguments)]
 pub fn section(
     col: &mut ChildSpawnerCommands,
@@ -201,295 +209,386 @@ pub fn section(
     fonts: &Fonts,
     data: &FleetData,
     fleet: &FleetProgress,
+    tab: FleetTab,
     roster: &Roster,
     cleared: usize,
 ) {
     let hard_locked = cleared < data.hard_unlock_cleared;
     let raid_locked = cleared < data.raid_unlock_cleared;
 
-    // 1. Галерея 6 Штормовых боссов (сетка 3×2)
-    style::glass_card_styled(
-        col,
-        Color::srgba(0.94, 0.48, 0.36, 0.65),
-        Color::srgba(0.0, 0.0, 0.0, 0.44),
-    )
-    .with_children(|card| {
-        card.spawn(Node {
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            ..default()
-        })
-        .with_children(|hdr| {
-            hdr.spawn(style::heading(
-                fonts,
+    // Единый переключатель двух режимов вместо смешивания двух разных сеток на одном экране.
+    col.spawn(Node {
+        column_gap: px(8),
+        flex_shrink: 0.0,
+        ..default()
+    })
+    .with_children(|tabs| {
+        for (t, label) in [
+            (
+                FleetTab::Hard,
                 format!("Хард-боссы ({}/{})", fleet.hard_cleared.len(), data.hard_routes.len()),
-                15.5,
-                GOLD,
+            ),
+            (
+                FleetTab::Raid,
+                format!("Флотилия ({}/{})", fleet.raids_cleared.len(), data.fleet_raids.len()),
+            ),
+        ] {
+            let active = t == tab;
+            let mut b = tabs.spawn((
+                Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    height: px(42),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                style::Skin(if active { Look::TabOn } else { Look::TabOff }),
             ));
-            if hard_locked {
-                style::pill(
-                    hdr,
-                    fonts,
-                    format!("Этап {}", data.hard_unlock_cleared),
-                    Color::srgba(0.26, 0.24, 0.30, 0.92),
-                );
-            }
-        });
-
-        for trio in data.hard_routes.chunks(3) {
-            card.spawn(Node {
-                column_gap: px(8),
-                ..default()
-            })
-            .with_children(|row| {
-                for r in trio {
-                    let done = fleet.hard_cleared.contains(&r.id);
-                    let border = if done {
-                        Color::srgba(0.44, 0.88, 0.56, 0.72)
-                    } else if hard_locked {
-                        style::GLASS_BORDER_SOFT
-                    } else {
-                        Color::srgba(0.94, 0.46, 0.36, 0.80)
-                    };
-                    let tier = if done {
-                        style::CardTier::Legendary
-                    } else if hard_locked {
-                        style::CardTier::Common
-                    } else {
-                        style::CardTier::Epic
-                    };
-                    let mut tile_cmd = row.spawn((
-                        Node {
-                            flex_grow: 1.0,
-                            flex_basis: px(0),
-                            height: px(162),
-                            padding: UiRect::new(px(6), px(6), px(12), px(8)),
-                            flex_direction: FlexDirection::Column,
-                            justify_content: JustifyContent::SpaceBetween,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                        ImageNode {
-                            image: assets.load(tier.file()),
-                            image_mode: NodeImageMode::Stretch,
-                            ..default()
-                        },
-                    ));
-                    tile_cmd.with_children(|tile| {
-                        tile.spawn(Node {
-                            width: px(64),
-                            height: px(64),
-                            ..default()
-                        })
-                        .with_children(|box_| {
-                            if let Some((boss, _)) = r.enemies.first() {
-                                boss_portrait(box_, assets, boss, 64.0, border, hard_locked || done);
-                            }
-                            box_.spawn((
-                                Node {
-                                    position_type: PositionType::Absolute,
-                                    right: px(-4),
-                                    bottom: px(-4),
-                                    width: px(22),
-                                    height: px(22),
-                                    ..default()
-                                },
-                                ImageNode::new(
-                                    assets.load(format!("ui/element_{}.png", wind_key(r.wind))),
-                                ),
-                            ));
-                        });
-
-                        style::cost_capsule(
-                            tile,
-                            assets,
-                            fonts,
-                            &[("doubloons", r.doubloons), ("storm_cores", r.cores)],
-                            9.5,
-                            PARCHMENT,
-                        );
-
-                        let rid = r.id.clone();
-                        let label = if done {
-                            "ОК"
-                        } else if hard_locked {
-                            "Закр."
-                        } else {
-                            "Бой"
-                        };
-                        let mut btn = style::action_button(
-                            tile,
-                            fonts,
-                            label,
-                            if !hard_locked && !done { Look::Go } else { Look::Off },
-                            28.0,
-                            11.5,
-                        );
-                        if !hard_locked && !done {
-                            pressable(&mut btn);
-                            btn.observe(move |_: On<PointerClick>, mut commands: Commands| {
-                                commands.run_system_cached_with(start_hard, rid.clone());
-                            });
-                        }
-                    });
-                }
-            });
+            b.with_child(style::heading(
+                fonts,
+                label,
+                14.0,
+                if active { Color::WHITE } else { PARCHMENT },
+            ));
+            pressable(&mut b);
+            b.observe(
+                move |_: On<PointerClick>,
+                      mut cur: ResMut<FleetTab>,
+                      mut dirty: ResMut<crate::abyss::ActivitiesDirty>| {
+                    *cur = t;
+                    dirty.0 = true;
+                },
+            );
         }
     });
 
-    // 2. Флотилия 2×4 (сетка 2×2 — два портрета флагманов A → B)
-    style::glass_card_styled(
-        col,
-        Color::srgba(0.42, 0.80, 0.96, 0.65),
-        Color::srgba(0.0, 0.0, 0.0, 0.44),
-    )
-    .with_children(|card| {
-        card.spawn(Node {
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            ..default()
-        })
-        .with_children(|hdr| {
-            hdr.spawn(style::heading(
-                fonts,
-                format!("Флотилия 2×4 ({}/{})", fleet.raids_cleared.len(), data.fleet_raids.len()),
-                15.5,
-                Color::srgb(0.54, 0.88, 0.96),
-            ));
-            if raid_locked {
-                style::pill(
-                    hdr,
-                    fonts,
-                    format!("Этап {}", data.raid_unlock_cleared),
-                    Color::srgba(0.26, 0.24, 0.30, 0.92),
-                );
+    match tab {
+        FleetTab::Hard => {
+            if hard_locked {
+                lock_banner(col, assets, fonts, data.hard_unlock_cleared);
             }
-        });
-
-        for pair in data.fleet_raids.chunks(2) {
-            card.spawn(Node {
-                column_gap: px(8),
-                ..default()
-            })
-            .with_children(|row| {
-                for r in pair {
-                    let done = fleet.raids_cleared.contains(&r.id);
-                    let locked_team = fleet.raid_locked.get(&r.id);
-                    let leg = if locked_team.is_some() { 1u8 } else { 0u8 };
-                    let reserve_count = if let Some(used) = locked_team {
-                        roster.owned().into_iter().filter(|id| !used.contains(id)).count()
-                    } else {
-                        roster.team.len()
-                    };
-                    let can_go = !raid_locked && !done && reserve_count > 0;
-
-                    let tier = if done || leg == 1 {
-                        style::CardTier::Legendary
-                    } else if raid_locked {
-                        style::CardTier::Common
-                    } else {
-                        style::CardTier::Rare
-                    };
-                    let mut tile_cmd = row.spawn((
-                        Node {
-                            flex_grow: 1.0,
-                            flex_basis: px(0),
-                            height: px(166),
-                            padding: UiRect::new(px(8), px(8), px(12), px(8)),
-                            flex_direction: FlexDirection::Column,
-                            justify_content: JustifyContent::SpaceBetween,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                        ImageNode {
-                            image: assets.load(tier.file()),
-                            image_mode: NodeImageMode::Stretch,
-                            ..default()
-                        },
-                    ));
-                    tile_cmd.with_children(|tile| {
-                        // Два портрета флагманов: Корабль A + Корабль B
-                        tile.spawn(Node {
-                            column_gap: px(6),
-                            align_items: AlignItems::Center,
-                            ..default()
-                        })
-                        .with_children(|ships| {
-                            if let Some((a_id, _)) = r.ship_a.first() {
-                                boss_portrait(
-                                    ships,
-                                    assets,
-                                    a_id,
-                                    48.0,
-                                    if leg == 1 || done {
-                                        Color::srgba(0.44, 0.88, 0.56, 0.8)
-                                    } else {
-                                        Color::srgba(0.46, 0.84, 0.98, 0.8)
-                                    },
-                                    raid_locked || leg == 1 || done,
-                                );
-                            }
-                            ships.spawn(text(fonts, "+", true, 13.0, GOLD));
-                            if let Some((b_id, _)) = r.ship_b.first() {
-                                boss_portrait(
-                                    ships,
-                                    assets,
-                                    b_id,
-                                    48.0,
-                                    if done {
-                                        Color::srgba(0.44, 0.88, 0.56, 0.8)
-                                    } else {
-                                        Color::srgba(0.94, 0.46, 0.42, 0.8)
-                                    },
-                                    raid_locked || done,
-                                );
-                            }
-                        });
-
-                        tile.spawn((
-                            Text::new(&r.name),
-                            fonts.display(12.5),
-                            TextColor(Color::WHITE),
-                            TextLayout::justify(Justify::Center),
+            for r in &data.hard_routes {
+                let done = fleet.hard_cleared.contains(&r.id);
+                let border = if done {
+                    Color::srgba(0.44, 0.88, 0.56, 0.78)
+                } else if hard_locked {
+                    style::GLASS_BORDER_SOFT
+                } else {
+                    style::GLASS_BORDER
+                };
+                col.spawn((
+                    Node {
+                        padding: UiRect::axes(px(12), px(10)),
+                        column_gap: px(12),
+                        align_items: AlignItems::Center,
+                        flex_shrink: 0.0,
+                        border: UiRect::all(px(1.5)),
+                        border_radius: BorderRadius::all(px(12)),
+                        ..default()
+                    },
+                    BackgroundColor(style::GLASS_BG),
+                    BorderColor::all(border),
+                    BoxShadow::new(
+                        Color::srgba(0.0, 0.0, 0.0, 0.38),
+                        px(0),
+                        px(3),
+                        px(0),
+                        px(8),
+                    ),
+                ))
+                .with_children(|row| {
+                    row.spawn(Node {
+                        width: px(60),
+                        height: px(60),
+                        flex_shrink: 0.0,
+                        ..default()
+                    })
+                    .with_children(|box_| {
+                        if let Some((boss, _)) = r.enemies.first() {
+                            boss_portrait(box_, assets, boss, 60.0, border, hard_locked || done);
+                        }
+                        box_.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                right: px(-4),
+                                bottom: px(-4),
+                                width: px(22),
+                                height: px(22),
+                                ..default()
+                            },
+                            ImageNode::new(
+                                assets.load(format!("ui/element_{}.png", wind_key(r.wind))),
+                            ),
                         ));
+                    });
 
-                        style::cost_capsule(
-                            tile,
-                            assets,
+                    row.spawn(Node {
+                        flex_grow: 1.0,
+                        flex_shrink: 1.0,
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(6),
+                        ..default()
+                    })
+                    .with_children(|mid| {
+                        mid.spawn(style::heading(
                             fonts,
-                            &[("doubloons", r.doubloons), ("storm_cores", r.cores)],
-                            10.0,
-                            GOLD,
-                        );
+                            &r.name,
+                            15.5,
+                            if hard_locked { style::TEXT_DIM } else { Color::WHITE },
+                        ));
+                        mid.spawn((
+                            Node {
+                                align_self: AlignSelf::FlexStart,
+                                padding: UiRect::axes(px(8), px(3)),
+                                border: UiRect::all(px(1)),
+                                border_radius: BorderRadius::all(px(8)),
+                                ..default()
+                            },
+                            BackgroundColor(style::GLASS_SUB),
+                            BorderColor::all(style::GLASS_BORDER_SOFT),
+                        ))
+                        .with_children(|rew| {
+                            style::costs(
+                                rew,
+                                assets,
+                                fonts,
+                                &[("doubloons", r.doubloons), ("storm_cores", r.cores)],
+                                13.0,
+                                GOLD,
+                            );
+                        });
+                    });
 
-                        let rid = r.id.clone();
-                        let label = if done {
-                            "ОК"
-                        } else if raid_locked {
-                            "Закр."
-                        } else if leg == 1 {
-                            "Корабль B"
+                    let rid = r.id.clone();
+                    let can = !hard_locked && !done;
+                    let mut btn = row.spawn((
+                        Node {
+                            width: px(88),
+                            height: px(42),
+                            flex_shrink: 0.0,
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        style::Skin(if can { Look::Go } else { Look::Off }),
+                    ));
+                    btn.with_children(|b| {
+                        if hard_locked {
+                            b.spawn(style::icon(assets, "lock", 18.0));
                         } else {
-                            "Корабль A"
-                        };
-                        let mut btn = style::action_button(
-                            tile,
-                            fonts,
-                            label,
-                            if can_go { Look::Go } else { Look::Off },
-                            30.0,
-                            12.0,
-                        );
-                        if can_go {
-                            pressable(&mut btn);
-                            btn.observe(move |_: On<PointerClick>, mut commands: Commands| {
-                                commands.run_system_cached_with(start_raid, (rid.clone(), leg));
-                            });
+                            b.spawn(style::heading(
+                                fonts,
+                                if done { "ОК" } else { "Бой" },
+                                15.0,
+                                if can { Color::WHITE } else { style::TEXT_DIM },
+                            ));
                         }
                     });
-                }
-            });
+                    if can {
+                        pressable(&mut btn);
+                        btn.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                            commands.run_system_cached_with(start_hard, rid.clone());
+                        });
+                    }
+                });
+            }
         }
+        FleetTab::Raid => {
+            if raid_locked {
+                lock_banner(col, assets, fonts, data.raid_unlock_cleared);
+            }
+            for r in &data.fleet_raids {
+                let done = fleet.raids_cleared.contains(&r.id);
+                let locked_team = fleet.raid_locked.get(&r.id);
+                let leg = if locked_team.is_some() { 1u8 } else { 0u8 };
+                let reserve_count = if let Some(used) = locked_team {
+                    roster.owned().into_iter().filter(|id| !used.contains(id)).count()
+                } else {
+                    roster.team.len()
+                };
+                let can_go = !raid_locked && !done && reserve_count > 0;
+                let border = if done {
+                    Color::srgba(0.44, 0.88, 0.56, 0.78)
+                } else if leg == 1 {
+                    GOLD
+                } else if raid_locked {
+                    style::GLASS_BORDER_SOFT
+                } else {
+                    style::GLASS_BORDER
+                };
+
+                col.spawn((
+                    Node {
+                        padding: UiRect::axes(px(12), px(10)),
+                        column_gap: px(10),
+                        align_items: AlignItems::Center,
+                        flex_shrink: 0.0,
+                        border: UiRect::all(px(1.5)),
+                        border_radius: BorderRadius::all(px(12)),
+                        ..default()
+                    },
+                    BackgroundColor(style::GLASS_BG),
+                    BorderColor::all(border),
+                    BoxShadow::new(
+                        Color::srgba(0.0, 0.0, 0.0, 0.38),
+                        px(0),
+                        px(3),
+                        px(0),
+                        px(8),
+                    ),
+                ))
+                .with_children(|row| {
+                    // Два портрета флагманов A и B в едином стиле.
+                    row.spawn(Node {
+                        column_gap: px(4),
+                        align_items: AlignItems::Center,
+                        flex_shrink: 0.0,
+                        ..default()
+                    })
+                    .with_children(|ships| {
+                        if let Some((a_id, _)) = r.ship_a.first() {
+                            boss_portrait(
+                                ships,
+                                assets,
+                                a_id,
+                                50.0,
+                                if leg == 1 || done {
+                                    Color::srgba(0.44, 0.88, 0.56, 0.85)
+                                } else {
+                                    style::GLASS_CYAN
+                                },
+                                raid_locked || leg == 1 || done,
+                            );
+                        }
+                        if let Some((b_id, _)) = r.ship_b.first() {
+                            boss_portrait(
+                                ships,
+                                assets,
+                                b_id,
+                                50.0,
+                                if done {
+                                    Color::srgba(0.44, 0.88, 0.56, 0.85)
+                                } else {
+                                    Color::srgba(0.94, 0.46, 0.42, 0.85)
+                                },
+                                raid_locked || done,
+                            );
+                        }
+                    });
+
+                    row.spawn(Node {
+                        flex_grow: 1.0,
+                        flex_shrink: 1.0,
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(6),
+                        ..default()
+                    })
+                    .with_children(|mid| {
+                        mid.spawn(style::heading(
+                            fonts,
+                            &r.name,
+                            14.5,
+                            if raid_locked { style::TEXT_DIM } else { Color::WHITE },
+                        ));
+                        mid.spawn((
+                            Node {
+                                align_self: AlignSelf::FlexStart,
+                                padding: UiRect::axes(px(8), px(3)),
+                                border: UiRect::all(px(1)),
+                                border_radius: BorderRadius::all(px(8)),
+                                ..default()
+                            },
+                            BackgroundColor(style::GLASS_SUB),
+                            BorderColor::all(style::GLASS_BORDER_SOFT),
+                        ))
+                        .with_children(|rew| {
+                            style::costs(
+                                rew,
+                                assets,
+                                fonts,
+                                &[
+                                    ("doubloons", r.doubloons),
+                                    ("storm_cores", r.cores),
+                                    ("abyss_shards", r.shards),
+                                ],
+                                12.0,
+                                GOLD,
+                            );
+                        });
+                    });
+
+                    let rid = r.id.clone();
+                    let mut btn = row.spawn((
+                        Node {
+                            width: px(92),
+                            height: px(42),
+                            flex_shrink: 0.0,
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        style::Skin(if can_go { Look::Go } else { Look::Off }),
+                    ));
+                    btn.with_children(|b| {
+                        if raid_locked {
+                            b.spawn(style::icon(assets, "lock", 18.0));
+                        } else {
+                            let label = if done {
+                                "ОК"
+                            } else if leg == 1 {
+                                "Бой B"
+                            } else {
+                                "Бой A"
+                            };
+                            b.spawn(style::heading(
+                                fonts,
+                                label,
+                                14.5,
+                                if can_go { Color::WHITE } else { style::TEXT_DIM },
+                            ));
+                        }
+                    });
+                    if can_go {
+                        pressable(&mut btn);
+                        btn.observe(move |_: On<PointerClick>, mut commands: Commands| {
+                            commands.run_system_cached_with(start_raid, (rid.clone(), leg));
+                        });
+                    }
+                });
+            }
+        }
+    }
+}
+
+fn lock_banner(
+    col: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    fonts: &Fonts,
+    unlock_stage: usize,
+) {
+    col.spawn((
+        Node {
+            padding: UiRect::axes(px(12), px(7)),
+            column_gap: px(8),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            flex_shrink: 0.0,
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(10)),
+            ..default()
+        },
+        BackgroundColor(style::GLASS_SUB),
+        BorderColor::all(style::GLASS_BORDER_SOFT),
+    ))
+    .with_children(|r| {
+        r.spawn(style::icon(assets, "lock", 16.0));
+        r.spawn(style::heading(
+            fonts,
+            format!("Откроется на этапе {unlock_stage}"),
+            13.0,
+            PARCHMENT,
+        ));
     });
 }
 

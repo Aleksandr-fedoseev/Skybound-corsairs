@@ -21,6 +21,7 @@ pub struct ConvoyData {
 
 #[derive(Deserialize, Clone)]
 pub struct Spot {
+    #[allow(dead_code)]
     pub name: String,
     pub x: f32,
     pub y: f32,
@@ -30,6 +31,7 @@ pub struct Spot {
 pub struct Tier {
     /// С какого числа пройденных этапов главы появляется такой конвой.
     pub from_cleared: usize,
+    #[allow(dead_code)]
     pub name: String,
     /// Уровень отряда, с которым абордаж проходится уверенно (`--example curve`).
     pub recommended_level: u32,

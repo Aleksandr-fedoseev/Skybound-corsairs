@@ -19,6 +19,9 @@ pub struct HeroDef {
     pub name: String,
     /// Короткое прозвище для карточки героя.
     pub title: String,
+    /// Ранг героя: SSR — основной экипаж, UR — редкие флагманские герои.
+    #[serde(default)]
+    pub rank: HeroRank,
     pub role: Role,
     /// Класс для игрока: танк, урон или поддержка (решение #125). На бой не влияет.
     pub class: HeroClass,
@@ -32,6 +35,28 @@ pub struct HeroDef {
     pub basic: Ability,
     pub skill: Ability,
     pub ultimate: Ability,
+}
+
+/// Ранг героя (SSR / UR). Определяет редкость в Таверне, оформление карточек и прибавку статов.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeroRank {
+    #[default]
+    Ssr,
+    Ur,
+}
+
+impl HeroRank {
+    pub fn label(self) -> &'static str {
+        match self {
+            HeroRank::Ssr => "SSR",
+            HeroRank::Ur => "UR",
+        }
+    }
+
+    pub fn is_ur(self) -> bool {
+        matches!(self, HeroRank::Ur)
+    }
 }
 
 /// Класс героя: значок в карточке и фильтр в Экипаже.

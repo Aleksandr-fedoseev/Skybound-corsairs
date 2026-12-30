@@ -315,7 +315,7 @@ pub fn board(
     };
     let claimed = |id: &str| today && contracts.claimed.iter().any(|c| c == id);
 
-    root.spawn((
+    let mut shade = root.spawn((
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),
@@ -327,20 +327,28 @@ pub fn board(
         },
         BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.56)),
         GlobalZIndex(12),
-    ))
-    .with_children(|shade| {
-        shade
-            .spawn((
-                Node {
-                    padding: UiRect::axes(px(14), px(14)),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(8),
-                    ..default()
-                },
-                Skin(Look::Tile),
-                style::UiPopIn::modal(),
-            ))
-            .with_children(|p| {
+    ));
+    shade.observe(
+        |_: On<PointerClick>,
+         mut open: ResMut<BoardOpen>,
+         mut rebuild: ResMut<MenuRebuild>| {
+            open.0 = false;
+            rebuild.0 = true;
+        },
+    );
+    shade.with_children(|shade| {
+        let mut panel = shade.spawn((
+            Node {
+                padding: UiRect::axes(px(14), px(14)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(8),
+                ..default()
+            },
+            Skin(Look::Tile),
+            style::UiPopIn::modal(),
+        ));
+        panel.observe(|mut ev: On<PointerClick>| ev.propagate(false));
+        panel.with_children(|p| {
                 p.spawn(Node {
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,

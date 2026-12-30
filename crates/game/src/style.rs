@@ -21,6 +21,10 @@ pub const GLASS_BORDER_SOFT: Color = Color::srgba(0.62, 0.68, 0.82, 0.26);
 pub const GLASS_CYAN: Color = Color::srgb(0.32, 0.82, 0.96);
 /// Светло-золотой акцент готовых наград и заголовков.
 pub const GLASS_GOLD: Color = Color::srgb(0.98, 0.82, 0.40);
+/// Акцент ранга UR (рубиново-золотой).
+pub const RANK_UR: Color = Color::srgb(1.0, 0.38, 0.32);
+/// Рамка карточек героев ранга UR.
+pub const RANK_UR_BORDER: Color = Color::srgb(1.0, 0.62, 0.34);
 /// Контрастный кораллово-красный для нехватки цены на тёмной капсуле.
 pub const COST_RED: Color = Color::srgb(1.0, 0.48, 0.44);
 /// Спокойный приглушённый текст для неактивных кнопок и подзаголовков.
@@ -228,8 +232,26 @@ pub fn gacha_card_bg(assets: &AssetServer, tier: CardTier) -> ImageNode {
     ImageNode {
         image: assets.load(tier.file()),
         image_mode: NodeImageMode::Stretch,
+        visual_box: VisualBox::BorderBox,
         ..default()
     }
+}
+
+/// Нижняя тёмная полоса рисованной гача-карточки (`82.5%..96.5%`), строго по линии текстуры.
+pub fn gacha_footer<'a>(card: &'a mut ChildSpawnerCommands) -> EntityCommands<'a> {
+    card.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(8),
+            right: px(8),
+            top: percent(82.5),
+            bottom: percent(3.5),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        Pickable::IGNORE,
+    ))
 }
 
 /// Мягкий подъём и увеличение карточки при наведении курсора.
@@ -862,6 +884,48 @@ pub fn tag(
             Pickable::IGNORE,
         ))
         .with_child(heading(fonts, label, 12.5, fg));
+}
+
+/// Значок ранга героя (UR — рубиново-золотой, SSR — благородное золото).
+pub fn rank_badge(
+    parent: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    rank: game_data::HeroRank,
+    font_size: f32,
+) {
+    let (bg, border, fg, shadow) = match rank {
+        game_data::HeroRank::Ur => (
+            Color::srgba(0.60, 0.09, 0.17, 0.96),
+            Color::srgb(1.0, 0.82, 0.42),
+            Color::srgb(1.0, 0.96, 0.78),
+            Color::srgba(1.0, 0.32, 0.24, 0.68),
+        ),
+        game_data::HeroRank::Ssr => (
+            Color::srgba(0.22, 0.15, 0.05, 0.94),
+            Color::srgb(0.90, 0.72, 0.28),
+            GLASS_GOLD,
+            Color::srgba(0.0, 0.0, 0.0, 0.45),
+        ),
+    };
+    let pad_x = (font_size * 0.52).clamp(4.5, 9.0);
+    let pad_y = (font_size * 0.14).clamp(1.0, 3.0);
+    parent
+        .spawn((
+            Node {
+                padding: UiRect::axes(px(pad_x), px(pad_y)),
+                flex_shrink: 0.0,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border: UiRect::all(px(if rank.is_ur() { 1.5 } else { 1.0 })),
+                border_radius: BorderRadius::all(px((font_size * 0.45).clamp(5.0, 9.0))),
+                ..default()
+            },
+            BackgroundColor(bg),
+            BorderColor::all(border),
+            BoxShadow::new(shadow, px(0), px(1), px(0), px(if rank.is_ur() { 6 } else { 3 })),
+            Pickable::IGNORE,
+        ))
+        .with_child(heading(fonts, rank.label(), font_size, fg));
 }
 
 /// Вертикальная портретная гача-карточка героя (поясной аниме-арт `ui/full_<id>.png`,

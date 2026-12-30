@@ -17,7 +17,7 @@ use crate::battle_screen::{BattleScreen, CustomFight, FightKind};
 use crate::contracts::{BoardOpen, ContractData, Contracts, Deed};
 use crate::convoys::Convoys;
 use crate::events::{EventData, WeekEvents};
-use crate::ship::{Compartment, OpenCompartment, RoomTimer, SHIP_ART, SHIPYARD, Ship, ShipData};
+use crate::ship::{OpenCompartment, RoomTimer, SHIP_ART, SHIPYARD, Ship, ShipData, WORKSHOP_CRAFT};
 use crate::story::{StoryQueue, VoyageRequest};
 use crate::summary::{Summary, Tone};
 use crate::view::Fonts;
@@ -30,7 +30,6 @@ pub(crate) const GOLD: Color = Color::srgb(0.95, 0.76, 0.31);
 const ETHER: Color = Color::srgb(0.18, 0.61, 0.58);
 pub(crate) const RED_DOT: Color = Color::srgb(0.88, 0.29, 0.23);
 /// Сколько отсеков помещается в ряд под кораблём.
-const COMPARTMENTS_SHOWN: usize = 6;
 const TOAST_SECONDS: f32 = 2.2;
 const TOAST_LONG_SECONDS: f32 = 6.0;
 /// Корабль покачивается на ветру: период (с) и размах (px).
@@ -131,6 +130,9 @@ pub struct Profile {
     /// Жетоны корсара (за лишние копии 6★ героев).
     #[serde(default)]
     pub corsair_tokens: u32,
+    /// Клановые монеты (за отметку, вклады и кланового босса; тратятся в Лавке клана).
+    #[serde(default)]
+    pub guild_coins: u32,
 }
 
 /// Старые сохранения без припасов получают стартовый запас.
@@ -160,6 +162,7 @@ impl Profile {
             arena_medals: 0,
             abyss_shards: 0,
             corsair_tokens: 0,
+            guild_coins: 0,
         }
     }
 }
@@ -286,14 +289,21 @@ pub fn plugin(app: &mut App) {
     {
         progress.cleared = n;
     }
+    let mut cam = ShipCam::default();
+    if std::env::var_os("SKYBOUND_SCREENSHOT").is_some()
+        && std::env::var("SKYBOUND_INSPECT").as_deref() == Ok("1")
+    {
+        cam.open = true;
+        cam.zoom = 1.0;
+        cam.sails = 0.0;
+    }
     app.insert_resource(Profile::new(&data.start))
         .insert_resource(data)
         .insert_resource(progress)
         .init_resource::<Toast>()
         .init_resource::<Voyage>()
         .init_resource::<MenuRebuild>()
-        .init_resource::<TilePage>()
-        .init_resource::<ShipCam>()
+        .insert_resource(cam)
         .add_systems(OnEnter(Screen::Menu), spawn_menu)
         .add_systems(OnEnter(Screen::Crew), spawn_sky)
         .add_systems(OnEnter(Screen::Tavern), spawn_sky)
@@ -359,7 +369,6 @@ struct MenuView<'w> {
     yard_tab: Res<'w, crate::ship::ShipyardTab>,
     gear_data: Res<'w, crate::gear::GearData>,
     gear: Res<'w, crate::gear::Gear>,
-    page: Res<'w, TilePage>,
     cam: Res<'w, ShipCam>,
     settings: (
         Res<'w, crate::settings::Settings>,
@@ -404,6 +413,9 @@ struct MenuView<'w> {
     deck: (
         Res<'w, crate::deck_life::DeckLife>,
         Res<'w, crate::deck_life::DeckPanelOpen>,
+        Res<'w, crate::guild::GuildData>,
+        Res<'w, crate::guild::GuildState>,
+        Res<'w, crate::guild::GuildOpen>,
     ),
 }
 
@@ -503,18 +515,29 @@ fn build(commands: &mut Commands, view: &MenuView) {
     let next = &stages[progress.next_stage(stages.len())];
     let done = progress.all_cleared(stages.len());
 
-    commands
-        .spawn((
-            MenuRoot,
-            DespawnOnExit(Screen::Menu),
-            Node {
-                width: percent(100),
-                height: percent(100),
-                ..default()
-            },
-            BackgroundColor(Color::srgb_u8(62, 104, 178)),
-        ))
-        .with_children(|root| {
+    let mut menu_root = commands.spawn((
+        MenuRoot,
+        DespawnOnExit(Screen::Menu),
+        Node {
+            width: percent(100),
+            height: percent(100),
+            ..default()
+        },
+        BackgroundColor(Color::srgb_u8(62, 104, 178)),
+    ));
+    // На осмотре корабля тап по пустому пространству закрывает карточку-инспектор.
+    menu_root.observe(
+        |_: On<PointerClick>,
+         cam: Res<ShipCam>,
+         mut opened: ResMut<OpenCompartment>,
+         mut rebuild: ResMut<MenuRebuild>| {
+            if cam.open && opened.0.as_deref().is_some_and(|id| id != SHIPYARD) {
+                opened.0 = None;
+                rebuild.0 = true;
+            }
+        },
+    );
+    menu_root.with_children(|root| {
             let open_ship = view.cam.open;
             backdrop(root, assets, &ship_data.scene);
             clouds(root, assets, &ship_data.scene, false);
@@ -539,16 +562,37 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 );
                 return;
             }
+            let workshop_modal = open_ship && view.open.0.as_deref() == Some(WORKSHOP_CRAFT);
+            let active_room = if open_ship {
+                if workshop_modal {
+                    Some("workshop".to_string())
+                } else {
+                    view.open
+                        .0
+                        .clone()
+                        .filter(|id| id != SHIPYARD && ship_data.compartment(id).is_some())
+                }
+            } else {
+                None
+            };
             // Корабль раньше верхней полосы: на осмотре он крупный и уходит под неё.
-            ship_view(root, assets, fonts, ship_data, ship, view.open.0.as_deref());
+            ship_view(
+                root,
+                assets,
+                fonts,
+                ship_data,
+                ship,
+                profile,
+                active_room.as_deref(),
+            );
             // Передние облака на осмотре гаснут: закрывали бы комнаты.
             clouds(root, assets, &ship_data.scene, true);
             // Кнопки главной на осмотре уезжают за края, «Назад» выезжает.
-            // Чистая симметрия: 4 слева (Рейтинг, Верфь, Склад, Рынок) и 3+справка справа (Контракты, Капитан, Клады, ?).
+            // Чистая симметрия: 4 слева (Рейтинг, Верфь, Склад, Рынок) и 4 справа (Контракты, Капитан, Клады, Клан) + ?.
             slide(root, Vec2::new(0.0, -260.0), false, |r| {
                 contracts_button(r, assets, fonts, view.contracts.claimable(&view.contract_data));
-                shipyard_button(r, fonts);
-                crate::help::corner(r, fonts, "ship", 296.0, 33.0);
+                shipyard_button(r, assets, fonts);
+                crate::help::corner(r, fonts, "ship", 366.0, 33.0);
                 crate::ladder::button(r, assets, fonts);
                 crate::storage::button(r, assets, fonts, profile.chests.values().sum());
                 crate::shop::button(r, assets, fonts);
@@ -571,6 +615,7 @@ fn build(commands: &mut Commands, view: &MenuView) {
                         .claimable_count(&view.roster, &screen.data, progress.cleared);
                 crate::captain::button(r, assets, fonts, cap_rank, total_journal_ready);
                 crate::deck_life::button(r, assets, fonts, &view.deck.0);
+                crate::guild::button(r, assets, fonts, view.deck.3.ready_count(&view.deck.2));
             });
             slide(root, Vec2::new(0.0, 200.0), false, |r| {
                 let squad =
@@ -578,12 +623,29 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 let have = progress.stars.get(&next.id).copied().unwrap_or(0);
                 voyage(r, (assets, fonts), next, done, (have, &squad))
             });
-            // Улучшения отсеков — только на осмотре: выезжают снизу на место «В поход».
-            slide(root, Vec2::new(0.0, 200.0), true, |r| {
-                compartments(r, assets, fonts, ship_data, ship, view.page.0);
+            // Вариант A: компактный инспектор выбранного отсека выезжает снизу на осмотре.
+            // Тап по крестику или в пустое место закрывает его, открывая весь корабль.
+            slide(root, Vec2::new(0.0, 260.0), true, |r| {
+                if !workshop_modal
+                    && let Some(id) = &active_room
+                {
+                    crate::ship::inspector_card(
+                        r,
+                        assets,
+                        fonts,
+                        ship_data,
+                        ship,
+                        profile,
+                        id,
+                        |_| {},
+                    );
+                }
             });
             slide(root, Vec2::new(-130.0, 0.0), true, |r| {
                 back_button(r, fonts)
+            });
+            slide(root, Vec2::new(130.0, 0.0), true, |r| {
+                inspect_shipyard_button(r, assets, fonts)
             });
             // Верхняя полоса поверх всего: кнопки уезжают под неё.
             top_bar(root, assets, fonts, open_ship);
@@ -592,9 +654,9 @@ fn build(commands: &mut Commands, view: &MenuView) {
             root.spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    top: px(76),
-                    left: px(100),
-                    width: px(340),
+                    top: px(if open_ship { 71.0 } else { 76.0 }),
+                    left: px(112),
+                    right: px(112),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
                     ..default()
@@ -602,9 +664,11 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 Pickable::IGNORE,
             ))
             .with_children(|title| {
-                // Имя в одну строку: длинное («Золотой сокол») — мельче, а не в две строки.
+                // Имя в одну строку: длинное («Повелитель Бури») — чуть компактнее на осмотре.
                 let name = format!("«{}»", ship.current(ship_data).name);
-                let size = if name.chars().count() > 12 {
+                let size = if open_ship {
+                    if name.chars().count() > 14 { 23.0 } else { 26.0 }
+                } else if name.chars().count() > 12 {
                     27.0
                 } else {
                     32.0
@@ -613,33 +677,15 @@ fn build(commands: &mut Commands, view: &MenuView) {
                     crate::style::heading(fonts, name, size, Color::WHITE),
                     TextLayout::no_wrap(),
                 ));
-                // На осмотре под надписью светлый баллон — подложка, иначе её не прочесть.
-                title
-                    .spawn((
-                        Node {
-                            padding: UiRect::axes(px(10), px(1)),
-                            border_radius: BorderRadius::all(px(9)),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgba(
-                            0.05,
-                            0.07,
-                            0.14,
-                            if open_ship { 0.6 } else { 0.0 },
-                        )),
-                        Pickable::IGNORE,
-                    ))
-                    .with_child(text(
+                if !open_ship {
+                    title.spawn(text(
                         fonts,
-                        if open_ship {
-                            "Тап по отсеку — улучшить"
-                        } else {
-                            "Нажмите на корабль — осмотреть"
-                        },
+                        "Нажмите на корабль — осмотреть",
                         false,
                         13.0,
                         PARCHMENT,
                     ));
+                }
             });
             bottom_nav(root, assets, fonts, Screen::Menu);
             if view.settings.1.0 {
@@ -685,6 +731,19 @@ fn build(commands: &mut Commands, view: &MenuView) {
                     progress,
                     profile,
                 );
+            } else if let Some(tab) = view.deck.4.0 {
+                crate::guild::panel(
+                    root,
+                    assets,
+                    fonts,
+                    tab,
+                    &view.deck.2,
+                    &view.deck.3,
+                    profile,
+                    &view.roster,
+                    &screen.data,
+                    progress,
+                );
             } else if view.deck.1.0 {
                 crate::deck_life::panel(
                     root,
@@ -728,12 +787,89 @@ fn build(commands: &mut Commands, view: &MenuView) {
                 crate::ladder::panel(root, assets, fonts, tab, &rows, data.shown);
             } else if view.board_open.0 {
                 crate::contracts::board(root, assets, fonts, &view.contract_data, &view.contracts);
-            } else if let Some(id) = &view.open.0 {
-                let workshop = (id == "workshop")
-                    .then(|| ship.workshop_rarity(ship_data))
-                    .flatten();
-                crate::ship::panel(root, assets, fonts, ship_data, ship, profile, id, |p| {
-                    if let Some(max) = workshop {
+            } else if workshop_modal
+                && let Some(max) = ship.workshop_rarity(ship_data)
+            {
+                let mut shade = root.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        width: percent(100),
+                        height: percent(100),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        padding: UiRect::horizontal(px(14)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.64)),
+                    GlobalZIndex(12),
+                ));
+                shade.observe(
+                    |mut ev: On<PointerClick>,
+                     mut open: ResMut<OpenCompartment>,
+                     mut rebuild: ResMut<MenuRebuild>| {
+                        ev.propagate(false);
+                        open.0 = Some("workshop".to_string());
+                        rebuild.0 = true;
+                    },
+                );
+                shade.with_children(|bg| {
+                    let mut modal = bg.spawn((
+                        Node {
+                            width: percent(100),
+                            max_width: px(508),
+                            padding: UiRect::axes(px(16), px(14)),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(10),
+                            ..default()
+                        },
+                        crate::style::Skin(crate::style::Look::Tile),
+                        crate::style::UiPopIn::modal(),
+                    ));
+                    modal.observe(|mut ev: On<PointerClick>| ev.propagate(false));
+                    modal.with_children(|p| {
+                        p.spawn(Node {
+                            width: percent(100),
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|hdr| {
+                            hdr.spawn(Node {
+                                column_gap: px(8),
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|t| {
+                                t.spawn(crate::style::icon(assets, "gear_weapon", 26.0));
+                                t.spawn(crate::style::heading(
+                                    fonts,
+                                    "Мастерская — Ковка",
+                                    19.0,
+                                    GOLD,
+                                ));
+                            });
+                            let mut close = hdr.spawn((
+                                Node {
+                                    width: px(36),
+                                    height: px(34),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                crate::style::Skin(crate::style::Look::Dark),
+                            ));
+                            close.with_child(crate::style::heading(fonts, "×", 20.0, PARCHMENT));
+                            pressable(&mut close);
+                            close.observe(
+                                |mut ev: On<PointerClick>,
+                                 mut open: ResMut<OpenCompartment>,
+                                 mut rebuild: ResMut<MenuRebuild>| {
+                                    ev.propagate(false);
+                                    open.0 = Some("workshop".to_string());
+                                    rebuild.0 = true;
+                                },
+                            );
+                        });
                         crate::gear::workshop_section(
                             p,
                             assets,
@@ -742,7 +878,7 @@ fn build(commands: &mut Commands, view: &MenuView) {
                             max,
                             profile,
                         );
-                    }
+                    });
                 });
             }
             if view.calendar.1.due(progress) {
@@ -761,6 +897,7 @@ fn ship_view(
     fonts: &Fonts,
     ship_data: &ShipData,
     ship: &Ship,
+    profile: &Profile,
     selected: Option<&str>,
 ) {
     let view = ship.current(ship_data);
@@ -776,7 +913,7 @@ fn ship_view(
     sprite.with_children(|deck| {
         // Один и тот же корабль на главной и на осмотре: снаружи борт закрыт, на осмотре
         // корабль приближается и борт растворяется — видны комнаты.
-        ship_rooms(deck, assets, fonts, ship_data, ship, selected);
+        ship_rooms(deck, assets, fonts, ship_data, ship, profile, selected);
         deck.spawn((
             Exterior,
             Node {
@@ -838,17 +975,25 @@ fn ship_view(
 #[derive(Component)]
 struct ShipRooms;
 
-/// Тап по кораблю на главной — к осмотру.
+/// Тап по кораблю на главной — к осмотру (сразу выбирает отсек для инспектора внизу).
 fn open_ship(
-    _: On<PointerClick>,
+    mut ev: On<PointerClick>,
+    ship_data: Res<ShipData>,
+    ship: Res<Ship>,
+    profile: Res<Profile>,
     mut cam: ResMut<ShipCam>,
+    mut opened: ResMut<OpenCompartment>,
     mut sfx: MessageWriter<Sfx>,
     mut rebuild: ResMut<MenuRebuild>,
 ) {
     if cam.open {
         return;
     }
+    ev.propagate(false);
     cam.open = true;
+    if opened.0.is_none() {
+        opened.0 = crate::ship::default_compartment(&ship_data, &ship, &profile);
+    }
     sfx.write(Sfx("click"));
     rebuild.0 = true;
 }
@@ -953,10 +1098,10 @@ fn back_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
     let mut back = root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            top: px(76),
+            top: px(66),
             left: px(10),
-            height: px(46),
-            padding: UiRect::horizontal(px(16)),
+            height: px(42),
+            padding: UiRect::horizontal(px(14)),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
@@ -964,7 +1109,7 @@ fn back_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
         crate::style::Skin(crate::style::Look::Dark),
         UiTransform::default(),
     ));
-    back.with_child(crate::style::heading(fonts, "« Назад", 17.0, PARCHMENT));
+    back.with_child(crate::style::heading(fonts, "« Назад", 15.5, PARCHMENT));
     pressable(&mut back);
     back.observe(
         |_: On<PointerClick>,
@@ -973,6 +1118,49 @@ fn back_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
          mut rebuild: ResMut<MenuRebuild>| {
             cam.open = false;
             opened.0 = None;
+            rebuild.0 = true;
+        },
+    );
+}
+
+/// Кнопка «Верфь» в правом верхнем углу экрана осмотра корабля (Вариант A).
+fn inspect_shipyard_button(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts) {
+    let mut btn = root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(66),
+            right: px(10),
+            height: px(42),
+            padding: UiRect::horizontal(px(12)),
+            column_gap: px(6),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        crate::style::Skin(crate::style::Look::Dark),
+        UiTransform::default(),
+    ));
+    btn.with_children(|b| {
+        b.spawn(crate::style::icon(assets, "shipyard", 22.0));
+        b.spawn(crate::style::heading(fonts, "Верфь", 15.0, GOLD));
+    });
+    pressable(&mut btn);
+    btn.observe(
+        |mut ev: On<PointerClick>,
+         mut opened: ResMut<OpenCompartment>,
+         mut board: ResMut<BoardOpen>,
+         mut rebuild: ResMut<MenuRebuild>,
+         mut pick: ResMut<crate::ship::ShipyardPick>,
+         ship: Res<Ship>,
+         data: Res<ShipData>| {
+            ev.propagate(false);
+            board.0 = false;
+            opened.0 = Some(SHIPYARD.to_string());
+            pick.0 = data
+                .ships
+                .iter()
+                .position(|s| s.id == ship.current(&data).id)
+                .unwrap_or(0);
             rebuild.0 = true;
         },
     );
@@ -1037,6 +1225,7 @@ fn ship_rooms(
     fonts: &Fonts,
     ship_data: &ShipData,
     ship: &Ship,
+    profile: &Profile,
     selected: Option<&str>,
 ) {
     let view = ship.current(ship_data);
@@ -1051,8 +1240,7 @@ fn ship_rooms(
         ImageNode::new(assets.load(view.hull())),
     ));
     let locked = assets.load(view.locked());
-    // Ячейки комнат (подписи, рамки) — только когда борт открыт: снаружи подпись у края
-    // комнаты вылезла бы за обшивку.
+    // Ячейки комнат (значки, рамки) — только когда борт открыт.
     deck.spawn((
         ShipRooms,
         Node {
@@ -1073,6 +1261,9 @@ fn ship_rooms(
             let cramped = compartment.rank > view.rank;
             let level = ship.level(&room.id);
             let building = ship.build.as_ref().is_some_and(|b| b.id == room.id);
+            let can_upgrade = !building
+                && !cramped
+                && crate::ship::can_afford_room(ship_data, ship, profile, &room.id);
             let mut cell = deck.spawn((
                 Node {
                     position_type: PositionType::Absolute,
@@ -1084,9 +1275,12 @@ fn ship_rooms(
                 },
                 UiTransform::default(),
             ));
-            // Открытый в панели отсек — в пульсирующей золотой рамке.
+            // Выбранный в инспекторе отсек — в светящейся бирюзово-золотой рамке.
             if selected == Some(room.id.as_str()) {
-                cell.insert((SelectedRoom, Outline::new(px(3), px(1), GOLD)));
+                cell.insert((
+                    SelectedRoom,
+                    Outline::new(px(3), px(0), crate::style::GLASS_CYAN),
+                ));
             }
             cell.with_children(|c| {
                 let fill = || Node {
@@ -1110,8 +1304,7 @@ fn ship_rooms(
                     ));
                     c.spawn((room_tag(room.tag), Pickable::IGNORE))
                         .with_child((RoomTimer, text(fonts, "", true, 12.0, GOLD)));
-                } else if level == 0 || cramped {
-                    // Не построен или тесно на этом корабле: та же комната с досками и замком.
+                } else if cramped {
                     c.spawn((
                         fill(),
                         ImageNode {
@@ -1120,23 +1313,119 @@ fn ship_rooms(
                         },
                         Pickable::IGNORE,
                     ));
-                    let need = if cramped {
-                        "Нет места".to_string()
-                    } else {
-                        "Построить".to_string()
-                    };
-                    c.spawn((room_tag(room.tag), Pickable::IGNORE))
-                        .with_child(crate::style::heading(fonts, need, 13.0, GOLD));
+                    c.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: percent(100),
+                            height: percent(100),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_child((
+                        Node {
+                            width: px(30),
+                            height: px(30),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            border: UiRect::all(px(1.5)),
+                            border_radius: BorderRadius::MAX,
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.05, 0.08, 0.16, 0.88)),
+                        BorderColor::all(crate::style::GLASS_BORDER_SOFT),
+                        Pickable::IGNORE,
+                    ))
+                    .with_child(crate::style::icon(assets, "lock", 18.0));
+                } else if level == 0 {
+                    // Не построен: заколоченная комната + аккуратный золотой молоток в центре.
+                    c.spawn((
+                        fill(),
+                        ImageNode {
+                            rect: Some(Rect::new(x, y, x + w, y + h)),
+                            ..ImageNode::new(locked.clone())
+                        },
+                        Pickable::IGNORE,
+                    ));
+                    c.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: percent(100),
+                            height: percent(100),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_child((
+                        Node {
+                            width: px(34),
+                            height: px(34),
+                            ..default()
+                        },
+                        ImageNode {
+                            image: assets.load("ui/room_pin_build.png"),
+                            color: if can_upgrade {
+                                Color::WHITE
+                            } else {
+                                Color::srgba(0.65, 0.65, 0.70, 0.72)
+                            },
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ));
                 } else {
-                    c.spawn((room_tag(room.tag), Pickable::IGNORE)).with_child(
-                        crate::style::heading(fonts, format!("ур. {level}"), 12.0, PARCHMENT),
-                    );
+                    // Построен: чистый бейдж уровня Sky-Aether в левом нижнем углу.
+                    c.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: percent(room.tag[0] * 100.0),
+                            bottom: percent(room.tag[1] * 100.0),
+                            margin: UiRect::all(px(4)),
+                            min_width: px(22),
+                            height: px(20),
+                            padding: UiRect::horizontal(px(6)),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            border: UiRect::all(px(1)),
+                            border_radius: BorderRadius::all(px(6)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.05, 0.08, 0.16, 0.88)),
+                        BorderColor::all(crate::style::GLASS_BORDER_SOFT),
+                        Pickable::IGNORE,
+                    ))
+                    .with_child(crate::style::heading(
+                        fonts,
+                        level.to_string(),
+                        12.0,
+                        Color::WHITE,
+                    ));
+
+                    // Зелёная стрелка вверх в правом верхнем углу, если построенный отсек можно улучшить.
+                    if can_upgrade {
+                        c.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                top: px(3),
+                                right: px(3),
+                                width: px(20),
+                                height: px(20),
+                                ..default()
+                            },
+                            ImageNode::new(assets.load("ui/room_pin_upgrade.png")),
+                            Pickable::IGNORE,
+                        ));
+                    }
                 }
             });
             let id = room.id.clone();
             pressable(&mut cell);
             cell.observe(
-                move |_: On<PointerClick>,
+                move |mut ev: On<PointerClick>,
                       cam: Res<ShipCam>,
                       mut opened: ResMut<OpenCompartment>,
                       mut board: ResMut<BoardOpen>,
@@ -1144,6 +1433,7 @@ fn ship_rooms(
                     if !cam.open {
                         return;
                     }
+                    ev.propagate(false);
                     board.0 = false;
                     opened.0 = Some(id.clone());
                     rebuild.0 = true;
@@ -1735,7 +2025,7 @@ fn contracts_button(
 }
 
 /// Кнопка верфи слева на главной, под рейтингом.
-fn shipyard_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
+fn shipyard_button(root: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Fonts) {
     let mut button = root.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -1751,8 +2041,8 @@ fn shipyard_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
         crate::style::Skin(crate::style::Look::TabOff),
     ));
     button.with_children(|b| {
-        b.spawn(crate::style::heading(fonts, "Верфь", 15.0, PARCHMENT));
-        b.spawn(text(fonts, "корабли", false, 12.0, MUTED));
+        b.spawn(crate::style::icon(assets, "shipyard", 32.0));
+        b.spawn(crate::style::heading(fonts, "Верфь", 13.0, PARCHMENT));
     });
     pressable(&mut button);
     button.observe(
@@ -1774,226 +2064,6 @@ fn shipyard_button(root: &mut ChildSpawnerCommands, fonts: &Fonts) {
         },
     );
 }
-
-fn compartments(
-    root: &mut ChildSpawnerCommands,
-    assets: &AssetServer,
-    fonts: &Fonts,
-    data: &ShipData,
-    ship: &Ship,
-    page: usize,
-) {
-    // Первая плитка — Верфь; потом отсеки: открытые и полезные, «на будущее», нет места на корабле.
-    let current = ship.current(data);
-    let mut list: Vec<&Compartment> = data.compartments.iter().collect();
-    list.sort_by_key(|c| (c.rank > current.rank, c.effect.is_none(), c.rank));
-    let mut all: Vec<Option<&Compartment>> = vec![None];
-    all.extend(list.into_iter().map(Some));
-    // Не влезают все — пять плиток на страницу и шестая «Ещё».
-    let per_page = if all.len() > COMPARTMENTS_SHOWN {
-        COMPARTMENTS_SHOWN - 1
-    } else {
-        COMPARTMENTS_SHOWN
-    };
-    let pages = all.len().div_ceil(per_page);
-    let page = page % pages.max(1);
-    let shown: Vec<Option<&Compartment>> = all
-        .iter()
-        .skip(page * per_page)
-        .take(per_page)
-        .copied()
-        .collect();
-
-    root.spawn((
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(762),
-            left: px(10),
-            width: px(520),
-            height: px(108),
-            padding: UiRect::all(px(6)),
-            column_gap: px(5),
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(14)),
-            ..default()
-        },
-        BackgroundColor(Color::srgba(0.07, 0.05, 0.03, 0.88)),
-        BorderColor::all(BRASS),
-    ))
-    .with_children(|row| {
-        for entry in shown {
-            let Some(compartment) = entry else {
-                shipyard_tile(row, assets, fonts, current);
-                continue;
-            };
-            let open = compartment.rank <= current.rank;
-            let level = ship.level(&compartment.id);
-            let building = ship.build.as_ref().is_some_and(|b| b.id == compartment.id);
-            // Плитка отсека: тёмное дерево в латунной кайме; стройка — янтарная кайма.
-            let mut tile = row.spawn((
-                Node {
-                    flex_grow: 1.0,
-                    flex_basis: px(0),
-                    padding: UiRect::top(px(4)),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    border: UiRect::all(px(if building { 2.0 } else { 1.0 })),
-                    border_radius: BorderRadius::all(px(10)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.16, 0.10, 0.06, 0.92)),
-                BorderColor::all(if building {
-                    GOLD
-                } else {
-                    Color::srgb(0.72, 0.55, 0.26)
-                }),
-            ));
-            tile.with_children(|t| {
-                t.spawn((
-                    Node {
-                        width: px(64),
-                        height: px(48),
-                        ..default()
-                    },
-                    ImageNode {
-                        color: if open && level > 0 {
-                            Color::WHITE
-                        } else {
-                            Color::srgba(0.35, 0.35, 0.38, 0.9)
-                        },
-                        ..ImageNode::new(assets.load(compartment.icon.clone()))
-                    },
-                    Pickable::IGNORE,
-                ));
-                t.spawn((
-                    crate::style::heading(
-                        fonts,
-                        compartment
-                            .short
-                            .clone()
-                            .unwrap_or_else(|| compartment.name.clone()),
-                        14.0,
-                        if open { PARCHMENT } else { MUTED },
-                    ),
-                    TextLayout::justify(Justify::Center),
-                ));
-                let (status, color) = if building {
-                    ("строится".to_string(), GOLD)
-                } else if !open {
-                    ("нет места".to_string(), GOLD)
-                } else if level == 0 {
-                    ("построить".to_string(), GOLD)
-                } else {
-                    (format!("ур. {level}"), MUTED)
-                };
-                t.spawn(text(fonts, status, building || level == 0, 11.0, color));
-            });
-            let id = compartment.id.clone();
-            pressable(&mut tile);
-            tile.observe(
-                move |_: On<PointerClick>,
-                      mut opened: ResMut<OpenCompartment>,
-                      mut board: ResMut<BoardOpen>,
-                      mut rebuild: ResMut<MenuRebuild>| {
-                    board.0 = false;
-                    opened.0 = Some(id.clone());
-                    rebuild.0 = true;
-                },
-            );
-        }
-        if pages > 1 {
-            let mut more = row.spawn((
-                Node {
-                    flex_grow: 1.0,
-                    flex_basis: px(0),
-                    flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    ..default()
-                },
-                crate::style::Skin(crate::style::Look::Dark),
-            ));
-            more.with_children(|t| {
-                t.spawn(crate::style::heading(fonts, "Ещё »", 17.0, GOLD));
-                t.spawn(text(
-                    fonts,
-                    format!("{}/{pages}", page + 1),
-                    false,
-                    12.0,
-                    MUTED,
-                ));
-            });
-            pressable(&mut more);
-            more.observe(
-                move |_: On<PointerClick>,
-                      mut p: ResMut<TilePage>,
-                      mut rebuild: ResMut<MenuRebuild>| {
-                    p.0 = (page + 1) % pages;
-                    rebuild.0 = true;
-                },
-            );
-        }
-    });
-}
-
-/// Плитка верфи в ряду отсеков: свой корабль, тап — купить другой.
-fn shipyard_tile(
-    row: &mut ChildSpawnerCommands,
-    assets: &AssetServer,
-    fonts: &Fonts,
-    current: &crate::ship::ShipDef,
-) {
-    let mut tile = row.spawn((
-        Node {
-            flex_grow: 1.0,
-            flex_basis: px(0),
-            padding: UiRect::top(px(4)),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(10)),
-            ..default()
-        },
-        BackgroundColor(Color::srgba(0.16, 0.10, 0.06, 0.92)),
-        BorderColor::all(Color::srgb(0.72, 0.55, 0.26)),
-    ));
-    tile.with_children(|t| {
-        t.spawn((
-            Node {
-                width: px(64),
-                height: px(48),
-                ..default()
-            },
-            ImageNode::new(assets.load(current.exterior())),
-            Pickable::IGNORE,
-        ));
-        t.spawn(crate::style::heading(fonts, "Верфь", 14.0, PARCHMENT));
-        t.spawn(text(fonts, "корабли", false, 11.0, GOLD));
-    });
-    pressable(&mut tile);
-    tile.observe(
-        |_: On<PointerClick>,
-         mut opened: ResMut<OpenCompartment>,
-         mut board: ResMut<BoardOpen>,
-         mut rebuild: ResMut<MenuRebuild>,
-         mut pick: ResMut<crate::ship::ShipyardPick>,
-         ship: Res<Ship>,
-         data: Res<ShipData>| {
-            board.0 = false;
-            opened.0 = Some(SHIPYARD.to_string());
-            pick.0 = data
-                .ships
-                .iter()
-                .position(|s| s.id == ship.current(&data).id)
-                .unwrap_or(0);
-            rebuild.0 = true;
-        },
-    );
-}
-
-/// Страница в ряду отсеков.
-#[derive(Resource, Default)]
-pub(crate) struct TilePage(pub usize);
 
 /// «В поход»: следующий этап, его цели звёзд (тап — окно целей) и кнопка боя.
 fn voyage(
@@ -2315,9 +2385,9 @@ fn spin_and_pulse(
     for (spinner, mut transform) in &mut spinners {
         transform.rotation = Rot2::radians(-t * spinner.0 * std::f32::consts::TAU);
     }
-    let glow = 0.55 + 0.45 * (t * 5.0).sin().abs();
+    let glow = 0.60 + 0.40 * (t * 4.2).sin().abs();
     for mut outline in &mut selected {
-        outline.color = GOLD.with_alpha(glow);
+        outline.color = crate::style::GLASS_CYAN.with_alpha(glow);
     }
 }
 
@@ -2560,12 +2630,18 @@ pub(crate) struct Spoils<'w> {
 }
 
 impl Spoils<'_> {
-    /// Серебро за победу с прибавкой корабля («Золотой сокол» — +20%), тюнинга и перков Капитана.
+    /// Серебро за победу с прибавкой корабля, обвеса, Подзорной башни и перков Капитана.
     pub fn battle_silver(&self, silver: u32) -> u32 {
         let k = self.ship.current(&self.ship_data).bonus.silver
             + self.ship.tuning.silver_bonus()
+            + self.ship.plunder_bonus_pct(&self.ship_data)
             + self.captain.perks(&self.captain_data).silver_pct;
         (silver as f32 * (1.0 + k)).round() as u32
+    }
+
+    /// Пассивное восстановление HP выживших от Лазарета после боёв в Руинах, Блокаде и Дрейфе.
+    pub fn recovery_heal(&self) -> f32 {
+        self.ship.recovery_heal_pct(&self.ship_data)
     }
 
     pub fn give(&mut self, silver: u32, planks: u32, journals: u32) {
@@ -2579,9 +2655,8 @@ impl Spoils<'_> {
     }
 }
 
-/// Здоровье героев после боя (доля от максимума, 0 — пал): Блокада и Руины несут его дальше.
-/// Герои, которые пали ещё раньше и в бой не шли, остаются павшими.
-fn survivors(screen: &BattleScreen) -> Vec<(String, f32)> {
+/// Здоровье героев после боя (доля от максимума, 0 — пал) с лечением выживших от Лазарета.
+fn survivors(screen: &BattleScreen, heal_pct: f32) -> Vec<(String, f32)> {
     let allies = screen
         .battle
         .units()
@@ -2591,7 +2666,11 @@ fn survivors(screen: &BattleScreen) -> Vec<(String, f32)> {
         .team
         .iter()
         .zip(allies)
-        .map(|(m, u)| (m.id.clone(), u.hp as f32 / u.def.stats.max_hp as f32))
+        .map(|(m, u)| {
+            let f = u.hp as f32 / u.def.stats.max_hp as f32;
+            let healed = if f > 0.0 { (f + heal_pct).min(1.0) } else { 0.0 };
+            (m.id.clone(), healed)
+        })
         .collect();
     if let Some(fight) = &screen.custom {
         for (id, f) in &fight.ally_hp {
@@ -2663,6 +2742,8 @@ struct ExtraVictory<'w> {
     deck_life: ResMut<'w, crate::deck_life::DeckLife>,
     gear: ResMut<'w, crate::gear::Gear>,
     gear_data: Res<'w, crate::gear::GearData>,
+    guild_data: Res<'w, crate::guild::GuildData>,
+    guild: ResMut<'w, crate::guild::GuildState>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2708,6 +2789,8 @@ fn count_victory(
         mut deck_life,
         mut gear,
         gear_data,
+        guild_data,
+        mut guild,
     } = extra;
     let Some(outcome) = screen.shown_outcome else {
         return;
@@ -2732,6 +2815,20 @@ fn count_victory(
             }
             boss.record(damage, &boss_data, &screen.data, &mut spoils.profile)
         }
+        // Клановый босс: общий HP клана, награда за попытку и сундук при добивании.
+        (_, Some(fight)) if fight.kind == FightKind::ClanBoss => {
+            let damage: u32 = screen
+                .battle
+                .units()
+                .iter()
+                .filter(|u| u.side == battle_core::Side::Enemy)
+                .map(|u| screen.stats.get(u.id).taken)
+                .sum();
+            if outcome == Outcome::Victory {
+                deeds.write(Deed("win"));
+            }
+            guild.record_boss_damage(damage, &guild_data, &screen.data, &mut spoils.profile)
+        }
         (Outcome::Defeat, Some(fight)) if matches!(fight.kind, FightKind::Blockade(_)) => {
             let FightKind::Blockade(wave) = fight.kind else {
                 unreachable!()
@@ -2743,9 +2840,10 @@ fn count_victory(
                 unreachable!()
             };
             deeds.write(Deed("win"));
+            let heal = spoils.recovery_heal();
             week_events.blockade_win(
                 wave,
-                survivors(&screen),
+                survivors(&screen, heal),
                 &event_data.blockade,
                 &mut spoils.profile,
             )
@@ -2756,10 +2854,11 @@ fn count_victory(
             };
             if outcome == Outcome::Victory {
                 deeds.write(Deed("win"));
+                let heal = spoils.recovery_heal();
                 ruins.win(
                     floor,
                     room,
-                    survivors(&screen),
+                    survivors(&screen, heal),
                     &ruins_data,
                     &mut spoils.profile,
                 )
@@ -2806,11 +2905,12 @@ fn count_victory(
             if win {
                 deeds.write(Deed("win"));
             }
+            let heal = spoils.recovery_heal();
             drift.on_battle_result(
                 win,
                 elite,
                 boss,
-                survivors(&screen),
+                survivors(&screen, heal),
                 &drift_data,
                 &mut spoils.profile,
                 &mut gear,
@@ -2991,7 +3091,7 @@ fn count_victory(
         deeds.write_batch(crate::contracts::squad_deeds(&elements));
     }
     match screen.custom.as_ref().map(|f| &f.kind) {
-        Some(FightKind::Boss) => {
+        Some(FightKind::Boss | FightKind::ClanBoss) => {
             deeds.write(Deed("boss"));
         }
         Some(FightKind::Arena(_)) if outcome == Outcome::Victory => {

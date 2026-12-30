@@ -68,7 +68,7 @@ pub fn button(bar: &mut ChildSpawnerCommands, assets: &AssetServer) {
 
 /// Панель настроек поверх главной (витражное окно с затемнением).
 pub fn panel(root: &mut ChildSpawnerCommands, fonts: &Fonts, settings: &Settings) {
-    root.spawn((
+    let mut shade = root.spawn((
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),
@@ -79,20 +79,28 @@ pub fn panel(root: &mut ChildSpawnerCommands, fonts: &Fonts, settings: &Settings
         },
         BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.56)),
         GlobalZIndex(12),
-    ))
-    .with_children(|shade| {
-        shade
-            .spawn((
-                Node {
-                    width: px(420),
-                    padding: UiRect::axes(px(20), px(18)),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(12),
-                    ..default()
-                },
-                Skin(Look::Tile),
-            ))
-            .with_children(|p| {
+    ));
+    shade.observe(
+        |_: On<PointerClick>,
+         mut open: ResMut<SettingsOpen>,
+         mut rebuild: ResMut<MenuRebuild>| {
+            open.0 = false;
+            rebuild.0 = true;
+        },
+    );
+    shade.with_children(|shade| {
+        let mut panel = shade.spawn((
+            Node {
+                width: px(420),
+                padding: UiRect::axes(px(20), px(18)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(12),
+                ..default()
+            },
+            Skin(Look::Tile),
+        ));
+        panel.observe(|mut ev: On<PointerClick>| ev.propagate(false));
+        panel.with_children(|p| {
                 p.spawn(Node {
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,

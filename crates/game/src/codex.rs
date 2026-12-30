@@ -95,7 +95,7 @@ impl Codex {
         profile.doubloons += data.trial_reward_doubloons;
         profile.charts += data.trial_reward_charts;
         Summary::new("Личное испытание пройдено!")
-            .chip("+1 копия героя", Tone::Gold)
+            .chip("+1 герой для звёзд", Tone::Gold)
             .gain("doubloons", data.trial_reward_doubloons as i64)
             .gain("charts", data.trial_reward_charts as i64)
     }
@@ -216,7 +216,7 @@ fn elem_key(e: battle_core::Element) -> &'static str {
                     p,
                     fonts,
                     format!(
-                        "Забрать (+{} дубл.)",
+                        "Забрать (+{} дублонов)",
                         claimable as u32 * data.hero_unlock_doubloons
                     ),
                     Look::Go,
@@ -236,92 +236,201 @@ fn elem_key(e: battle_core::Element) -> &'static str {
                 .filter(|h| roster.owns(&h.id))
                 .collect();
             style::scroll_area(p, 8.0).with_children(|list| {
-                for trio in owned_heroes.chunks(3) {
-                    list.spawn(Node {
-                        column_gap: px(8),
-                        ..default()
-                    })
-                    .with_children(|row| {
-                        for hero in trio {
-                            let has_trial = data.bios.contains_key(&hero.id);
-                            let done = codex.trials_done.contains(&hero.id);
-                            let tier = if done {
-                                style::CardTier::Legendary
-                            } else {
-                                style::CardTier::Rare
-                            };
-                            let mut tile = row.spawn((
-                                Node {
-                                    flex_grow: 1.0,
-                                    flex_basis: px(0),
-                                    height: px(162),
-                                    padding: UiRect::new(px(6), px(6), px(12), px(8)),
-                                    flex_direction: FlexDirection::Column,
-                                    justify_content: JustifyContent::SpaceBetween,
-                                    align_items: AlignItems::Center,
-                                    ..default()
-                                },
-                                ImageNode {
-                                    image: assets.load(tier.file()),
-                                    image_mode: NodeImageMode::Stretch,
-                                    ..default()
-                                },
+                list.spawn(Node {
+                    display: Display::Grid,
+                    width: percent(100),
+                    grid_template_columns: vec![RepeatedGridTrack::flex(3, 1.0)],
+                    column_gap: px(8),
+                    row_gap: px(8),
+                    ..default()
+                })
+                .with_children(|grid| {
+                    for hero in &owned_heroes {
+                        let has_trial = data.bios.contains_key(&hero.id);
+                        let done = codex.trials_done.contains(&hero.id);
+                        let is_ur = hero.rank.is_ur();
+                        let tier = if is_ur || done {
+                            style::CardTier::Legendary
+                        } else {
+                            style::CardTier::Rare
+                        };
+                        let accent = if is_ur {
+                            style::RANK_UR_BORDER
+                        } else if done {
+                            GOLD
+                        } else {
+                            style::GLASS_CYAN
+                        };
+                        // Поясная аниме-карточка как на ивентах (strictly clipped внутри рамки).
+                        let mut tile = grid.spawn((
+                            Node {
+                                width: percent(100),
+                                height: px(188),
+                                border: UiRect::all(px(if is_ur { 2.0 } else { 1.5 })),
+                                border_radius: BorderRadius::all(px(12)),
+                                overflow: Overflow::clip(),
+                                ..default()
+                            },
+                                BackgroundColor(Color::srgba(0.05, 0.08, 0.15, 0.96)),
+                                BorderColor::all(accent.with_alpha(0.88)),
                             ));
                             tile.with_children(|card| {
-                                card.spawn(Node {
-                                    width: px(66),
-                                    height: px(66),
-                                    ..default()
-                                })
-                                .with_children(|box_| {
-                                    box_.spawn(style::medallion(assets, &hero.id, 66.0, false));
-                                    box_.spawn((
-                                        Node {
-                                            position_type: PositionType::Absolute,
-                                            right: px(-3),
-                                            bottom: px(-3),
-                                            width: px(22),
-                                            height: px(22),
-                                            ..default()
-                                        },
-                                        ImageNode::new(assets.load(format!(
-                                            "ui/element_{}.png",
-                                            elem_key(hero.element)
-                                        ))),
-                                    ));
-                                });
-                                card.spawn(style::heading(fonts, &hero.name, 13.0, Color::WHITE));
-                                if has_trial {
-                                    let hid = hero.id.clone();
-                                    let mut btn = style::action_button(
-                                        card,
-                                        fonts,
-                                        if done { "ОК" } else { "Бой" },
-                                        if done { Look::Off } else { Look::Go },
-                                        28.0,
-                                        11.5,
-                                    );
-                                    if !done {
-                                        pressable(&mut btn);
-                                        btn.observe(
-                                            move |_: On<PointerClick>, mut commands: Commands| {
-                                                commands
-                                                    .run_system_cached_with(start_hero_trial, hid.clone());
-                                            },
+                                // Подложка редкости + мягкое сияние за портретом.
+                                card.spawn((
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        width: percent(100),
+                                        height: percent(100),
+                                        ..default()
+                                    },
+                                    ImageNode {
+                                        image: assets.load(tier.file()),
+                                        color: Color::srgba(0.90, 0.94, 1.0, 0.92),
+                                        image_mode: NodeImageMode::Stretch,
+                                        ..default()
+                                    },
+                                    Pickable::IGNORE,
+                                ));
+                                card.spawn((
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        left: px(-8),
+                                        right: px(-8),
+                                        top: px(-8),
+                                        height: px(150),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    },
+                                    Pickable::IGNORE,
+                                ))
+                                .with_child((
+                                    Node {
+                                        width: px(140),
+                                        height: px(140),
+                                        ..default()
+                                    },
+                                    ImageNode::new(assets.load("fx/glow.png"))
+                                        .with_color(accent.with_alpha(0.36)),
+                                    Pickable::IGNORE,
+                                ));
+
+                                // Поясной портрет героя в родных пропорциях (как в hero_portrait_card).
+                                card.spawn((
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        left: px(0),
+                                        right: px(0),
+                                        top: px(8),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::FlexStart,
+                                        ..default()
+                                    },
+                                    Pickable::IGNORE,
+                                ))
+                                .with_child((
+                                    Node {
+                                        height: px(252),
+                                        width: Val::Auto,
+                                        ..default()
+                                    },
+                                    ImageNode::new(assets.load(format!("ui/full_{}.png", hero.id))),
+                                    Pickable::IGNORE,
+                                ));
+
+                                // Ранг UR/SSR в левом верхнем углу строго внутри рамки.
+                                card.spawn((
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        top: px(8),
+                                        left: px(8),
+                                        ..default()
+                                    },
+                                    Pickable::IGNORE,
+                                ))
+                                .with_children(|b| style::rank_badge(b, fonts, hero.rank, 9.0));
+
+                                // Стихия в правом верхнем углу строго внутри рамки.
+                                card.spawn((
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        top: px(8),
+                                        right: px(8),
+                                        width: px(22),
+                                        height: px(22),
+                                        border: UiRect::all(px(1)),
+                                        border_radius: BorderRadius::MAX,
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.88)),
+                                    BorderColor::all(accent.with_alpha(0.75)),
+                                    Pickable::IGNORE,
+                                ))
+                                .with_child((
+                                    Node {
+                                        width: px(15),
+                                        height: px(15),
+                                        ..default()
+                                    },
+                                    ImageNode::new(assets.load(format!(
+                                        "ui/element_{}.png",
+                                        elem_key(hero.element)
+                                    ))),
+                                    Pickable::IGNORE,
+                                ));
+
+                                // Нижняя тёмная виньетка: имя и кнопка испытания.
+                                card.spawn((
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        left: px(0),
+                                        right: px(0),
+                                        bottom: px(0),
+                                        padding: UiRect::new(px(8), px(8), px(12), px(8)),
+                                        flex_direction: FlexDirection::Column,
+                                        align_items: AlignItems::Center,
+                                        row_gap: px(4),
+                                        ..default()
+                                    },
+                                    BackgroundGradient(vec![
+                                        LinearGradient::to_bottom(vec![
+                                            ColorStop::new(Color::srgba(0.04, 0.06, 0.11, 0.0), percent(0)),
+                                            ColorStop::new(Color::srgba(0.04, 0.06, 0.11, 0.84), percent(36)),
+                                            ColorStop::new(Color::srgba(0.04, 0.06, 0.11, 0.96), percent(100)),
+                                        ])
+                                        .into(),
+                                    ]),
+                                ))
+                                .with_children(|foot| {
+                                    foot.spawn(style::heading(fonts, &hero.name, 13.0, Color::WHITE));
+                                    if has_trial {
+                                        let hid = hero.id.clone();
+                                        let mut btn = style::action_button(
+                                            foot,
+                                            fonts,
+                                            if done { "ОК" } else { "Бой" },
+                                            if done { Look::Off } else { Look::Go },
+                                            26.0,
+                                            11.0,
                                         );
+                                        if !done {
+                                            pressable(&mut btn);
+                                            btn.observe(
+                                                move |_: On<PointerClick>, mut commands: Commands| {
+                                                    commands.run_system_cached_with(
+                                                        start_hero_trial,
+                                                        hid.clone(),
+                                                    );
+                                                },
+                                            );
+                                        }
                                     }
-                                }
+                                });
                             });
-                        }
-                        for _ in trio.len()..3 {
-                            row.spawn(Node {
-                                flex_grow: 1.0,
-                                flex_basis: px(0),
-                                ..default()
-                            });
-                        }
-                    });
-                }
+                    }
+                });
             });
         }
         CodexTab::Enemies => {
@@ -342,7 +451,7 @@ fn elem_key(e: battle_core::Element) -> &'static str {
                     p,
                     fonts,
                     format!(
-                        "Забрать (+{} дубл.)",
+                        "Забрать (+{} дублонов)",
                         claimable as u32 * data.enemy_unlock_doubloons
                     ),
                     Look::Go,
@@ -367,44 +476,49 @@ fn elem_key(e: battle_core::Element) -> &'static str {
                     ));
                     return;
                 }
-                for trio in discovered.chunks(3) {
-                    scroll
-                        .spawn(Node {
-                            column_gap: px(8),
-                            ..default()
-                        })
-                        .with_children(|row| {
-                            for id in trio {
-                                if let Some(enemy) = game.enemy(id) {
-                                    row.spawn((
-                                        Node {
-                                            flex_grow: 1.0,
-                                            flex_basis: px(0),
-                                            height: px(136),
-                                            padding: UiRect::new(px(6), px(6), px(12), px(8)),
-                                            flex_direction: FlexDirection::Column,
-                                            justify_content: JustifyContent::SpaceBetween,
-                                            align_items: AlignItems::Center,
-                                            ..default()
-                                        },
+                scroll
+                    .spawn(Node {
+                        display: Display::Grid,
+                        width: percent(100),
+                        grid_template_columns: vec![RepeatedGridTrack::flex(3, 1.0)],
+                        column_gap: px(8),
+                        row_gap: px(8),
+                        ..default()
+                    })
+                    .with_children(|grid| {
+                        for id in &discovered {
+                            if let Some(enemy) = game.enemy(id) {
+                                grid.spawn((
+                                    Node {
+                                        width: percent(100),
+                                        height: px(152),
+                                        padding: UiRect::new(px(14), px(14), px(15), px(13)),
+                                        flex_direction: FlexDirection::Column,
+                                        justify_content: JustifyContent::SpaceBetween,
+                                        align_items: AlignItems::Center,
+                                        row_gap: px(4),
+                                        ..default()
+                                    },
                                         ImageNode {
                                             image: assets.load(style::CardTier::Epic.file()),
                                             image_mode: NodeImageMode::Stretch,
+                                            visual_box: VisualBox::BorderBox,
                                             ..default()
                                         },
                                     ))
                                     .with_children(|card| {
                                         card.spawn((
                                             Node {
-                                                width: px(56),
-                                                height: px(56),
+                                                width: px(72),
+                                                height: px(72),
                                                 border: UiRect::all(px(1.5)),
-                                                border_radius: BorderRadius::all(px(10)),
+                                                border_radius: BorderRadius::all(px(12)),
                                                 overflow: Overflow::clip(),
+                                                flex_shrink: 0.0,
                                                 ..default()
                                             },
-                                            BackgroundColor(Color::srgba(0.18, 0.12, 0.16, 0.85)),
-                                            BorderColor::all(style::GLASS_BORDER_SOFT),
+                                            BackgroundColor(Color::srgba(0.14, 0.10, 0.20, 0.90)),
+                                            BorderColor::all(Color::srgba(0.86, 0.72, 0.42, 0.65)),
                                         ))
                                         .with_child((
                                             Node {
@@ -416,23 +530,30 @@ fn elem_key(e: battle_core::Element) -> &'static str {
                                             Pickable::IGNORE,
                                         ));
                                         card.spawn((
+                                            Node {
+                                                width: percent(100),
+                                                min_height: px(28),
+                                                padding: UiRect::axes(px(4), px(2)),
+                                                justify_content: JustifyContent::Center,
+                                                align_items: AlignItems::Center,
+                                                border_radius: BorderRadius::all(px(6)),
+                                                overflow: Overflow::clip(),
+                                                ..default()
+                                            },
+                                            BackgroundColor(Color::srgba(0.04, 0.05, 0.11, 0.78)),
+                                            Pickable::IGNORE,
+                                        ))
+                                        .with_child((
                                             Text::new(&enemy.name),
-                                            fonts.display(11.5),
+                                            fonts.display(10.0),
                                             TextColor(Color::WHITE),
                                             TextLayout::justify(Justify::Center),
+                                            Pickable::IGNORE,
                                         ));
                                     });
-                                }
                             }
-                            for _ in trio.len()..3 {
-                                row.spawn(Node {
-                                    flex_grow: 1.0,
-                                    flex_basis: px(0),
-                                    ..default()
-                                });
-                            }
-                        });
-                }
+                        }
+                    });
             });
         }
         CodexTab::Relics => {

@@ -21,6 +21,7 @@ mod captain;
 mod chest_reveal;
 mod chests;
 mod codex;
+mod confirm;
 mod contracts;
 mod convoys;
 mod crew;
@@ -34,6 +35,7 @@ mod expeditions;
 mod fleet;
 mod fx;
 mod gear;
+mod guild;
 mod help;
 mod hire_reveal;
 mod ladder;
@@ -130,6 +132,22 @@ fn main() {
                 roster.recruit(id);
             }
         }
+        if std::env::var("SKYBOUND_MERGE").as_deref() == Ok("1") {
+            // Демо-состояние для кадра Алтаря возвышения: 3★ Борг + копии и кандидаты на слив.
+            for id in ["borg", "borg", "yarosh", "yarosh", "yarosh", "ren", "ren", "kaya", "mei"] {
+                roster.recruit(id);
+            }
+            if let Ok(plan) = roster.merge_plan(&data, &crew, "borg", 0) {
+                roster.merge("borg", &plan);
+            }
+            roster.recruit("borg");
+            if let Ok(plan) = roster.merge_plan(&data, &crew, "borg", 0) {
+                roster.merge("borg", &plan);
+            }
+            for id in ["borg", "yarosh", "yarosh", "ren", "ren", "kaya", "mei"] {
+                roster.recruit(id);
+            }
+        }
     }
     let team = roster.team_members();
     let rules = crew.clone();
@@ -185,6 +203,8 @@ fn main() {
     .add_plugins(captain::plugin)
     .add_plugins((relics::plugin, pass::plugin, trials::plugin, codex::plugin))
     .add_plugins((drift::plugin, puzzles::plugin, fleet::plugin, deck_life::plugin))
+    .add_plugins(guild::plugin)
+    .add_plugins(confirm::plugin)
     .add_plugins(style::plugin)
     .add_message::<Shown>()
     .init_resource::<summary::ResultSummary>()

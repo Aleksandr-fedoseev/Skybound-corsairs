@@ -477,9 +477,9 @@ pub(crate) fn reward_mini_card(
     let tier = reward_tier(kind);
     row.spawn((
         Node {
-            width: px(66),
-            height: px(78),
-            padding: UiRect::vertical(px(5)),
+            width: px(70),
+            height: px(84),
+            padding: UiRect::axes(px(7), px(9)),
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
@@ -491,6 +491,7 @@ pub(crate) fn reward_mini_card(
         ImageNode {
             image: assets.load(tier.file()),
             image_mode: NodeImageMode::Stretch,
+            visual_box: VisualBox::BorderBox,
             ..default()
         },
         BorderColor::all(tier.glow().with_alpha(0.78)),
@@ -548,11 +549,11 @@ fn fair_card(
 ) {
     let fair = &data.fair;
 
-    // 0. Полноэкранная постер-зона Ночного Базара (верхняя часть иллюстрации полностью открыта).
+    // 0. Компактная постер-шапка Ночного Базара (без перегруза прокрутки).
     col.spawn((
         Node {
-            height: px(258),
-            padding: UiRect::new(px(6), px(6), px(0), px(8)),
+            height: px(164),
+            padding: UiRect::new(px(6), px(6), px(0), px(6)),
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::FlexEnd,
             row_gap: px(5),
@@ -587,19 +588,20 @@ fn fair_card(
         hero.spawn(style::heading(
             fonts,
             fair.name.to_uppercase(),
-            27.0,
+            25.0,
             Color::WHITE,
         ));
     });
 
-    // 1. Витрина обменов ресурсов — 3-колоночная гача-сетка на рисованных карточках (как в Honkai Shop).
+    // 1. Витрина обменов ресурсов — чистая 3-колоночная сетка без визуального шума.
     let resource_offers: Vec<&Offer> = fair.offers.iter().filter(|o| o.get.copies == 0).collect();
     if !resource_offers.is_empty() {
         col.spawn(Node {
-            column_gap: px(8),
-            row_gap: px(10),
-            flex_wrap: FlexWrap::Wrap,
-            justify_content: JustifyContent::Center,
+            display: Display::Grid,
+            width: percent(100),
+            grid_template_columns: vec![RepeatedGridTrack::flex(3, 1.0)],
+            column_gap: px(9),
+            row_gap: px(9),
             ..default()
         })
         .with_children(|grid| {
@@ -614,161 +616,168 @@ fn fair_card(
                     reward_tier(prize_kind)
                 };
                 let give_items = offer.give.items();
+                let (grad_top, grad_bot, border_col) = match tier {
+                    style::CardTier::Legendary => (
+                        Color::srgba(0.32, 0.22, 0.08, 0.94),
+                        Color::srgba(0.14, 0.09, 0.04, 0.96),
+                        style::GLASS_GOLD,
+                    ),
+                    style::CardTier::Epic => (
+                        Color::srgba(0.24, 0.12, 0.34, 0.94),
+                        Color::srgba(0.10, 0.06, 0.18, 0.96),
+                        Color::srgba(0.76, 0.48, 0.96, 0.92),
+                    ),
+                    style::CardTier::Rare => (
+                        Color::srgba(0.10, 0.22, 0.34, 0.94),
+                        Color::srgba(0.05, 0.10, 0.18, 0.96),
+                        Color::srgba(0.42, 0.78, 0.96, 0.88),
+                    ),
+                    style::CardTier::Common => (
+                        Color::srgba(0.14, 0.17, 0.24, 0.92),
+                        Color::srgba(0.07, 0.09, 0.14, 0.95),
+                        Color::srgba(0.62, 0.68, 0.78, 0.75),
+                    ),
+                };
                 let mut stall = grid.spawn((
                     Node {
-                        width: px(164),
-                        height: px(188),
-                        padding: UiRect::new(px(8), px(8), px(8), px(8)),
+                        width: percent(100),
+                        height: px(180),
+                        padding: UiRect::all(px(10)),
                         flex_direction: FlexDirection::Column,
                         justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::Center,
-                        border: UiRect::all(px(1.5)),
-                        border_radius: BorderRadius::all(px(13)),
-                        overflow: Overflow::clip(),
+                        border: UiRect::all(px(2)),
+                        border_radius: BorderRadius::all(px(12)),
                         ..default()
                     },
-                    ImageNode {
-                        image: assets.load(tier.file()),
-                        image_mode: NodeImageMode::Stretch,
-                        color: if left > 0 {
-                            Color::WHITE
-                        } else {
-                            Color::srgba(0.55, 0.58, 0.65, 0.72)
-                        },
-                        ..default()
-                    },
-                    BorderColor::all(if can {
-                        tier.glow()
-                    } else {
-                        style::GLASS_BORDER_SOFT
-                    }),
-                    BoxShadow::new(
-                        if can {
-                            tier.glow().with_alpha(0.32)
-                        } else {
-                            Color::srgba(0.0, 0.0, 0.0, 0.35)
-                        },
-                        px(0),
-                        px(4),
-                        px(1),
-                        px(12),
-                    ),
-                    style::UiPopIn::card(0.03 + idx as f32 * 0.045),
-                ));
-                stall.with_children(|c| {
-                    // Верх: остаток лимита и количество приза в контрастных тёмных капсулах.
-                    c.spawn(Node {
-                        width: percent(100),
-                        justify_content: JustifyContent::SpaceBetween,
-                        align_items: AlignItems::Center,
-                        column_gap: px(4),
-                        ..default()
-                    })
-                    .with_children(|top| {
-                        top.spawn((
-                            Node {
-                                padding: UiRect::axes(px(6), px(2)),
-                                border_radius: BorderRadius::all(px(6)),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgba(0.03, 0.06, 0.12, 0.86)),
-                        ))
-                        .with_child(style::heading(
-                            fonts,
-                            format!("{left}/{}", offer.limit),
-                            11.0,
-                            if left > 0 { PARCHMENT } else { style::TEXT_DIM },
-                        ));
-                        top.spawn((
-                            Node {
-                                padding: UiRect::axes(px(7), px(2)),
-                                border_radius: BorderRadius::all(px(6)),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgba(0.03, 0.06, 0.12, 0.86)),
-                        ))
-                        .with_child(style::heading(
-                            fonts,
-                            format!("+{prize_qty}"),
-                            13.5,
-                            if left > 0 {
-                                style::GLASS_GOLD
+                            BackgroundGradient(vec![
+                                LinearGradient::to_bottom(vec![
+                                    ColorStop::new(grad_top, percent(0)),
+                                    ColorStop::new(grad_bot, percent(100)),
+                                ])
+                                .into(),
+                            ]),
+                            BorderColor::all(if left > 0 {
+                                border_col
                             } else {
-                                style::TEXT_DIM
-                            },
+                                style::GLASS_BORDER_SOFT
+                            }),
+                            BoxShadow::new(
+                                Color::srgba(0.0, 0.0, 0.0, 0.42),
+                                px(0),
+                                px(3),
+                                px(0),
+                                px(8),
+                            ),
+                            style::UiPopIn::card(0.03 + idx as f32 * 0.04),
                         ));
-                    });
-
-                    // Центр: крупная иконка приза с живым ореолом.
-                    c.spawn(Node {
-                        flex_grow: 1.0,
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        ..default()
-                    })
-                    .with_children(|mid| {
-                        if left > 0 {
-                            mid.spawn((
+                        stall.with_children(|c| {
+                            // Верх: аккуратный счётчик остатка в правом углу.
+                            c.spawn(Node {
+                                width: percent(100),
+                                justify_content: JustifyContent::FlexEnd,
+                                ..default()
+                            })
+                            .with_child((
                                 Node {
-                                    position_type: PositionType::Absolute,
-                                    width: px(80),
-                                    height: px(80),
+                                    padding: UiRect::axes(px(5), px(1)),
+                                    border_radius: BorderRadius::all(px(5)),
                                     ..default()
                                 },
-                                ImageNode::new(assets.load("fx/glow.png"))
-                                    .with_color(tier.glow().with_alpha(0.58)),
-                                style::UiGlowPulse::new(idx as f32 * 0.9),
+                                BackgroundColor(Color::srgba(0.03, 0.06, 0.12, 0.80)),
                                 Pickable::IGNORE,
-                            ));
-                        }
-                        mid.spawn(style::icon(assets, prize_kind, 58.0));
-                    });
-
-                    // Низ: компактная кнопка-цена.
-                    let mut btn = c.spawn((
-                        Node {
-                            width: percent(100),
-                            height: px(36),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                        crate::style::Skin(if can { Look::Go } else { Look::Off }),
-                    ));
-                    btn.with_children(|b| {
-                        if left == 0 {
-                            b.spawn(style::heading(fonts, "Куплено", 13.0, style::TEXT_DIM));
-                        } else {
-                            style::costs(
-                                b,
-                                assets,
+                            ))
+                            .with_child(style::heading(
                                 fonts,
-                                &give_items,
-                                13.5,
-                                if affordable {
-                                    Color::WHITE
+                                format!("{left}/{}", offer.limit),
+                                10.0,
+                                if left > 0 { PARCHMENT } else { style::TEXT_DIM },
+                            ));
+
+                            // Центр: иконка ресурса и крупное количество `+20`.
+                            c.spawn(Node {
+                                flex_grow: 1.0,
+                                flex_direction: FlexDirection::Column,
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                row_gap: px(3),
+                                ..default()
+                            })
+                            .with_children(|mid| {
+                                mid.spawn(style::icon(assets, prize_kind, 58.0));
+                                mid.spawn(style::heading(
+                                    fonts,
+                                    format!("+{prize_qty}"),
+                                    16.0,
+                                    if left > 0 { Color::WHITE } else { style::TEXT_DIM },
+                                ));
+                            });
+
+                            // Низ: аккуратная симметричная плашка цены (одинаковые отступы со всех сторон).
+                            c.spawn((
+                                Node {
+                                    width: percent(100),
+                                    height: px(28),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    border: UiRect::all(px(1)),
+                                    border_radius: BorderRadius::all(px(8)),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.03, 0.05, 0.10, 0.82)),
+                                BorderColor::all(if can {
+                                    border_col.with_alpha(0.55)
                                 } else {
-                                    style::COST_RED
+                                    style::GLASS_BORDER_SOFT
+                                }),
+                                Pickable::IGNORE,
+                            ))
+                            .with_children(|b| {
+                                if left == 0 {
+                                    b.spawn(style::heading(fonts, "Куплено", 11.0, style::TEXT_DIM));
+                                } else {
+                                    style::costs(
+                                        b,
+                                        assets,
+                                        fonts,
+                                        &give_items,
+                                        12.0,
+                                        if affordable {
+                                            GOLD
+                                        } else {
+                                            style::COST_RED
+                                        },
+                                    );
+                                }
+                            });
+                        });
+                        if can {
+                            let offer_id = offer.id.clone();
+                            let costs = give_items.clone();
+                            pressable(&mut stall);
+                            style::hover_lift(&mut stall);
+                            stall.observe(
+                                move |_: On<PointerClick>,
+                                      mut pending: ResMut<crate::confirm::PendingPurchase>| {
+                                    pending.ask(crate::confirm::PurchasePrompt {
+                                        title: "Обмен на Ярмарке".into(),
+                                        preview: crate::confirm::Preview::Icon(prize_kind),
+                                        qty: Some(format!("+{prize_qty}")),
+                                        costs: costs.clone(),
+                                        confirm_label: "Купить",
+                                        action: crate::confirm::PurchaseAction::FairOffer {
+                                            offer_id: offer_id.clone(),
+                                            hero: None,
+                                        },
+                                    });
                                 },
                             );
                         }
-                    });
-                    if can {
-                        let trade = (offer.id.clone(), None);
-                        pressable(&mut btn);
-                        btn.observe(move |_: On<PointerClick>, mut commands: Commands| {
-                            commands.run_system_cached_with(trade_act, trade.clone());
-                        });
-                    }
-                });
-                if can {
-                    style::hover_lift(&mut stall);
-                }
             }
         });
     }
 
-    // 2. Главный лот Ярмарки — выбор копии героя команды!
+    // 2. Главный лот Ярмарки — компактная горизонтальная лента «Герой на выбор»!
     for offer in fair.offers.iter().filter(|o| o.get.copies > 0) {
         let left = offer.limit.saturating_sub(week_events.bought(&offer.id));
         let affordable = offer.give.affordable(profile);
@@ -781,12 +790,12 @@ fn fair_card(
                 style::GLASS_BORDER_SOFT
             },
             if can {
-                GOLD.with_alpha(0.28)
+                GOLD.with_alpha(0.24)
             } else {
                 Color::srgba(0.0, 0.0, 0.0, 0.36)
             },
         );
-        panel.insert(style::UiPopIn::staggered(0.16, 0.0, 18.0, 0.96, 0.30));
+        panel.insert(style::UiPopIn::staggered(0.14, 0.0, 14.0, 0.96, 0.28));
         panel.with_children(|c| {
             c.spawn(Node {
                 justify_content: JustifyContent::SpaceBetween,
@@ -797,8 +806,8 @@ fn fair_card(
             .with_children(|row| {
                 row.spawn(style::heading(
                     fonts,
-                    "Копия героя на выбор",
-                    16.5,
+                    "Герой на выбор",
+                    16.0,
                     style::GLASS_GOLD,
                 ));
                 row.spawn(Node {
@@ -807,31 +816,18 @@ fn fair_card(
                     ..default()
                 })
                 .with_children(|right| {
-                    right
-                        .spawn((
-                            Node {
-                                padding: UiRect::axes(px(8), px(3)),
-                                border: UiRect::all(px(1)),
-                                border_radius: BorderRadius::all(px(8)),
-                                ..default()
-                            },
-                            BackgroundColor(style::GLASS_SUB),
-                            BorderColor::all(style::GLASS_BORDER_SOFT),
-                        ))
-                        .with_children(|cost| {
-                            style::costs(
-                                cost,
-                                assets,
-                                fonts,
-                                &offer.give.items(),
-                                13.5,
-                                if affordable {
-                                    Color::WHITE
-                                } else {
-                                    style::COST_RED
-                                },
-                            );
-                        });
+                    style::cost_capsule(
+                        right,
+                        assets,
+                        fonts,
+                        &offer.give.items(),
+                        12.0,
+                        if affordable {
+                            Color::WHITE
+                        } else {
+                            style::COST_RED
+                        },
+                    );
                     style::tag(
                         right,
                         fonts,
@@ -843,23 +839,34 @@ fn fair_card(
                 });
             });
 
-            c.spawn(Node {
-                column_gap: px(8),
-                row_gap: px(8),
-                flex_wrap: FlexWrap::Wrap,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                ..default()
-            })
-            .with_children(|grid| {
+            // Горизонтальная лента портретов вместо огромной стены на весь экран.
+            let mut strip = c.spawn((
+                Node {
+                    width: percent(100),
+                    height: px(124),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: px(8),
+                    overflow: Overflow::scroll_x(),
+                    ..default()
+                },
+                ScrollPosition::default(),
+            ));
+            strip.observe(
+                |ev: On<PointerDrag>, mut q: Query<&mut ScrollPosition>| {
+                    if let Ok(mut pos) = q.get_mut(ev.event_target()) {
+                        pos.0.x = (pos.0.x - ev.delta.x).max(0.0);
+                    }
+                },
+            );
+            strip.with_children(|grid| {
                 for (id, name) in owned {
-                    let trade = (offer.id.clone(), Some(id.clone()));
                     let mut pick = style::hero_portrait_card(
                         grid,
                         assets,
                         fonts,
                         id,
-                        92.0,
+                        88.0,
                         114.0,
                         if can {
                             style::CardTier::Legendary
@@ -872,11 +879,28 @@ fn fair_card(
                         !can,
                     );
                     if can {
+                        let offer_id = offer.id.clone();
+                        let hero_id = id.clone();
+                        let hero_name = name.clone();
+                        let costs = offer.give.items();
                         pressable(&mut pick);
                         style::hover_lift(&mut pick);
-                        pick.observe(move |_: On<PointerClick>, mut commands: Commands| {
-                            commands.run_system_cached_with(trade_act, trade.clone());
-                        });
+                        pick.observe(
+                            move |_: On<PointerClick>,
+                                  mut pending: ResMut<crate::confirm::PendingPurchase>| {
+                                pending.ask(crate::confirm::PurchasePrompt {
+                                    title: hero_name.clone(),
+                                    preview: crate::confirm::Preview::Hero(hero_id.clone()),
+                                    qty: None,
+                                    costs: costs.clone(),
+                                    confirm_label: "Купить",
+                                    action: crate::confirm::PurchaseAction::FairOffer {
+                                        offer_id: offer_id.clone(),
+                                        hero: Some(hero_id.clone()),
+                                    },
+                                });
+                            },
+                        );
                     }
                 }
             });
@@ -885,7 +909,7 @@ fn fair_card(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn trade_act(
+pub(crate) fn trade_act(
     In((offer_id, hero)): In<(String, Option<String>)>,
     data: Res<EventData>,
     mut week_events: ResMut<WeekEvents>,
@@ -1065,8 +1089,8 @@ fn regatta_card(
                     Node {
                         flex_grow: 1.0,
                         flex_basis: px(0),
-                        height: px(78),
-                        padding: UiRect::vertical(px(5)),
+                        height: px(84),
+                        padding: UiRect::axes(px(7), px(9)),
                         flex_direction: FlexDirection::Column,
                         justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::Center,
@@ -1078,6 +1102,7 @@ fn regatta_card(
                     ImageNode {
                         image: assets.load(tier.file()),
                         image_mode: NodeImageMode::Stretch,
+                        visual_box: VisualBox::BorderBox,
                         color: if done {
                             Color::srgba(0.60, 0.68, 0.78, 0.72)
                         } else {

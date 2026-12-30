@@ -141,7 +141,7 @@ pub fn panel(
     rows: &[Row],
     shown: usize,
 ) {
-    root.spawn((
+    let mut shade = root.spawn((
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),
@@ -153,20 +153,28 @@ pub fn panel(
         },
         BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.56)),
         GlobalZIndex(12),
-    ))
-    .with_children(|shade| {
-        shade
-            .spawn((
-                Node {
-                    padding: UiRect::axes(px(14), px(14)),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(6),
-                    ..default()
-                },
-                Skin(Look::Tile),
-                style::UiPopIn::modal(),
-            ))
-            .with_children(|p| {
+    ));
+    shade.observe(
+        |_: On<PointerClick>,
+         mut open: ResMut<LadderOpen>,
+         mut rebuild: ResMut<MenuRebuild>| {
+            open.0 = None;
+            rebuild.0 = true;
+        },
+    );
+    shade.with_children(|shade| {
+        let mut panel = shade.spawn((
+            Node {
+                padding: UiRect::axes(px(14), px(14)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(6),
+                ..default()
+            },
+            Skin(Look::Tile),
+            style::UiPopIn::modal(),
+        ));
+        panel.observe(|mut ev: On<PointerClick>| ev.propagate(false));
+        panel.with_children(|p| {
                 // Шапка: заголовок, справка и кнопка закрытия.
                 p.spawn(Node {
                     justify_content: JustifyContent::SpaceBetween,

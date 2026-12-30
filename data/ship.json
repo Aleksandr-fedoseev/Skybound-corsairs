@@ -1,14 +1,17 @@
 {
-  "max_level": 7,
+  "max_level": 10,
   "speedup_doubloons_per_minute": 5,
   "levels": [
-    { "level": 1, "seconds": 60, "silver": 150, "planks": 40, "ether": 0 },
-    { "level": 2, "seconds": 60, "silver": 200, "planks": 40, "ether": 0 },
-    { "level": 3, "seconds": 180, "silver": 400, "planks": 90, "ether": 0 },
-    { "level": 4, "seconds": 900, "silver": 800, "planks": 180, "ether": 40 },
-    { "level": 5, "seconds": 2700, "silver": 1500, "planks": 320, "ether": 90 },
-    { "level": 6, "seconds": 7200, "silver": 2800, "planks": 560, "ether": 180 },
-    { "level": 7, "seconds": 21600, "silver": 5000, "planks": 1000, "ether": 350 }
+    { "level": 1, "seconds": 0, "silver": 150, "planks": 40, "ether": 0 },
+    { "level": 2, "seconds": 0, "silver": 200, "planks": 40, "ether": 0 },
+    { "level": 3, "seconds": 0, "silver": 400, "planks": 90, "ether": 0 },
+    { "level": 4, "seconds": 0, "silver": 800, "planks": 180, "ether": 40 },
+    { "level": 5, "seconds": 0, "silver": 1500, "planks": 320, "ether": 90 },
+    { "level": 6, "seconds": 0, "silver": 2800, "planks": 560, "ether": 180 },
+    { "level": 7, "seconds": 0, "silver": 5000, "planks": 1000, "ether": 350 },
+    { "level": 8, "seconds": 0, "silver": 8000, "planks": 1600, "ether": 550 },
+    { "level": 9, "seconds": 0, "silver": 12000, "planks": 2400, "ether": 850 },
+    { "level": 10, "seconds": 0, "silver": 18000, "planks": 3600, "ether": 1250 }
   ],
   "compartments": [
     {
@@ -17,7 +20,7 @@
       "short": "Пушки",
       "icon": "menu/module_cannon_deck.png",
       "start_level": 1,
-      "effect": { "kind": "broadside", "values": [120, 150, 185, 225, 270, 320, 380] },
+      "effect": { "kind": "broadside", "values": [120, 150, 185, 225, 270, 320, 380, 450, 530, 620] },
       "rank": 1
     },
     {
@@ -27,9 +30,9 @@
       "start_level": 1,
       "effect": {
         "kind": "hold",
-        "silver": [2000, 3500, 6000, 10000, 16000, 25000, 40000],
-        "planks": [600, 1000, 1700, 2800, 4500, 7000, 11000],
-        "ether": [300, 500, 900, 1500, 2500, 4000, 6500]
+        "silver": [2000, 3500, 6000, 10000, 16000, 25000, 40000, 65000, 100000, 160000],
+        "planks": [600, 1000, 1700, 2800, 4500, 7000, 11000, 18000, 28000, 45000],
+        "ether": [300, 500, 900, 1500, 2500, 4000, 6500, 10000, 16000, 25000]
       },
       "rank": 1
     },
@@ -38,7 +41,7 @@
       "name": "Ветроловы",
       "icon": "menu/module_windcatchers.png",
       "start_level": 1,
-      "effect": { "kind": "ether_per_minute", "values": [6, 9, 13, 18, 24, 31, 40] },
+      "effect": { "kind": "ether_per_minute", "values": [6, 9, 13, 18, 24, 31, 40, 52, 66, 84] },
       "rank": 1
     },
     {
@@ -46,7 +49,7 @@
       "name": "Камбуз",
       "icon": "menu/module_galley.png",
       "start_level": 1,
-      "effect": { "kind": "supplies_per_hour", "values": [6, 8, 10, 13, 16, 20, 24] },
+      "effect": { "kind": "supplies_per_hour", "values": [6, 8, 10, 13, 16, 20, 24, 28, 33, 40] },
       "rank": 1
     },
     {
@@ -55,7 +58,7 @@
       "icon": "menu/module_tavern.png",
       "start_level": 1,
       "opens": "tavern",
-      "effect": { "kind": "free_hires", "values": [1, 1, 2, 2, 2, 3, 3] },
+      "effect": { "kind": "free_hires", "values": [1, 1, 2, 2, 2, 3, 3, 3, 4, 4] },
       "rank": 1
     },
     {
@@ -64,7 +67,7 @@
       "short": "Тренировка",
       "icon": "menu/module_training_deck.png",
       "start_level": 0,
-      "effect": { "kind": "journals_per_hour", "values": [15, 20, 30, 40, 55, 70, 90] },
+      "effect": { "kind": "journals_per_hour", "values": [15, 20, 30, 40, 55, 70, 90, 115, 145, 180] },
       "rank": 1
     },
     {
@@ -73,6 +76,7 @@
       "short": "Рубка",
       "icon": "menu/module_navigation.png",
       "start_level": 0,
+      "effect": { "kind": "broadside_charge", "values": [6, 12, 18, 24, 30, 38, 46, 54, 62, 72] },
       "rank": 1
     },
     {
@@ -80,7 +84,7 @@
       "name": "Шлюпки",
       "icon": "menu/module_boats.png",
       "start_level": 0,
-      "effect": { "kind": "boats", "values": [1, 1, 2, 2, 3, 3, 3] },
+      "effect": { "kind": "boats", "values": [1, 1, 2, 2, 3, 3, 3, 4, 4, 4] },
       "rank": 2
     },
     {
@@ -88,14 +92,29 @@
       "name": "Мастерская",
       "icon": "menu/module_workshop.png",
       "start_level": 0,
-      "effect": { "kind": "workshop", "values": [1, 1, 2, 2, 3, 3, 3] },
+      "effect": { "kind": "workshop", "values": [1, 1, 2, 2, 3, 3, 3, 3, 3, 3] },
       "rank": 1
     },
-    { "id": "infirmary", "name": "Лазарет", "icon": "menu/module_infirmary.png", "start_level": 0, "rank": 3 },
-    { "id": "lookout", "name": "Подзорная башня", "icon": "menu/module_lookout.png", "start_level": 0, "rank": 3 }
+    {
+      "id": "infirmary",
+      "name": "Лазарет",
+      "icon": "menu/module_infirmary.png",
+      "start_level": 0,
+      "effect": { "kind": "recovery_heal", "values": [5, 8, 11, 14, 18, 22, 26, 30, 35, 40] },
+      "rank": 3
+    },
+    {
+      "id": "lookout",
+      "name": "Подзорная башня",
+      "short": "Башня",
+      "icon": "menu/module_lookout.png",
+      "start_level": 0,
+      "effect": { "kind": "plunder_bonus", "values": [5, 8, 12, 16, 20, 25, 30, 36, 42, 50] },
+      "rank": 3
+    }
   ],
   "scene": {
-    "look": { "seconds": 0.75, "outside_width": 230, "outside_center": [270, 470], "inside_frame": [10, 150, 530, 745] },
+    "look": { "seconds": 0.75, "outside_width": 230, "outside_center": [270, 470], "inside_frame": [10, 185, 530, 660] },
     "backdrop": {
       "image": "menu/sky_pano.jpg",
       "width": 2049,
@@ -137,9 +156,12 @@
     {
       "id": "lastochka",
       "name": "Ласточка",
-      "about": "Маленькая и вёрткая: с неё начинают все корсары.",
+      "about": "Стартовый шлюп",
+      "tier": "r",
       "rank": 1,
       "max_level": 3,
+      "ship_level_cap": 10,
+      "collection": { "hp": 0.01 },
       "art": "ships/lastochka",
       "bounds": [70, 69, 947, 904],
       "bubble": [249, -161],
@@ -162,9 +184,12 @@
     {
       "id": "petrel",
       "name": "Буревестник",
-      "about": "Быстрый клипер с крыльями-парусами: шлюпки для экспедиций экипажа.",
+      "about": "Скоростной клипер",
+      "tier": "sr",
       "rank": 2,
       "max_level": 5,
+      "ship_level_cap": 15,
+      "collection": { "spd": 0.02 },
       "after_chapter": 1,
       "price": { "silver": 6000, "planks": 1500, "ether": 300 },
       "art": "ships/petrel",
@@ -191,9 +216,12 @@
     {
       "id": "leviathan",
       "name": "Левиафан",
-      "about": "Летучий флагман: на борту найдётся место для каждого отсека.",
+      "about": "Тяжёлый броненосец",
+      "tier": "ssr",
       "rank": 3,
       "max_level": 7,
+      "ship_level_cap": 20,
+      "collection": { "hp": 0.02, "def": 0.02 },
       "after_chapter": 2,
       "price": { "silver": 15000, "planks": 4000, "ether": 1500 },
       "art": "ships/leviathan",
@@ -227,15 +255,18 @@
     {
       "id": "falcon",
       "name": "Золотой сокол",
-      "about": "Особый корабль: роскошь, золото и эфирные паруса.",
+      "about": "Особый рейдер",
+      "tier": "ssr",
       "rank": 2,
-      "max_level": 5,
+      "max_level": 6,
+      "ship_level_cap": 20,
       "doubloons": 980,
+      "collection": { "atk": 0.02 },
       "art": "ships/falcon",
       "bounds": [57, 62, 1002, 872],
       "bubble": [269, -168],
       "propellers": [{ "at": [88, 580], "size": 240 }],
-      "bonus": { "title": "Тайный рейдер", "boost": { "atk": 0.10 }, "silver": 0.2 },
+      "bonus": { "title": "Тайный рейдер", "boost": { "atk": 0.12 }, "silver": 0.25 },
       "rooms": [
         { "id": "navigation", "rect": [619, 495, 130, 85] },
         { "id": "throne", "rect": [469, 495, 145, 85] },
@@ -251,6 +282,64 @@
         { "id": "boats", "rect": [209, 800, 150, 58] },
         { "id": "lookout", "rect": [299, 335, 125, 50] },
         { "id": "cabins", "rect": [299, 395, 125, 80] }
+      ]
+    },
+    {
+      "id": "phantom",
+      "name": "Призрак Тумана",
+      "about": "Теневой фрегат",
+      "tier": "ssr",
+      "rank": 3,
+      "max_level": 8,
+      "ship_level_cap": 22,
+      "after_chapter": 4,
+      "price": { "silver": 24000, "planks": 6500, "ether": 2600, "storm_cores": 8 },
+      "collection": { "atk": 0.02, "spd": 0.01 },
+      "art": "ships/phantom",
+      "bounds": [26, 155, 998, 869],
+      "bubble": [260, -140],
+      "bonus": { "title": "Теневой прорыв", "boost": { "atk": 0.12, "spd": 0.06 }, "broadside": 1.45 },
+      "rooms": [
+        { "id": "navigation", "rect": [100, 448, 122, 62] },
+        { "id": "lookout", "rect": [226, 448, 136, 62] },
+        { "id": "tavern", "rect": [368, 448, 148, 62] },
+        { "id": "cannon_deck", "rect": [520, 448, 162, 62] },
+        { "id": "training_deck", "rect": [686, 448, 146, 62] },
+        { "id": "workshop", "rect": [226, 525, 136, 65] },
+        { "id": "hold", "rect": [226, 600, 136, 70] },
+        { "id": "boats", "rect": [366, 600, 150, 70] },
+        { "id": "windcatchers", "rect": [520, 600, 162, 70] },
+        { "id": "infirmary", "rect": [686, 600, 146, 70] },
+        { "id": "galley", "rect": [226, 680, 136, 65] }
+      ]
+    },
+    {
+      "id": "stormlord",
+      "name": "Повелитель Бури",
+      "about": "Штормовой флагман UR",
+      "tier": "ur",
+      "rank": 4,
+      "max_level": 10,
+      "ship_level_cap": 30,
+      "after_chapter": 6,
+      "price": { "silver": 48000, "planks": 14000, "ether": 5500, "storm_cores": 25 },
+      "collection": { "hp": 0.03, "atk": 0.03, "def": 0.03 },
+      "art": "ships/stormlord",
+      "bounds": [28, 124, 995, 899],
+      "bubble": [265, -135],
+      "bonus": { "title": "Грозовой штурм", "boost": { "hp": 0.10, "atk": 0.14, "def": 0.10, "spd": 0.06 }, "broadside": 1.75 },
+      "rooms": [
+        { "id": "navigation", "rect": [100, 448, 122, 62] },
+        { "id": "lookout", "rect": [226, 448, 136, 62] },
+        { "id": "tavern", "rect": [368, 448, 148, 62] },
+        { "id": "cannon_deck", "rect": [520, 448, 162, 62] },
+        { "id": "training_deck", "rect": [686, 448, 146, 62] },
+        { "id": "workshop", "rect": [226, 525, 136, 65] },
+        { "id": "hold", "rect": [226, 600, 136, 70] },
+        { "id": "boats", "rect": [366, 600, 150, 70] },
+        { "id": "windcatchers", "rect": [520, 600, 162, 70] },
+        { "id": "infirmary", "rect": [686, 600, 146, 70] },
+        { "id": "galley", "rect": [226, 680, 136, 65] }
       ]
     }
   ]

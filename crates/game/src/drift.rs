@@ -79,12 +79,12 @@ impl NodeKind {
     #[allow(dead_code)]
     pub fn desc(self) -> &'static str {
         match self {
-            NodeKind::Battle => "Обычный бой · выбор 1 из 3 даров",
-            NodeKind::Elite => "Сильный бой · +дар и больше осколков",
-            NodeKind::Campfire => "Восстановить +45% HP всему отряду",
-            NodeKind::Altar => "Отдать 15% HP отряда за мгновенный дар",
+            NodeKind::Battle => "Обычный бой\nВыбор 1 из 3 даров",
+            NodeKind::Elite => "Сильный бой\n+дар и больше осколков",
+            NodeKind::Campfire => "Восстановить +45% здоровья всему отряду",
+            NodeKind::Altar => "Отдать 15% здоровья отряда за мгновенный дар",
             NodeKind::Mercenary => "Взять гостевого героя (тест-драйв на забег!)",
-            NodeKind::Boss => "Финал дрейфа · сундук и сетовое снаряжение",
+            NodeKind::Boss => "Финал дрейфа\nСундук и сетовое снаряжение",
         }
     }
 }
@@ -466,7 +466,7 @@ pub fn section(
                 ))
                 .with_children(|g| {
                     g.spawn(style::icon(assets, "gear_weapon", 18.0));
-                    g.spawn(text(fonts, "Лег.", true, 11.5, GOLD));
+                    g.spawn(text(fonts, "Легендарное", true, 11.5, GOLD));
                 });
             });
 
@@ -618,13 +618,13 @@ pub fn section(
     let options = StormDrift::step_options(run, data);
     for kind in options {
         let (ico, accent) = node_visual(kind);
-        let short_tag = match kind {
-            NodeKind::Battle => "+дар",
-            NodeKind::Elite => "+дар · x2 лут",
-            NodeKind::Campfire => "+45% HP",
-            NodeKind::Altar => "−15% HP → дар",
-            NodeKind::Mercenary => "Гостевой герой",
-            NodeKind::Boss => "Финал · Лег.",
+        let short_lines: &[&str] = match kind {
+            NodeKind::Battle => &["+дар"],
+            NodeKind::Elite => &["+дар", "×2 добыча"],
+            NodeKind::Campfire => &["+45% здоровья"],
+            NodeKind::Altar => &["−15% здоровья", "мгновенный дар"],
+            NodeKind::Mercenary => &["Гостевой герой"],
+            NodeKind::Boss => &["Финал", "Легендарное снаряжение"],
         };
         style::glass_card_styled(
             col,
@@ -664,7 +664,9 @@ pub fn section(
                 })
                 .with_children(|c| {
                     c.spawn(style::heading(fonts, kind.label(), 15.5, Color::WHITE));
-                    c.spawn(text(fonts, short_tag, true, 12.0, accent));
+                    for line in short_lines {
+                        c.spawn(text(fonts, *line, true, 12.0, accent));
+                    }
                 });
                 let mut btn = style::action_button(row, fonts, "Идти", Look::Go, 38.0, 13.5);
                 pressable(&mut btn);

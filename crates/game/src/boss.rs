@@ -454,19 +454,15 @@ pub fn card(
                     Node {
                         flex_grow: 1.0,
                         flex_basis: px(0),
-                        height: px(108),
-                        padding: UiRect::axes(px(4), px(7)),
+                        height: px(118),
                         flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::SpaceBetween,
-                        row_gap: px(4),
-                        border: UiRect::all(px(if next { 2.0 } else { 0.0 })),
                         border_radius: BorderRadius::all(px(10)),
                         ..default()
                     },
                     ImageNode {
                         image: assets.load(tier.file()),
                         image_mode: NodeImageMode::Stretch,
+                        visual_box: VisualBox::BorderBox,
                         color: if done {
                             Color::srgba(0.55, 0.58, 0.62, 0.72)
                         } else {
@@ -474,74 +470,98 @@ pub fn card(
                         },
                         ..default()
                     },
-                    BorderColor::all(if next { style::GLASS_GOLD } else { Color::NONE }),
+                    BoxShadow::new(
+                        if next {
+                            style::GLASS_GOLD.with_alpha(0.68)
+                        } else {
+                            Color::srgba(0.0, 0.0, 0.0, 0.32)
+                        },
+                        px(0),
+                        px(2),
+                        px(if next { 1 } else { 0 }),
+                        px(if next { 10 } else { 6 }),
+                    ),
                 ));
                 if next {
                     cell_cmd.insert(style::UiGlowPulse::new(0.2));
                 }
                 cell_cmd.with_children(|cell| {
-                    let share_pct = (m.share * 100.0).round() as u32;
-                    cell.spawn(style::heading(
-                        fonts,
-                        format!("{share_pct}%"),
-                        12.0,
-                        if next {
-                            style::GLASS_GOLD
-                        } else if done {
-                            Color::srgb(0.58, 0.94, 0.66)
-                        } else {
-                            style::TEXT_DIM
-                        },
-                    ));
-                    if let Some((icon_kind, count)) = m.reward.main() {
-                        cell.spawn(Node {
-                            align_items: AlignItems::Center,
-                            column_gap: px(2),
-                            ..default()
-                        })
-                        .with_children(|ic| {
-                            ic.spawn(style::icon(assets, icon_kind, 26.0));
-                            if count > 1 {
-                                ic.spawn(style::heading(
-                                    fonts,
-                                    count.to_string(),
-                                    11.5,
-                                    if done { style::TEXT_DIM } else { Color::WHITE },
-                                ));
-                            }
-                        });
-                    }
-                    if done {
-                        cell.spawn((
+                    // Верхняя стеклянная зона (0%..82%): аккуратная плашка % и главная награда по центру.
+                    cell.spawn(Node {
+                        width: percent(100),
+                        height: percent(82),
+                        padding: UiRect::new(px(6), px(6), px(10), px(2)),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|body| {
+                        let share_pct = (m.share * 100.0).round() as u32;
+                        body.spawn((
                             Node {
-                                padding: UiRect::axes(px(7), px(1)),
-                                border: UiRect::all(px(1)),
+                                padding: UiRect::axes(px(6), px(1)),
                                 border_radius: BorderRadius::all(px(6)),
                                 ..default()
                             },
-                            BackgroundColor(Color::srgba(0.14, 0.44, 0.24, 0.90)),
-                            BorderColor::all(Color::srgb(0.40, 0.86, 0.52)),
+                            BackgroundColor(Color::srgba(0.04, 0.06, 0.12, 0.80)),
+                            Pickable::IGNORE,
                         ))
                         .with_child(style::heading(
                             fonts,
-                            "ОК",
-                            10.5,
-                            Color::srgb(0.84, 1.0, 0.88),
-                        ));
-                    } else {
-                        let extra_count = m.reward.items().len().saturating_sub(1);
-                        cell.spawn(text(
-                            fonts,
-                            if extra_count > 0 {
-                                format!("+{extra_count}")
+                            format!("{share_pct}%"),
+                            11.0,
+                            if next {
+                                style::GLASS_GOLD
+                            } else if done {
+                                Color::srgb(0.58, 0.94, 0.66)
                             } else {
-                                " ".to_string()
+                                PARCHMENT
                             },
-                            true,
-                            10.5,
-                            style::TEXT_DIM,
                         ));
-                    }
+
+                        if let Some((icon_kind, count)) = m.reward.main() {
+                            body.spawn(Node {
+                                flex_grow: 1.0,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                column_gap: px(2),
+                                ..default()
+                            })
+                            .with_children(|ic| {
+                                ic.spawn(style::icon(assets, icon_kind, 26.0));
+                                if count > 1 {
+                                    ic.spawn(style::heading(
+                                        fonts,
+                                        count.to_string(),
+                                        12.0,
+                                        if done { style::TEXT_DIM } else { Color::WHITE },
+                                    ));
+                                }
+                            });
+                        }
+                    });
+
+                    // Нижняя тёмная полоса карточки (строго по линии текстуры).
+                    style::gacha_footer(cell).with_children(|foot| {
+                        if done {
+                            foot.spawn(style::heading(
+                                fonts,
+                                "ОК",
+                                10.5,
+                                Color::srgb(0.58, 0.96, 0.68),
+                            ));
+                        } else {
+                            let extra_count = m.reward.items().len().saturating_sub(1);
+                            if extra_count > 0 {
+                                foot.spawn(style::heading(
+                                    fonts,
+                                    format!("+{extra_count} ещё"),
+                                    9.5,
+                                    PARCHMENT,
+                                ));
+                            }
+                        }
+                    });
                 });
             }
         });
